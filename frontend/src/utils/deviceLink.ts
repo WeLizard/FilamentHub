@@ -81,7 +81,12 @@ export function latestMaterialSystemContact(
   printerLastSeenAt: string | null,
 ): string | null {
   const systemConnectors = activeMaterialSystemConnectors(connectors, materialSystemId);
-  if (systemConnectors.length === 0) return latestDeviceContact(printerLastSeenAt);
+  if (systemConnectors.length === 0) {
+    const hasSystemConnector = connectors.some(
+      (connector) => connector.material_system_id === materialSystemId,
+    );
+    return hasSystemConnector ? null : latestDeviceContact(printerLastSeenAt);
+  }
   return latestDeviceContact(...systemConnectors.map((connector) => connector.last_seen_at));
 }
 

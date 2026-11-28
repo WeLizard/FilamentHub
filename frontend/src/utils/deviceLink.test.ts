@@ -101,6 +101,7 @@ describe('material-system connector summary', () => {
   it('uses the legacy printer contact only when the system has no connector', () => {
     expect(latestMaterialSystemContact(connectors, 23, iso(20_000))).toBe(iso(20_000));
     expect(latestMaterialSystemContact(connectors, 21, iso(0))).not.toBe(iso(0));
+    expect(latestMaterialSystemContact(connectors.filter((item) => item.id === 3 || item.id === 4), 21, iso(0))).toBeNull();
   });
 });
 
