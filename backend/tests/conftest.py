@@ -68,11 +68,31 @@ async def db_session() -> AsyncGenerator[AsyncSession, None]:
 
 
 @pytest_asyncio.fixture(scope="function")
-async def client(db_session: AsyncSession) -> AsyncGenerator[AsyncClient, None]:
+async def client(
+    db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> AsyncGenerator[AsyncClient, None]:
     """Create a test HTTP client.
 
     Overrides the database dependency to use the test session.
     """
+    from app.services import email_validator
+
+    original_domain_check = email_validator.check_domain_has_mx_or_a
+
+    async def check_test_domain_without_dns(domain: str) -> bool:
+        if domain.casefold() == "example.com":
+            return True
+        return await original_domain_check(domain)
+
+    # Registration tests use the reserved example.com domain. Keep the real
+    # email-format and typo checks, and leave DNS validation intact elsewhere.
+    monkeypatch.setattr(
+        email_validator,
+        "check_domain_has_mx_or_a",
+        check_test_domain_without_dns,
+    )
+
     async def override_get_db():
         yield db_session
 
