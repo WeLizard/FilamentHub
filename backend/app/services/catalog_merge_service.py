@@ -125,6 +125,7 @@ WEIGHTED_PRESET_REFERENCES = frozenset(
         "preset_versions.preset_id",
         "presets.derived_from_preset_id",
         "user_saved_presets.preset_id",
+        "user_spools.preferred_preset_id",
     }
 )
 BRAND_REFERENCES = frozenset(
@@ -268,6 +269,11 @@ async def _fold_weighted_preset(db: AsyncSession, *, source_id: int, target_id: 
         update(FilamentReview)
         .where(FilamentReview.preset_id == source_id)
         .values(preset_id=None)
+    )
+    await db.execute(
+        update(UserSpool)
+        .where(UserSpool.preferred_preset_id == source_id)
+        .values(preferred_preset_id=target_id)
     )
     for model in (MaterialSlotAssignment, PresetGateState, PresetUsageEvent):
         await db.execute(

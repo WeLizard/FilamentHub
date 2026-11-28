@@ -483,8 +483,22 @@ async def test_representative_merges_filaments_and_presets_stay_separate(
     duplicate_preset = _preset(duplicate, "Duplicate profile", user_id=auth_user.id)
     db_session.add_all([kept_weighted, duplicate_weighted, kept_preset, duplicate_preset])
     await db_session.flush()
+    spool_with_weighted_preset = UserSpool(
+        user_id=auth_user.id,
+        filament_id=duplicate.id,
+        preferred_preset_id=duplicate_weighted.id,
+        initial_weight_g=1000,
+    )
+    spool_with_personal_preset = UserSpool(
+        user_id=auth_user.id,
+        filament_id=duplicate.id,
+        preferred_preset_id=duplicate_preset.id,
+        initial_weight_g=1000,
+    )
     db_session.add_all(
         [
+            spool_with_weighted_preset,
+            spool_with_personal_preset,
             UserSavedPreset(user_id=auth_user.id, preset_id=duplicate_weighted.id),
             FilamentReview(
                 filament_id=duplicate.id, user_id=auth_user.id, preset_id=duplicate_preset.id,
@@ -500,6 +514,9 @@ async def test_representative_merges_filaments_and_presets_stay_separate(
             ),
         ]
     )
+    await db_session.flush()
+    spool_id = spool_with_weighted_preset.id
+    personal_spool_id = spool_with_personal_preset.id
     await db_session.commit()
     kept_id, duplicate_id, foreign_id = kept.id, duplicate.id, foreign.id
     kept_weighted_id, kept_preset_id, duplicate_preset_id = (
@@ -547,6 +564,14 @@ async def test_representative_merges_filaments_and_presets_stay_separate(
         select(UserSavedPreset).where(UserSavedPreset.user_id == user_id)
     )
     assert saved.preset_id == kept_weighted_id
+    spool = await db_session.get(UserSpool, spool_id)
+    assert spool is not None
+    assert spool.filament_id == kept_id
+    assert spool.preferred_preset_id == kept_weighted_id
+    personal_spool = await db_session.get(UserSpool, personal_spool_id)
+    assert personal_spool is not None
+    assert personal_spool.filament_id == kept_id
+    assert personal_spool.preferred_preset_id == duplicate_preset_id
     reviews = (
         await db_session.scalars(select(FilamentReview).where(FilamentReview.filament_id == kept_id))
     ).all()
