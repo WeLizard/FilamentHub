@@ -570,6 +570,8 @@
     "footer_copyright": "© {{year}} FilamentHub",
     "pluginPresetsStats": "预设：{{total}}（已同步 {{synced}}）",
     "plugin_sync": "同步",
+    "plugin_open_site": "打开网站",
+    "plugin_open_site_failed": "无法在浏览器中打开 FilamentHub。",
     "plugin_recover": "恢复",
     "plugin_report_problem": "报告问题",
     "plugin_open_printers": "打开“我的打印机”",

@@ -1,14 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
-import { BookOpen, Bug, LogOut, Package, RefreshCw, RotateCcw, User } from 'lucide-react';
+import {
+  ArrowUpRight,
+  BookOpen,
+  Bug,
+  Globe,
+  LogOut,
+  Package,
+  RefreshCw,
+  RotateCcw,
+  User,
+} from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 
 import {
   requestPluginProfileSync,
   requestPluginRecovery,
+  openSitePathInBrowser,
 } from '../utils/pluginBridge';
 import { openProblemReport } from '../utils/problemReport';
 import { usePluginDeveloperMode } from '../hooks/usePluginDeveloperMode';
+import { toast } from './Toast';
 
 interface OrcaPluginToolbarProps {
   authenticated: boolean;
@@ -141,6 +153,20 @@ export function OrcaPluginToolbar({
               {t('layout.nav_logout')}
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => {
+              if (!openSitePathInBrowser('/')) {
+                toast.error(t('layout.plugin_open_site_failed'));
+              }
+            }}
+            className={buttonClass()}
+          >
+            <Globe className="h-4 w-4" />
+            {t('layout.plugin_open_site')}
+            <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5 opacity-70" />
+          </button>
         </div>
 
         {destinations

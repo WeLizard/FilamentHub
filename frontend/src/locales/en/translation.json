@@ -571,6 +571,8 @@
     "footer_copyright": "© {{year}} FilamentHub",
     "pluginPresetsStats": "Presets: {{total}} ({{synced}} synced)",
     "plugin_sync": "Sync",
+    "plugin_open_site": "Open site",
+    "plugin_open_site_failed": "Couldn't open FilamentHub in your browser.",
     "plugin_recover": "Recover",
     "plugin_report_problem": "Report a problem",
     "plugin_open_printers": "Open My Printers",

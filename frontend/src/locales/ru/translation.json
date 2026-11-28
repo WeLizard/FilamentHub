@@ -573,6 +573,8 @@
     "footer_copyright": "© {{year}} FilamentHub",
     "pluginPresetsStats": "Пресеты: {{total}} (синхр.: {{synced}})",
     "plugin_sync": "Синхронизация",
+    "plugin_open_site": "На сайт",
+    "plugin_open_site_failed": "Не удалось открыть FilamentHub в браузере.",
     "plugin_recover": "Восстановить",
     "plugin_report_problem": "Сообщить о проблеме",
     "plugin_open_printers": "Открыть «Мои принтеры»",

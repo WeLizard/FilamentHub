@@ -11,13 +11,17 @@ vi.mock('../hooks/usePluginDeveloperMode', () => ({
 }));
 
 vi.mock('../utils/pluginBridge', () => ({
+  openSitePathInBrowser: vi.fn(),
   requestPluginProfileSync: vi.fn(),
   requestPluginRecovery: vi.fn(),
 }));
 
 vi.mock('../utils/problemReport', () => ({ openProblemReport: vi.fn() }));
+vi.mock('./Toast', () => ({ toast: { error: vi.fn() } }));
 
 import { OrcaPluginToolbar } from './OrcaPluginToolbar';
+import { openSitePathInBrowser } from '../utils/pluginBridge';
+import { toast } from './Toast';
 
 function LocationProbe() {
   const location = useLocation();
@@ -93,5 +97,39 @@ describe('OrcaPluginToolbar inventory navigation', () => {
     expect(screen.getByTestId('location')).toHaveTextContent(
       '/embed/catalog?lng=ru#bridge-session=abc123',
     );
+  });
+
+  it('opens the site through the plugin bridge without changing the embedded route', () => {
+    vi.mocked(openSitePathInBrowser).mockReturnValue(true);
+    renderToolbar('/wiki/articles/example?source=plugin#bridge-session=abc123');
+
+    fireEvent.click(screen.getByRole('button', { name: 'layout.plugin_open_site' }));
+
+    expect(openSitePathInBrowser).toHaveBeenCalledWith('/');
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      '/wiki/articles/example?source=plugin#bridge-session=abc123',
+    );
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('shows an error if the plugin bridge cannot open the site', () => {
+    vi.mocked(openSitePathInBrowser).mockReturnValue(false);
+    render(
+      <MemoryRouter initialEntries={['/embed']}>
+        <OrcaPluginToolbar
+          authenticated={false}
+          accountLabel={null}
+          onLogin={vi.fn()}
+          onLogout={vi.fn()}
+        />
+        <LocationProbe />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'layout.plugin_open_site' }));
+
+    expect(openSitePathInBrowser).toHaveBeenCalledWith('/');
+    expect(toast.error).toHaveBeenCalledWith('layout.plugin_open_site_failed');
+    expect(screen.getByTestId('location')).toHaveTextContent('/embed');
   });
 });
