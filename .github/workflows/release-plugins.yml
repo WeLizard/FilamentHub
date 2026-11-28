@@ -17,5 +17,5 @@ jobs:
       - name: Stop legacy release
         shell: bash
         run: |
-          echo "::error::Mixed plugins-v* releases are disabled. Run scripts/publish-plugin-releases.ps1 from the owner checkout."
+          echo "::error::Mixed plugins-v* releases are disabled. Use the independent plugin releases."
           exit 1

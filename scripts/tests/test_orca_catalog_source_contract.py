@@ -46,17 +46,6 @@ class OrcaCatalogSourceContractTest(unittest.TestCase):
         )
         self.assertIn("data/catalog_sources/orca/bundle.zip", dockerignore)
 
-    def test_owner_console_publishes_an_accepted_source_outside_deploy(self) -> None:
-        root = DEFAULT_SOURCE_LOCK.parents[4]
-        console = (root / "scripts" / "deploy-server.ps1").read_text(encoding="utf-8")
-
-        self.assertIn("function Update-CatalogSource", console)
-        self.assertIn("function Publish-CatalogSource", console)
-        self.assertIn("verify_orca_catalog_source.py", console)
-        self.assertIn("Get-VerifiedPublishedMain", console)
-        self.assertIn("Обычный deploy для обновления каталога не нужен", console)
-        self.assertNotIn("архив попадает в образ только при пересборке", console)
-
     def test_refresh_writes_a_small_lock_from_the_bundle_manifest(self) -> None:
         manifest = {
             "source": "orca",

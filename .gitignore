@@ -211,6 +211,21 @@ backend/distributions/plugins/
 /media/
 .last-deploy-state
 
+# The owner runs this console and its checks from the local checkout.
+/scripts/deploy-server.ps1
+/scripts/release.ps1
+/scripts/publish-plugin-release.ps1
+/scripts/publish-plugin-releases.ps1
+/scripts/orca_plugin_catalog.py
+/scripts/requirements-orca-release.txt
+/scripts/tests/test_owner_console_safety.py
+/scripts/tests/test_owner_release_flow.py
+/scripts/tests/test_catalog_release_lifecycle.py
+/scripts/tests/test_plugin_release_preflight.py
+/scripts/tests/test_plugin_release_preparation.py
+/scripts/tests/test_owner_release_workflow_contract.py
+/scripts/tests/test_owner_operations_contract.py
+
 # Plugin Hub gallery and promo video: sources, renders and footage stay on disk.
 orca-plugin/plugin-hub-media/
 

@@ -6,7 +6,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SITE_CONFIG = ROOT / "frontend" / "site-common.conf"
 COMPOSE = ROOT / "docker-compose.yml"
-CONSOLE = ROOT / "scripts" / "deploy-server.ps1"
 MOUNT = "/usr/share/nginx/download-media"
 
 
@@ -36,25 +35,8 @@ class DownloadMediaContractTest(unittest.TestCase):
         ):
             self.assertIsNone(pattern.match(path))
 
-    def test_frontend_mounts_media_read_only_and_one_time_upload_is_explicit(self) -> None:
+    def test_frontend_mounts_media_read_only(self) -> None:
         self.assertIn(f"- ./media/download:{MOUNT}:ro", COMPOSE.read_text(encoding="utf-8"))
-
-        console = CONSOLE.read_text(encoding="utf-8")
-        self.assertIn('$remoteDirectory = "$RemoteProjectDirectory/media/download"', console)
-        self.assertIn(f"grep -Fx '{MOUNT}'", console)
-        self.assertIn("-w '$remoteDirectory'", console)
-        self.assertIn("создай '$remoteDirectory' на VDS", console)
-        self.assertIn("назначь SSH-пользователя владельцем '$remoteDirectory'", console)
-        self.assertIn("FH_MEDIA_DIR_NOT_WRITABLE", console)
-        self.assertIn("-Action PublishDownloadMedia", console)
-        self.assertIn("sha256sum -c -", console)
-        self.assertIn("'PublishDownloadMedia' { Publish-DownloadMedia }", console)
-
-        production_menu = console.split("function Show-ProductionMenu", maxsplit=1)[1].split(
-            "function Show-PluginMenu", maxsplit=1
-        )[0]
-        self.assertNotIn("Залить ролики страницы «Скачать»", production_menu)
-        self.assertNotIn("'7' { Publish-DownloadMedia }", production_menu)
 
     def test_runtime_media_is_outside_git_and_never_blocks_a_deploy(self) -> None:
         gitignore = (ROOT / ".gitignore").read_text(encoding="utf-8")
