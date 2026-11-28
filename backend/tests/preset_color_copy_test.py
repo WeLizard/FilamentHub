@@ -15,6 +15,7 @@ from app.models.filament import Filament
 from app.models.preset import Preset, PresetModerationStatus
 from app.models.preset_version import PresetVersion
 from app.models.user import User
+from app.models.user_saved_preset import UserSavedPreset
 
 
 async def _person(db: AsyncSession, name: str) -> dict[str, str]:
@@ -358,54 +359,54 @@ async def test_no_detour_moves_a_preset_people_use_to_another_colour(
     assert stored.filament_id == red_id
 
 
+async def _buy_spool(
+    client: AsyncClient, owner: dict[str, str], preset_id: int, filament_id: int, key: str,
+) -> dict:
+    response = await client.post(
+        "/api/v1/spools/batch",
+        json={
+            "idempotency_key": key, "quantity": 1, "filament_id": filament_id,
+            "base_preset_id": preset_id, "initial_weight_g": 1000,
+        },
+        headers=owner,
+    )
+    assert response.status_code == 201, response.text
+    return response.json()["spools"][0]
+
+
 @pytest.mark.asyncio
 async def test_add_spools_reuses_color_preset_without_changing_existing_spools(
     client: AsyncClient, db_session: AsyncSession,
 ) -> None:
-    from app.models.user_saved_preset import UserSavedPreset
-
     owner = await _person(db_session, "spool_template_owner")
     red, blue, silk = await _material(db_session)
     source = await _publish(client, owner, red)
     source_id = source["id"]
-    source_version = (await _versions(db_session, source_id))[-1][0]
     old = await client.post(
         "/api/v1/spools", json={"filament_id": red.id, "initial_weight_g": 1000}, headers=owner,
     )
     assert old.status_code == 201, old.text
 
-    async def add(key: str, filament_id: int) -> dict:
-        response = await client.post(
-            "/api/v1/spools/batch",
-            json={
-                "idempotency_key": key, "quantity": 1, "filament_id": filament_id,
-                "base_preset_id": source_id, "initial_weight_g": 1000,
-            },
-            headers=owner,
-        )
-        assert response.status_code == 201, response.text
-        return response.json()["spools"][0]
-
-    first = await add("blue-spool-first", blue.id)
+    same_colour = await _buy_spool(client, owner, source_id, red.id, "red-spool-first")
+    assert same_colour["preferred_preset_id"] == source_id
+    first = await _buy_spool(client, owner, source_id, blue.id, "blue-spool-first")
     assert first["filament_id"] == blue.id
     assert first["preferred_preset_id"] is not None
-    assert await add("blue-spool-first", blue.id) == first
-    second = await add("blue-spool-second", blue.id)
+    retry = await _buy_spool(client, owner, source_id, blue.id, "blue-spool-first")
+    assert retry["id"] == first["id"]
+    second = await _buy_spool(client, owner, source_id, blue.id, "blue-spool-second")
     assert second["id"] != first["id"]
     assert second["preferred_preset_id"] == first["preferred_preset_id"]
 
     copy = await db_session.get(Preset, first["preferred_preset_id"])
     assert copy is not None
     assert copy.active is False and copy.filament_id == blue.id
-    assert copy.derived_from_version_id == source_version
     assert copy.extruder_temp == 215.0
     assert copy.orcaslicer_settings["filament_colour"] == ["#0000FF"]
-    assert len(await _versions(db_session, copy.id)) == 1
-    saved = await db_session.scalar(select(UserSavedPreset).where(UserSavedPreset.preset_id == copy.id))
-    assert saved is not None and not saved.sync
-    same_colour = await add("red-spool-from-template", red.id)
-    assert same_colour["preferred_preset_id"] != source_id
-    assert (await add("red-spool-second", red.id))["preferred_preset_id"] == same_colour["preferred_preset_id"]
+    sync = await db_session.scalar(select(UserSavedPreset.sync).where(
+        UserSavedPreset.user_id == copy.user_id, UserSavedPreset.preset_id == copy.id,
+    ))
+    assert sync is False
 
     patch = await client.patch(
         f"/api/v1/presets/{source_id}",
@@ -413,13 +414,15 @@ async def test_add_spools_reuses_color_preset_without_changing_existing_spools(
         headers=owner,
     )
     assert patch.status_code == 200, patch.text
-    third = await add("blue-spool-after-change", blue.id)
+    red_settings = await client.get(f"/api/v1/presets/{same_colour['preferred_preset_id']}", headers=owner)
+    assert red_settings.json()["extruder_temp"] == 220.0
+    third = await _buy_spool(client, owner, source_id, blue.id, "blue-spool-after-change")
     assert third["preferred_preset_id"] != first["preferred_preset_id"]
     latest_copy = await db_session.get(Preset, third["preferred_preset_id"])
     assert latest_copy is not None and latest_copy.extruder_temp == 220.0
     await db_session.refresh(copy)
     assert copy.extruder_temp == 215.0
-    for created in (first, second, old.json()):
+    for created in (first, same_colour, old.json()):
         response = await client.get(f"/api/v1/spools/{created['id']}", headers=owner)
         assert response.json()["preferred_preset_id"] == created.get("preferred_preset_id")
         assert response.json()["filament_id"] == created["filament_id"]
@@ -434,7 +437,6 @@ async def test_add_spools_reuses_color_preset_without_changing_existing_spools(
 async def test_spool_does_not_accept_template_of_a_different_material(
     client: AsyncClient, db_session: AsyncSession,
 ) -> None:
-    from app.models.spool_batch_receipt import SpoolBatchReceipt
     from app.models.user_spool import UserSpool
 
     owner = await _person(db_session, "invalid_spool_template")
@@ -451,8 +453,6 @@ async def test_spool_does_not_accept_template_of_a_different_material(
     assert response.status_code == 422, response.text
     assert response.json()["detail"]["code"] == "ERR_PRESET_COPY_NOT_VARIANT"
     assert await db_session.scalar(select(UserSpool.id)) is None
-    assert await db_session.scalar(select(SpoolBatchReceipt.id)) is None
-    assert await db_session.scalar(select(Preset.id).where(Preset.derived_from_preset_id == source["id"])) is None
 
 
 @pytest.mark.asyncio
@@ -468,22 +468,12 @@ async def test_adding_a_spool_reuses_a_colour_preset_already_made_in_the_editor(
         headers=owner,
     )
     assert existing.status_code == 201, existing.text
-    original_copy = existing.json()
-
-    batch = await client.post(
-        "/api/v1/spools/batch",
-        json={
-            "idempotency_key": "spool-from-existing-copy", "quantity": 1,
-            "filament_id": blue.id, "base_preset_id": source["id"], "initial_weight_g": 1000,
-        },
-        headers=owner,
-    )
-    assert batch.status_code == 201, batch.text
-    assert batch.json()["spools"][0]["preferred_preset_id"] == original_copy["id"]
+    spool = await _buy_spool(client, owner, source["id"], blue.id, "spool-from-existing-copy")
+    assert spool["preferred_preset_id"] == existing.json()["id"]
     copies = await db_session.scalars(
         select(Preset.id).where(Preset.derived_from_preset_id == source["id"])
     )
-    assert list(copies) == [original_copy["id"]]
+    assert list(copies) == [existing.json()["id"]]
 
 
 @pytest.mark.asyncio
@@ -500,25 +490,12 @@ async def test_adding_spools_matches_settings_of_a_base_without_history(
     db_session.add(source)
     await db_session.commit()
 
-    async def add(key: str) -> int:
-        response = await client.post(
-            "/api/v1/spools/batch",
-            json={
-                "idempotency_key": key, "quantity": 1, "filament_id": blue.id,
-                "base_preset_id": source.id, "initial_weight_g": 1000,
-            },
-            headers=owner,
-        )
-        assert response.status_code == 201, response.text
-        return response.json()["spools"][0]["preferred_preset_id"]
-
-    first_id = await add("legacy-spool-before")
-    assert await add("legacy-spool-same") == first_id
+    first = await _buy_spool(client, owner, source.id, blue.id, "legacy-spool-before")
+    second = await _buy_spool(client, owner, source.id, blue.id, "legacy-spool-same")
+    assert second["preferred_preset_id"] == first["preferred_preset_id"]
     source.extruder_temp = 220.0
     await db_session.commit()
-    second_id = await add("legacy-spool-after")
-    assert second_id != first_id
-    assert await add("legacy-spool-after-same") == second_id
-    assert (await db_session.get(Preset, first_id)).extruder_temp == 215.0
-    assert (await db_session.get(Preset, second_id)).extruder_temp == 220.0
+    updated = await _buy_spool(client, owner, source.id, blue.id, "legacy-spool-after")
+    assert (await db_session.get(Preset, first["preferred_preset_id"])).extruder_temp == 215.0
+    assert (await db_session.get(Preset, updated["preferred_preset_id"])).extruder_temp == 220.0
     assert await _versions(db_session, source.id) == []

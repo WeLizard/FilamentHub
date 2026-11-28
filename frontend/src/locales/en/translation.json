@@ -4783,7 +4783,7 @@
       "draftPreset": "draft",
       "spoolColor": "Colour of this spool",
       "addColor": "Add a colour to the catalogue",
-      "basePresetPrivacy": "A personal preset will be created for this colour. It will not be published or sent to Orca automatically.",
+      "basePresetPrivacy": "A spool of the same colour uses the selected preset. A different colour uses its matching variant. If none exists yet, it is saved as a private draft.",
       "colorsLoadError": "Could not load colours for this material line.",
       "catalogChange": "Change",
       "catalogCreate": "Add material to the catalog",

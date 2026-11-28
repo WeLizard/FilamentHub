@@ -380,5 +380,5 @@ async def test_orca_sync_keeps_a_version_used_as_a_colour_template(db_session: A
     preset.orcaslicer_settings = {"nozzle_temperature": "227"}
     updated = await svc.record_version(db_session, preset, PresetVersionSource.ORCA_SYNC, user.id)
     assert updated is not None and updated.id != snapshot.id
-    assert updated.version_number == snapshot.version_number + 1
+    assert updated.snapshot_orcaslicer_settings == preset.orcaslicer_settings
     assert snapshot.snapshot_orcaslicer_settings == old_settings

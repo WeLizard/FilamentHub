@@ -250,7 +250,7 @@ async def build_color_copy(
 async def stage_spool_color_preset(
     db: AsyncSession, *, user: User, base_preset_id: int, target: Filament | None,
 ) -> Preset:
-    """Reuse the exact colour and base-version copy, or stage a personal draft."""
+    """Use the selected personal preset, or find or create its colour variant."""
     if target is None:
         raise_error(422, ERR_PRESET_FILAMENT_REQUIRED)
     if not target.active:
@@ -266,7 +266,10 @@ async def stage_spool_color_preset(
         raise_error(404, ERR_PRESET_NOT_FOUND)
     if source_filament is None:
         raise_error(422, ERR_PRESET_FILAMENT_REQUIRED)
-    if source_filament.id != target.id and not await is_color_variant(db, source_filament, target.id):
+    if source_filament.id == target.id:
+        if source.user_id == user.id and not source.is_official and not source.is_weighted:
+            return source
+    elif not await is_color_variant(db, source_filament, target.id):
         raise_error(422, ERR_PRESET_COPY_NOT_VARIANT)
 
     version = await preset_version_service.get_latest_version(db, source.id)

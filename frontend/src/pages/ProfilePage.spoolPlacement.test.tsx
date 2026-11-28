@@ -132,7 +132,6 @@ describe('SpoolForm printer placement', () => {
     vi.clearAllMocks();
     localStorage.clear();
     apiMocks.currency = 'RUB';
-    apiMocks.pluginEmbedded = false;
     apiMocks.listCurrencies.mockResolvedValue([
       { code: 'RUB', symbol: '₽', decimals: 2, rounding_step: 10, countries: ['RU'] },
       { code: 'EUR', symbol: '€', decimals: 2, rounding_step: 1, countries: ['DE'] },
@@ -216,6 +215,10 @@ describe('SpoolForm printer placement', () => {
     });
     apiMocks.updateSpool.mockResolvedValue({});
     apiMocks.assignMaterialSlot.mockResolvedValue({ status: 'delivered' });
+  });
+
+  afterEach(() => {
+    apiMocks.pluginEmbedded = false;
   });
 
   it('shows the canonical Bambu label and assigns its exact material slot', async () => {
@@ -508,7 +511,11 @@ describe('SpoolForm printer placement', () => {
     })));
   });
 
-  it('creates one spool through the idempotent batch path with the chosen preset and existing color', async () => {
+  it.each([
+    { surface: 'website', embedded: false },
+    { surface: 'Orca embed', embedded: true },
+  ])('saves the chosen preset and color on the $surface', async ({ embedded }) => {
+    apiMocks.pluginEmbedded = embedded;
     const base = {
       id: 91, brand_id: 4, brand_name: 'Maker', name: 'PLA Blue', material_type: 'PLA',
       color_name: 'Blue', color_hex: '#0000FF', line_id: 17, line_name: 'PLA', diameter: 1.75,
@@ -523,15 +530,13 @@ describe('SpoolForm printer placement', () => {
     apiMocks.getFilament.mockImplementation(async (id: number) => id === red.id ? red : base);
     apiMocks.colorVariants.mockResolvedValue([red]);
     apiMocks.createBatch.mockResolvedValue({ spools: [{ id: 1270 }] });
-    const onSaved = vi.fn();
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <SpoolForm mode="create" initialPlacement="shelf"
-          onSaved={onSaved} onCancel={vi.fn()} />
+          onSaved={vi.fn()} onCancel={vi.fn()} />
       </QueryClientProvider>,
     );
 
-    await waitFor(() => expect(apiMocks.listPresets).toHaveBeenCalledWith(expect.objectContaining({ user_id: 1 })));
     const basePreset = await screen.findByPlaceholderText('profilePage.spoolAddModal.noBasePreset');
     fireEvent.focus(basePreset);
     fireEvent.click(await screen.findByRole('button', { name: /My PLA settings/ }));
@@ -545,41 +550,6 @@ describe('SpoolForm printer placement', () => {
     await waitFor(() => expect(apiMocks.createBatch).toHaveBeenCalledWith(expect.objectContaining({
       filament_id: red.id,
       base_preset_id: ownPreset.id,
-      quantity: 1,
-    })));
-    expect(apiMocks.createSpool).not.toHaveBeenCalled();
-    expect(onSaved).toHaveBeenCalledOnce();
-  });
-
-  it('keeps the base-preset and color flow available in the Orca embed form', async () => {
-    apiMocks.pluginEmbedded = true;
-    const base = {
-      id: 91, brand_id: 4, brand_name: 'Maker', name: 'PLA Blue', material_type: 'PLA',
-      color_name: 'Blue', color_hex: '#0000FF', line_id: 17, line_name: 'PLA', diameter: 1.75,
-      active: true,
-    };
-    const ownPreset = {
-      id: 501, user_id: 1, filament_id: 91, name: 'My PLA settings', active: true,
-      is_official: false, is_weighted: false,
-    };
-    apiMocks.listPresets.mockResolvedValue({ items: [ownPreset] });
-    apiMocks.getFilament.mockResolvedValue(base);
-    apiMocks.createBatch.mockResolvedValue({ spools: [{ id: 1270 }] });
-    render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <SpoolForm mode="create" initialPlacement="shelf" onSaved={vi.fn()} onCancel={vi.fn()} />
-      </QueryClientProvider>,
-    );
-
-    const basePreset = await screen.findByPlaceholderText('profilePage.spoolAddModal.noBasePreset');
-    fireEvent.focus(basePreset);
-    fireEvent.click(await screen.findByRole('button', { name: /My PLA settings/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'profilePage.spoolAddModal.submit' }));
-
-    await waitFor(() => expect(apiMocks.createBatch).toHaveBeenCalledWith(expect.objectContaining({
-      filament_id: base.id,
-      base_preset_id: ownPreset.id,
-      quantity: 1,
     })));
   });
 

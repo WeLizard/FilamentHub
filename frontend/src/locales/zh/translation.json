@@ -4774,7 +4774,7 @@
       "draftPreset": "草稿",
       "spoolColor": "此线轴的颜色",
       "addColor": "向目录添加颜色",
-      "basePresetPrivacy": "系统会为此颜色创建个人预设，不会自动发布或发送到 Orca。",
+      "basePresetPrivacy": "同色线盘直接使用所选预设。其他颜色使用对应的颜色版本。如果还没有对应版本，系统会将其保存为个人草稿。",
       "colorsLoadError": "无法加载该材料系列的颜色。",
       "catalogChange": "更改",
       "catalogCreate": "将耗材添加到目录",
