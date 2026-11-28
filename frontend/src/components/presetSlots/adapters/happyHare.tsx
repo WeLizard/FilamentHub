@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { recoverMoonrakerUsageLink } from '../../../utils/pluginBridge';
 import {
   AlertTriangle,
   Check,
@@ -327,38 +326,7 @@ function HappyHareRefreshAction({
 }
 function HappyHareSetup(context: AdapterViewContext) {
   const { t } = useTranslation();
-  const recoveryAttempted = useRef<string | null>(null);
   const pluginAvailable = useHappyHarePlugin();
-  useEffect(() => {
-    const recovery = context.recovery;
-    const connector = recovery?.connector;
-    if (!recovery || !connector || connector.transport !== 'orca_plugin_lan'
-      || connector.material_system_id !== context.system.id
-      || !['legacy', 'happy_hare'].includes(connector.provider)) return;
-    const key = `${connector.id}:${recovery.code}`;
-    if (recoveryAttempted.current === key) return;
-    recoveryAttempted.current = key;
-    if (Date.parse(recovery.expiresAt) <= Date.now()) {
-      toast.error(t('connections.recoveryExpired'));
-      context.onRecoveryConsumed?.(connector.id, recovery.code);
-      return;
-    }
-    void recoverMoonrakerUsageLink({
-      recoveryCode: recovery.code,
-      physicalPrinterId: context.printer.id,
-      materialSystemId: context.system.id,
-      provider: connector.provider as 'legacy' | 'happy_hare',
-    }).then((result) => {
-      if (result.ok) toast.success(t('connections.recoverySucceeded'));
-      else toast.error(t(`connections.recoveryResult.${result.code ?? 'failed'}`, {
-        defaultValue: t('connections.recoveryFailed'),
-      }));
-      context.onRecoveryConsumed?.(connector.id, recovery.code);
-    }).catch(() => {
-      toast.error(t('connections.recoveryFailed'));
-      context.onRecoveryConsumed?.(connector.id, recovery.code);
-    });
-  }, [context.printer.id, context.recovery, context.system.id, t]);
   const needsLegacyPairing = pluginAvailable === false && !context.printer.printer_hostname;
   return (
     <>

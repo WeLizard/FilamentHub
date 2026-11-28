@@ -8,7 +8,12 @@ import { toast } from '../Toast';
 import { translateApiError } from '../../utils/translateApiError';
 import { connectorChannel, formatLastSeen, systemContactChannels } from '../../utils/deviceLink';
 import type { ContactChannel } from '../../utils/deviceLink';
-import { isPluginEmbed, requestPluginCapabilities, subscribeToPluginCapabilities } from '../../utils/pluginBridge';
+import {
+  isPluginEmbed,
+  recoverMoonrakerUsageLink,
+  requestPluginCapabilities,
+  subscribeToPluginCapabilities,
+} from '../../utils/pluginBridge';
 import type { PhysicalPrinterConnector } from '../../api/client';
 
 const TONE: Record<ContactChannel['state'], string> = {
@@ -79,7 +84,26 @@ export function ConnectionsList({ printer, systemId, onRecovery }: {
       const result = await printerBridgeAPI.recoverConnector(connector.id);
       const value = { connector, code: result.recovery_code, expiresAt: result.expires_at };
       setRecovery({ connectorId: connector.id, code: value.code, expiresAt: value.expiresAt });
-      onRecovery?.(value);
+      if (connector.transport !== 'orca_plugin_lan'
+        || (connector.provider !== 'legacy' && connector.provider !== 'happy_hare')) {
+        onRecovery?.(value);
+        return;
+      }
+      if (Date.parse(value.expiresAt) <= Date.now()) {
+        toast.error(t('connections.recoveryExpired'));
+        return;
+      }
+      const restored = await recoverMoonrakerUsageLink({
+        recoveryCode: value.code,
+        physicalPrinterId: printer.id,
+        materialSystemId: systemId,
+        provider: connector.provider,
+      }).catch(() => null);
+      if (!restored) toast.error(t('connections.recoveryFailed'));
+      else if (restored.ok) toast.success(t('connections.recoverySucceeded'));
+      else toast.error(t(`connections.recoveryResult.${restored.code ?? 'failed'}`, {
+        defaultValue: t('connections.recoveryFailed'),
+      }));
     } catch (err: unknown) {
       toast.error(translateApiError(t, apiErrorDetail(err), t('common.error')));
     } finally {
@@ -103,7 +127,7 @@ export function ConnectionsList({ printer, systemId, onRecovery }: {
               const isOrca = connector.transport === 'orca_plugin_lan';
               const allowed = connector.transport === 'edge_agent'
                 || (connector.transport === 'bridge_https' && connector.provider === 'octoprint')
-                || (isOrca && embedded && recoveryCapability);
+                || (isOrca && embedded && recoveryCapability && Boolean(connector.source_instance_id));
               if (!allowed) return null;
               return <>
                 <button type="button" onClick={() => void recover(connector)} disabled={recoveringId !== null}
