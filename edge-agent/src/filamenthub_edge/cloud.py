@@ -55,6 +55,7 @@ class FilamentHubCloud:
         previous_material_system_id: int | None,
     ) -> PairingResult:
         recovering = pairing_code.strip().upper().startswith("FHR-")
+        payload: dict[str, str | int | list[str] | None]
         if recovering:
             payload = {
                 "recovery_code": pairing_code.strip().upper(),
@@ -97,29 +98,34 @@ class FilamentHubCloud:
             or system_id < 1
         ):
             raise HttpRequestError("FilamentHub pairing response is invalid")
-        canonical_source = decoded.get("source_instance_id") if recovering else None
-        snapshot_sequence = decoded.get("last_snapshot_sequence") if recovering else 0
-        usage_sequence = decoded.get("last_usage_batch_sequence") if recovering else 0
-        if recovering and (
-            decoded.get("provider") != provider
-            or decoded.get("transport") != "edge_agent"
-            or decoded.get("node_instance_id") != node_instance_id
-            or not isinstance(canonical_source, str)
-            or not 16 <= len(canonical_source) <= 100
-            or type(snapshot_sequence) is not int
-            or not 0 <= snapshot_sequence <= MAX_SNAPSHOT_SEQUENCE
-            or type(usage_sequence) is not int
-            or not 0 <= usage_sequence <= MAX_SNAPSHOT_SEQUENCE
-            or (
-                previous_physical_printer_id is not None
-                and (
-                    printer_id != previous_physical_printer_id
-                    or system_id != previous_material_system_id
-                    or canonical_source != instance_id
+        if recovering:
+            canonical_source = decoded.get("source_instance_id")
+            snapshot_sequence = decoded.get("last_snapshot_sequence")
+            usage_sequence = decoded.get("last_usage_batch_sequence")
+            if (
+                decoded.get("provider") != provider
+                or decoded.get("transport") != "edge_agent"
+                or decoded.get("node_instance_id") != node_instance_id
+                or not isinstance(canonical_source, str)
+                or not 16 <= len(canonical_source) <= 100
+                or type(snapshot_sequence) is not int
+                or not 0 <= snapshot_sequence <= MAX_SNAPSHOT_SEQUENCE
+                or type(usage_sequence) is not int
+                or not 0 <= usage_sequence <= MAX_SNAPSHOT_SEQUENCE
+                or (
+                    previous_physical_printer_id is not None
+                    and (
+                        printer_id != previous_physical_printer_id
+                        or system_id != previous_material_system_id
+                        or canonical_source != instance_id
+                    )
                 )
-            )
-        ):
-            raise HttpRequestError("FilamentHub recovery response is invalid")
+            ):
+                raise HttpRequestError("FilamentHub recovery response is invalid")
+        else:
+            canonical_source = None
+            snapshot_sequence = 0
+            usage_sequence = 0
         return PairingResult(
             token,
             printer_id,

@@ -51,16 +51,16 @@ class NormalizeOriginTest(unittest.TestCase):
             "last_snapshot_sequence": 43,
             "last_usage_batch_sequence": 11,
         }
-        settings = dict(
-            pairing_code=code,
-            provider="bambu",
-            instance_id="existing-source-1",
-            node_instance_id="existing-node-001",
-            version="0.1.0",
-            capabilities=["read"],
-            previous_physical_printer_id=10,
-            previous_material_system_id=20,
-        )
+        settings = {
+            "pairing_code": code,
+            "provider": "bambu",
+            "instance_id": "existing-source-1",
+            "node_instance_id": "existing-node-001",
+            "version": "0.1.0",
+            "capabilities": ["read"],
+            "previous_physical_printer_id": 10,
+            "previous_material_system_id": 20,
+        }
 
         with patch.object(cloud.http, "request", return_value=(200, response, {})) as request:
             recovered = cloud.pair(**settings)

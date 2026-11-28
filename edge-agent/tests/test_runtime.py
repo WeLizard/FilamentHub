@@ -463,7 +463,10 @@ class EdgeRuntimeTest(unittest.TestCase):
                 runtime.run_cycle()
 
                 restored = store.load()
-                self.assertEqual(cloud.pair_payloads[0]["previous_physical_printer_id"], previous_printer_id)
+                self.assertEqual(
+                    cloud.pair_payloads[0]["previous_physical_printer_id"],
+                    previous_printer_id,
+                )
                 self.assertEqual(restored.instance_id, "canonical-source")
                 self.assertEqual([snapshot["sequence"] for snapshot in cloud.uploads], [44])
                 self.assertEqual(cloud.uploads[0]["source_instance_id"], "canonical-source")
