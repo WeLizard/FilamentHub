@@ -12,6 +12,15 @@ export type MaterialSlotObservationState = 'none' | 'unknown' | 'empty' | 'loade
 
 export const MATERIAL_SLOT_OBSERVATION_FRESH_MS = 5 * 60_000;
 
+export function presentSlotTagObservation(slot: MaterialSlot | undefined, now: number) {
+  const observation = slot?.observation;
+  if (!slot?.active || slot.kind === 'external' || slot.kind === 'bypass' || slot.displayed === false
+    || slot.source_conflict || !observation?.tag_uid || observation.present !== true) return null;
+  const receivedAt = Date.parse(observation.received_at);
+  const age = now - receivedAt;
+  return age >= -60_000 && age <= MATERIAL_SLOT_OBSERVATION_FRESH_MS ? observation : null;
+}
+
 export interface MaterialSlotComparison {
   desiredPresetId: number | null;
   desiredSpoolId: number | null;

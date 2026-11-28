@@ -3,7 +3,7 @@ import { AlertTriangle, CheckCircle2, Radio } from 'lucide-react';
 import type { GateState, MaterialSlot, UserSpool } from '../../api/client';
 import type { Preset } from '../../types/api';
 import { isUnidentifiedHHFilament } from '../../utils/hhGateState';
-import { compareMaterialSlot } from '../../utils/materialSlotComparison';
+import { compareMaterialSlot, presentSlotTagObservation } from '../../utils/materialSlotComparison';
 import { formatLastSeen, useNow } from '../../utils/deviceLink';
 import { NozzleRequirementBadge } from '../NozzleRequirementBadge';
 
@@ -15,6 +15,7 @@ interface GateMapGridProps {
   spools: UserSpool[];
   nozzleHrc?: number | null;
   onGateClick: (gate: GateState | null, slot: MaterialSlot) => void;
+  onLinkSpool?: (slot: MaterialSlot, uid: string, label: string) => void;
 }
 
 function SpoolIcon({
@@ -147,6 +148,7 @@ export function GateMapGrid({
   spools,
   nozzleHrc = null,
   onGateClick,
+  onLinkSpool,
 }: GateMapGridProps) {
   const { t, i18n } = useTranslation();
   const now = useNow();
@@ -218,18 +220,22 @@ export function GateMapGrid({
           ? slot.observation
           : null;
 
-        return (
+        const tag = provider === 'bambu' && onLinkSpool ? presentSlotTagObservation(slot, now) : null;
+        const linkUid = tag?.tag_match_status === 'unlinked' ? tag.tag_uid : null;
+        const startColumn = index === sortedSlots.length - lastRowCount && lastRowCount > 0
+          ? { gridColumnStart: centeredLastRowStart }
+          : undefined;
+        const card = (
           <button
             key={slot.id}
             type="button"
             onClick={() => onGateClick(gate, slot)}
             title={slotLabel}
             aria-label={slotLabel}
-            style={index === sortedSlots.length - lastRowCount && lastRowCount > 0
-              ? { gridColumnStart: centeredLastRowStart }
-              : undefined}
+            style={linkUid ? undefined : startColumn}
             className={[
-              '@container group relative flex h-full min-w-0 flex-col items-center gap-1 overflow-hidden rounded-xl border p-1.5 text-center transition',
+              '@container group relative flex min-w-0 flex-col items-center gap-1 overflow-hidden rounded-xl border p-1.5 text-center transition',
+              linkUid ? 'flex-1' : 'h-full',
               'hover:border-purple-500/50 hover:bg-purple-500/8 focus:outline-none focus:ring-2 focus:ring-purple-500/40',
               hasContent
                 ? 'border-purple-500/25 bg-purple-500/[0.04]'
@@ -401,6 +407,19 @@ export function GateMapGrid({
             )}
 
           </button>
+        );
+        if (!linkUid || !onLinkSpool) return card;
+        return (
+          <div key={slot.id} style={startColumn} className="flex min-w-0 flex-col items-stretch gap-1">
+            {card}
+            <button
+              type="button"
+              onClick={() => onLinkSpool(slot, linkUid, displaySlotLabel)}
+              className="min-h-8 self-center rounded-md border border-violet-400/30 px-1.5 py-1 text-[10px] leading-tight text-violet-200 hover:bg-violet-500/15 focus-visible:ring-2 focus-visible:ring-violet-400"
+            >
+              {t('spoolTags.linkSlot')}
+            </button>
+          </div>
         );
         })}
       </div>

@@ -131,6 +131,7 @@ import {
 import { AchievementShowcase } from '../components/AchievementShowcase';
 import { GuidedEmptyState } from '../components/GuidedEmptyState';
 import { PresetSlotsPanel, type SlotSpoolRequest } from '../components/presetSlots/PresetSlotsPanel';
+import { linkSlotTag, SlotTagChanged, verifySlotTagForNewSpool, type SlotTagTarget } from '../components/presetSlots/slotTagBinding';
 import { ViewModeToggle } from '../components/ViewModeToggle';
 import type { ViewMode } from '../components/ViewModeToggle';
 import { useStoredUiChoice } from '../hooks/useStoredUiChoice';
@@ -2638,7 +2639,9 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
   // its embedded browser may not expose the camera at all.
   const pluginEmbedded = isPluginEmbed();
   const cameraScanAvailable = !pluginEmbedded;
-  const useCatalogPicker = mode === 'create' && !pluginEmbedded;
+  const slotTag = mode === 'create' ? initialSlot?.tag : undefined;
+  const useCatalogPicker = mode === 'create' && (!pluginEmbedded || !!slotTag);
+  const slotTagAttemptKey = `ams-spool:${user?.id}:${slotTag?.slotId}`;
   const [isMaterialFormOpen, setIsMaterialFormOpen] = useState(false);
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
@@ -2660,7 +2663,7 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
     queryKey: ['spools', 'batch-limit'],
     queryFn: spoolsAPI.batchLimit,
     staleTime: 10 * 60_000,
-    enabled: mode === 'create',
+    enabled: mode === 'create' && !slotTag,
   });
   const batchLimit = batchLimitQuery.data?.limit ?? DEFAULT_SPOOL_BATCH_LIMIT;
   const [lotNr, setLotNr] = useState<string>(spool?.lot_nr ?? '');
@@ -3145,8 +3148,27 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
     setQrSuccess(t('profilePage.spoolAddModal.scanQrSuccess'));
   };
 
+  const finishAmsSpoolLink = async (target: SlotTagTarget, spoolId: number) => {
+    setErrorText(null);
+    try {
+      await linkSlotTag(target, spoolId);
+      clearIdempotencyAttempt(slotTagAttemptKey);
+      void queryClient.invalidateQueries({ queryKey: ['spool-tags'] });
+      toast.success(t('spoolTags.linked'));
+      onSaved();
+    } catch (error) {
+      const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+      setErrorText(error instanceof SlotTagChanged
+        ? t('spoolTags.slotChanged')
+        : translateApiError(t, detail, t('spoolTags.error')));
+    } finally {
+      void queryClient.invalidateQueries({ queryKey: ['physical-printers'] });
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     if (useCatalogPicker && !selectedFilament) {
       setErrorText(t('profilePage.spoolAddModal.catalogRequired'));
       return;
@@ -3177,7 +3199,7 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
       setErrorText(t('profilePage.spoolActions.emptyOnCreate'));
       return;
     }
-    const parsedQuantity = mode === 'create' ? Number(quantity) : 1;
+    const parsedQuantity = mode === 'create' && !slotTag ? Number(quantity) : 1;
     if (!Number.isInteger(parsedQuantity) || parsedQuantity < 1 || parsedQuantity > batchLimit) {
       setErrorText(t('profilePage.spoolAddModal.invalidQuantity', { max: batchLimit }));
       return;
@@ -3225,6 +3247,19 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
           lot_nr: lotNr || null,
           comment: comment || null,
         };
+        if (slotTag) {
+          await verifySlotTagForNewSpool(slotTag);
+          const batch = { ...payload, state: 'shelf' as const, quantity: 1, price_mode: 'per_spool' as const };
+          const result = await spoolsAPI.createBatch({
+            ...batch,
+            idempotency_key: idempotencyKeyForAttempt(slotTagAttemptKey, 'ams-spool', { batch, uid: slotTag.uid }),
+          });
+          const newSpool = result.spools[0];
+          setCreatedSpool(newSpool);
+          void queryClient.invalidateQueries({ queryKey: ['user-spools'] });
+          await finishAmsSpoolLink(slotTag, newSpool.id);
+          return;
+        }
         if (parsedQuantity > 1) {
           const batch = {
             ...payload,
@@ -3273,7 +3308,9 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
         }
       }
     } catch (error: any) {
-      setErrorText(translateApiError(t, error?.response?.data?.detail));
+      setErrorText(error instanceof SlotTagChanged
+        ? t('spoolTags.slotChanged')
+        : translateApiError(t, error?.response?.data?.detail));
     } finally {
       setSaving(false);
     }
@@ -3327,6 +3364,30 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
   // A spool added for a slot is meant for that slot: assigning is the main action.
   const gatePrimaryCls = 'px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium transition-colors disabled:opacity-50';
   const gateSecondaryCls = 'px-4 py-2 rounded-lg border border-white/20 text-gray-200 text-sm font-medium hover:bg-white/10 disabled:opacity-50 transition-colors';
+  if (slotTag && createdSpool) {
+    return (
+      <div className="glass-panel mx-auto max-w-2xl space-y-3 rounded-2xl border border-white/20 p-5">
+        <h3 className="font-semibold text-white">{t('profilePage.spoolGateStep.title')}</h3>
+        <p className="text-sm text-gray-300">{t('spoolTags.spoolCreated')}</p>
+        {errorText && <p role="alert" className="text-sm text-red-300">{errorText}</p>}
+        <div className="flex flex-wrap gap-2">
+          <button type="button" disabled={saving} className={gatePrimaryCls} onClick={async () => {
+            setSaving(true);
+            try {
+              await finishAmsSpoolLink(slotTag, createdSpool.id);
+            } finally {
+              setSaving(false);
+            }
+          }}>
+            {t('spoolTags.linkSlot')}
+          </button>
+          <button type="button" disabled={saving} className={gateSecondaryCls} onClick={onSaved}>
+            {t('common.close')}
+          </button>
+        </div>
+      </div>
+    );
+  }
   if (gateStep && createdSpool) {
     const selectedTarget = feedTargets.find((item) => item.key === selectedTargetKey);
     const selectedTargetSlot = selectedTarget?.slots.find(
@@ -3494,7 +3555,7 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
           <span className={`${labelCls} mb-0`}>
             {t(useCatalogPicker ? 'profilePage.spoolAddModal.catalogLabel' : 'profilePage.spoolAddModal.filamentLabel')}
           </span>
-          <div className="flex flex-wrap items-center justify-end gap-2">
+          {!slotTag && <div className="flex flex-wrap items-center justify-end gap-2">
             {mode === 'create' && edgeStation.supported && (
               <button
                 type="button"
@@ -3514,7 +3575,7 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
               <QrCode className="w-3.5 h-3.5" />
               <span>{t('profilePage.spoolAddModal.scanQr')}</span>
             </button>
-          </div>
+          </div>}
         </div>
 
         {edgeStation.status === 'connecting' && (
@@ -3734,7 +3795,7 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
         )}
 
         <div className={mode === 'create' ? 'flex flex-wrap items-end gap-3' : ''}>
-          {mode === 'create' && (
+          {mode === 'create' && !slotTag && (
             <div className="w-28">
               <label className={labelCls}>{t('profilePage.spoolAddModal.quantity')}</label>
               <input type="number" min="1" max={batchLimit} step="1" value={quantity}

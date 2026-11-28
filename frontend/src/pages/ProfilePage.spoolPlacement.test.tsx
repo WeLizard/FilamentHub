@@ -15,9 +15,11 @@ const apiMocks = vi.hoisted(() => ({
   getFilament: vi.fn(),
   listFilaments: vi.fn(),
   listPrinters: vi.fn(),
+  getPrinter: vi.fn(),
   toastSuccess: vi.fn(),
   identifyTag: vi.fn(),
   linkTag: vi.fn(),
+  resolveTag: vi.fn(),
   scanQr: vi.fn(),
   issueQr: vi.fn(),
   currency: 'RUB',
@@ -60,6 +62,7 @@ vi.mock('../api/client', async (importOriginal) => {
     physicalPrintersAPI: {
       ...original.physicalPrintersAPI,
       list: apiMocks.listPrinters,
+      get: apiMocks.getPrinter,
     },
     filamentsAPI: {
       ...original.filamentsAPI,
@@ -70,6 +73,7 @@ vi.mock('../api/client', async (importOriginal) => {
       ...original.spoolTagsAPI,
       identify: apiMocks.identifyTag,
       link: apiMocks.linkTag,
+      resolve: apiMocks.resolveTag,
     },
     qrAPI: {
       ...original.qrAPI,
@@ -585,6 +589,49 @@ describe('SpoolForm with an FH Edge tag station', () => {
       format: 'ntag215',
     });
     expect(apiMocks.issueQr).toHaveBeenCalledWith(1270);
+  });
+
+  it('retries the AMS tag link on the created spool without another create or an assignment', async () => {
+    const uid = 'DEADBEEF0123456789';
+    const slot = {
+      id: 31, active: true, kind: 'slot',
+      observation: { present: true, received_at: new Date().toISOString(), tag_uid: uid, tag_match_status: 'unlinked' },
+    };
+    apiMocks.getPrinter.mockResolvedValue({ material_systems: [{ id: 21, provider: 'bambu', active: true, slots: [slot] }] });
+    apiMocks.resolveTag.mockResolvedValue({ status: 'unlinked' });
+    apiMocks.createBatch.mockResolvedValue({ spools: [{ id: 1270 }] });
+    apiMocks.linkTag.mockRejectedValueOnce(new Error('link response failed')).mockResolvedValueOnce({});
+    const onSaved = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <SpoolForm mode="create" initialFilamentId={91} initialPlacement="shelf"
+          initialSlot={{ search: 'PLA', targetKey: '11:21', slotId: 31,
+            tag: { printerId: 11, materialSystemId: 21, slotId: 31, uid } }}
+          onSaved={onSaved} onCancel={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    await screen.findByText('Stock PLA');
+    expect(screen.queryByText('profilePage.spoolAddModal.quantity')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'profilePage.spoolAddModal.submit' }));
+    await screen.findByRole('alert');
+    expect(screen.getByText('spoolTags.spoolCreated')).toBeInTheDocument();
+    expect(apiMocks.createBatch).toHaveBeenCalledWith(expect.objectContaining({ filament_id: 91, quantity: 1 }));
+    expect(onSaved).not.toHaveBeenCalled();
+
+    apiMocks.getPrinter.mockResolvedValueOnce({
+      material_systems: [{ id: 21, provider: 'bambu', active: true,
+        slots: [{ ...slot, observation: { ...slot.observation, tag_uid: 'FEED1234' } }] }],
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'spoolTags.linkSlot' }));
+    expect(await screen.findByText('spoolTags.slotChanged')).toBeInTheDocument();
+    expect(apiMocks.linkTag).toHaveBeenCalledOnce();
+
+    fireEvent.click(screen.getByRole('button', { name: 'spoolTags.linkSlot' }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+    expect(apiMocks.linkTag).toHaveBeenNthCalledWith(1, 1270, { uid, technology: 'unknown', format: undefined });
+    expect(apiMocks.linkTag).toHaveBeenNthCalledWith(2, 1270, { uid, technology: 'unknown', format: undefined });
+    expect(apiMocks.createBatch).toHaveBeenCalledOnce();
+    expect(apiMocks.assignMaterialSlot).not.toHaveBeenCalled();
   });
 
   it('links a tag with another address without rewriting it', async () => {

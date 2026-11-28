@@ -8,6 +8,7 @@ const FRESH_SOURCE_TS = new Date().toISOString();
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string) => key,
+    i18n: { language: 'en' },
   }),
 }));
 
@@ -396,13 +397,16 @@ describe('GateMapGrid material slots', () => {
       },
     };
 
-    render(
+    const onLinkSpool = vi.fn();
+    const onGateClick = vi.fn();
+    const view = render(
       <GateMapGrid
         slots={[slot]}
         gates={[]}
         presets={{}}
         spools={[]}
-        onGateClick={vi.fn()}
+        onGateClick={onGateClick}
+        onLinkSpool={onLinkSpool}
       />,
     );
 
@@ -411,6 +415,21 @@ describe('GateMapGrid material slots', () => {
       'DEADBEEF',
     );
     expect(slot.assignment).toBeNull();
+    expect(screen.queryByRole('button', { name: 'spoolTags.linkSlot' })).not.toBeInTheDocument();
+
+    const bambuSlot = { ...slot, label: 'AMS 1 · 1', kind: 'slot' };
+    view.rerender(<GateMapGrid provider="bambu" slots={[bambuSlot]} gates={[]} presets={{}}
+      spools={[]} onGateClick={onGateClick} onLinkSpool={onLinkSpool} />);
+    fireEvent.click(screen.getByRole('button', { name: 'spoolTags.linkSlot' }));
+    expect(onLinkSpool).toHaveBeenCalledWith(bambuSlot, 'DEADBEEF', '1');
+    expect(onGateClick).not.toHaveBeenCalled();
+
+    const oldSlot = { ...bambuSlot, observation: {
+      ...bambuSlot.observation!, received_at: '2025-01-01T00:00:00Z',
+    } };
+    view.rerender(<GateMapGrid provider="bambu" slots={[oldSlot]} gates={[]} presets={{}}
+      spools={[]} onGateClick={onGateClick} onLinkSpool={onLinkSpool} />);
+    expect(screen.queryByRole('button', { name: 'spoolTags.linkSlot' })).not.toBeInTheDocument();
   });
 
   it('shows a printer-reported empty state without hiding the desired spool', () => {

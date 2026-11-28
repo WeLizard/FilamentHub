@@ -10018,6 +10018,10 @@
     "unlink": "解除标签绑定",
     "linked": "标签已绑定",
     "unlinked": "标签已解除绑定",
+    "linkSlot": "绑定料卷",
+    "chooseSpool": "选择你的料卷",
+    "slotChanged": "此槽位已不再报告这枚未绑定的标签。请检查槽位后重试。",
+    "spoolCreated": "料卷已加入库存。绑定标签即可完成。",
     "error": "无法更新标签绑定",
     "observation": {
       "matched": "标签已识别",

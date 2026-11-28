@@ -10042,6 +10042,10 @@
     "unlink": "Unlink tag",
     "linked": "Tag linked",
     "unlinked": "Tag unlinked",
+    "linkSlot": "Link spool",
+    "chooseSpool": "Choose your spool",
+    "slotChanged": "The slot no longer reports this tag as unlinked. Check the slot and try again.",
+    "spoolCreated": "The spool is on your shelf. Link the tag to finish.",
     "error": "Could not update the tag binding",
     "observation": {
       "matched": "Tag matched",

@@ -19,6 +19,8 @@ import { GateMapGrid } from './GateMapGrid';
 import { ConnectionsList } from './ConnectionsList';
 import { LinkInstructions } from './LinkInstructions';
 import { PresetAssignModal } from './PresetAssignModal';
+import { SlotTagLinkModal } from './SlotTagLinkModal';
+import type { SlotTagTarget } from './slotTagBinding';
 import { toast } from '../Toast';
 import { translateApiError } from '../../utils/translateApiError';
 import {
@@ -51,6 +53,7 @@ interface MaterialSystemSectionProps {
     printer: PhysicalPrinter,
     system: MaterialSystem,
   ) => void;
+  onLinkSpool: (slot: MaterialSlot, uid: string, label: string) => void;
 }
 
 // Names we generate ourselves are placeholders, not something a person typed.
@@ -95,7 +98,7 @@ function materialSlotGateState(slot: MaterialSlot): GateState | null {
 
 
 
-function MaterialSystemSection({ printer, system, presetsSeedMap, spools, spoolCompatBaseUrl, printerProfileName = null, nozzleHrc = null, onGateClick }: MaterialSystemSectionProps) {
+function MaterialSystemSection({ printer, system, presetsSeedMap, spools, spoolCompatBaseUrl, printerProfileName = null, nozzleHrc = null, onGateClick, onLinkSpool }: MaterialSystemSectionProps) {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -577,6 +580,7 @@ function MaterialSystemSection({ printer, system, presetsSeedMap, spools, spoolC
           spools={spools}
           nozzleHrc={nozzleHrc}
           onGateClick={(gate, slot) => onGateClick(gate, slot, printer, system)}
+          onLinkSpool={onLinkSpool}
         />
       )}
     </div>
@@ -588,6 +592,7 @@ export interface SlotSpoolRequest {
   search: string;
   targetKey: string;
   slotId: number;
+  tag?: SlotTagTarget;
 }
 
 interface PresetSlotsPanelProps {
@@ -615,6 +620,11 @@ export function PresetSlotsPanel({
     printer: PhysicalPrinter | null;
     system: MaterialSystem | null;
   }>({ open: false, gate: null, slot: null, printer: null, system: null });
+  const [tagLink, setTagLink] = useState<{
+    target: SlotTagTarget;
+    search: string;
+    slotLabel: string;
+  } | null>(null);
   const [addingSystem, setAddingSystem] = useState(false);
 
   const { data: physicalPrinters = [], isLoading: loadingPrinters } = useQuery({
@@ -779,12 +789,36 @@ export function PresetSlotsPanel({
                     .join(', ') || null}
                   nozzleHrc={nozzleHrcByPrinterId.get(printer.id) ?? null}
                   onGateClick={handleGateClick}
+                  onLinkSpool={(slot, uid, label) => setTagLink({
+                    target: { printerId: printer.id, materialSystemId: system.id, slotId: slot.id, uid },
+                    slotLabel: `${printer.name} · ${label}`,
+                    search: slot.observation?.material ?? '',
+                  })}
                 />
               </div>
             );
           })}
         </div>
       </div>
+
+      {tagLink && (
+        <SlotTagLinkModal
+          target={tagLink.target}
+          spools={spools}
+          slotLabel={tagLink.slotLabel}
+          onClose={() => setTagLink(null)}
+          onCreate={onCreateSpoolForSlot && (() => {
+            const { target, search } = tagLink;
+            setTagLink(null);
+            onCreateSpoolForSlot({
+              search,
+              targetKey: `${target.printerId}:${target.materialSystemId}`,
+              slotId: target.slotId,
+              tag: target,
+            });
+          })}
+        />
+      )}
 
       {modalState.printer && modalState.system && modalState.slot && (
         <PresetAssignModal
