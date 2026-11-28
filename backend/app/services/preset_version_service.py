@@ -14,6 +14,7 @@ both create a "new" row when one should have squashed.
 import hashlib
 import json
 import logging
+from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
@@ -91,6 +92,30 @@ async def get_latest_version(db: AsyncSession, preset_id: int) -> PresetVersion 
         .limit(1)
     )
     return result.scalar_one_or_none()
+
+
+async def stage_created_preset(
+    db: AsyncSession,
+    *,
+    preset: Preset,
+    user_id: int,
+    printer_ids: Sequence[int] = (),
+    sync: bool = True,
+) -> None:
+    """Save the preset, its library entry and first version in the caller's transaction."""
+    from app.models.preset_printer import PresetPrinter
+    from app.models.printer import Printer
+    from app.models.user_saved_preset import UserSavedPreset
+    from app.services.preset_publication import apply_managed_orca_identity
+
+    db.add(preset)
+    await db.flush()
+    apply_managed_orca_identity(preset)
+    db.add(UserSavedPreset(user_id=user_id, preset_id=preset.id, sync=sync))
+    for index, printer_id in enumerate(printer_ids):
+        if await db.get(Printer, printer_id) is not None:
+            db.add(PresetPrinter(preset_id=preset.id, printer_id=printer_id, is_primary=index == 0))
+    await record_version(db, preset, source=PresetVersionSource.WEB_EDIT, user_id=user_id)
 
 
 async def _select_version_for_author(
@@ -187,7 +212,9 @@ async def record_version(
         latest_ts = latest.updated_at
         if latest_ts.tzinfo is None:
             latest_ts = latest_ts.replace(tzinfo=timezone.utc)
-        if datetime.now(timezone.utc) - latest_ts < window:
+        if datetime.now(timezone.utc) - latest_ts < window and await db.scalar(
+            select(Preset.id).where(Preset.derived_from_version_id == latest.id).limit(1)
+        ) is None:
             latest.snapshot_orcaslicer_settings = (
                 dict(preset.orcaslicer_settings) if preset.orcaslicer_settings else None
             )

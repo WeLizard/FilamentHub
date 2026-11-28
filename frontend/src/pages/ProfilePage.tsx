@@ -74,6 +74,7 @@ import type {
   SpoolUpdatePayload,
   SpoolCollection,
 } from '../api/client';
+import type { Filament, Preset } from '../types/api';
 import { SpoolIcon } from '../components/icons/SpoolIcon';
 import { NozzleRequirementBadge } from '../components/NozzleRequirementBadge';
 import { translateApiError } from '../utils/translateApiError';
@@ -152,11 +153,9 @@ import {
 import type {
   AchievementCode,
   AchievementOverview,
-  Preset,
   PresetDraftAnalysis,
   PrinterProfile,
   PrintProfile,
-  Filament,
 } from '../types/api';
 import { formatDate, formatDateTime as formatLocalDateTime } from '../utils/formatDate';
 
@@ -2643,6 +2642,17 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
   const useCatalogPicker = mode === 'create' && (!pluginEmbedded || !!slotTag);
   const slotTagAttemptKey = `ams-spool:${user?.id}:${slotTag?.slotId}`;
   const [isMaterialFormOpen, setIsMaterialFormOpen] = useState(false);
+  const [isAddingColor, setIsAddingColor] = useState(false);
+  const [baseFilamentId, setBaseFilamentId] = useState<number | null>(null);
+  const [basePresetId, setBasePresetId] = useState('');
+  const [colorVariantId, setColorVariantId] = useState('');
+  const basePresetRestoreRef = useRef<{
+    filamentId: string;
+    selectedMaterial: Filament | null;
+    baseFilamentId: number | null;
+    colorVariantId: string;
+    source: string;
+  } | null>(null);
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const [filamentId, setFilamentId] = useState<string>(spool?.filament_id ? String(spool.filament_id) : '');
@@ -2736,26 +2746,45 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
   );
   const priceCurrency = currencySymbol(priceCurrencyCode);
 
-  const { data: presetFilaments = [] } = useQuery({
+  const { data: userPresetData = { presets: [] as Preset[], filaments: [] as Filament[] } } = useQuery({
     queryKey: ['spool-form-user-preset-filaments', user?.id],
     queryFn: async () => {
-      const response = await presetsAPI.list({
+      const pageSize = 100;
+      const firstPage = await presetsAPI.list({
         active_only: false,
         page: 1,
-        size: 100,
+        size: pageSize,
         user_id: user?.id,
       });
+      const allPresets = [...firstPage.items];
+      const pageCount = Math.ceil((firstPage.total ?? firstPage.items.length) / pageSize);
+      for (let page = 2; page <= pageCount; page += 1) {
+        const nextPage = await presetsAPI.list({
+          active_only: false,
+          page,
+          size: pageSize,
+          user_id: user?.id,
+        });
+        allPresets.push(...nextPage.items);
+      }
       const uniqueIds = new Set<number>();
-      response.items.forEach((preset) => {
+      allPresets.forEach((preset) => {
         if (preset.filament_id) {
           uniqueIds.add(preset.filament_id);
         }
       });
-      return Promise.all(Array.from(uniqueIds, (filamentId) => filamentsAPI.get(filamentId)));
+      const filamentResults = await Promise.allSettled(
+        Array.from(uniqueIds, (filamentId) => filamentsAPI.get(filamentId)),
+      );
+      return {
+        presets: allPresets,
+        filaments: filamentResults.flatMap(result => result.status === 'fulfilled' ? [result.value] : []),
+      };
     },
     enabled: !!user?.id,
     staleTime: 60_000,
   });
+  const presetFilaments = userPresetData.filaments;
 
   const printersQuery = useQuery<PhysicalPrinter[]>({
     queryKey: ['physical-printers'],
@@ -2785,8 +2814,12 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
       return;
     }
     appliedInitialFilamentRef.current = initialFilament.id;
+    basePresetRestoreRef.current = null;
     setSelectedMaterial(initialFilament);
     setFilamentId(String(initialFilament.id));
+    setBaseFilamentId(initialFilament.id);
+    setColorVariantId(String(initialFilament.id));
+    setBasePresetId('');
     setSource(initialSource);
     if (!initialWeightEditedRef.current && initialFilament.spool_weight && initialFilament.spool_weight > 0) {
       setInitialWeight(String(initialFilament.spool_weight));
@@ -2836,19 +2869,104 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
     () => groupFilamentOptionsByBrand(filamentOptions, t('profilePage.spoolAddModal.otherBrand')),
     [filamentOptions, t],
   );
-  const selectedFilament = filamentOptions.find(item => String(item.id) === filamentId);
+  const basePresets = userPresetData.presets.filter((preset: Preset) =>
+    preset.filament_id !== null
+      && !preset.is_official
+      && !preset.is_weighted,
+  );
+  const selectedBasePreset = basePresets.find((preset: Preset) => String(preset.id) === basePresetId);
+  const selectedBaseFilamentQuery = useQuery({
+    queryKey: ['spool-form-base-filament', selectedBasePreset?.filament_id],
+    queryFn: () => filamentsAPI.get(selectedBasePreset!.filament_id!),
+    enabled: mode === 'create'
+      && selectedBasePreset?.filament_id != null
+      && !presetFilaments.some((item) => item.id === selectedBasePreset.filament_id),
+    staleTime: 60_000,
+  });
+  const baseFilament = filamentOptions.find(item => item.id === baseFilamentId)
+    ?? selectedBaseFilamentQuery.data
+    ?? (selectedMaterial?.id === baseFilamentId ? selectedMaterial : null);
+  const colorMaterialDraft = useMemo(() => isAddingColor && baseFilament ? {
+    brandId: baseFilament.brand_id,
+    brandName: baseFilament.brand_name ?? undefined,
+    materialType: baseFilament.material_type,
+    name: baseFilament.line_name || baseFilament.name,
+    diameter: baseFilament.diameter,
+    lineId: baseFilament.line_id ?? undefined,
+    requireColor: true,
+  } : stationTagMaterialDraft, [baseFilament, isAddingColor, stationTagMaterialDraft]);
+  const colorVariantsQuery = useQuery({
+    queryKey: ['spool-form-color-variants', baseFilamentId],
+    queryFn: () => filamentsAPI.colorVariants(baseFilamentId!),
+    enabled: mode === 'create' && !!basePresetId && baseFilamentId !== null,
+    staleTime: 60_000,
+  });
+  const colorOptions = useMemo(() => {
+    if (!baseFilament) return [];
+    const byId = new Map<number, { id: number; name: string; color_name: string | null; color_hex: string | null }>();
+    byId.set(baseFilament.id, {
+      id: baseFilament.id,
+      name: baseFilament.name,
+      color_name: baseFilament.color_name,
+      color_hex: baseFilament.color_hex,
+    });
+    for (const variant of colorVariantsQuery.data ?? []) byId.set(variant.id, variant);
+    return [...byId.values()].map(variant => ({
+      value: String(variant.id),
+      label: [variant.color_name || variant.name, variant.color_hex].filter(Boolean).join(' · '),
+    }));
+  }, [baseFilament, colorVariantsQuery.data]);
+  const selectedTargetId = Number(colorVariantId || filamentId) || null;
+  const selectedTargetQuery = useQuery({
+    queryKey: ['spool-form-target-filament', selectedTargetId],
+    queryFn: () => filamentsAPI.get(selectedTargetId!),
+    enabled: mode === 'create' && !!selectedTargetId && selectedTargetId !== baseFilament?.id,
+    staleTime: 60_000,
+  });
+  const selectedFilament = selectedTargetQuery.data
+    ?? filamentOptions.find(item => String(item.id) === filamentId)
+    ?? (baseFilament?.id === selectedTargetId ? baseFilament : undefined);
   const packagingWeights = useMemo(
     () => singleSpoolWeights(selectedFilament?.packagings),
     [selectedFilament?.packagings],
   );
   const selectCatalogMaterial = (item: Filament | null) => {
+    basePresetRestoreRef.current = null;
     setSelectedMaterial(item);
     setFilamentId(item ? String(item.id) : '');
+    setBaseFilamentId(item?.id ?? null);
+    setBasePresetId('');
+    setColorVariantId(item ? String(item.id) : '');
+    setIsAddingColor(false);
     setSource('manual');
     setQrSuccess(null);
     setQrError(null);
     setErrorText(null);
     setIsMaterialFormOpen(false);
+  };
+
+  const selectAddedColorMaterial = (item: Filament) => {
+    setFilamentId(String(item.id));
+    setColorVariantId(String(item.id));
+    if (baseFilamentId !== null) {
+      void queryClient.invalidateQueries({ queryKey: ['spool-form-color-variants', baseFilamentId] });
+    }
+    setSource('manual');
+    setErrorText(null);
+    setIsAddingColor(false);
+    setIsMaterialFormOpen(false);
+  };
+
+  const clearBasePreset = () => {
+    const previous = basePresetRestoreRef.current;
+    if (!previous) return;
+    setBasePresetId('');
+    setBaseFilamentId(previous.baseFilamentId);
+    setColorVariantId(previous.colorVariantId);
+    setFilamentId(previous.filamentId);
+    setSelectedMaterial(previous.selectedMaterial);
+    setSource(previous.source);
+    basePresetRestoreRef.current = null;
   };
 
   useEffect(() => {
@@ -2949,6 +3067,7 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
       return;
     }
     setStationTag(tag);
+    clearBasePreset();
     const decoded = identity.decoded;
     if (identity.format && decoded) {
       setStationTagFacts({ format: identity.format, decoded, inCatalog: identity.filament_id != null });
@@ -2956,6 +3075,10 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
         const filament = await filamentsAPI.get(identity.filament_id);
         setSelectedMaterial(filament);
         setFilamentId(String(filament.id));
+        basePresetRestoreRef.current = null;
+        setBaseFilamentId(filament.id);
+        setBasePresetId('');
+        setColorVariantId(String(filament.id));
         setSource('catalog');
         if (!initialWeightEditedRef.current && filament.spool_weight && filament.spool_weight > 0) {
           setInitialWeight(String(filament.spool_weight));
@@ -3138,6 +3261,10 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
     const filament = qrScanResult.filament;
     setSelectedMaterial(filament);
     setFilamentId(String(filament.id));
+    basePresetRestoreRef.current = null;
+    setBaseFilamentId(filament.id);
+    setBasePresetId('');
+    setColorVariantId(String(filament.id));
     setSource('qr');
     if (filament.spool_weight && filament.spool_weight > 0) {
       setInitialWeight(String(filament.spool_weight));
@@ -3170,6 +3297,10 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
     e.preventDefault();
     if (saving) return;
     if (useCatalogPicker && !selectedFilament) {
+      setErrorText(t('profilePage.spoolAddModal.catalogRequired'));
+      return;
+    }
+    if (basePresetId && !selectedFilament) {
       setErrorText(t('profilePage.spoolAddModal.catalogRequired'));
       return;
     }
@@ -3249,7 +3380,13 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
         };
         if (slotTag) {
           await verifySlotTagForNewSpool(slotTag);
-          const batch = { ...payload, state: 'shelf' as const, quantity: 1, price_mode: 'per_spool' as const };
+            const batch = {
+              ...payload,
+              ...(basePresetId ? { base_preset_id: Number(basePresetId) } : {}),
+              state: 'shelf' as const,
+              quantity: 1,
+              price_mode: 'per_spool' as const,
+            };
           const result = await spoolsAPI.createBatch({
             ...batch,
             idempotency_key: idempotencyKeyForAttempt(slotTagAttemptKey, 'ams-spool', { batch, uid: slotTag.uid }),
@@ -3260,25 +3397,35 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
           await finishAmsSpoolLink(slotTag, newSpool.id);
           return;
         }
-        if (parsedQuantity > 1) {
+        let newSpool: UserSpool;
+        if (basePresetId || parsedQuantity > 1) {
           const batch = {
             ...payload,
-            state: 'shelf' as const,
+            ...(basePresetId ? { base_preset_id: Number(basePresetId) } : {}),
+            state: parsedQuantity > 1 ? 'shelf' as const : payload.state,
             quantity: parsedQuantity,
             price_mode: priceMode,
           };
-          await spoolsAPI.createBatch({
+          const result = await spoolsAPI.createBatch({
             ...batch,
             idempotency_key: idempotencyKeyForAttempt(SPOOL_BATCH_ATTEMPT_KEY, 'spool-batch', batch),
           });
-          clearIdempotencyAttempt(SPOOL_BATCH_ATTEMPT_KEY);
-          // One tag identifies one spool, never a whole batch.
-          if (stationTag) toast.info(t('edgeTags.batchNotLinked'), undefined, 'spool-tags');
-          queryClient.invalidateQueries({ queryKey: ['user-spools'] });
-          onSaved();
-          return;
+          const createdSpools = result.spools ?? [];
+          if (parsedQuantity === 1) {
+            newSpool = createdSpools[0];
+            if (!newSpool) throw new Error('Spool batch response did not contain the created spool.');
+            clearIdempotencyAttempt(SPOOL_BATCH_ATTEMPT_KEY);
+          } else {
+            clearIdempotencyAttempt(SPOOL_BATCH_ATTEMPT_KEY);
+            // One tag identifies one spool, never a whole batch.
+            if (stationTag) toast.info(t('edgeTags.batchNotLinked'), undefined, 'spool-tags');
+            queryClient.invalidateQueries({ queryKey: ['user-spools'] });
+            onSaved();
+            return;
+          }
+        } else {
+          newSpool = await spoolsAPI.create(payload);
         }
-        const newSpool = await spoolsAPI.create(payload);
         await linkStationTag(newSpool.id);
         queryClient.invalidateQueries({ queryKey: ['user-spools'] });
         if (initialSlot) {
@@ -3695,11 +3842,14 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
             // A tag whose material the catalog lacks starts the search with what it names.
             key={stationTagSearch}
             initialSearch={stationTagSearch}
-            selected={selectedFilament}
+            selected={(basePresetId ? selectedFilament : selectedMaterial) ?? undefined}
             shelfSpools={shelfSpools}
             presetMaterials={presetFilaments}
             onSelect={selectCatalogMaterial}
-            onCreate={() => setIsMaterialFormOpen(true)}
+             onCreate={() => {
+               setIsAddingColor(false);
+               setIsMaterialFormOpen(true);
+             }}
           />
         ) : (
           <>
@@ -3707,8 +3857,12 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
               value={filamentId}
               options={groupedFilamentOptions}
               onChange={(next) => {
-                setFilamentId(String(next));
-                setSelectedMaterial(null);
+                 const material = filamentOptions.find(item => String(item.id) === String(next)) ?? null;
+                 setFilamentId(String(next));
+                 setSelectedMaterial(material);
+                 setBaseFilamentId(material?.id ?? null);
+                 setBasePresetId('');
+                 setColorVariantId(material ? String(material.id) : '');
                 setSource('manual');
               }}
               placeholder={t('profilePage.spoolAddModal.filamentPlaceholder')}
@@ -3719,6 +3873,84 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
             )}
           </>
         )}
+         {mode === 'create' && !stationTag && basePresets.length > 0 && (
+           <div className="space-y-3 rounded-lg border border-white/10 bg-white/[0.03] p-3">
+             <div>
+               <label className="mb-1 block text-xs text-gray-300">{t('profilePage.spoolAddModal.basePreset')}</label>
+               <Dropdown
+                 value={basePresetId}
+                 options={[
+                   { value: '', label: t('profilePage.spoolAddModal.noBasePreset') },
+                   ...basePresets.map((preset: Preset) => ({
+                     value: String(preset.id),
+                     label: [
+                       preset.name,
+                       presetFilaments.find((material) => material.id === preset.filament_id)?.name,
+                       preset.active ? '' : t('profilePage.spoolAddModal.draftPreset'),
+                     ].filter(Boolean).join(' · '),
+                   })),
+                 ]}
+                 onChange={(next) => {
+                   const value = String(next);
+                   if (!value) {
+                     clearBasePreset();
+                     return;
+                   }
+                   if (!basePresetId) {
+                     basePresetRestoreRef.current = {
+                       filamentId,
+                       selectedMaterial,
+                       baseFilamentId,
+                       colorVariantId,
+                       source,
+                     };
+                   }
+                   setBasePresetId(value);
+                   const preset = basePresets.find((item: Preset) => String(item.id) === value);
+                   const sourceFilamentId = preset?.filament_id ?? null;
+                   setBaseFilamentId(sourceFilamentId);
+                   setColorVariantId(sourceFilamentId ? String(sourceFilamentId) : '');
+                   setFilamentId(sourceFilamentId ? String(sourceFilamentId) : '');
+                   if (sourceFilamentId && String(sourceFilamentId) !== filamentId) setSource('manual');
+                 }}
+                 placeholder={t('profilePage.spoolAddModal.noBasePreset')}
+               />
+             </div>
+             {basePresetId && baseFilament && (
+               <div>
+                 <label className="mb-1 block text-xs text-gray-300">{t('profilePage.spoolAddModal.spoolColor')}</label>
+                 <Dropdown
+                   value={colorVariantId || String(baseFilament.id)}
+                   options={colorOptions}
+                   onChange={(next) => {
+                     const value = String(next);
+                     setColorVariantId(value);
+                     setFilamentId(value);
+                     setSource(basePresetRestoreRef.current?.filamentId === value
+                       ? basePresetRestoreRef.current.source
+                       : 'manual');
+                   }}
+                   placeholder={t('profilePage.spoolAddModal.spoolColor')}
+                 />
+                 {colorVariantsQuery.isError && (
+                   <p className="mt-1 text-xs text-red-300">{t('profilePage.spoolAddModal.colorsLoadError')}</p>
+                 )}
+                 <button
+                   type="button"
+                   onClick={() => {
+                     setIsAddingColor(true);
+                     setIsMaterialFormOpen(true);
+                   }}
+                   className="mt-2 inline-flex items-center gap-1.5 text-xs text-purple-300 hover:text-purple-200"
+                 >
+                   <Plus className="h-3.5 w-3.5" />
+                   {t('profilePage.spoolAddModal.addColor')}
+                 </button>
+                 <p className="mt-1 text-xs text-gray-500">{t('profilePage.spoolAddModal.basePresetPrivacy')}</p>
+               </div>
+             )}
+           </div>
+         )}
         {qrError && (
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2">
             <p>{qrError}</p>
@@ -3733,7 +3965,7 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
             )}
           </div>
         )}
-        {qrSuccess && (
+        {qrSuccess && (!basePresetId || source === 'qr') && (
           <p className="mt-2 text-xs text-green-300 bg-green-500/10 border border-green-500/30 rounded-lg px-3 py-2">{qrSuccess}</p>
         )}
       </div>
@@ -3851,7 +4083,7 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
       )}
 
       <div className="flex gap-2 pt-1">
-        <button type="submit" disabled={saving || (useCatalogPicker && !selectedFilament)}
+        <button type="submit" disabled={saving || ((useCatalogPicker || !!basePresetId) && !selectedFilament)}
           className="flex-1 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white py-2 rounded-lg text-sm font-medium transition-all disabled:opacity-60">
           {saving ? (
             <Loader2 className="w-4 h-4 animate-spin mx-auto" />
@@ -3868,9 +4100,13 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
         <CreatePresetModal
           isOpen
           materialOnly
-          materialDraft={stationTagMaterialDraft}
-          onClose={() => setIsMaterialFormOpen(false)}
-          onMaterialCreated={selectCatalogMaterial}
+          brandId={isAddingColor ? baseFilament?.brand_id : undefined}
+          materialDraft={colorMaterialDraft}
+          onClose={() => {
+            setIsMaterialFormOpen(false);
+            setIsAddingColor(false);
+          }}
+          onMaterialCreated={isAddingColor ? selectAddedColorMaterial : selectCatalogMaterial}
         />
       </Suspense>
     )}

@@ -86,10 +86,10 @@ async def _load_preset_for_view(
 
 
 async def _load_preset_for_mutate(
-    db: AsyncSession, preset_id: int, user: User
+    db: AsyncSession, preset_id: int, user: User, *, lock: bool = False,
 ) -> Preset:
     """Load a preset, enforcing owner/admin. Raises 404/403."""
-    preset = await db.get(Preset, preset_id)
+    preset = await db.get(Preset, preset_id, with_for_update=lock)
     if preset is None:
         raise_error(status.HTTP_404_NOT_FOUND, ERR_PRESET_NOT_FOUND, params={"preset_id": preset_id})
     if not await _can_view_private_history(db, preset, user):
@@ -322,7 +322,7 @@ async def restore_preset_version(
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> PresetVersionRestoreResponse:
     """Restore a previous version (owner/admin). Creates a new version."""
-    preset = await _load_preset_for_mutate(db, preset_id, current_user)
+    preset = await _load_preset_for_mutate(db, preset_id, current_user, lock=True)
 
     version = await preset_version_service.get_version(db, preset_id, version_id)
     if version is None:

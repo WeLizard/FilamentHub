@@ -363,3 +363,22 @@ async def test_list_labeled_only_filter(db_session: AsyncSession):
     labeled, total_labeled = await svc.list_versions(db_session, preset.id, labeled_only=True)
     assert total_labeled == 1
     assert labeled[0].id == v2.id
+
+
+@pytest.mark.asyncio
+async def test_orca_sync_keeps_a_version_used_as_a_colour_template(db_session: AsyncSession):
+    user, preset = await _seed(db_session)
+    snapshot = await svc.record_version(db_session, preset, PresetVersionSource.ORCA_SYNC, user.id)
+    assert snapshot is not None
+    old_settings = snapshot.snapshot_orcaslicer_settings
+    db_session.add(Preset(
+        user_id=user.id, name="Version stays frozen (Blue)", extruder_temp=215, bed_temp=60,
+        derived_from_preset_id=preset.id, derived_from_version_id=snapshot.id,
+    ))
+    await db_session.flush()
+
+    preset.orcaslicer_settings = {"nozzle_temperature": "227"}
+    updated = await svc.record_version(db_session, preset, PresetVersionSource.ORCA_SYNC, user.id)
+    assert updated is not None and updated.id != snapshot.id
+    assert updated.version_number == snapshot.version_number + 1
+    assert snapshot.snapshot_orcaslicer_settings == old_settings

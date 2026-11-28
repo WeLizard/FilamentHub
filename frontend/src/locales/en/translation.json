@@ -3277,6 +3277,7 @@
       "empty": "No matching materials",
       "saveError": "Could not change the material for this preset."
     },
+    "colorRequiredForVariant": "Enter a colour name or choose a colour for this catalog variant.",
     "errors": {
       "createBrand": "Error creating brand",
       "createFilament": "Error creating filament",
@@ -4777,6 +4778,13 @@
       "catalogLabel": "Catalog material · required",
       "catalogPlaceholder": "Name, brand, material, or color",
       "catalogRequired": "Select a material from the catalog.",
+      "basePreset": "Use a personal preset as a starting point (optional)",
+      "noBasePreset": "Do not copy a preset",
+      "draftPreset": "draft",
+      "spoolColor": "Colour of this spool",
+      "addColor": "Add a colour to the catalogue",
+      "basePresetPrivacy": "A personal preset will be created for this colour. It will not be published or sent to Orca automatically.",
+      "colorsLoadError": "Could not load colours for this material line.",
       "catalogChange": "Change",
       "catalogCreate": "Add material to the catalog",
       "catalogSearching": "Searching materials…",

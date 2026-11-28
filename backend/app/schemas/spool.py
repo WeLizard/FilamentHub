@@ -75,6 +75,7 @@ class SpoolResponse(BaseModel):
     id: int
     user_id: int
     filament_id: int | None
+    preferred_preset_id: int | None = None
     compat_import_id: int | None = None
     empty_spool_weight_g: float | None = None
     filament: SpoolFilamentInfo | None
@@ -142,6 +143,7 @@ class SpoolBatchCreateRequest(SpoolCreateFields):
 
     idempotency_key: str = Field(..., min_length=8, max_length=128, pattern=r"^[A-Za-z0-9._:-]+$")
     quantity: int = Field(..., ge=1, le=100)
+    base_preset_id: int | None = Field(default=None, ge=1)
     price_mode: Literal["per_spool", "total"] = "per_spool"
     price: Decimal | None = Field(
         default=None, ge=0, max_digits=14, decimal_places=4, allow_inf_nan=False

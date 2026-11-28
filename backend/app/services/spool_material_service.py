@@ -26,6 +26,8 @@ def apply_spool_material_identity(
     spool: UserSpool, *, filament_id: int | None, compat_filament_ref_id: int | None,
 ) -> UserSpool:
     """Set native and transport material identity in one explicit operation."""
+    if spool.filament_id != filament_id:
+        spool.preferred_preset_id = None
     spool.filament_id = filament_id
     if compat_filament_ref_id is None:
         # A QR-approved replacement must not leave an old import relationship

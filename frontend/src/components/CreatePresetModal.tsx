@@ -174,11 +174,15 @@ interface CreatePresetModalProps {
 }
 
 export interface MaterialDraft {
+  brandId?: number;
   brandName?: string;
   materialType?: string;
   name?: string;
   /** #RRGGBB */
   colorHex?: string;
+  diameter?: number;
+  lineId?: number;
+  requireColor?: boolean;
 }
 
 interface DuplicateFilamentSuggestion {
@@ -738,7 +742,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
       page: 1, 
       size: 10 
     }),
-    enabled: isOpen && showFilamentForm && !!selectedBrandId && filamentName.length > 0,
+    enabled: isOpen && showFilamentForm && !!selectedBrandId && filamentName.length > 0 && !materialDraft?.requireColor,
   });
   const filamentPriceCurrency = currencySymbol(
     currentBrandData?.currency
@@ -875,6 +879,9 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
       if (materialDraft.brandName) setBrandSearch(materialDraft.brandName);
       if (materialDraft.materialType) setMaterialType(materialDraft.materialType);
       if (materialDraft.name) setFilamentName(materialDraft.name);
+      if (materialDraft.diameter && Number.isFinite(materialDraft.diameter)) {
+        setFilamentDiameter(String(materialDraft.diameter));
+      }
       if (materialDraft.colorHex) {
         setFilamentColorHex(materialDraft.colorHex);
         setFilamentVisualColors([materialDraft.colorHex]);
@@ -2285,6 +2292,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
           additives: filamentAdditives,
           property_claims: filamentPropertyClaims,
           diameter: Number(filamentDiameter),
+          ...(materialOnly && materialDraft?.lineId ? { line_id: materialDraft.lineId } : {}),
           density: finalDensity,
           ...(canManageTechnicalFacts ? {
             drying_required: filamentHandling.dryingRequired,
@@ -2503,7 +2511,10 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
       ? newBrandName.trim().length > 0
       : Boolean(selectedBrandId || brandSearch.trim());
   const canSubmitFromFilamentForm =
-    hasBrandSelection && filamentName.trim().length > 0 && normalizedMaterialType.length > 0;
+    hasBrandSelection
+    && filamentName.trim().length > 0
+    && normalizedMaterialType.length > 0
+    && (!materialDraft?.requireColor || Boolean(filamentColorName.trim() || filamentColorHex.trim()));
   const canSubmit = materialOnly
     ? Boolean(onMaterialCreated) && showFilamentForm && canSubmitFromFilamentForm
     : name.trim().length > 0 && (showFilamentForm ? canSubmitFromFilamentForm : Boolean(selectedFilamentId));
@@ -2985,6 +2996,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                         value={materialType}
                         options={sortedMaterialTypes.length > 0 ? sortedMaterialTypes : MATERIAL_TYPES}
                         placeholder={t('presetModal.selectMaterialTypePlaceholder')}
+                        disabled={materialOnly && !!materialDraft?.requireColor}
                         onChange={(value) => {
                           setMaterialType(value);
                           // Type density is a suggestion only; the saved value
@@ -3203,13 +3215,14 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                       type="text"
                       value={filamentName}
                       onChange={(e) => { setFilamentName(e.target.value); }}
+                      disabled={materialOnly && !!materialDraft?.requireColor}
                       placeholder={t('presetModal.filamentNamePlaceholder')}
                       className="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-xl text-white placeholder-gray-400 placeholder:text-center focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all"
                     />
                     <p className="mt-1.5 text-xs leading-5 text-gray-400">
                       {t('presetModal.filamentNameHint')}
                     </p>
-                    {uniqueSimilarFilaments.length > 0 && (
+                    {uniqueSimilarFilaments.length > 0 && !materialDraft?.requireColor && (
                       <div className="mt-2 p-3 bg-yellow-500/20 border border-yellow-500/30 rounded-lg text-yellow-300 text-sm">
                         <p className="font-medium mb-1">{t('presetModal.similarFilaments')}:</p>
                         <ul className="max-h-48 overflow-y-auto custom-scrollbar pr-2 space-y-2">
@@ -3272,6 +3285,9 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                       </button>
                     }
                   />
+                  {materialDraft?.requireColor && (
+                    <p className="mt-1 text-xs text-gray-400">{t('presetModal.colorRequiredForVariant')}</p>
+                  )}
 
                   {/* Расширенные характеристики цвета (collapsible) - меню остается здесь */}
                   {showFilamentAdvancedVisual && (
@@ -3474,6 +3490,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                       value={filamentDiameter}
                       options={DIAMETER_OPTIONS.map(d => ({ value: d, label: `${d} mm` }))}
                       onChange={(val) => setFilamentDiameter(String(val))}
+                      disabled={materialOnly && !!materialDraft?.requireColor}
                       placeholder={t('presetModal.selectDiameter')}
                     />
                     <DensityField

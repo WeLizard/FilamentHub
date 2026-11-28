@@ -435,6 +435,7 @@ def _build_response(spool: UserSpool, filament: Filament | None) -> SpoolRespons
         id=spool.id,
         user_id=spool.user_id,
         filament_id=spool.filament_id,
+        preferred_preset_id=spool.preferred_preset_id,
         compat_import_id=spool.compat_import_id,
         empty_spool_weight_g=spool.empty_spool_weight_g,
         filament=fil_info,
@@ -679,11 +680,14 @@ async def stage_new_spool(
     user: User,
     payload: SpoolCreateFields,
     price: float | None,
+    *,
+    preferred_preset_id: int | None = None,
 ) -> UserSpool:
     """Add a spool and its opening usage event to the session without committing."""
     spool = UserSpool(
         user_id=user.id,
         filament_id=payload.filament_id,
+        preferred_preset_id=preferred_preset_id,
         initial_weight_g=payload.initial_weight_g,
         used_weight_g=payload.used_weight_g,
         price=price,

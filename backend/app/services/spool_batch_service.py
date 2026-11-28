@@ -25,6 +25,7 @@ from app.models.user import User
 from app.models.user_limit import UserLimit
 from app.models.user_spool import UserSpool
 from app.schemas.spool import SpoolBatchCreateRequest, SpoolBatchResponse, SpoolResponse
+from app.services.preset_copy import stage_spool_color_preset
 from app.services.spool_service import (
     _build_response,
     _load_filament_info,
@@ -49,6 +50,9 @@ def _digest(value: str) -> str:
 
 def payload_digest(payload: SpoolBatchCreateRequest) -> str:
     body = payload.model_dump(mode="json", exclude={"idempotency_key", "price"})
+    # Old receipts were computed before this optional field existed.
+    if payload.base_preset_id is None:
+        body.pop("base_preset_id")
     body["price"] = None if payload.price is None else format(payload.price.normalize(), "f")
     return _digest(json.dumps(body, sort_keys=True, separators=(",", ":")))
 
@@ -149,10 +153,14 @@ async def create_spool_batch(
     if payload.quantity > limit:
         raise_error(422, ERR_SPOOL_BATCH_LIMIT, params={"limit": limit})
     validate_new_spool_fields(payload)
-    if payload.filament_id is not None:
-        if await _load_filament_info(db, payload.filament_id) is None:
-            raise_error(404, ERR_FILAMENT_NOT_FOUND)
+    filament = await _load_filament_info(db, payload.filament_id) if payload.filament_id is not None else None
+    if payload.filament_id is not None and filament is None:
+        raise_error(404, ERR_FILAMENT_NOT_FOUND)
     prices, total_price = await _plan_prices(db, payload)
+    if payload.base_preset_id is not None:
+        # Serialize colour copies for this account without conflicting with
+        # foreign key checks from ordinary spool creation.
+        await db.execute(select(User.id).where(User.id == user_id).with_for_update(key_share=True))
 
     receipt = SpoolBatchReceipt(
         user_id=user_id,
@@ -175,8 +183,17 @@ async def create_spool_batch(
         return await _replay(db, user_id, winner, digest)
 
     try:
+        preferred_preset_id = None
+        if payload.base_preset_id is not None:
+            preferred = await stage_spool_color_preset(
+                db, user=user, base_preset_id=payload.base_preset_id, target=filament,
+            )
+            preferred_preset_id = preferred.id
         spools = [
-            await stage_new_spool(db, user, payload, None if price is None else float(price))
+            await stage_new_spool(
+                db, user, payload, None if price is None else float(price),
+                preferred_preset_id=preferred_preset_id,
+            )
             for price in prices
         ]
         await db.flush()

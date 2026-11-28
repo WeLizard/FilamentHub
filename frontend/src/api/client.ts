@@ -4109,6 +4109,7 @@ export interface UserSpool {
   id: number;
   user_id: number;
   filament_id: number | null;
+  preferred_preset_id?: number | null;
   filament: SpoolFilamentInfo | null;
   compat_import_id?: number | null;
   initial_weight_g: number;
@@ -4343,6 +4344,7 @@ export interface SpoolSpending {
 }
 
 export interface SpoolBatchCreatePayload extends Omit<SpoolCreatePayload, 'price'> {
+  base_preset_id?: number | null;
   idempotency_key: string;
   quantity: number;
   price_mode: 'per_spool' | 'total';

@@ -3271,6 +3271,7 @@
       "empty": "未找到匹配的耗材",
       "saveError": "无法更换此预设的耗材。"
     },
+    "colorRequiredForVariant": "请填写颜色名称或为此目录变体选择颜色。",
     "errors": {
       "createBrand": "创建品牌出错",
       "createFilament": "创建耗材出错",
@@ -4768,6 +4769,13 @@
       "catalogLabel": "目录耗材 · 必填",
       "catalogPlaceholder": "名称、品牌、材质或颜色",
       "catalogRequired": "请从目录中选择耗材。",
+      "basePreset": "使用个人预设作为基础（可选）",
+      "noBasePreset": "不复制预设",
+      "draftPreset": "草稿",
+      "spoolColor": "此线轴的颜色",
+      "addColor": "向目录添加颜色",
+      "basePresetPrivacy": "系统会为此颜色创建个人预设，不会自动发布或发送到 Orca。",
+      "colorsLoadError": "无法加载该材料系列的颜色。",
       "catalogChange": "更改",
       "catalogCreate": "将耗材添加到目录",
       "catalogSearching": "正在搜索耗材…",

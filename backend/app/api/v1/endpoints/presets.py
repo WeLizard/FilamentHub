@@ -175,11 +175,9 @@ async def _refuse_color_switch(
     db: AsyncSession, preset: Preset, target: Filament | None
 ) -> None:
     """A preset other people use keeps its colour; the other colour gets a copy."""
-    if target is None:
-        return
     from app.services.preset_copy import switches_locked_colour
 
-    if await switches_locked_colour(db, preset, target.id):
+    if await switches_locked_colour(db, preset, target.id if target is not None else None):
         await db.rollback()
         raise_error(409, ERR_PRESET_COLOR_LOCKED)
 
@@ -201,38 +199,9 @@ async def _finish_created_preset(
     printer_ids: list[int],
 ) -> PresetResponse:
     """Persist one new preset and its shared sync/version bookkeeping."""
-    db.add(preset)
-    await db.flush()
+    from app.services.preset_version_service import stage_created_preset
 
-    from app.services.preset_publication import apply_managed_orca_identity
-
-    apply_managed_orca_identity(preset)
-
-    from app.models.user_saved_preset import UserSavedPreset
-
-    db.add(UserSavedPreset(user_id=current_user.id, preset_id=preset.id, sync=True))
-
-    for index, printer_id in enumerate(printer_ids):
-        printer = await db.get(Printer, printer_id)
-        if printer is None:
-            continue
-        db.add(
-            PresetPrinter(
-                preset_id=preset.id,
-                printer_id=printer_id,
-                is_primary=index == 0,
-            )
-        )
-
-    from app.models.preset_version import PresetVersionSource
-    from app.services import preset_version_service
-
-    await preset_version_service.record_version(
-        db,
-        preset,
-        source=PresetVersionSource.WEB_EDIT,
-        user_id=current_user.id,
-    )
+    await stage_created_preset(db, preset=preset, user_id=current_user.id, printer_ids=printer_ids)
     await db.commit()
 
     result = await db.execute(
@@ -800,12 +769,12 @@ async def copy_preset_for_color(
     """
     from app.services import preset_version_service
     from app.services.material_variants import is_color_variant
-    from app.services.preset_copy import build_color_copy, copy_access, find_unpublished_copy
+    from app.services.preset_copy import build_color_copy, copy_access, find_color_copy
 
     # One person's repeated clicks are serialized; nobody else waits on them.
-    await db.execute(select(User.id).where(User.id == current_user.id).with_for_update())
+    await db.execute(select(User.id).where(User.id == current_user.id).with_for_update(key_share=True))
 
-    source = await db.get(Preset, preset_id)
+    source = await db.scalar(select(Preset).where(Preset.id == preset_id).with_for_update(read=True))
     if source is None:
         raise_error(404, ERR_PRESET_NOT_FOUND)
     source_filament = await db.get(Filament, source.filament_id) if source.filament_id else None
@@ -823,12 +792,13 @@ async def copy_preset_for_color(
 
     source_version = await preset_version_service.get_latest_version(db, source.id)
     source_version_id = source_version.id if source_version is not None else None
-    existing = await find_unpublished_copy(
+    existing = await find_color_copy(
         db,
         user_id=current_user.id,
         source=source,
         source_version_id=source_version_id,
         target=target,
+        access=access,
     )
     if existing is not None:
         response.status_code = 200

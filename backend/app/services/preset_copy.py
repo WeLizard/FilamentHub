@@ -17,12 +17,22 @@ from typing import Literal
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.errors import (
+    ERR_FILAMENT_NOT_FOUND,
+    ERR_PRESET_COPY_NOT_VARIANT,
+    ERR_PRESET_FILAMENT_REQUIRED,
+    ERR_PRESET_NOT_FOUND,
+    raise_error,
+)
 from app.core.utils import escape_like
 from app.models.filament import Filament
 from app.models.preset import PUBLIC_PRESET_STATUSES, Preset, PresetModerationStatus
 from app.models.preset_version import PresetVersion
 from app.models.user import User
 from app.models.user_saved_preset import UserSavedPreset
+from app.models.user_spool import UserSpool
+from app.services import preset_version_service
+from app.services.material_variants import is_color_variant
 from app.services.orcaslicer_preset_contract import ORCA_INVALID_PRESET_NAME_CHARS
 from app.services.preset_access import can_manage_preset
 from app.services.preset_publication import MANAGED_IDENTITY_KEYS, public_orca_settings
@@ -50,6 +60,9 @@ _SOURCE_ROW_PREFIXES = ("import_",)
 
 _PRESET_NAME_MAX = 200
 _NAME_SPACES = re.compile(r"\s+")
+_PRINT_FIELDS = (
+    "extruder_temp", "bed_temp", "flow_rate", "fan_speed", "retraction_length", "retraction_speed",
+)
 
 CopyAccess = Literal["own", "public"]
 
@@ -153,33 +166,46 @@ async def _unique_name(db: AsyncSession, user_id: int, name: str) -> str:
         number += 1
 
 
-async def find_unpublished_copy(
+async def find_color_copy(
     db: AsyncSession,
     *,
     user_id: int,
     source: Preset,
     source_version_id: int | None,
     target: Filament,
+    access: CopyAccess,
+    draft_only: bool = True,
 ) -> Preset | None:
-    """The same request made twice returns the draft it already made."""
+    """Find the copy for this user, colour and source version."""
     version = (
         Preset.derived_from_version_id == source_version_id
         if source_version_id is not None
         else Preset.derived_from_version_id.is_(None)
     )
-    return await db.scalar(
-        select(Preset)
-        .where(
-            Preset.user_id == user_id,
-            Preset.source == PRESET_SOURCE_COPY,
-            Preset.active.is_(False),
-            Preset.derived_from_preset_id == source.id,
-            Preset.filament_id == target.id,
-            version,
-        )
-        .order_by(Preset.id.desc())
-        .limit(1)
+    query = select(Preset).where(
+        Preset.user_id == user_id,
+        Preset.source == PRESET_SOURCE_COPY,
+        Preset.derived_from_preset_id == source.id,
+        Preset.filament_id == target.id,
+        version,
     )
+    if draft_only:
+        query = query.where(Preset.active.is_(False))
+    query = query.order_by(Preset.id.desc()).with_for_update(read=True)
+    if source_version_id is not None or draft_only:
+        return await db.scalar(query.limit(1))
+
+    # Some legacy and calculated presets have no history. Compare the settings
+    # being copied without modifying the base or inventing a version for it.
+    query = query.where(
+        *(getattr(Preset, field) == getattr(source, field) for field in _PRINT_FIELDS)
+    )
+    settings = _copied_settings(source, access, target)
+    context = source.compat_context if access == "own" else None
+    for candidate in await db.scalars(query):
+        if candidate.compat_context == context and _copied_settings(candidate, "own", target) == settings:
+            return candidate
+    return None
 
 
 async def build_color_copy(
@@ -221,6 +247,45 @@ async def build_color_copy(
     )
 
 
+async def stage_spool_color_preset(
+    db: AsyncSession, *, user: User, base_preset_id: int, target: Filament | None,
+) -> Preset:
+    """Reuse the exact colour and base-version copy, or stage a personal draft."""
+    if target is None:
+        raise_error(422, ERR_PRESET_FILAMENT_REQUIRED)
+    if not target.active:
+        raise_error(404, ERR_FILAMENT_NOT_FOUND)
+
+    # A base version must stay current and immutable until the copy refers to it.
+    source = await db.scalar(select(Preset).where(Preset.id == base_preset_id).with_for_update(read=True))
+    if source is None:
+        raise_error(404, ERR_PRESET_NOT_FOUND)
+    source_filament = await db.get(Filament, source.filament_id) if source.filament_id else None
+    access = await copy_access(db, user, source, source_filament)
+    if access is None:
+        raise_error(404, ERR_PRESET_NOT_FOUND)
+    if source_filament is None:
+        raise_error(422, ERR_PRESET_FILAMENT_REQUIRED)
+    if source_filament.id != target.id and not await is_color_variant(db, source_filament, target.id):
+        raise_error(422, ERR_PRESET_COPY_NOT_VARIANT)
+
+    version = await preset_version_service.get_latest_version(db, source.id)
+    version_id = version.id if version is not None else None
+    existing = await find_color_copy(
+        db, user_id=user.id, source=source, source_version_id=version_id,
+        target=target, access=access, draft_only=False,
+    )
+    if existing is not None:
+        return existing
+
+    copy = await build_color_copy(
+        db, user=user, source=source, source_filament=source_filament,
+        source_version_id=version_id, target=target, access=access,
+    )
+    await preset_version_service.stage_created_preset(db, preset=copy, user_id=user.id, sync=False)
+    return copy
+
+
 async def _used_by_others(db: AsyncSession, preset: Preset) -> bool:
     saved = select(UserSavedPreset.id).where(UserSavedPreset.preset_id == preset.id)
     if preset.user_id is not None:
@@ -242,14 +307,19 @@ async def keeps_its_colour(db: AsyncSession, preset: Preset) -> bool:
     return bool(preset.active) or await _used_by_others(db, preset)
 
 
-async def switches_locked_colour(db: AsyncSession, preset: Preset, target_id: int) -> bool:
+async def switches_locked_colour(db: AsyncSession, preset: Preset, target_id: int | None) -> bool:
     """Whether moving the preset to ``target_id`` changes a colour people rely on.
 
     Every material the preset has had counts, so a detour through an unrelated
     material does not open the way to another colour of the original one.
     Returning to a material the preset already had is not a colour change.
     """
-    if preset.filament_id is None or target_id == preset.filament_id:
+    if target_id == preset.filament_id:
+        return False
+    preferred = select(UserSpool.id).where(UserSpool.preferred_preset_id == preset.id)
+    if await db.scalar(preferred.limit(1)) is not None:
+        return True
+    if preset.filament_id is None or target_id is None:
         return False
     from app.services.material_variants import is_color_variant_of_any
 

@@ -37,6 +37,9 @@ class UserSpool(Base):
     filament_id: Mapped[int | None] = mapped_column(
         ForeignKey("filaments.id", ondelete="SET NULL"), nullable=True, index=True
     )
+    preferred_preset_id: Mapped[int | None] = mapped_column(
+        ForeignKey("presets.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     compat_filament_ref_id: Mapped[int | None] = mapped_column(
         ForeignKey("spool_compat_resources.id", ondelete="SET NULL"), nullable=True, index=True
     )
