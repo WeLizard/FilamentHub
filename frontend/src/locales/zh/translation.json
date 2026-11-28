@@ -9097,6 +9097,17 @@
     "native": "Moonraker（Spoolman 连接）",
     "revoke": "断开",
     "revokeConfirm": "该助手将失去对打印机的访问权限，其他连接不受影响，之后可重新配对。",
+    "recover": "恢复连接",
+    "recoveryExpires": "代码将于 {{time}} 过期",
+    "recoveryExpired": "恢复代码已过期。请为此连接重新申请代码。",
+    "recoverySucceeded": "连接已恢复",
+    "recoveryFailed": "无法恢复此连接",
+    "recoveryResult": {
+      "connection_not_found": "在 OrcaSlicer 中找不到匹配的本地打印机连接。",
+      "failed": "无法恢复此连接"
+    },
+    "copy": "复制",
+    "copied": "恢复代码已复制",
     "channel": {
       "edge": "Edge 代理",
       "orca": "OrcaSlicer 插件",
@@ -9160,7 +9171,8 @@
       "savedOnlyConnectionNotFound": "分配已保存到 FilamentHub。未找到关联的打印机连接。",
       "savedOnlyStaleAssignment": "分配已保存到 FilamentHub。FilamentHub 中的分配已更改，请刷新数据后重试。",
       "savedOnlyExpired": "分配已保存到 FilamentHub。传送请求已过期，请重试。",
-      "savedOnlyAssignmentIncomplete": "分配已保存到 FilamentHub。请完成打印机分配后重试。"
+      "savedOnlyAssignmentIncomplete": "分配已保存到 FilamentHub。请完成打印机分配后重试。",
+      "savedOnlyMaterialWriteDisabled": "分配已保存到 FilamentHub。此打印机连接已禁用材料更改。"
     },
     "newSystem": {
       "add": "添加供料系统",

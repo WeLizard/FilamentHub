@@ -7,7 +7,7 @@
 # name = "FilamentHub"
 # description = "Browse and sync community-rated filament profiles from FilamentHub, with spool inventory and print-cost tools."
 # author = "FilamentHub"
-# version = "0.3.0"
+# version = "0.3.1"
 #
 # # Informational metadata; runtime grants are declared with
 # # orca.request_permissions() during capability registration.
@@ -690,13 +690,14 @@ def push_native_notification(level_name, text, hyper_text=None, on_click=None):
 # --------------------------------------------------------------------------- #
 # Configuration
 # --------------------------------------------------------------------------- #
-PLUGIN_VERSION = "0.3.0"
+PLUGIN_VERSION = "0.3.1"
 PLUGIN_CAPABILITIES = (
     "printer-bundle-install",
     "printer-bundle-result-v1",
     "printer-bundle-toggle-v1",
     "printer-recovery-v1",
     "bambu-lan-bridge",
+    "printer-bridge-recovery",
     "prusalink-lan-bridge",
     "flashforge-lan-bridge",
     "flashforge-material-write",
@@ -2557,6 +2558,38 @@ def _empty_bambu_config():
     }
 
 
+def _bambu_material_write_enabled(config):
+    """Preserve legacy bindings; a received report never enables writes.
+
+    Before this setting existed, saved Bambu bindings allowed material writes.
+    Missing fields retain that policy, not a claim about firmware support.
+    New bindings always persist an explicit False unless the user opts in.
+    """
+    return isinstance(config, dict) and config.get("material_write_enabled", True) is True
+
+
+def _bambu_connection_capabilities(config, report):
+    capabilities = _bambu_capabilities(report)
+    if not _bambu_material_write_enabled(config):
+        capabilities.remove("write")
+    return capabilities
+
+
+def _bambu_material_write_choice(current, serial, requested):
+    if requested is not None:
+        if type(requested) is not bool:
+            raise ValueError("invalid Bambu material write setting")
+        return requested
+    canonical_serial = _normalized_bambu_serial(serial)
+    if (
+        current is not None
+        and canonical_serial
+        and _normalized_bambu_serial(current.get("serial")) == canonical_serial
+    ):
+        return _bambu_material_write_enabled(current)
+    return False
+
+
 def load_bambu_config():
     """Read the private local bridge file without ever logging its contents."""
     payload, _status = load_bambu_config_diagnostic()
@@ -2607,6 +2640,11 @@ def load_bambu_config_diagnostic():
             and (not serial or re.fullmatch(r"[A-Za-z0-9._-]{4,80}", serial))
             and isinstance(bridge_token, str) and len(bridge_token) <= 256
             and (identity is None or _valid_bambu_device_identity(identity) is not None)
+            and ("bridge_source_instance_id" not in item or _valid_bridge_source(item["bridge_source_instance_id"]))
+            and (
+                "material_write_enabled" not in item
+                or type(item["material_write_enabled"]) is bool
+            )
         )
         if not valid:
             break
@@ -2670,6 +2708,8 @@ def configure_bambu_bridge(
     bridge_token="",
     device_identity=None,
     *,
+    material_write_enabled=None,
+    bridge_source_instance_id=None,
     expected_binding=...,
     expected_source_instance_id=None,
 ):
@@ -2690,6 +2730,8 @@ def configure_bambu_bridge(
         raise ValueError("invalid serial")
     if bridge_token and (not bridge_token.startswith("fhpb_") or len(bridge_token) > 256):
         raise ValueError("invalid bridge token")
+    if bridge_source_instance_id is not None and not _valid_bridge_source(bridge_source_instance_id):
+        raise ValueError("invalid bridge source")
     identity = _valid_bambu_device_identity(device_identity)
     if device_identity is not None and identity is None:
         raise ValueError("invalid Bambu device identity")
@@ -2698,6 +2740,9 @@ def configure_bambu_bridge(
         payload = _load_bambu_config_for_mutation()
         current = next((item for item in payload["printers"]
                         if item["physical_printer_id"] == physical_printer_id), None)
+        selected_material_write = _bambu_material_write_choice(
+            current, serial, material_write_enabled
+        )
         if expected_binding is not ... and (
             current != expected_binding
             or payload["source_instance_id"] != expected_source_instance_id
@@ -2725,7 +2770,11 @@ def configure_bambu_bridge(
             "access_code": access_code,
             "serial": serial,
             "bridge_token": bridge_token,
+            "material_write_enabled": selected_material_write,
         })
+        printer.pop("bridge_source_instance_id", None)
+        if bridge_source_instance_id is not None:
+            printer["bridge_source_instance_id"] = bridge_source_instance_id
         printer.pop("device_identity", None)
         if identity is not None:
             printer["device_identity"] = identity
@@ -2757,7 +2806,7 @@ def remove_bambu_bridge(physical_printer_id, *, expected_binding=...):
 
 
 def invalidate_interrupted_bambu_binding(
-    physical_printer_id, fresh_bridge_token, previous_payload
+    physical_printer_id, fresh_bridge_token, previous_payload, *, restore_hardware=False,
 ):
     """Clear the revoked session after an interrupted pair, keeping LAN state.
 
@@ -2800,7 +2849,15 @@ def invalidate_interrupted_bambu_binding(
             and current_binding != previous_binding
         ):
             return False
-        current_binding["bridge_token"] = ""
+        if restore_hardware and current_binding.get("bridge_token") == fresh_bridge_token:
+            # A recovery identity conflict must not keep the tentative LAN device.
+            if previous_binding is None:
+                current["printers"].remove(current_binding)
+            else:
+                current_binding.clear()
+                current_binding.update(previous_binding, bridge_token="")
+        else:
+            current_binding["bridge_token"] = ""
         encoded = json.dumps(current, ensure_ascii=False, indent=2).encode("utf-8")
         _write_bytes_atomic_unchecked(BAMBU_CONFIG_FILE, encoded, mode=0o600)
         return True
@@ -4082,6 +4139,101 @@ def _valid_fresh_bridge_token(bridge_token):
         and bridge_token.startswith("fhpb_")
         and len(bridge_token) <= 256
     )
+
+
+def _normalize_bridge_recovery_code(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    matched = re.fullmatch(r"FHR-([0-9a-f]{64})", value.strip(), flags=re.IGNORECASE)
+    return "FHR-" + matched[1].lower() if matched else None
+
+
+def _valid_bridge_setup_code(value: object) -> bool:
+    return bool(_normalize_bridge_recovery_code(value)) or (
+        isinstance(value, str) and 8 <= len(value) <= 32
+    )
+
+
+def _valid_bridge_source(value: object) -> bool:
+    return isinstance(value, str) and value == value.strip() and 16 <= len(value) <= 100
+
+
+def _bridge_binding_source(binding, local_source: str) -> str:
+    saved = binding.get("bridge_source_instance_id")
+    return saved if _valid_bridge_source(saved) else local_source
+
+
+def _bridge_binding_source_field(binding) -> dict:
+    saved = binding.get("bridge_source_instance_id")
+    return {"bridge_source_instance_id": saved} if _valid_bridge_source(saved) else {}
+
+
+def _recover_orca_bridge(
+    code: str, provider: str, physical_printer_id: int, material_system_id: int,
+    expected_source: str | None = None,
+) -> dict | None:
+    normalized = _normalize_bridge_recovery_code(code)
+    if (
+        not normalized
+        or type(physical_printer_id) is not int or physical_printer_id <= 0
+        or type(material_system_id) is not int or material_system_id <= 0
+        or (expected_source is not None and not _valid_bridge_source(expected_source))
+    ):
+        return None
+    payload = {
+        "recovery_code": normalized,
+        "physical_printer_id": physical_printer_id,
+        "material_system_id": material_system_id,
+        "provider": provider,
+        "transport": "orca_plugin_lan",
+        "plugin_version": PLUGIN_VERSION,
+    }
+    if expected_source is not None:
+        payload["source_instance_id"] = expected_source
+    status, body = http_post_json("/printer-bridge/recover", "", payload)
+    recovered = _decode_json_object(body) if status == 200 else None
+    if not isinstance(recovered, dict):
+        return None
+    source = recovered.get("source_instance_id")
+    key = recovered.get("printer_discovery_key")
+    if (
+        not _valid_fresh_bridge_token(recovered.get("bridge_token"))
+        or not _valid_bridge_source(source)
+        or (expected_source is not None and source != expected_source)
+        or not isinstance(key, str) or not re.fullmatch(r"[0-9a-f]{64}", key)
+        or type(recovered.get("physical_printer_id")) is not int
+        or recovered["physical_printer_id"] != physical_printer_id
+        or type(recovered.get("material_system_id")) is not int
+        or recovered["material_system_id"] != material_system_id
+        or recovered.get("provider") != provider
+        or recovered.get("transport") != "orca_plugin_lan"
+    ):
+        # This response did not prove which connector the credential belongs to.
+        return None
+    return recovered
+
+
+def _find_local_bridge_binding(bindings, physical_printer_id):
+    return next((entry for entry in bindings if entry["physical_printer_id"] == physical_printer_id), None)
+
+
+def _request_orca_bridge(
+    code, provider, physical_printer_id, material_system_id, local_source, capabilities, previous,
+):
+    if _normalize_bridge_recovery_code(code):
+        expected_source = _bridge_binding_source(previous, local_source) if previous else None
+        return _recover_orca_bridge(code, provider, physical_printer_id, material_system_id, expected_source)
+    status, body = http_post_json(
+        "/printer-bridge/pair", "", {
+            "pairing_code": code,
+            "provider": provider,
+            "transport": "orca_plugin_lan",
+            "source_instance_id": local_source,
+            "plugin_version": PLUGIN_VERSION,
+            "capabilities": capabilities,
+        }
+    )
+    return _decode_json_object(body) if status == 200 else None
 
 
 def _load_pending_bambu_revokes(now=None):
@@ -8358,72 +8510,109 @@ main{max-width:620px;margin:0 auto}h1{font-size:19px;margin:0 0 8px}p{color:#b8b
 label{display:block;margin-top:13px;color:#c9c9d4}input,select{display:block;width:100%;margin-top:6px;padding:9px 10px;
 border:1px solid #49495c;border-radius:7px;background:#232334;color:#f5f5f8;font:inherit}
 details{margin-top:13px}summary{cursor:pointer;color:#c9c9d4}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px;justify-content:flex-end}
+.permission{display:flex;align-items:flex-start;gap:8px}.permission input{width:auto;margin:3px 0 0;padding:0}.permission span{flex:1}
+#material-options{display:none}#material-write-hint{font-size:12px;margin:7px 0 0}#monitor-hint:empty{display:none}
 button{padding:8px 14px;border:1px solid #55556a;border-radius:7px;background:transparent;color:#ededf4;font:inherit;cursor:pointer}
 button.primary{border-color:#8b5cf6;background:#7c3aed;color:#fff}button.danger{margin-right:auto;color:#fca5a5}
 button:disabled{opacity:.5;cursor:wait}#status{min-height:21px;margin-top:14px;color:#c4b5fd}#candidate-wrap{display:none}
 :focus-visible{outline:2px solid #c084fc;outline-offset:2px}
-</style></head><body><main><h1 id="title"></h1><p id="hint"></p>
+</style></head><body><main><h1 id="title"></h1><p id="hint"></p><p id="monitor-hint"></p>
 <form id="form"><div id="candidate-wrap"><label id="candidate-label"><span id="candidate-title"></span><select id="candidate"></select></label></div>
 <label id="host-label"><input id="host" required autocomplete="off" maxlength="500"></label>
 <label id="secret-label"><input id="secret" type="password" autocomplete="off" maxlength="1024"></label>
 <details id="serial-wrap"><summary id="serial-summary"></summary><label><input id="serial" autocomplete="off" maxlength="200"></label></details>
+<div id="material-options"><label class="permission"><input id="material-write" type="checkbox" aria-describedby="material-write-hint"><span id="material-write-label"></span></label>
+<p id="material-write-hint"></p></div>
 <div id="status" role="status" aria-live="polite"></div><div class="actions">
 <button id="remove" class="danger" type="button"></button><button id="search" type="button"></button>
 <button id="cancel" type="button"></button><button id="save" class="primary" type="submit"></button>
 </div></form></main><script>
 'use strict';
 var action=__ACTION__,copy=__COPY__,session=__SESSION__,kind=action.type==='configure-bambu'?'bambu':'moonraker',
-activeSearchRequest='',ignoredSearchRequest='',searchTimer=0,activeConnectRequest='',ignoredConnectRequest='',connectTimer=0,needsRepair=false,autoSearched=false;
+activeSearchRequest='',searchTimer=0,activeConnectRequest='',connectTimer=0,needsRepair=false,autoSearched=false,
+requestSequence=0,formEdited=false,materialWriteEdited=false,materialWritePolicy=null,materialWriteTarget='';
 var form=document.getElementById('form'),host=document.getElementById('host'),secret=document.getElementById('secret'),
 serial=document.getElementById('serial'),candidate=document.getElementById('candidate'),statusLine=document.getElementById('status'),
-save=document.getElementById('save'),search=document.getElementById('search'),remove=document.getElementById('remove');
-function send(message){try{orca.postMessage(Object.assign({source:'filamenthub-plugin',localDialogSession:session},message))}catch(error){}}
+save=document.getElementById('save'),search=document.getElementById('search'),remove=document.getElementById('remove'),
+materialWrite=document.getElementById('material-write');
+function send(message){try{orca.postMessage(Object.assign({source:'filamenthub-plugin',localDialogSession:session},message));return true}
+ catch(error){setBusy(false);statusLine.textContent=copy.bambuMessageFailed||'Could not send the request to OrcaSlicer. Try again.';return false}}
 function finish(outcome){send({type:'local-dialog-close',outcome:outcome,provider:kind});}
-function setBusy(value){save.disabled=value;search.disabled=value;remove.disabled=value;}
+function setBusy(value){save.disabled=value;search.disabled=value;remove.disabled=value;materialWrite.disabled=value&&!!activeConnectRequest;}
 document.getElementById('cancel').textContent=copy.cancel||'Cancel';
 document.getElementById('cancel').onclick=function(){finish('cancelled')};
 if(kind==='bambu'){
  document.getElementById('title').textContent=(copy.bambuTitle||'Bambu LAN')+(action.printerName?' · '+action.printerName:'');
  document.getElementById('hint').textContent=copy.bambuHint||'';
+ document.getElementById('monitor-hint').textContent=copy.bambuMonitorHint||'Monitoring only reads printer data. Keep the existing cloud connection; available data depends on the printer and firmware.';
+ document.getElementById('material-options').style.display='block';
+ document.getElementById('material-write-label').textContent=copy.bambuMaterialWrite||'Allow changing AMS slot materials';
+ document.getElementById('material-write-hint').textContent=copy.bambuMaterialWriteHint||'Allows changes to AMS slot materials only. Enabling LAN Only with Developer Mode disconnects Bambu Handy. Leave this option off for monitoring.';
+ materialWrite.checked=false;materialWrite.onchange=function(){materialWriteEdited=true;materialWriteTarget=writeTarget()};
  document.getElementById('host-label').prepend(document.createTextNode(copy.bambuAddress||'Printer address'));
  document.getElementById('secret-label').prepend(document.createTextNode(copy.bambuCode||'LAN access code'));
  document.getElementById('serial-summary').textContent=copy.bambuSerial||'Serial number';
  host.placeholder=copy.bambuAddressPlaceholder||'';serial.placeholder=copy.bambuSerialHint||'';secret.required=true;
+ form.noValidate=true;
+ host.oninput=secret.oninput=serial.oninput=function(){formEdited=true;this.removeAttribute('aria-invalid');updateMaterialDisplay()};
  save.textContent=copy.bambuSave||'Connect';search.textContent=copy.bambuSearch||'Search local network';
  remove.textContent=copy.bambuRemove||'Remove local connection';remove.style.display='none';
- function prepare(refresh){var requestId='bambu-search-'+Date.now();
-  if(refresh){activeSearchRequest=requestId;ignoredSearchRequest='';clearTimeout(searchTimer);setBusy(true);
-   statusLine.textContent=copy.bambuSearching||'Searching…';
-   searchTimer=setTimeout(function(){ignoredSearchRequest=activeSearchRequest;activeSearchRequest='';setBusy(false);
-    statusLine.textContent=copy.bambuSearchIncomplete||'The network search could not finish.'},30000)}else{statusLine.textContent=''}
-  send({type:'prepare-bambu-local',requestId:requestId,refresh:refresh===true,
+ function requestIdFor(operation){requestSequence+=1;return 'bambu-'+operation+'-'+session+'-'+requestSequence}
+ function sameBinding(data){return data.physicalPrinterId===action.physicalPrinterId&&data.materialSystemId===action.materialSystemId}
+ function serialKey(value){return String(value||'').trim().toUpperCase()}
+ function writeTarget(){return serialKey(serial.value)||host.value.trim().toLowerCase()}
+ function updateMaterialDisplay(){if(materialWriteEdited){
+  var target=writeTarget();
+  if(!materialWriteTarget||materialWriteTarget===target){materialWriteTarget=target;return}
+  materialWriteEdited=false;materialWriteTarget=''}
+  materialWrite.checked=!!(materialWritePolicy&&serialKey(serial.value)===materialWritePolicy.serial&&materialWritePolicy.enabled)}
+ function prepare(refresh){var requestId=requestIdFor('search');activeSearchRequest=requestId;clearTimeout(searchTimer);setBusy(true);
+  statusLine.textContent=copy.bambuSearching||'Searching…';
+  searchTimer=setTimeout(function(){if(activeSearchRequest!==requestId)return;activeSearchRequest='';setBusy(!!activeConnectRequest);
+   statusLine.textContent=copy.bambuSearchIncomplete||'The network search could not finish.'},30000);
+  if(!send({type:'prepare-bambu-local',requestId:requestId,refresh:refresh===true,
    physicalPrinterId:action.physicalPrinterId,materialSystemId:action.materialSystemId,
-   connectionRef:action.connectionRef||'',pairingCode:action.pairingCode||''});}
+   connectionRef:action.connectionRef||'',pairingCode:action.pairingCode||''})){clearTimeout(searchTimer);activeSearchRequest=''}}
  search.onclick=function(){prepare(true)};
- remove.onclick=function(){send({type:'remove-bambu-local',physicalPrinterId:action.physicalPrinterId});finish('removed')};
- form.onsubmit=function(event){event.preventDefault();if(!host.value.trim()||(!secret.value.trim()&&!needsRepair))return;
-  var requestId='bambu-setup-'+Date.now();activeConnectRequest=requestId;ignoredConnectRequest='';
+ remove.onclick=function(){if(send({type:'remove-bambu-local',physicalPrinterId:action.physicalPrinterId}))finish('removed')};
+ function invalid(field,text){field.setAttribute('aria-invalid','true');statusLine.textContent=text;field.focus()}
+ form.onsubmit=function(event){event.preventDefault();if(activeConnectRequest)return;
+  if(!host.value.trim()){invalid(host,copy.bambuAddressRequired||'Enter the printer address.');return}
+  if(!secret.value.trim()&&!needsRepair){invalid(secret,copy.bambuCodeRequired||'Enter the LAN access code.');return}
+  var requestId=requestIdFor('setup');activeConnectRequest=requestId;activeSearchRequest='';clearTimeout(searchTimer);
   clearTimeout(connectTimer);setBusy(true);statusLine.textContent=copy.bambuConnecting||'Connecting…';
-  connectTimer=setTimeout(function(){ignoredConnectRequest=activeConnectRequest;activeConnectRequest='';setBusy(false);
+  connectTimer=setTimeout(function(){if(activeConnectRequest!==requestId)return;activeConnectRequest='';setBusy(false);
    statusLine.textContent=copy.bambuSetupTimeout||'No response was received. Your settings were not changed.';secret.focus()},120000);
-  send({type:'configure-bambu-local',requestId:requestId,physicalPrinterId:action.physicalPrinterId,
+  if(send({type:'configure-bambu-local',requestId:requestId,physicalPrinterId:action.physicalPrinterId,
    materialSystemId:action.materialSystemId,host:host.value.trim(),accessCode:secret.value.trim(),
-   serial:serial.value.trim(),pairingCode:action.pairingCode||''});secret.value=''};
- function candidates(data){if((activeSearchRequest&&data.requestId!==activeSearchRequest)||data.requestId===ignoredSearchRequest)return;
-  if(activeSearchRequest){clearTimeout(searchTimer);activeSearchRequest='';setBusy(false)}
+   serial:serial.value.trim(),pairingCode:action.pairingCode||'',materialWriteEnabled:materialWriteEdited?materialWrite.checked===true:null})){secret.value=''}
+  else{clearTimeout(connectTimer);activeConnectRequest=''}};
+ function candidates(data){if(!activeSearchRequest||data.requestId!==activeSearchRequest||!sameBinding(data))return;
+  clearTimeout(searchTimer);activeSearchRequest='';setBusy(!!activeConnectRequest);
+  if(typeof data.materialWriteEnabled==='boolean'){
+   var savedSerial=serialKey(data.materialWriteSerial);
+   materialWritePolicy=savedSerial?{serial:savedSerial,enabled:data.materialWriteEnabled}:null}
   var items=Array.isArray(data.candidates)?data.candidates:[];candidate.textContent='';
+  document.getElementById('candidate-wrap').style.display=items.length?'block':'none';
   if(items.length){document.getElementById('candidate-wrap').style.display='block';
    document.getElementById('candidate-title').textContent=copy.bambuChoosePrinter||'Printer';
+   var placeholder=document.createElement('option');placeholder.value='';placeholder.textContent=copy.bambuChoosePrinter||'Choose a printer';candidate.appendChild(placeholder);
+   var selectedIndex=-1;
    items.forEach(function(item,index){var option=document.createElement('option');option.value=String(index);
-    option.textContent=String(item.label||item.host||'')+' · '+String(item.host||'');candidate.appendChild(option)});
-   function choose(){var item=items[Number(candidate.value)]||{};host.value=item.host||'';serial.value=item.serial||'';secret.value='';
+    option.textContent=String(item.label||item.host||'')+' · '+String(item.host||'');candidate.appendChild(option);
+    if(item.host===host.value)selectedIndex=index});
+   candidate.value=formEdited?(selectedIndex<0?'':String(selectedIndex)):'0';
+   function choose(){if(candidate.value==='')return;var item=items[Number(candidate.value)]||{};host.value=item.host||'';serial.value=item.serial||'';secret.value='';
+    updateMaterialDisplay();
     needsRepair=item.repair===true;secret.required=!needsRepair;host.readOnly=needsRepair;serial.readOnly=needsRepair;
     save.textContent=needsRepair?copy.bambuRepair:copy.bambuSave;
     statusLine.textContent=needsRepair?copy.bambuRepairRequired:copy.bambuFound;}
-   candidate.onchange=choose;choose();statusLine.textContent=copy.bambuFound||'';
+   candidate.onchange=function(){if(candidate.value==='')return;formEdited=true;choose()};
+   if(!formEdited)choose();statusLine.textContent=copy.bambuFound||'';
   }else{statusLine.textContent=data.discoveryAttempted?(data.discoveryComplete===false?(copy.bambuSearchIncomplete||''):(copy.bambuNotFound||'')):'';
    if(data.discoveryAttempted)document.getElementById('serial-wrap').open=true}
-  if(!items.length){needsRepair=false;secret.required=true;host.readOnly=false;serial.readOnly=false;}
+  if(!items.length&&!formEdited){needsRepair=false;secret.required=true;host.readOnly=false;serial.readOnly=false;}
+  updateMaterialDisplay();
   if(needsRepair&&!secret.value)statusLine.textContent=copy.bambuRepairRequired||'Repairing the saved local connection…';
   var unusable=data.localConfigStatus==='corrupt'||data.localConfigStatus==='unreadable';
   if(unusable){setBusy(true);statusLine.textContent=copy.bambuLocalConfigCorrupt;}
@@ -8432,7 +8621,7 @@ if(kind==='bambu'){
  orca.onMessage(function(data){if(!data||data.source!=='filamenthub-host')return;
   if(data.type==='bambu-setup-candidates')candidates(data);
   if(data.type==='bambu-setup-result'){
-   if((activeConnectRequest&&data.requestId!==activeConnectRequest)||data.requestId===ignoredConnectRequest)return;
+   if(!activeConnectRequest||data.requestId!==activeConnectRequest||!sameBinding(data))return;
    clearTimeout(connectTimer);activeConnectRequest='';
    if(data.ok){finish('saved')}else{setBusy(false);statusLine.textContent=copy[data.code]||copy.bambuInvalid||'Connection failed';
     if(data.code==='bambuNoReportSerial'||data.code==='bambuSerialRequired'){document.getElementById('serial-wrap').open=true;serial.focus()}else{secret.focus()}}}});
@@ -8526,6 +8715,7 @@ BAMBU_MQTT_PORT = 8883
 BAMBU_FTPS_PORT = 990
 BAMBU_POLL_SECONDS = 30.0
 BAMBU_MQTT_TIMEOUT = 12.0
+BAMBU_REPORT_STALE_SECONDS = 60.0
 BAMBU_SNAPSHOT_MIN_SECONDS = 60.0
 BAMBU_HEARTBEAT_SECONDS = 120.0
 BAMBU_STARTUP_JITTER_SECONDS = 120.0
@@ -8643,8 +8833,8 @@ def bambu_setup_failure(exc, serial_given):
     """Return (stage, message key) for a failed Bambu LAN check.
 
     The stage comes from _bambu_lan_stage. The keys follow what OrcaSlicer
-    itself tells the user at the same step: CONNACK refused -> wrong access
-    code; connected but no report -> LAN only / Developer mode is off.
+    itself tells the user at the same step. A refused MQTT login is an access
+    failure; an accepted login without status cannot identify the printer mode.
     """
     stage = getattr(exc, "fh_bambu_stage", None) or "unknown"
     if isinstance(exc, BambuCertificateRejected):
@@ -8838,7 +9028,7 @@ def _remember_bambu_certificate(config, sock):
     fh_log("bambu_lan_certificate_saved")
 
 
-def _open_bambu_tls(address, timeout, config, maximum_version=None):
+def _open_bambu_tls(address, timeout, config, maximum_version=None, *, mqtt_version_fallback=False):
     """Connect to the printer saved as ``config`` and to nobody else.
 
     A linked printer is recognised by the certificate it presented when it last
@@ -8850,14 +9040,29 @@ def _open_bambu_tls(address, timeout, config, maximum_version=None):
     """
     deadline = time.monotonic() + timeout
 
-    def handshake(verify):
+    def handshake(verify, attempt_limit=None):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise TimeoutError("Bambu TLS connection timed out")
+        if attempt_limit is not None:
+            remaining = min(remaining, attempt_limit)
         return _bambu_tls_handshake(address, remaining, verify, maximum_version)
 
     pinned = _bambu_pinned_certificate(config)
-    sock = handshake(False)
+    may_retry = mqtt_version_fallback and maximum_version is None
+    try:
+        sock = handshake(False, timeout / 2 if may_retry else None)
+    except (TimeoutError, ssl.SSLError) as exc:
+        protocol_mismatch = getattr(exc, "reason", None) in {
+            "TLSV1_ALERT_PROTOCOL_VERSION", "UNSUPPORTED_PROTOCOL", "WRONG_VERSION_NUMBER",
+        }
+        if (not may_retry or getattr(exc, "fh_bambu_stage", None) != "tls"
+                or not (isinstance(exc, TimeoutError) or protocol_mismatch)):
+            raise
+        # Some MQTT firmware hangs on a TLS 1.3 offer. Retry once with the
+        # remaining time and run the same certificate checks before login.
+        maximum_version = ssl.TLSVersion.TLSv1_2
+        sock = handshake(False)
     if pinned and bambu_certificate_fingerprint(sock.getpeercert(True)) != pinned:
         sock.close()
         try:
@@ -8877,7 +9082,9 @@ def _open_bambu_tls(address, timeout, config, maximum_version=None):
 
 
 def _open_bambu_mqtt(host, access_code, timeout, config=None):
-    return _open_bambu_tls(_resolved_bambu_address(host), timeout, config or {})
+    return _open_bambu_tls(
+        _resolved_bambu_address(host), timeout, config or {}, mqtt_version_fallback=True,
+    )
 
 
 def read_bambu_lan_snapshot(config, timeout=BAMBU_MQTT_TIMEOUT, on_report=None):
@@ -8942,12 +9149,15 @@ def read_bambu_lan_snapshot(config, timeout=BAMBU_MQTT_TIMEOUT, on_report=None):
         if serial:
             request_full_snapshot(serial)
 
-        fallback = None
-        last_ping = time.monotonic()
+        received = {}
+        last_ping = last_status = time.monotonic()
         while on_report is not None or time.monotonic() < deadline:
             if on_report is not None:
                 ensure_worker_generation_active()
-                if time.monotonic() - last_ping >= 15:
+                now = time.monotonic()
+                if now - last_status >= BAMBU_REPORT_STALE_SECONDS:
+                    raise TimeoutError("Bambu MQTT status timed out")
+                if now - last_ping >= 15:
                     with external_operation():
                         sock.sendall(b"\xC0\x00")
                     last_ping = time.monotonic()
@@ -8957,12 +9167,13 @@ def read_bambu_lan_snapshot(config, timeout=BAMBU_MQTT_TIMEOUT, on_report=None):
                     continue
             try:
                 header, packet = _mqtt_read_packet(
-                    sock, time.monotonic() + BAMBU_MQTT_TIMEOUT
-                    if on_report is not None else deadline
+                    sock,
+                    min(time.monotonic() + BAMBU_MQTT_TIMEOUT, last_status + BAMBU_REPORT_STALE_SECONDS)
+                    if on_report is not None else deadline,
                 )
             except TimeoutError:
-                if fallback is not None:
-                    return serial, fallback
+                if received:
+                    return serial, received
                 raise
             packet_type = header & 0xF0
             if packet_type == 0xC0:
@@ -8999,19 +9210,18 @@ def read_bambu_lan_snapshot(config, timeout=BAMBU_MQTT_TIMEOUT, on_report=None):
             except (UnicodeDecodeError, ValueError):
                 continue
             report = message.get("print") if isinstance(message, dict) else None
-            if not isinstance(report, dict):
+            if not _bambu_status_update(report):
                 continue
+            report.pop("_fh_feed_ready", None)
+            last_status = time.monotonic()
             if on_report is not None:
                 on_report(serial, report)
                 continue
-            if "gcode_state" in report or "nozzle_temper" in report:
-                fallback = report
-            if "gcode_state" in report and (
-                "ams" in report or "vt_tray" in report or "vir_slot" in report
-            ):
-                return serial, report
-        if fallback is not None:
-            return serial, fallback
+            received = _merge_bambu_report(received, report)
+            if received.get("gcode_state") and _bambu_feed_ready(received):
+                return serial, received
+        if received:
+            return serial, received
         raise TimeoutError("Bambu MQTT report timed out")
     except (OSError, ValueError) as exc:
         # Anything after an accepted subscription: the printer took the access
@@ -9034,6 +9244,10 @@ class _BambuCommandDeadlineExpired(TimeoutError):
     """The host deadline elapsed before the device command was sent."""
 
 
+class _BambuMaterialWriteDisabled(PermissionError):
+    """This local connection is configured to observe the printer only."""
+
+
 def _publish_bambu_json(
     config,
     serial,
@@ -9043,6 +9257,8 @@ def _publish_bambu_json(
 ):
     """Publish one allowlisted local Bambu command over a short TLS session."""
     ensure_worker_generation_active()
+    if not _bambu_material_write_enabled(config):
+        raise _BambuMaterialWriteDisabled("material_write_disabled")
     access_code = config.get("access_code") or ""
     if not access_code or not re.fullmatch(r"[A-Za-z0-9._-]{4,80}", serial or ""):
         raise ValueError("invalid Bambu command context")
@@ -9257,6 +9473,16 @@ def _bambu_material_command(locator, target):
     }
 
 
+def _bambu_material_feed_ready(report, provider_indices):
+    if _bambu_feed_ready(report):
+        return True
+    # An explicit external holder is usable without asserting that the printer
+    # has no AMS. A sparse AMS delta cannot authorize a write to an AMS tray.
+    return bool(provider_indices) and set(provider_indices) <= {
+        BAMBU_EXTERNAL_TRAY_MAIN, BAMBU_EXTERNAL_TRAY_DEPUTY,
+    } and all(_bambu_slot_locator(report, index) is not None for index in provider_indices)
+
+
 def apply_bambu_material_targets(
     config,
     targets,
@@ -9265,10 +9491,14 @@ def apply_bambu_material_targets(
     absolute_deadline=None,
 ):
     """Apply non-RFID material metadata and prove the resulting printer state."""
+    if not _bambu_material_write_enabled(config):
+        return {"ok": False, "code": "material_write_disabled", "report": None}
     serial, report = read_bambu_lan_snapshot(config, timeout=timeout)
     expected_serial = str(config.get("serial") or "").strip()
     if expected_serial and serial != expected_serial:
         return {"ok": False, "code": "printer_changed", "report": report}
+    if not _bambu_material_feed_ready(report, targets):
+        return {"ok": False, "code": "printer_state_incomplete", "report": report}
     state = str(report.get("gcode_state") or "").strip().upper()
     if state not in {"IDLE", "FINISH", "FAILED"}:
         return {"ok": False, "code": "printer_busy", "report": report}
@@ -9305,6 +9535,8 @@ def apply_bambu_material_targets(
                 timeout=timeout,
                 absolute_deadline=absolute_deadline,
             )
+    except _BambuMaterialWriteDisabled:
+        return {"ok": False, "code": "material_write_disabled", "report": report}
     except _BambuCommandDeadlineExpired:
         return {"ok": False, "code": "expired", "report": report}
     except (OSError, PermissionError, TimeoutError, ValueError):
@@ -9335,6 +9567,8 @@ def apply_bambu_material_targets(
         final_serial, final_report = read_bambu_lan_snapshot(config, timeout=timeout)
         if final_serial != serial:
             return {"ok": False, "code": "printer_changed", "report": final_report}
+        if not _bambu_material_feed_ready(final_report, remaining):
+            continue
         final_feed = parse_bambu_feed(final_report) or {"slots": []}
         final_slots = {item["index"]: item for item in final_feed.get("slots") or []}
         remaining = [
@@ -9398,10 +9632,13 @@ def build_bambu_bridge_snapshot(config, source_instance_id, report):
         "error_code": str(print_error)[:80] if print_error not in (None, 0, "0", "") else None,
     }
     feed = parse_bambu_feed(report)
+    topology_complete = _bambu_feed_ready(report)
     active_index = feed.get("active_index") if feed else None
     slots = []
     for slot in (feed or {}).get("slots") or []:
         index = slot["index"]
+        if not topology_complete and index not in {BAMBU_EXTERNAL_TRAY_MAIN, BAMBU_EXTERNAL_TRAY_DEPUTY}:
+            continue
         item = {
             "provider_index": index,
             "label": _bambu_slot_label(index),
@@ -9423,12 +9660,12 @@ def build_bambu_bridge_snapshot(config, source_instance_id, report):
         "material_system_id": config["material_system_id"],
         "provider": "bambu",
         "transport": "orca_plugin_lan",
-        "source_instance_id": source_instance_id,
+        "source_instance_id": _bridge_binding_source(config, source_instance_id),
         "observed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-        "capabilities": _bambu_capabilities(report),
+        "capabilities": _bambu_connection_capabilities(config, report),
         "printer": printer,
         "slots": slots,
-        "slot_topology_complete": feed is not None,
+        "slot_topology_complete": topology_complete,
     }
     device_identity = _valid_bambu_device_identity(config.get("device_identity"))
     if device_identity is not None:
@@ -10017,21 +10254,102 @@ def parse_bambu_consumption_file(data: bytes, plate_path: str | None = None) -> 
         return None
 
 
-def _merge_bambu_report(previous, update):
+_BAMBU_STATUS_FIELDS = frozenset({
+    "gcode_state", "print_error", "mc_percent", "mc_remaining_time", "layer_num",
+    "total_layer_num", "subtask_name", "gcode_file", "task_id", "subtask_id",
+    "nozzle_temper", "nozzle_target_temper", "bed_temper", "bed_target_temper",
+    "chamber_temper", "wifi_signal", "ams", "vt_tray", "vir_slot", "ams_mapping",
+})
+
+
+def _bambu_status_update(report):
+    """Device command acknowledgements must not renew the telemetry deadline."""
+    return isinstance(report, dict) and not _BAMBU_STATUS_FIELDS.isdisjoint(report)
+
+
+def _bambu_full_status(report):
+    return report.get("command") == "push_status" and report.get("msg", 0) == 0
+
+
+def _bambu_legacy_full_status(report):
+    return report.get("command") is None and "msg" not in report and bool(report.get("gcode_state"))
+
+
+def _bambu_slot_records(records):
+    return isinstance(records, list) and all(
+        isinstance(item, dict) and _bambu_int(item.get("id"), -1) >= 0
+        for item in records
+    )
+
+
+def _bambu_ams_inventory(report):
+    ams = report.get("ams")
+    units = ams.get("ams") if isinstance(ams, dict) else None
+    return _bambu_slot_records(units) and all(_bambu_slot_records(unit.get("tray")) for unit in units)
+
+
+def _bambu_feed_ready(report):
+    if "_fh_feed_ready" in report:
+        return report["_fh_feed_ready"] is True
+    return (_bambu_full_status(report) or _bambu_legacy_full_status(report)) and _bambu_ams_inventory(report)
+
+
+def _merge_bambu_report_fields(previous, update):
     result = dict(previous)
     for key, value in update.items():
         old = result.get(key)
         if isinstance(old, dict) and isinstance(value, dict):
-            result[key] = _merge_bambu_report(old, value)
-        elif (isinstance(old, list) and isinstance(value, list) and value
+            result[key] = _merge_bambu_report_fields(old, value)
+        elif (isinstance(old, list) and isinstance(value, list)
               and all(isinstance(item, dict) and "id" in item for item in old + value)):
             indexed = {str(item["id"]): item for item in old}
             for item in value:
                 item_key = str(item["id"])
-                indexed[item_key] = _merge_bambu_report(indexed.get(item_key, {}), item)
+                indexed[item_key] = _merge_bambu_report_fields(indexed.get(item_key, {}), item)
             result[key] = list(indexed.values())
         else:
             result[key] = value
+    return result
+
+
+def _merge_bambu_report(previous, update):
+    """Accumulate one session's printer status and retain explicit topology evidence."""
+    ready = _bambu_feed_ready(previous)
+    if (update.get("gcode_state") in ("PREPARE", "RUNNING")
+            and previous.get("gcode_state") in ("FINISH", "FAILED", "IDLE")):
+        previous = {key: value for key, value in previous.items() if key in ("ams", "vt_tray", "vir_slot")}
+    if any(update.get(field) and previous.get(field) and update[field] != previous[field]
+           for field in ("task_id", "subtask_id", "gcode_file", "subtask_name")):
+        previous = {key: value for key, value in previous.items() if key != "ams_mapping"}
+
+    packet = {key: value for key, value in update.items() if key != "_fh_feed_ready"}
+    for key, expected in (("ams", dict), ("vt_tray", dict), ("vir_slot", list)):
+        if key in packet and not isinstance(packet[key], expected):
+            packet.pop(key)
+    if "ams" in packet and "ams" in packet["ams"]:
+        ams = dict(packet["ams"])
+        if not _bambu_slot_records(ams["ams"]):
+            ams.pop("ams")
+        else:
+            ams["ams"] = [
+                {key: value for key, value in unit.items() if key != "tray" or _bambu_slot_records(value)}
+                for unit in ams["ams"]
+            ]
+        packet["ams"] = ams
+
+    result = _merge_bambu_report_fields(previous, packet)
+    explicit_full = _bambu_full_status(packet)
+    full_inventory = (explicit_full or not ready and _bambu_legacy_full_status(packet)) and _bambu_ams_inventory(packet)
+    if full_inventory:
+        result["ams"] = packet["ams"]
+        ready = True
+    if full_inventory or explicit_full:
+        for key, alternate in (("vt_tray", "vir_slot"), ("vir_slot", "vt_tray")):
+            if key in packet:
+                result[key] = packet[key]
+                if alternate not in packet:
+                    result.pop(alternate, None)
+    result["_fh_feed_ready"] = ready
     return result
 
 
@@ -10612,13 +10930,6 @@ class BambuBridgeRuntime:
             def receive(serial, report):
                 with stream["lock"]:
                     merged = stream.get("report") or {}
-                    if (report.get("gcode_state") in {"PREPARE", "RUNNING"}
-                            and merged.get("gcode_state") in {"FINISH", "FAILED", "IDLE"}):
-                        merged = {}
-                    if any(report.get(field) and merged.get(field)
-                           and report[field] != merged[field]
-                           for field in ("task_id", "subtask_id", "gcode_file", "subtask_name")):
-                        merged = {key: value for key, value in merged.items() if key != "ams_mapping"}
                     # Snapshot packets replace nested feed state; partial MQTT
                     # updates merge fields and slots by their provider IDs.
                     stream["report"] = _merge_bambu_report(merged, report)
@@ -10714,6 +11025,7 @@ class BambuBridgeRuntime:
     def _record_usage(self, config, source_instance_id, report, observed_at):
         if not config.get("bridge_token"):
             return False
+        source_instance_id = _bridge_binding_source(config, source_instance_id)
         log_binding = (config["physical_printer_id"], config["material_system_id"])
         # The books are named for the printer card and this installation, not
         # for the bridge token: linking the printer again issues a new token,
@@ -10946,7 +11258,7 @@ class BambuBridgeRuntime:
             "material_system_id": config["material_system_id"],
             "provider": "bambu",
             "transport": "orca_plugin_lan",
-            "source_instance_id": source_instance_id,
+            "source_instance_id": _bridge_binding_source(config, source_instance_id),
             "observed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
             "provider_reachable": reachable,
             "contact_interval_s": int(BAMBU_HEARTBEAT_SECONDS),
@@ -11911,6 +12223,7 @@ def _load_flashforge_bindings():
             "physical_printer_id": item["physical_printer_id"],
             "material_system_id": item["material_system_id"],
             "bridge_token": item["bridge_token"],
+            **_bridge_binding_source_field(item),
             "serial": item["serial"],
             "device_identity": {"kind": identity["kind"], "token": identity["token"]},
         }
@@ -12082,7 +12395,7 @@ def build_flashforge_bridge_snapshot(binding, source_instance_id, detail):
         "material_system_id": binding["material_system_id"],
         "provider": FLASHFORGE_PROVIDER,
         "transport": "orca_plugin_lan",
-        "source_instance_id": source_instance_id,
+        "source_instance_id": _bridge_binding_source(binding, source_instance_id),
         "observed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "capabilities": flashforge_capabilities(detail),
         "printer": flashforge_printer(detail),
@@ -12090,6 +12403,23 @@ def build_flashforge_bridge_snapshot(binding, source_instance_id, detail):
         "slot_topology_complete": complete,
         "device_identity": binding["device_identity"],
     }
+
+
+def _post_orca_first_bridge_snapshot(bridge_token, snapshot, *, recovering):
+    try:
+        return http_post_bridge_json("/printer-bridge/snapshot", bridge_token, snapshot)
+    except OSError:
+        if not recovering:
+            raise
+        # A temporary upload failure should leave a confirmed local binding
+        # available for the background reader to retry.
+        return 0, b"", None
+
+
+def _orca_recovery_snapshot_confirmed(status, body):
+    # Stale HTTP 200 reports return before validating device identity.
+    reply = _decode_json_object(body) if status == 200 else None
+    return reply is not None and reply.get("accepted") is True and reply.get("stale") is False
 
 
 def _bridge_report_code(status, body):
@@ -12129,7 +12459,7 @@ def observe_flashforge_binding(binding, connections, source_instance_id):
                     "material_system_id": binding["material_system_id"],
                     "provider": FLASHFORGE_PROVIDER,
                     "transport": "orca_plugin_lan",
-                    "source_instance_id": source_instance_id,
+                    "source_instance_id": _bridge_binding_source(binding, source_instance_id),
                     "observed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
                     "provider_reachable": False,
                 },
@@ -12218,22 +12548,19 @@ def configure_flashforge_bridge(
     detail, failure = read_flashforge_detail(connection)
     if detail is None:
         return {"ok": False, "code": failure}
-    pair_status, pair_body = http_post_json(
-        "/printer-bridge/pair",
-        "",
-        {
-            "pairing_code": pairing_code,
-            "provider": FLASHFORGE_PROVIDER,
-            "transport": "orca_plugin_lan",
-            "source_instance_id": source_instance_id,
-            "plugin_version": PLUGIN_VERSION,
-            "capabilities": flashforge_capabilities(detail),
-        },
+    recovering = _normalize_bridge_recovery_code(pairing_code) is not None
+    previous = None
+    if recovering:
+        with _FLASHFORGE_CONFIG_LOCK:
+            previous = _find_local_bridge_binding(_load_flashforge_bindings(), physical_printer_id)
+        if previous is not None and (
+            previous["material_system_id"] != material_system_id or previous["serial"] != connection["serial"]
+        ):
+            return {"ok": False, "code": "linked"}
+    paired = _request_orca_bridge(
+        pairing_code, FLASHFORGE_PROVIDER, physical_printer_id, material_system_id,
+        source_instance_id, flashforge_capabilities(detail), previous,
     )
-    try:
-        paired = json.loads(pair_body.decode("utf-8")) if pair_status == 200 else None
-    except (AttributeError, UnicodeDecodeError, ValueError):
-        paired = None
     bridge_token = paired.get("bridge_token") if isinstance(paired, dict) else None
     if not _valid_fresh_bridge_token(bridge_token):
         return {"ok": False, "code": "pairing"}
@@ -12248,9 +12575,15 @@ def configure_flashforge_bridge(
         or evidence is None
     ):
         # The code belonged to another printer card: give the credential back.
-        revoke_fresh_bridge_token(bridge_token)
+        if not recovering:
+            revoke_fresh_bridge_token(bridge_token)
         return {"ok": False, "code": "pairing"}
+    if previous is not None and previous["device_identity"].get("token") != evidence:
+        if not recovering:
+            revoke_fresh_bridge_token(bridge_token)
+        return {"ok": False, "code": "linked"}
     binding = {
+        **(previous or {}),
         "physical_printer_id": physical_printer_id,
         "material_system_id": material_system_id,
         "bridge_token": bridge_token,
@@ -12263,18 +12596,35 @@ def configure_flashforge_bridge(
     if connection["seen"]:
         # The profile may never hold the serial number: find it again by its address.
         binding["host_ref"] = _flashforge_host_ref(connection["host"])
+    if recovering:
+        binding["bridge_source_instance_id"] = paired["source_instance_id"]
+        # Confirm the proposed hardware before replacing any saved evidence.
+        status, body, _retry_after = _post_orca_first_bridge_snapshot(
+            bridge_token, build_flashforge_bridge_snapshot(binding, source_instance_id, detail), recovering=True,
+        )
+        code = _bridge_report_code(status, body)
+        if code in {"linked", "unpaired"}:
+            return {"ok": False, "code": code}
+        if previous is None and not _orca_recovery_snapshot_confirmed(status, body):
+            return {"ok": False, "code": "server"}
     try:
         with _FLASHFORGE_CONFIG_LOCK:
+            current = _load_flashforge_bindings()
+            if recovering and _find_local_bridge_binding(current, physical_printer_id) != previous:
+                raise ValueError("local bridge binding changed during recovery")
             bindings = [
-                item for item in _load_flashforge_bindings()
+                item for item in current
                 if item["physical_printer_id"] != physical_printer_id
             ]
             if len(bindings) >= MAX_FLASHFORGE_BRIDGES:
                 raise ValueError("too many Flashforge links")
             _save_flashforge_bindings(bindings + [binding])
     except (OSError, ValueError):
-        revoke_fresh_bridge_token(bridge_token)
+        if not recovering:
+            revoke_fresh_bridge_token(bridge_token)
         return {"ok": False, "code": "pairing"}
+    if recovering:
+        return {"ok": True, "code": code}
     status, body, _retry_after = http_post_bridge_json(
         "/printer-bridge/snapshot",
         bridge_token,
@@ -12479,7 +12829,7 @@ def handle_flashforge_message(catalog, msg):
         connection_ref = msg.get("connectionRef") or ""
         check_code = msg.get("checkCode") or ""
         if not (
-            isinstance(pairing_code, str) and 8 <= len(pairing_code) <= 32
+            _valid_bridge_setup_code(pairing_code)
             and isinstance(connection_ref, str) and len(connection_ref) <= 120
             and isinstance(check_code, str) and len(check_code) <= 64
         ):
@@ -12625,7 +12975,7 @@ def _usage_journal(config_file, folder, binding, source_instance_id):
     continues the same numbered sequence of batches on the server.
     """
     name = hashlib.sha256(json.dumps([
-        binding["physical_printer_id"], binding["material_system_id"], source_instance_id,
+        binding["physical_printer_id"], binding["material_system_id"], _bridge_binding_source(binding, source_instance_id),
     ]).encode("utf-8")).hexdigest()
     return os.path.join(os.path.dirname(config_file), folder, name + ".json")
 
@@ -12784,7 +13134,7 @@ class _UsageWatchRuntime(_BoundedDaemonRuntime):
                 "material_system_id": binding["material_system_id"],
                 "provider": self._provider(binding),
                 "transport": "orca_plugin_lan",
-                "source_instance_id": source_instance_id,
+                "source_instance_id": _bridge_binding_source(binding, source_instance_id),
                 "sequence": books["next_sequence"],
                 "events": [
                     dict(event, event_id="%s:%d" % (event["job_id"], event["segment_sequence"]))
@@ -13153,6 +13503,7 @@ def _load_moonraker_usage_links():
             "provider": item["provider"],
             "bridge_token": item["bridge_token"],
             "connection_ref": item["connection_ref"],
+            **_bridge_binding_source_field(item),
         })
     return links
 
@@ -13297,6 +13648,65 @@ def link_moonraker_usage(token, inventory, local_connections):
     return len(kept)
 
 
+def recover_moonraker_usage_link(code, provider, physical_printer_id, system_id, token, connections):
+    """Redeem only after this installation has an explicit local route to the printer."""
+    local_source = plugin_source_instance_id()
+    inventory, error = _plugin_material_server_inventory(token, source_instance_id=local_source)
+    if error or inventory is None:
+        return {"ok": False, "code": error or "server"}
+    device = next((item for item in inventory["printers"] if item.get("id") == physical_printer_id), None)
+    if device is None:
+        return {"ok": False, "code": "connection_not_found"}
+    system = next((
+        item for item in device.get("material_systems") or []
+        if isinstance(item, dict) and item.get("id") == system_id
+    ), {})
+    expected_provider = system.get("provider")
+    if expected_provider == "manual" and system.get("kind") == "direct_feed":
+        expected_provider = "legacy"
+    if not system or expected_provider != provider:
+        return {"ok": False, "code": "connection_not_found"}
+    connection, error = _bound_local_connection(device, connections)
+    if connection is None:
+        return {"ok": False, "code": error or "connection_not_found"}
+
+    with _MOONRAKER_USAGE_LOCK:
+        links = _load_moonraker_usage_links()
+        previous = _find_local_bridge_binding(links, physical_printer_id)
+        if previous is not None and (
+            previous["material_system_id"] != system_id or previous["provider"] != provider
+        ):
+            return {"ok": False, "code": "connection_not_found"}
+        if previous is None and len(links) >= MAX_MOONRAKER_USAGE_LINKS:
+            return {"ok": False, "code": "pairing"}
+        expected_source = _bridge_binding_source(previous, local_source) if previous else None
+        recovered = _recover_orca_bridge(code, provider, physical_printer_id, system_id, expected_source)
+        if recovered is None:
+            return {"ok": False, "code": "pairing"}
+        bridge_token = recovered["bridge_token"]
+        connection_ref = connection["connection_ref"]
+        binding = {
+            "physical_printer_id": physical_printer_id,
+            "material_system_id": system_id,
+            "provider": provider,
+            "bridge_token": bridge_token,
+            "bridge_source_instance_id": recovered["source_instance_id"],
+            "connection_ref": connection_ref,
+        }
+        try:
+            _save_moonraker_usage_links([item for item in links if item is not previous] + [binding])
+        except (OSError, ValueError):
+            return {"ok": False, "code": "pairing"}
+        _MOONRAKER_USAGE_CONNECTIONS[connection_ref] = {
+            "print_host": connection["print_host"],
+            "api_key": connection.get("api_key") or "",
+        }
+        _MOONRAKER_USAGE_REFUSED.discard((physical_printer_id, system_id))
+    MOONRAKER_WATCH_RUNTIME.relinked((physical_printer_id, system_id))
+    _wake_usage_watch(MOONRAKER_WATCH_RUNTIME)
+    return {"ok": True, "code": "ok"}
+
+
 class MoonrakerWatchRuntime(_UsageWatchRuntime):
     """Follows the prints of every Klipper printer with a usage link."""
 
@@ -13427,7 +13837,7 @@ class MoonrakerWatchRuntime(_UsageWatchRuntime):
                 "material_system_id": link["material_system_id"],
                 "provider": link["provider"],
                 "transport": "orca_plugin_lan",
-                "source_instance_id": source_instance_id,
+                "source_instance_id": _bridge_binding_source(link, source_instance_id),
                 "observed_at": observed_at,
                 "printer": printer,
             }, now)
@@ -13473,7 +13883,7 @@ class MoonrakerWatchRuntime(_UsageWatchRuntime):
                 "material_system_id": link["material_system_id"],
                 "provider": link["provider"],
                 "transport": "orca_plugin_lan",
-                "source_instance_id": source_instance_id,
+                "source_instance_id": _bridge_binding_source(link, source_instance_id),
                 "observed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
                 "capabilities": capabilities,
                 "provider_reachable": True,
@@ -13643,6 +14053,7 @@ def _load_anycubic_bindings():
             "physical_printer_id": item["physical_printer_id"],
             "material_system_id": item["material_system_id"],
             "bridge_token": item["bridge_token"],
+            **_bridge_binding_source_field(item),
             "serial": item["serial"],
             "device_identity": {"kind": identity["kind"], "token": identity["token"]},
         })
@@ -13891,7 +14302,7 @@ def build_anycubic_bridge_snapshot(binding, source_instance_id, reading):
         "material_system_id": binding["material_system_id"],
         "provider": ANYCUBIC_PROVIDER,
         "transport": "orca_plugin_lan",
-        "source_instance_id": source_instance_id,
+        "source_instance_id": _bridge_binding_source(binding, source_instance_id),
         "observed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "capabilities": _with_estimated_usage(ANYCUBIC_CAPABILITIES),
         "printer": anycubic_printer(reading["info"]),
@@ -13914,7 +14325,7 @@ def observe_anycubic_binding(binding, connections, source_instance_id):
                     "material_system_id": binding["material_system_id"],
                     "provider": ANYCUBIC_PROVIDER,
                     "transport": "orca_plugin_lan",
-                    "source_instance_id": source_instance_id,
+                    "source_instance_id": _bridge_binding_source(binding, source_instance_id),
                     "observed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
                     "provider_reachable": False,
                 },
@@ -13984,22 +14395,19 @@ def configure_anycubic_bridge(
             for item in _load_anycubic_bindings()
         ):
             return {"ok": False, "code": "linked"}
-    pair_status, pair_body = http_post_json(
-        "/printer-bridge/pair",
-        "",
-        {
-            "pairing_code": pairing_code,
-            "provider": ANYCUBIC_PROVIDER,
-            "transport": "orca_plugin_lan",
-            "source_instance_id": source_instance_id,
-            "plugin_version": PLUGIN_VERSION,
-            "capabilities": _with_estimated_usage(ANYCUBIC_CAPABILITIES),
-        },
+    recovering = _normalize_bridge_recovery_code(pairing_code) is not None
+    previous = None
+    if recovering:
+        with _ANYCUBIC_CONFIG_LOCK:
+            previous = _find_local_bridge_binding(_load_anycubic_bindings(), physical_printer_id)
+        if previous is not None and (
+            previous["material_system_id"] != material_system_id or previous["serial"] != serial
+        ):
+            return {"ok": False, "code": "linked"}
+    paired = _request_orca_bridge(
+        pairing_code, ANYCUBIC_PROVIDER, physical_printer_id, material_system_id,
+        source_instance_id, _with_estimated_usage(ANYCUBIC_CAPABILITIES), previous,
     )
-    try:
-        paired = json.loads(pair_body.decode("utf-8")) if pair_status == 200 else None
-    except (AttributeError, UnicodeDecodeError, ValueError):
-        paired = None
     bridge_token = paired.get("bridge_token") if isinstance(paired, dict) else None
     if not _valid_fresh_bridge_token(bridge_token):
         return {"ok": False, "code": "pairing"}
@@ -14012,27 +14420,50 @@ def configure_anycubic_bridge(
         or evidence is None
     ):
         # The code belonged to another printer card: give the credential back.
-        revoke_fresh_bridge_token(bridge_token)
+        if not recovering:
+            revoke_fresh_bridge_token(bridge_token)
         return {"ok": False, "code": "pairing"}
+    if previous is not None and previous["device_identity"].get("token") != evidence:
+        if not recovering:
+            revoke_fresh_bridge_token(bridge_token)
+        return {"ok": False, "code": "linked"}
     binding = {
+        **(previous or {}),
         "physical_printer_id": physical_printer_id,
         "material_system_id": material_system_id,
         "bridge_token": bridge_token,
         "serial": serial,
         "device_identity": {"kind": ANYCUBIC_IDENTITY_KIND, "token": evidence},
     }
+    if recovering:
+        binding["bridge_source_instance_id"] = paired["source_instance_id"]
+        # Confirm the proposed hardware before replacing any saved evidence.
+        status, body, _retry_after = _post_orca_first_bridge_snapshot(
+            bridge_token, build_anycubic_bridge_snapshot(binding, source_instance_id, reading), recovering=True,
+        )
+        code = _bridge_report_code(status, body)
+        if code in {"linked", "unpaired"}:
+            return {"ok": False, "code": code}
+        if previous is None and not _orca_recovery_snapshot_confirmed(status, body):
+            return {"ok": False, "code": "server"}
     try:
         with _ANYCUBIC_CONFIG_LOCK:
+            current = _load_anycubic_bindings()
+            if recovering and _find_local_bridge_binding(current, physical_printer_id) != previous:
+                raise ValueError("local bridge binding changed during recovery")
             bindings = [
-                item for item in _load_anycubic_bindings()
+                item for item in current
                 if item["physical_printer_id"] != physical_printer_id
             ]
             if len(bindings) >= MAX_ANYCUBIC_BRIDGES:
                 raise ValueError("too many Anycubic links")
             _save_anycubic_bindings(bindings + [binding])
     except (OSError, ValueError):
-        revoke_fresh_bridge_token(bridge_token)
+        if not recovering:
+            revoke_fresh_bridge_token(bridge_token)
         return {"ok": False, "code": "pairing"}
+    if recovering:
+        return {"ok": True, "code": code}
     status, body, _retry_after = http_post_bridge_json(
         "/printer-bridge/snapshot",
         bridge_token,
@@ -14061,7 +14492,7 @@ def handle_anycubic_message(catalog, msg):
         pairing_code = msg.get("pairingCode")
         connection_ref = msg.get("connectionRef") or ""
         if not (
-            isinstance(pairing_code, str) and 8 <= len(pairing_code) <= 32
+            _valid_bridge_setup_code(pairing_code)
             and isinstance(connection_ref, str) and len(connection_ref) <= 120
         ):
             return
@@ -14354,6 +14785,7 @@ def _load_prusalink_bindings():
             "physical_printer_id": item["physical_printer_id"],
             "material_system_id": item["material_system_id"],
             "bridge_token": item["bridge_token"],
+            **_bridge_binding_source_field(item),
             "serial": item["serial"],
             "device_identity": {"kind": identity["kind"], "token": identity["token"]},
         })
@@ -14558,7 +14990,7 @@ def build_prusalink_bridge_snapshot(binding, source_instance_id, reading):
         "material_system_id": binding["material_system_id"],
         "provider": PRUSALINK_PROVIDER,
         "transport": "orca_plugin_lan",
-        "source_instance_id": source_instance_id,
+        "source_instance_id": _bridge_binding_source(binding, source_instance_id),
         "observed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "capabilities": prusalink_capabilities(slots),
         "printer": prusalink_printer(reading["status"], reading["job"]),
@@ -14581,7 +15013,7 @@ def observe_prusalink_binding(binding, connections, source_instance_id):
                     "material_system_id": binding["material_system_id"],
                     "provider": PRUSALINK_PROVIDER,
                     "transport": "orca_plugin_lan",
-                    "source_instance_id": source_instance_id,
+                    "source_instance_id": _bridge_binding_source(binding, source_instance_id),
                     "observed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
                     "provider_reachable": False,
                 },
@@ -14656,22 +15088,19 @@ def configure_prusalink_bridge(
         ):
             return {"ok": False, "code": "linked"}
     slots, _complete = prusalink_slots(reading["version"], reading["info"], reading["printer"])
-    pair_status, pair_body = http_post_json(
-        "/printer-bridge/pair",
-        "",
-        {
-            "pairing_code": pairing_code,
-            "provider": PRUSALINK_PROVIDER,
-            "transport": "orca_plugin_lan",
-            "source_instance_id": source_instance_id,
-            "plugin_version": PLUGIN_VERSION,
-            "capabilities": prusalink_capabilities(slots),
-        },
+    recovering = _normalize_bridge_recovery_code(pairing_code) is not None
+    previous = None
+    if recovering:
+        with _PRUSALINK_CONFIG_LOCK:
+            previous = _find_local_bridge_binding(_load_prusalink_bindings(), physical_printer_id)
+        if previous is not None and (
+            previous["material_system_id"] != material_system_id or previous["serial"] != serial
+        ):
+            return {"ok": False, "code": "linked"}
+    paired = _request_orca_bridge(
+        pairing_code, PRUSALINK_PROVIDER, physical_printer_id, material_system_id,
+        source_instance_id, prusalink_capabilities(slots), previous,
     )
-    try:
-        paired = json.loads(pair_body.decode("utf-8")) if pair_status == 200 else None
-    except (AttributeError, UnicodeDecodeError, ValueError):
-        paired = None
     bridge_token = paired.get("bridge_token") if isinstance(paired, dict) else None
     if not _valid_fresh_bridge_token(bridge_token):
         return {"ok": False, "code": "pairing"}
@@ -14684,27 +15113,50 @@ def configure_prusalink_bridge(
         or evidence is None
     ):
         # The code belonged to another printer card: give the credential back.
-        revoke_fresh_bridge_token(bridge_token)
+        if not recovering:
+            revoke_fresh_bridge_token(bridge_token)
         return {"ok": False, "code": "pairing"}
+    if previous is not None and previous["device_identity"].get("token") != evidence:
+        if not recovering:
+            revoke_fresh_bridge_token(bridge_token)
+        return {"ok": False, "code": "linked"}
     binding = {
+        **(previous or {}),
         "physical_printer_id": physical_printer_id,
         "material_system_id": material_system_id,
         "bridge_token": bridge_token,
         "serial": serial,
         "device_identity": {"kind": PRUSALINK_IDENTITY_KIND, "token": evidence},
     }
+    if recovering:
+        binding["bridge_source_instance_id"] = paired["source_instance_id"]
+        # Confirm the proposed hardware before replacing any saved evidence.
+        status, body, _retry_after = _post_orca_first_bridge_snapshot(
+            bridge_token, build_prusalink_bridge_snapshot(binding, source_instance_id, reading), recovering=True,
+        )
+        code = _bridge_report_code(status, body)
+        if code in {"linked", "unpaired"}:
+            return {"ok": False, "code": code}
+        if previous is None and not _orca_recovery_snapshot_confirmed(status, body):
+            return {"ok": False, "code": "server"}
     try:
         with _PRUSALINK_CONFIG_LOCK:
+            current = _load_prusalink_bindings()
+            if recovering and _find_local_bridge_binding(current, physical_printer_id) != previous:
+                raise ValueError("local bridge binding changed during recovery")
             bindings = [
-                item for item in _load_prusalink_bindings()
+                item for item in current
                 if item["physical_printer_id"] != physical_printer_id
             ]
             if len(bindings) >= MAX_PRUSALINK_BRIDGES:
                 raise ValueError("too many PrusaLink links")
             _save_prusalink_bindings(bindings + [binding])
     except (OSError, ValueError):
-        revoke_fresh_bridge_token(bridge_token)
+        if not recovering:
+            revoke_fresh_bridge_token(bridge_token)
         return {"ok": False, "code": "pairing"}
+    if recovering:
+        return {"ok": True, "code": code}
     status, body, _retry_after = http_post_bridge_json(
         "/printer-bridge/snapshot",
         bridge_token,
@@ -14733,7 +15185,7 @@ def handle_prusalink_message(catalog, msg):
         pairing_code = msg.get("pairingCode")
         connection_ref = msg.get("connectionRef") or ""
         if not (
-            isinstance(pairing_code, str) and 8 <= len(pairing_code) <= 32
+            _valid_bridge_setup_code(pairing_code)
             and isinstance(connection_ref, str) and len(connection_ref) <= 120
         ):
             return
@@ -15029,6 +15481,7 @@ def _load_creality_bindings():
             "physical_printer_id": item["physical_printer_id"],
             "material_system_id": item["material_system_id"],
             "bridge_token": item["bridge_token"],
+            **_bridge_binding_source_field(item),
             "mac": item["mac"],
             "device_identity": {"kind": identity["kind"], "token": identity["token"]},
         })
@@ -15265,7 +15718,7 @@ def build_creality_bridge_snapshot(binding, source_instance_id, reading):
         "material_system_id": binding["material_system_id"],
         "provider": CREALITY_PROVIDER,
         "transport": "orca_plugin_lan",
-        "source_instance_id": source_instance_id,
+        "source_instance_id": _bridge_binding_source(binding, source_instance_id),
         "observed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "capabilities": list(CREALITY_CAPABILITIES),
         "printer": creality_printer(reading["status"]),
@@ -15288,7 +15741,7 @@ def observe_creality_binding(binding, connections, source_instance_id):
                     "material_system_id": binding["material_system_id"],
                     "provider": CREALITY_PROVIDER,
                     "transport": "orca_plugin_lan",
-                    "source_instance_id": source_instance_id,
+                    "source_instance_id": _bridge_binding_source(binding, source_instance_id),
                     "observed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
                     "provider_reachable": False,
                 },
@@ -15364,22 +15817,19 @@ def configure_creality_bridge(
     reading, failure = read_creality_status(connection)
     if reading is None or not _creality_same_printer(connection, reading):
         return {"ok": False, "code": failure or "unreachable"}
-    pair_status, pair_body = http_post_json(
-        "/printer-bridge/pair",
-        "",
-        {
-            "pairing_code": pairing_code,
-            "provider": CREALITY_PROVIDER,
-            "transport": "orca_plugin_lan",
-            "source_instance_id": source_instance_id,
-            "plugin_version": PLUGIN_VERSION,
-            "capabilities": list(CREALITY_CAPABILITIES),
-        },
+    recovering = _normalize_bridge_recovery_code(pairing_code) is not None
+    previous = None
+    if recovering:
+        with _CREALITY_CONFIG_LOCK:
+            previous = _find_local_bridge_binding(_load_creality_bindings(), physical_printer_id)
+        if previous is not None and (
+            previous["material_system_id"] != material_system_id or previous["mac"] != mac
+        ):
+            return {"ok": False, "code": "linked"}
+    paired = _request_orca_bridge(
+        pairing_code, CREALITY_PROVIDER, physical_printer_id, material_system_id,
+        source_instance_id, list(CREALITY_CAPABILITIES), previous,
     )
-    try:
-        paired = json.loads(pair_body.decode("utf-8")) if pair_status == 200 else None
-    except (AttributeError, UnicodeDecodeError, ValueError):
-        paired = None
     bridge_token = paired.get("bridge_token") if isinstance(paired, dict) else None
     if not _valid_fresh_bridge_token(bridge_token):
         return {"ok": False, "code": "pairing"}
@@ -15392,27 +15842,50 @@ def configure_creality_bridge(
         or evidence is None
     ):
         # The code belonged to another printer card: give the credential back.
-        revoke_fresh_bridge_token(bridge_token)
+        if not recovering:
+            revoke_fresh_bridge_token(bridge_token)
         return {"ok": False, "code": "pairing"}
+    if previous is not None and previous["device_identity"].get("token") != evidence:
+        if not recovering:
+            revoke_fresh_bridge_token(bridge_token)
+        return {"ok": False, "code": "linked"}
     binding = {
+        **(previous or {}),
         "physical_printer_id": physical_printer_id,
         "material_system_id": material_system_id,
         "bridge_token": bridge_token,
         "mac": mac,
         "device_identity": {"kind": CREALITY_IDENTITY_KIND, "token": evidence},
     }
+    if recovering:
+        binding["bridge_source_instance_id"] = paired["source_instance_id"]
+        # Confirm the proposed hardware before replacing any saved evidence.
+        status, body, _retry_after = _post_orca_first_bridge_snapshot(
+            bridge_token, build_creality_bridge_snapshot(binding, source_instance_id, reading), recovering=True,
+        )
+        code = _bridge_report_code(status, body)
+        if code in {"linked", "unpaired"}:
+            return {"ok": False, "code": code}
+        if previous is None and not _orca_recovery_snapshot_confirmed(status, body):
+            return {"ok": False, "code": "server"}
     try:
         with _CREALITY_CONFIG_LOCK:
+            current = _load_creality_bindings()
+            if recovering and _find_local_bridge_binding(current, physical_printer_id) != previous:
+                raise ValueError("local bridge binding changed during recovery")
             bindings = [
-                item for item in _load_creality_bindings()
+                item for item in current
                 if item["physical_printer_id"] != physical_printer_id
             ]
             if len(bindings) >= MAX_CREALITY_BRIDGES:
                 raise ValueError("too many Creality links")
             _save_creality_bindings(bindings + [binding])
     except (OSError, ValueError):
-        revoke_fresh_bridge_token(bridge_token)
+        if not recovering:
+            revoke_fresh_bridge_token(bridge_token)
         return {"ok": False, "code": "pairing"}
+    if recovering:
+        return {"ok": True, "code": code}
     status, body, _retry_after = http_post_bridge_json(
         "/printer-bridge/snapshot",
         bridge_token,
@@ -15441,7 +15914,7 @@ def handle_creality_message(catalog, msg):
         pairing_code = msg.get("pairingCode")
         connection_ref = msg.get("connectionRef") or ""
         if not (
-            isinstance(pairing_code, str) and 8 <= len(pairing_code) <= 32
+            _valid_bridge_setup_code(pairing_code)
             and isinstance(connection_ref, str) and len(connection_ref) <= 120
         ):
             return
@@ -15855,6 +16328,7 @@ def _load_profile_lan_bindings(provider):
             "physical_printer_id": item["physical_printer_id"],
             "material_system_id": item["material_system_id"],
             "bridge_token": item["bridge_token"],
+            **_bridge_binding_source_field(item),
             "device_id": item["device_id"],
             "device_identity": {"kind": kind, "token": identity["token"]},
         })
@@ -16251,7 +16725,7 @@ def build_profile_lan_bridge_snapshot(provider, binding, source_instance_id, rea
         "material_system_id": binding["material_system_id"],
         "provider": provider,
         "transport": "orca_plugin_lan",
-        "source_instance_id": source_instance_id,
+        "source_instance_id": _bridge_binding_source(binding, source_instance_id),
         "observed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "capabilities": _profile_lan_capabilities(provider),
         "printer": printer,
@@ -16275,7 +16749,7 @@ def observe_profile_lan_binding(provider, binding, connections, source_instance_
                     "material_system_id": binding["material_system_id"],
                     "provider": provider,
                     "transport": "orca_plugin_lan",
-                    "source_instance_id": source_instance_id,
+                    "source_instance_id": _bridge_binding_source(binding, source_instance_id),
                     "observed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
                     "provider_reachable": False,
                 },
@@ -16353,22 +16827,19 @@ def configure_profile_lan_bridge(
             for item in _load_profile_lan_bindings(provider)
         ):
             return {"ok": False, "code": "linked"}
-    pair_status, pair_body = http_post_json(
-        "/printer-bridge/pair",
-        "",
-        {
-            "pairing_code": pairing_code,
-            "provider": provider,
-            "transport": "orca_plugin_lan",
-            "source_instance_id": source_instance_id,
-            "plugin_version": PLUGIN_VERSION,
-            "capabilities": _profile_lan_capabilities(provider),
-        },
+    recovering = _normalize_bridge_recovery_code(pairing_code) is not None
+    previous = None
+    if recovering:
+        with _PROFILE_LAN_CONFIG_LOCK:
+            previous = _find_local_bridge_binding(_load_profile_lan_bindings(provider), physical_printer_id)
+        if previous is not None and (
+            previous["material_system_id"] != material_system_id or previous["device_id"] != device_id
+        ):
+            return {"ok": False, "code": "linked"}
+    paired = _request_orca_bridge(
+        pairing_code, provider, physical_printer_id, material_system_id,
+        source_instance_id, _profile_lan_capabilities(provider), previous,
     )
-    try:
-        paired = json.loads(pair_body.decode("utf-8")) if pair_status == 200 else None
-    except (AttributeError, UnicodeDecodeError, ValueError):
-        paired = None
     bridge_token = paired.get("bridge_token") if isinstance(paired, dict) else None
     if not _valid_fresh_bridge_token(bridge_token):
         return {"ok": False, "code": "pairing"}
@@ -16382,27 +16853,50 @@ def configure_profile_lan_bridge(
         or evidence is None
     ):
         # The code belonged to another printer card: give the credential back.
-        revoke_fresh_bridge_token(bridge_token)
+        if not recovering:
+            revoke_fresh_bridge_token(bridge_token)
         return {"ok": False, "code": "pairing"}
+    if previous is not None and previous["device_identity"].get("token") != evidence:
+        if not recovering:
+            revoke_fresh_bridge_token(bridge_token)
+        return {"ok": False, "code": "linked"}
     binding = {
+        **(previous or {}),
         "physical_printer_id": physical_printer_id,
         "material_system_id": material_system_id,
         "bridge_token": bridge_token,
         "device_id": device_id,
         "device_identity": {"kind": kind, "token": evidence},
     }
+    if recovering:
+        binding["bridge_source_instance_id"] = paired["source_instance_id"]
+        # Confirm the proposed hardware before replacing any saved evidence.
+        status, body, _retry_after = _post_orca_first_bridge_snapshot(
+            bridge_token, build_profile_lan_bridge_snapshot(provider, binding, source_instance_id, reading), recovering=True,
+        )
+        code = _bridge_report_code(status, body)
+        if code in {"linked", "unpaired"}:
+            return {"ok": False, "code": code}
+        if previous is None and not _orca_recovery_snapshot_confirmed(status, body):
+            return {"ok": False, "code": "server"}
     try:
         with _PROFILE_LAN_CONFIG_LOCK:
+            current = _load_profile_lan_bindings(provider)
+            if recovering and _find_local_bridge_binding(current, physical_printer_id) != previous:
+                raise ValueError("local bridge binding changed during recovery")
             bindings = [
-                item for item in _load_profile_lan_bindings(provider)
+                item for item in current
                 if item["physical_printer_id"] != physical_printer_id
             ]
             if len(bindings) >= MAX_PROFILE_LAN_BRIDGES:
                 raise ValueError("too many %s links" % provider)
             _save_profile_lan_bindings(provider, bindings + [binding])
     except (OSError, ValueError):
-        revoke_fresh_bridge_token(bridge_token)
+        if not recovering:
+            revoke_fresh_bridge_token(bridge_token)
         return {"ok": False, "code": "pairing"}
+    if recovering:
+        return {"ok": True, "code": code}
     status, body, _retry_after = http_post_bridge_json(
         "/printer-bridge/snapshot",
         bridge_token,
@@ -16434,7 +16928,7 @@ def handle_profile_lan_message(catalog, msg):
         pairing_code = msg.get("pairingCode")
         connection_ref = msg.get("connectionRef") or ""
         if not (
-            isinstance(pairing_code, str) and 8 <= len(pairing_code) <= 32
+            _valid_bridge_setup_code(pairing_code)
             and isinstance(connection_ref, str) and len(connection_ref) <= 120
         ):
             return
@@ -18257,7 +18751,9 @@ class FilamentHubCatalog(
         saved = _owned_bambu_connection(
             local, context, binding["physicalPrinterId"], binding["materialSystemId"]
         )
-        needs_repair = saved is not None and not saved.get("bridge_token")
+        needs_repair = saved is not None and (
+            not saved.get("bridge_token") or _normalize_bridge_recovery_code(binding["pairingCode"]) is not None
+        )
         if needs_repair:
             fh_log("bambu_bridge_repair_required")
             candidates = [{"host": saved["host"], "serial": saved["serial"],
@@ -18276,6 +18772,11 @@ class FilamentHubCatalog(
             discoveryAttempted=discovery_attempted,
             hasSavedConnection=saved is not None,
             needsRepair=needs_repair,
+            materialWriteEnabled=(
+                _bambu_material_write_enabled(saved) if saved is not None
+                else False if context else None
+            ),
+            materialWriteSerial=saved.get("serial") if saved is not None else None,
             localConfigStatus=local_status,
         )
 
@@ -18305,13 +18806,20 @@ class FilamentHubCatalog(
         pairing_code,
         request_id="",
         token="",
+        material_write_enabled=None,
     ):
+        recovering = _normalize_bridge_recovery_code(pairing_code) is not None
+
         def finish(key, status, stage=""):
             if request_id:
-                self._deliver_native_setup("bambu-setup-result", requestId=request_id, ok=status == "success", code=key)
+                self._deliver_native_setup(
+                    "bambu-setup-result", requestId=request_id,
+                    physicalPrinterId=physical_printer_id, materialSystemId=material_system_id,
+                    ok=status == "success", code=key,
+                )
             else:
                 self._deliver_notice(ui_text(key), status)
-            if status == "error" and key != "bambuSiteUnreachable":
+            if not recovering and status == "error" and key != "bambuSiteUnreachable":
                 # After the result is shown: the user must not wait for this.
                 try:
                     report_printer_bridge_setup_attempt(
@@ -18321,6 +18829,9 @@ class FilamentHubCatalog(
                 except (OSError, TypeError, ValueError):
                     fh_log("printer setup attempt report failed")
 
+        if material_write_enabled is not None and type(material_write_enabled) is not bool:
+            finish("bambuInvalid", "error")
+            return
         bridge_token = ""
         previous_local = None
         try:
@@ -18340,7 +18851,7 @@ class FilamentHubCatalog(
                 ),
                 None,
             )
-            repairing = not access_code
+            repairing = not access_code or (recovering and saved_binding is not None)
             if repairing:
                 if saved_binding is None:
                     finish("bambuCodeRequired", "error")
@@ -18353,7 +18864,7 @@ class FilamentHubCatalog(
                 saved = _owned_bambu_connection(
                     local, context, physical_printer_id, material_system_id
                 )
-                if (saved is None or saved.get("bridge_token")
+                if (saved is None or (saved.get("bridge_token") and not recovering)
                         or host != saved["host"]
                         or _normalized_bambu_serial(serial) != _normalized_bambu_serial(saved["serial"])):
                     finish("bambuRepairUnavailable", "error")
@@ -18388,6 +18899,10 @@ class FilamentHubCatalog(
             if serial and connected_serial != serial:
                 finish("bambuInvalid", "error", "report")
                 return
+            selected_material_write = _bambu_material_write_choice(
+                saved_binding, connected_serial, material_write_enabled
+            )
+            pending["material_write_enabled"] = selected_material_write
             fh_log("Bambu setup: local MQTT snapshot received")
             _assert_bambu_binding_available(
                 local,
@@ -18397,7 +18912,7 @@ class FilamentHubCatalog(
             # Pairing rotates the server credential immediately. Reserve one
             # durable compensation slot before consuming the one-time code so
             # a later network failure can never evict an older pending token.
-            if not can_queue_fresh_bambu_revoke():
+            if not recovering and not can_queue_fresh_bambu_revoke():
                 finish("bambuPairingFailed", "error")
                 return
             def pair(code):
@@ -18410,40 +18925,51 @@ class FilamentHubCatalog(
                         "transport": "orca_plugin_lan",
                         "source_instance_id": local["source_instance_id"],
                         "plugin_version": PLUGIN_VERSION,
-                        "capabilities": _bambu_capabilities(report),
+                        "capabilities": _bambu_connection_capabilities(pending, report),
                     },
                 )
 
-            pair_status, pair_body = pair(pairing_code)
-            fh_log("Bambu setup: pairing request returned HTTP %s" % pair_status)
-            renewed = False
-            if pair_status == 401:
-                # 401 means the code ran out or was already spent
-                # (pair_printer_bridge). The printer check took the person
-                # minutes; ask the open page for a new code and try once more,
-                # so they do not have to start over.
-                fh_log("bambu_pairing_rejected: attempt=1")
-                fresh_code = self._request_fresh_pairing_code(
-                    physical_printer_id, material_system_id
+            if recovering:
+                expected_source = (
+                    _bridge_binding_source(saved_binding, local["source_instance_id"]) if saved_binding else None
                 )
-                if fresh_code:
-                    renewed = True
-                    pairing_code = fresh_code
-                    pair_status, pair_body = pair(pairing_code)
-                    fh_log("Bambu setup: renewed pairing returned HTTP %s" % pair_status)
-                    if pair_status == 401:
-                        fh_log("bambu_pairing_rejected: attempt=2")
-            if pair_status != 200:
-                # 0 means the site was not reached.
-                finish(
-                    ("bambuPairingRenewFailed" if renewed else "bambuPairingExpired")
-                    if pair_status == 401
-                    else "bambuSiteUnreachable" if pair_status == 0
-                    else "bambuPairingFailed",
-                    "error",
+                paired = _recover_orca_bridge(
+                    pairing_code, "bambu", physical_printer_id, material_system_id, expected_source,
                 )
-                return
-            paired = json.loads(pair_body.decode("utf-8"))
+                if paired is None:
+                    finish("bambuPairingFailed", "error")
+                    return
+            else:
+                pair_status, pair_body = pair(pairing_code)
+                fh_log("Bambu setup: pairing request returned HTTP %s" % pair_status)
+                renewed = False
+                if pair_status == 401:
+                    # 401 means the code ran out or was already spent
+                    # (pair_printer_bridge). The printer check took the person
+                    # minutes; ask the open page for a new code and try once more,
+                    # so they do not have to start over.
+                    fh_log("bambu_pairing_rejected: attempt=1")
+                    fresh_code = self._request_fresh_pairing_code(
+                        physical_printer_id, material_system_id
+                    )
+                    if fresh_code:
+                        renewed = True
+                        pairing_code = fresh_code
+                        pair_status, pair_body = pair(pairing_code)
+                        fh_log("Bambu setup: renewed pairing returned HTTP %s" % pair_status)
+                        if pair_status == 401:
+                            fh_log("bambu_pairing_rejected: attempt=2")
+                if pair_status != 200:
+                    # 0 means the site was not reached.
+                    finish(
+                        ("bambuPairingRenewFailed" if renewed else "bambuPairingExpired")
+                        if pair_status == 401
+                        else "bambuSiteUnreachable" if pair_status == 0
+                        else "bambuPairingFailed",
+                        "error",
+                    )
+                    return
+                paired = json.loads(pair_body.decode("utf-8"))
             bridge_token = paired.get("bridge_token") if isinstance(paired, dict) else ""
             if not isinstance(bridge_token, str) or not bridge_token.startswith("fhpb_"):
                 finish("bambuPairingFailed", "error")
@@ -18453,7 +18979,8 @@ class FilamentHubCatalog(
                 # Reject the newly issued credential without replacing or
                 # removing a previous local connection for this printer.
                 rejected_token, bridge_token = bridge_token, ""
-                revoke_fresh_bridge_token(rejected_token)
+                if not recovering:
+                    revoke_fresh_bridge_token(rejected_token)
                 finish("bambuPairingFailed", "error")
                 return
             device_identity = _bambu_device_identity(
@@ -18461,9 +18988,27 @@ class FilamentHubCatalog(
                 connected_serial,
             )
             if repairing and device_identity != saved_binding.get("device_identity"):
-                revoke_fresh_bridge_token(bridge_token)
+                if not recovering:
+                    revoke_fresh_bridge_token(bridge_token)
                 finish("bambuRepairUnavailable", "error")
                 return
+            snapshot_reply = None
+            if recovering and saved_binding is None:
+                proposed = {
+                    **pending,
+                    "serial": connected_serial,
+                    "device_identity": device_identity,
+                    "bridge_source_instance_id": paired["source_instance_id"],
+                }
+                snapshot_reply = _post_orca_first_bridge_snapshot(
+                    bridge_token, build_bambu_bridge_snapshot(proposed, local["source_instance_id"], report),
+                    recovering=True,
+                )
+                status, body, _ = snapshot_reply
+                if not _orca_recovery_snapshot_confirmed(status, body):
+                    key = "bambuSiteUnreachable" if status == 0 else "bambuPairingFailed"
+                    finish(key, "error", "snapshot")
+                    return
             configured = configure_bambu_bridge(
                 physical_printer_id,
                 material_system_id,
@@ -18472,6 +19017,8 @@ class FilamentHubCatalog(
                 connected_serial,
                 bridge_token,
                 device_identity,
+                material_write_enabled=selected_material_write,
+                bridge_source_instance_id=paired.get("source_instance_id") if recovering else None,
                 expected_binding=saved_binding,
                 expected_source_instance_id=local["source_instance_id"],
             )
@@ -18485,15 +19032,21 @@ class FilamentHubCatalog(
             )
             if stored is None:
                 raise ValueError("Bambu bridge was not persisted")
-            snapshot = build_bambu_bridge_snapshot(
-                stored,
-                configured["source_instance_id"],
-                report,
-            )
-            snapshot_status, _, _ = http_post_bridge_json(
-                "/printer-bridge/snapshot", bridge_token, snapshot
-            )
-            if snapshot_status in {401, 409}:
+            if snapshot_reply is None:
+                snapshot = build_bambu_bridge_snapshot(stored, configured["source_instance_id"], report)
+                snapshot_reply = _post_orca_first_bridge_snapshot(
+                    bridge_token, snapshot, recovering=recovering,
+                )
+            snapshot_status, body, _ = snapshot_reply
+            if recovering:
+                if snapshot_status == 401 or _bridge_report_code(snapshot_status, body) == "linked":
+                    invalidate_interrupted_bambu_binding(
+                        physical_printer_id, bridge_token, previous_local, restore_hardware=True,
+                    )
+                    finish("bambuRepairRequired" if snapshot_status == 401 else "bambuPairingFailed",
+                           "error", "snapshot")
+                    return
+            elif snapshot_status in {401, 409}:
                 if snapshot_status == 401:
                     invalidate_bambu_bridge_token(physical_printer_id, bridge_token)
                 else:
@@ -18519,7 +19072,7 @@ class FilamentHubCatalog(
             # Pairing consumes the one-time code.  If local persistence fails
             # afterwards, revoke the fresh server credential so the site never
             # remains green while no local reader can possibly use it.
-            if bridge_token:
+            if bridge_token and not recovering:
                 try:
                     revoke_fresh_bridge_token(bridge_token)
                 except (OSError, TypeError, ValueError):
@@ -18598,6 +19151,9 @@ class FilamentHubCatalog(
         if binding is None:
             finish(ok=False, code="connection_not_found")
             return
+        if operation == "apply" and not _bambu_material_write_enabled(binding):
+            finish(ok=False, code="material_write_disabled", applied=False)
+            return
         inventory, inventory_error = _plugin_material_server_inventory(
             token, source_instance_id=local["source_instance_id"]
         )
@@ -18634,6 +19190,9 @@ class FilamentHubCatalog(
         changes, unresolved, targets = _bambu_material_preview(
             report, assignments, host_profiles
         )
+        if not _bambu_material_feed_ready(report, targets):
+            finish(ok=False, code="printer_state_incomplete", applied=False)
+            return
         print_state = _BAMBU_STATES.get(
             str(report.get("gcode_state") or "").strip().upper(), "unknown"
         )
@@ -18722,6 +19281,10 @@ class FilamentHubCatalog(
         )
         if binding is None:
             finish(ok=False, code="connection_not_found", applied=False,
+                   observationUploaded=False)
+            return
+        if operation == "assign" and not _bambu_material_write_enabled(binding):
+            finish(ok=False, code="material_write_disabled", applied=False,
                    observationUploaded=False)
             return
 
@@ -19709,6 +20272,39 @@ class FilamentHubCatalog(
         if local_message and msg_type == "local-dialog-close":
             self._close_local_dialog(str(msg.get("outcome") or "cancelled"))
             return
+        if msg_type == "recover-moonraker-usage-link":
+            request_id = msg.get("requestId")
+            ids = _positive_ids(msg)
+            provider = msg.get("provider")
+            code = _normalize_bridge_recovery_code(msg.get("recoveryCode"))
+            if not (
+                isinstance(request_id, str) and 0 < len(request_id) <= 100
+                and ids and isinstance(provider, str) and provider in MOONRAKER_USAGE_PROVIDERS and code
+            ):
+                return
+            token = (load_saved_auth() or {}).get("accessToken") or ""
+            if not token:
+                self._deliver("moonraker-usage-recovery-result", requestId=request_id,
+                              result={"ok": False, "code": "auth"})
+                return
+            connections = observe_local_moonraker_connections(observe_printer_presets())
+
+            def recover():
+                try:
+                    manual = verified_local_setup_connections(token)
+                    result = recover_moonraker_usage_link(
+                        code, provider, ids[0], ids[1], token, connections + manual,
+                    )
+                except PluginLifecycleStopped:
+                    raise
+                except (OSError, ValueError):
+                    result = {"ok": False, "code": "connection_not_found"}
+                self._deliver("moonraker-usage-recovery-result", requestId=request_id, result=result)
+
+            if BACKGROUND_WORKER.submit(recover) is False:
+                self._deliver("moonraker-usage-recovery-result", requestId=request_id,
+                              result={"ok": False, "code": "unavailable"})
+            return
         if msg_type == "host-ready":
             # The session sync waits for the capability the signed-in page mints
             # right after this: a saved one is usually already expired.
@@ -19947,6 +20543,8 @@ class FilamentHubCatalog(
                     discoveryAttempted=msg.get("refresh") is True,
                     hasSavedConnection=False,
                     needsRepair=False,
+                    materialWriteEnabled=None,
+                    materialWriteSerial=None,
                 )
         elif msg_type == "configure-bambu-local":
             physical_printer_id = msg.get("physicalPrinterId")
@@ -19954,6 +20552,7 @@ class FilamentHubCatalog(
             host = msg.get("host")
             access_code = msg.get("accessCode")
             serial = msg.get("serial") or ""
+            material_write_enabled = msg.get("materialWriteEnabled")
             pairing_code = msg.get("pairingCode")
             if not isinstance(pairing_code, str):
                 pairing_code = ""
@@ -19966,12 +20565,18 @@ class FilamentHubCatalog(
             ):
                 return
             request_id = str(msg.get("requestId") or "")[:120]
-            if not 8 <= len(pairing_code) <= 32:
+            if material_write_enabled is not None and type(material_write_enabled) is not bool:
                 self._deliver_native_setup(
-                    "bambu-setup-result",
-                    requestId=request_id,
-                    ok=False,
-                    code="bambuPairingFailed",
+                    "bambu-setup-result", requestId=request_id,
+                    physicalPrinterId=physical_printer_id, materialSystemId=material_system_id,
+                    ok=False, code="bambuInvalid",
+                )
+                return
+            if not _valid_bridge_setup_code(pairing_code):
+                self._deliver_native_setup(
+                    "bambu-setup-result", requestId=request_id,
+                    physicalPrinterId=physical_printer_id, materialSystemId=material_system_id,
+                    ok=False, code="bambuPairingFailed",
                 )
                 return
             submitted = BACKGROUND_WORKER.submit(
@@ -19984,12 +20589,15 @@ class FilamentHubCatalog(
                 pairing_code,
                 request_id,
                 (load_saved_auth() or {}).get("accessToken") or "",
+                material_write_enabled,
             )
             if submitted is False:
                 fh_log("Bambu setup worker unavailable")
                 self._deliver_native_setup(
                     "bambu-setup-result",
                     requestId=request_id,
+                    physicalPrinterId=physical_printer_id,
+                    materialSystemId=material_system_id,
                     ok=False,
                     code="bambuSetupUnavailable",
                 )

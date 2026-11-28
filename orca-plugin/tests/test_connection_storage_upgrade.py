@@ -279,6 +279,65 @@ def test_explicit_release_wheels_preserve_existing_connection(tmp_path, monkeypa
     assert _saved_bytes(old_native) == old_files
 
 
+def test_active_release_upgrade_preserves_every_printer_binding(tmp_path, monkeypatch):
+    active_wheel = os.environ.get("FH_ACTIVE_ORCA_WHEEL")
+    candidate_wheel = os.environ.get("FH_CANDIDATE_ORCA_WHEEL")
+    if not active_wheel or not candidate_wheel:
+        pytest.skip("set FH_ACTIVE_ORCA_WHEEL and FH_CANDIDATE_ORCA_WHEEL for the artifact test")
+
+    active, _ = _load_explicit_wheel(monkeypatch, active_wheel, tmp_path)
+    assert active.PLUGIN_VERSION == "0.3.0"
+    _start_wheel_page(monkeypatch, active)
+    profile = Path(active.PLUGIN_STORAGE_DIR)
+    assert active.save_auth("fixture-auth")
+    active.save_sync_state({"_source_instance_id": SOURCE_ID})
+    assert active.plugin_source_instance_id() == SOURCE_ID
+
+    def binding(index, **fields):
+        return {
+            "physical_printer_id": index,
+            "material_system_id": index + 100,
+            "bridge_token": f"fhpb_fixture_{index}",
+            **fields,
+        }
+
+    def identity(kind):
+        return {"kind": kind, "token": "f" * 64}
+
+    feeds = {
+        "bambu": BAMBU["printers"][0],
+        "flashforge": FLASHFORGE["printers"][0],
+        "creality": binding(13, mac="001122AABBCC", device_identity=identity("creality_mac")),
+        "anycubic": binding(14, serial="ANYCUBIC001", device_identity=identity("anycubic_serial")),
+        "prusalink": binding(15, serial="PRUSA001", device_identity=identity("prusalink_serial")),
+        "sdcp": binding(16, device_id="abcdef01", device_identity=identity("sdcp_mainboard")),
+        "elegoo_mqtt": binding(17, device_id="ELEGOO001", device_identity=identity("elegoo_serial")),
+        "moonraker": binding(18, provider="happy_hare", connection_ref="voron-fixture"),
+    }
+    for name, saved in feeds.items():
+        data = BAMBU if name == "bambu" else {"version": 1, "printers": [saved]}
+        config = ".fh_moonraker_usage.json" if name == "moonraker" else f".fh_{name}.json"
+        source = BAMBU["source_instance_id"] if name == "bambu" else SOURCE_ID
+        journal = Path(active._usage_journal(str(profile / config), f"{name}_usage", saved, source))
+        pending = {"version": 1, "next_sequence": 7, "events": [{"event_id": name}]}
+        _write_state(profile, {config: data, journal.relative_to(profile): pending})
+    before = _saved_bytes(profile)
+
+    candidate, _ = _load_explicit_wheel(monkeypatch, candidate_wheel, tmp_path)
+    assert candidate.PLUGIN_VERSION != active.PLUGIN_VERSION
+    _start_wheel_page(monkeypatch, candidate)
+    assert Path(candidate.PLUGIN_STORAGE_DIR) == profile
+    assert candidate.plugin_source_instance_id() == SOURCE_ID
+    assert candidate.load_saved_auth()["accessToken"] == "fixture-auth"
+    assert candidate.load_bambu_config() == BAMBU
+    for name in ("flashforge", "creality", "anycubic", "prusalink"):
+        assert getattr(candidate, f"_load_{name}_bindings")() == [feeds[name]]
+    for name in ("sdcp", "elegoo_mqtt"):
+        assert candidate._load_profile_lan_bindings(name) == [feeds[name]]
+    assert candidate._load_moonraker_usage_links() == [feeds["moonraker"]]
+    assert _saved_bytes(profile) == before
+
+
 def test_migration_rebases_owned_slice_cache_path_only(tmp_path, monkeypatch):
     plugin, _ = _load_for_install(monkeypatch, tmp_path, NEW_WHEEL + ".whl", NEW_WHEEL)
     previous = tmp_path / "orca_plugins" / "plugin_data" / OLD_WHEEL

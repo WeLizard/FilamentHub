@@ -311,3 +311,31 @@ def test_bundled_issuers_are_the_published_bambu_set(plugin_module):
         hashlib.sha256(der).hexdigest() for der in context.get_ca_certs(binary_form=True)
     }
     assert issuers == BUNDLED_ISSUERS
+
+
+def test_mqtt_retries_once_with_tls_1_2_after_handshake_timeout(plugin_module, monkeypatch):
+    plugin = plugin_module
+    timeouts = []
+    versions = []
+    accepted = InertTlsSocket()
+
+    def handshake(_address, timeout, verify, maximum_version):
+        timeouts.append(timeout)
+        versions.append((verify, maximum_version))
+        if len(versions) == 1:
+            exc = TimeoutError("TLS handshake timed out")
+            exc.fh_bambu_stage = "tls"
+            raise exc
+        return accepted
+
+    monkeypatch.setattr(plugin, "_resolved_bambu_address", lambda _host: ("inert",))
+    monkeypatch.setattr(plugin, "_bambu_tls_handshake", handshake)
+    monkeypatch.setattr(plugin, "_bambu_pinned_certificate", lambda _config: "")
+    assert plugin._open_bambu_mqtt("printer.local", "access", 4) is accepted
+    assert versions == [(False, None), (False, ssl.TLSVersion.TLSv1_2)]
+    assert timeouts[0] <= 2 and 0 < timeouts[1] <= 4
+
+
+class InertTlsSocket:
+    def settimeout(self, timeout):
+        self.timeout = timeout

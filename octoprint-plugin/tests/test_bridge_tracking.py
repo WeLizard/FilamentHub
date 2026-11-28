@@ -905,6 +905,45 @@ def test_successful_pairing_replaces_connection_atomically():
     assert plugin._settings.get(["routing_revision"]) == 0
 
 
+def test_recovery_keeps_canonical_binding_routing_and_outbox():
+    plugin = FilamentHubBridgePlugin()
+    plugin._settings = FakeSettings()
+    plugin._logger = logging.getLogger("filamenthub-bridge-test")
+    plugin._settings.set(["bridge_token"], None)
+    plugin._settings.set(["instance_id"], "local-recreated-instance")
+    plugin._settings.set(["routing_revision"], 7)
+    plugin._settings.set(["tool_slot_map"], {"2": 3})
+    pending = [{"binding": dict(BINDING), "event_id": "pending"}]
+    plugin._settings.set(["outbox"], pending)
+    code = "FHR-" + "A" * 64
+
+    def recover(method, path, payload, **kwargs):
+        assert method == "POST" and path == "/recover"
+        assert kwargs["bridge_prefix"] == "/api/v1/printer-bridge"
+        assert kwargs["include_token"] is False
+        assert payload["recovery_code"] == code
+        assert payload["transport"] == "bridge_https"
+        assert payload["source_instance_id"] == BINDING["instance_id"]
+        return 200, {}, {
+            "bridge_token": "fhb_recovered",
+            "physical_printer_id": 11,
+            "material_system_id": 12,
+            "provider": "octoprint",
+            "transport": "bridge_https",
+            "source_instance_id": "existing-instance",
+        }
+
+    plugin._request = recover
+    plugin._pair("https://filamenthub.ru", code.lower())
+
+    assert plugin._settings.get(["bridge_token"]) == "fhb_recovered"
+    assert plugin._settings.get(["binding"]) == BINDING
+    assert plugin._settings.get(["instance_id"]) == "existing-instance"
+    assert plugin._settings.get(["routing_revision"]) == 7
+    assert plugin._settings.get(["tool_slot_map"]) == {"2": 3}
+    assert plugin._settings.get(["outbox"]) == pending
+
+
 def test_changed_pairing_cannot_route_cached_spools_after_snapshot_failure():
     plugin = FilamentHubBridgePlugin()
     plugin._settings = FakeSettings()

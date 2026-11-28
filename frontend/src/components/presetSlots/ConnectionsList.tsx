@@ -1,13 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { physicalPrintersAPI } from '../../api/client';
+import { physicalPrintersAPI, printerBridgeAPI } from '../../api/client';
 import type { PhysicalPrinter } from '../../api/client';
 import { ConfirmDeleteModal } from '../ConfirmDeleteModal';
 import { toast } from '../Toast';
 import { translateApiError } from '../../utils/translateApiError';
 import { connectorChannel, formatLastSeen, systemContactChannels } from '../../utils/deviceLink';
 import type { ContactChannel } from '../../utils/deviceLink';
+import { isPluginEmbed, requestPluginCapabilities, subscribeToPluginCapabilities } from '../../utils/pluginBridge';
+import type { PhysicalPrinterConnector } from '../../api/client';
 
 const TONE: Record<ContactChannel['state'], string> = {
   live: 'bg-emerald-500/15 text-emerald-300',
@@ -18,13 +20,37 @@ const TONE: Record<ContactChannel['state'], string> = {
   not_configured: 'bg-white/5 text-gray-500',
 };
 
+function apiErrorDetail(error: unknown): unknown {
+  if (!error || typeof error !== 'object' || !('response' in error)) return undefined;
+  const response = (error as { response?: { data?: { detail?: unknown } } }).response;
+  return response?.data?.detail;
+}
+
 /** Every way FilamentHub hears from this system, each with its own state and time. */
-export function ConnectionsList({ printer, systemId }: { printer: PhysicalPrinter; systemId: number }) {
+export function ConnectionsList({ printer, systemId, onRecovery }: {
+  printer: PhysicalPrinter;
+  systemId: number;
+  onRecovery?: (recovery: { connector: PhysicalPrinterConnector; code: string; expiresAt: string }) => void;
+}) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const [revoking, setRevoking] = useState<ContactChannel | null>(null);
   const [busy, setBusy] = useState(false);
+  const [recoveringId, setRecoveringId] = useState<number | null>(null);
+  const [recovery, setRecovery] = useState<{ connectorId: number; code: string; expiresAt: string } | null>(null);
+  const [recoveryCapability, setRecoveryCapability] = useState(false);
+  const embedded = isPluginEmbed();
   const channels = systemContactChannels(printer.contact_channels, systemId);
+
+  useEffect(() => {
+    if (!embedded) return undefined;
+    const unsubscribe = subscribeToPluginCapabilities((capabilities) => {
+      setRecoveryCapability(capabilities.has('printer-bridge-recovery'));
+    });
+    requestPluginCapabilities();
+    return unsubscribe;
+  }, [embedded]);
+
   if (channels.length === 0) return null;
 
   const label = (channel: ContactChannel) => {
@@ -39,10 +65,25 @@ export function ConnectionsList({ printer, systemId }: { printer: PhysicalPrinte
       await physicalPrintersAPI.revokeConnector(printer.id, revoking.connector_id);
       await queryClient.invalidateQueries({ queryKey: ['physical-printers'] });
       setRevoking(null);
-    } catch (err: any) {
-      toast.error(translateApiError(t, err?.response?.data?.detail, t('common.error')));
+    } catch (err: unknown) {
+      toast.error(translateApiError(t, apiErrorDetail(err), t('common.error')));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const recover = async (connector: PhysicalPrinterConnector) => {
+    setRecoveringId(connector.id);
+    setRecovery(null);
+    try {
+      const result = await printerBridgeAPI.recoverConnector(connector.id);
+      const value = { connector, code: result.recovery_code, expiresAt: result.expires_at };
+      setRecovery({ connectorId: connector.id, code: value.code, expiresAt: value.expiresAt });
+      onRecovery?.(value);
+    } catch (err: unknown) {
+      toast.error(translateApiError(t, apiErrorDetail(err), t('common.error')));
+    } finally {
+      setRecoveringId(null);
     }
   };
 
@@ -55,6 +96,36 @@ export function ConnectionsList({ printer, systemId }: { printer: PhysicalPrinte
             <span className="min-w-0 flex-1 truncate text-gray-200">{label(channel)}</span>
             <span className={`rounded-full px-2 py-0.5 text-[11px] ${TONE[channel.state]}`}>{t(`connections.state.${channel.state}`)}</span>
             <span className="text-gray-400">{channel.last_contact_at ? formatLastSeen(channel.last_contact_at, t, i18n.language) : t('deviceLink.never')}</span>
+            {channel.kind === 'connector' && channel.connector_id !== null && (() => {
+              const connector = (printer.connectors ?? []).find((item) => item.id === channel.connector_id
+                && item.active && item.material_system_id === systemId);
+              if (!connector) return null;
+              const isOrca = connector.transport === 'orca_plugin_lan';
+              const allowed = connector.transport === 'edge_agent'
+                || (connector.transport === 'bridge_https' && connector.provider === 'octoprint')
+                || (isOrca && embedded && recoveryCapability);
+              if (!allowed) return null;
+              return <>
+                <button type="button" onClick={() => void recover(connector)} disabled={recoveringId !== null}
+                  className="rounded px-1 py-0.5 text-sky-200 hover:bg-white/10 disabled:opacity-50">
+                  {t('connections.recover')}
+                </button>
+                {recovery?.connectorId === connector.id && (
+                  <span className="basis-full pl-1 text-gray-300">
+                    <code className="select-all font-mono">{recovery.code}</code>
+                    <span className="ml-2">{t('connections.recoveryExpires', { time: new Date(recovery.expiresAt).toLocaleString(i18n.language, { dateStyle: 'short', timeStyle: 'short' }) })}</span>
+                    <button type="button" className="ml-2 text-sky-200 hover:underline" onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(recovery.code);
+                        toast.success(t('connections.copied'));
+                      } catch {
+                        toast.error(t('common.error'));
+                      }
+                    }}>{t('connections.copy')}</button>
+                  </span>
+                )}
+              </>;
+            })()}
             {channel.kind === 'connector' && channel.connector_id !== null && channel.state !== 'needs_action' && (
               <button type="button" onClick={() => setRevoking(channel)}
                 className="rounded px-1 py-0.5 text-gray-400 hover:bg-white/10 hover:text-white">

@@ -1439,6 +1439,38 @@ export interface HappyHareAssignmentChange {
   desiredSpoolId: number | null;
 }
 
+export interface MoonrakerUsageRecoveryResult { ok: boolean; code?: string; }
+
+export function recoverMoonrakerUsageLink(payload: {
+  recoveryCode: string;
+  physicalPrinterId: number;
+  materialSystemId: number;
+  provider: 'legacy' | 'happy_hare';
+}): Promise<MoonrakerUsageRecoveryResult> {
+  if (!isPluginEmbed() || !activePluginCapabilities.has('printer-bridge-recovery')) {
+    return Promise.reject(new Error('printer bridge recovery unavailable'));
+  }
+  const requestId = pluginRequestId('moonraker-usage-recovery');
+  return new Promise((resolve, reject) => {
+    const cleanup = () => {
+      window.removeEventListener('message', onMessage);
+      window.clearTimeout(timer);
+    };
+    const onMessage = (event: MessageEvent) => {
+      if (!isTrustedPluginParentEvent(event)) return;
+      const data = event.data;
+      if (data?.source !== PLUGIN_MESSAGE_SOURCE || data.type !== 'moonraker-usage-recovery-result'
+        || data.requestId !== requestId) return;
+      cleanup();
+      if (typeof data.result?.ok !== 'boolean') reject(new Error('invalid recovery result'));
+      else resolve({ ok: data.result.ok, ...(typeof data.result.code === 'string' ? { code: data.result.code } : {}) });
+    };
+    const timer = window.setTimeout(() => { cleanup(); reject(new Error('recovery timeout')); }, 60_000);
+    window.addEventListener('message', onMessage);
+    postToPlugin({ source: PLUGIN_MESSAGE_SOURCE, type: 'recover-moonraker-usage-link', requestId, ...payload });
+  });
+}
+
 export interface PrinterSetupCandidate {
   connectionRef: string;
   label: string;

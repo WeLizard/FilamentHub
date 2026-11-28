@@ -8,6 +8,49 @@ from pydantic import BaseModel, Field, model_validator
 from app.schemas.printer_usage import PrinterUsageEvent, PrinterUsageEventResult
 
 PrinterBridgeTransport = Literal["orca_plugin_lan", "edge_agent"]
+PrinterRecoveryTransport = Literal["orca_plugin_lan", "edge_agent", "bridge_https"]
+
+
+class PrinterConnectionRecoveryRequest(BaseModel):
+    recovery_code: str = Field(pattern=r"^FHR-[0-9A-Fa-f]{64}$")
+    transport: PrinterRecoveryTransport
+    plugin_version: str = Field(min_length=1, max_length=50)
+    physical_printer_id: int | None = Field(default=None, gt=0)
+    material_system_id: int | None = Field(default=None, gt=0)
+    provider: str | None = Field(default=None, min_length=1, max_length=50)
+    source_instance_id: str | None = Field(default=None, min_length=1, max_length=200)
+    node_instance_id: str | None = Field(default=None, min_length=16, max_length=100)
+
+    model_config = {"str_strip_whitespace": True, "extra": "forbid"}
+
+    @model_validator(mode="after")
+    def complete_printer_target(self) -> "PrinterConnectionRecoveryRequest":
+        if (self.physical_printer_id is None) != (self.material_system_id is None):
+            raise ValueError("printer and material system must be supplied together")
+        if self.transport == "edge_agent" and self.node_instance_id is None:
+            # Recovery after lost connection storage may omit the node identity.
+            return self
+        if self.transport != "edge_agent" and self.node_instance_id is not None:
+            raise ValueError("node identity is only valid for Edge connections")
+        return self
+
+
+class PrinterConnectionRecoveryCodeResponse(BaseModel):
+    recovery_code: str
+    expires_at: datetime
+
+
+class PrinterConnectionRecoveryResponse(BaseModel):
+    bridge_token: str
+    physical_printer_id: int
+    material_system_id: int
+    provider: str
+    transport: PrinterRecoveryTransport
+    source_instance_id: str
+    node_instance_id: str | None
+    printer_discovery_key: str | None = None
+    last_snapshot_sequence: int = Field(default=0, ge=0)
+    last_usage_batch_sequence: int = Field(default=0, ge=0)
 
 
 class PrinterBridgePairingCodeResponse(BaseModel):

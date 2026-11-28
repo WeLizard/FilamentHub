@@ -55,6 +55,8 @@ function BambuSetup({
   autoConnect = false,
   connectionRef,
   onConnectionObserved,
+  recovery,
+  onRecoveryConsumed,
 }: Parameters<NonNullable<FeedAdapter['renderSetup']>>[0]) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
@@ -65,6 +67,7 @@ function BambuSetup({
   const [dataPollDeadline, setDataPollDeadline] = useState(() => Date.now() + 60_000);
   const [pairingBaselineLastSeen, setPairingBaselineLastSeen] = useState<string | null>(null);
   const autoConnectAttempted = useRef(false);
+  const recoveryAttempted = useRef<string | null>(null);
   // True while the plugin's setup window opened from this card is open: only
   // then may the plugin ask this page for a replacement pairing code.
   const setupOpenHere = useRef(false);
@@ -138,17 +141,26 @@ function BambuSetup({
       if (state.provider !== 'bambu' || state.open || state.physicalPrinterId !== printer.id
         || state.materialSystemId !== system.id) return;
       setupOpenHere.current = false;
+      if (recovery && recovery.connector.provider === 'bambu'
+        && recovery.connector.transport === 'orca_plugin_lan'
+        && recovery.connector.material_system_id === system.id) {
+        onRecoveryConsumed?.(recovery.connector.id, recovery.code);
+      }
       if (state.outcome !== 'saved') setPairingStarted(false);
       void queryClient.invalidateQueries({ queryKey: ['printer-bridge-status', printer.id, system.id] });
       void queryClient.invalidateQueries({ queryKey: ['physical-printers'] });
     });
-  }, [pluginEmbed, printer.id, queryClient, system.id]);
+  }, [onRecoveryConsumed, pluginEmbed, printer.id, queryClient, recovery, system.id]);
 
   useEffect(() => {
     if (!pluginEmbed) return;
     return subscribeToBambuPairingCodeRequests((request) => {
       if (request.physicalPrinterId !== printer.id || request.materialSystemId !== system.id) return;
-      if (!setupOpenHere.current) return;
+      if (!setupOpenHere.current || (recovery != null && recovery.connector.provider === 'bambu'
+        && recovery.connector.transport === 'orca_plugin_lan'
+        && recovery.connector.material_system_id === system.id
+        && recovery.connector.active
+        && (printer.connectors ?? []).some((item) => item.id === recovery.connector.id))) return;
       void (async () => {
         try {
           // Issuing replaces the old code on the server, so only one is alive.
@@ -161,7 +173,7 @@ function BambuSetup({
         }
       })();
     });
-  }, [pluginEmbed, printer.id, system.id]);
+  }, [pluginEmbed, printer.connectors, printer.id, recovery, system.id]);
 
   useEffect(() => {
     const lastSeenAt = bridgeStatus?.last_seen_at;
@@ -195,10 +207,27 @@ function BambuSetup({
     return () => window.clearTimeout(timer);
   }, [dataPollDeadline, pairingStarted]);
 
-  const configure = async () => {
+  const configure = async (selectedRecovery?: typeof recovery) => {
     setIssuing(true);
     try {
-      const pairing = await printerBridgeAPI.issuePairingCode(printer.id, system.id);
+      const matchesSelected = Boolean(selectedRecovery
+        && selectedRecovery.connector.provider === 'bambu'
+        && selectedRecovery.connector.transport === 'orca_plugin_lan'
+        && selectedRecovery.connector.material_system_id === system.id
+        && selectedRecovery.connector.active
+        && (printer.connectors ?? []).some((item) => item.id === selectedRecovery.connector.id
+          && item.provider === 'bambu' && item.transport === 'orca_plugin_lan'
+          && item.material_system_id === system.id && item.active));
+      if (selectedRecovery && !matchesSelected) return;
+      if (selectedRecovery && Date.parse(selectedRecovery.expiresAt) <= Date.now()) {
+        toast.error(t('connections.recoveryExpired'));
+        onRecoveryConsumed?.(selectedRecovery.connector.id, selectedRecovery.code);
+        return;
+      }
+      const pairing = selectedRecovery ? {
+        pairing_code: selectedRecovery.code,
+        expires_at: selectedRecovery.expiresAt,
+      } : await printerBridgeAPI.issuePairingCode(printer.id, system.id);
       // Observe the pending code before opening the local form. This makes the
       // later transition back to `null` an unambiguous successful pairing even
       // when an older bridge was already connected.
@@ -220,6 +249,14 @@ function BambuSetup({
       setIssuing(false);
     }
   };
+
+  useEffect(() => {
+    if (!recovery || !pluginEmbed || !supported) return;
+    const key = `${recovery.connector.id}:${recovery.code}`;
+    if (recoveryAttempted.current === key) return;
+    recoveryAttempted.current = key;
+    void configure(recovery);
+  }, [onRecoveryConsumed, pluginEmbed, printer.connectors, recovery, supported]);
 
   useEffect(() => {
     if (
@@ -261,7 +298,7 @@ function BambuSetup({
           </span>
         )}
         {pluginEmbed && supported ? (
-          <button type="button" onClick={configure} disabled={issuing}
+          <button type="button" onClick={() => void configure(recovery?.connector.id === connector?.id ? recovery : undefined)} disabled={issuing}
             className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-gray-200 transition hover:bg-white/10 hover:text-white disabled:opacity-40">
             {issuing ? <Loader2 className="h-3 w-3 animate-spin" /> : <Settings2 className="h-3 w-3" />}
             {t(bridgeStatus?.paired || hasReceivedData

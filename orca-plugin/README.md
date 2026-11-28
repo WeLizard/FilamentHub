@@ -143,6 +143,14 @@ login. The label comes
 ready-made (i18n happens in the SPA) from the same `/auth/me/presets-stats`
 endpoint the fork's panel used.
 
+### Recover an existing printer connection
+
+On a FilamentHub site with connection recovery, generate a recovery code for the
+existing connection and open setup in OrcaSlicer from that printer's card. Keep
+the printer's local network settings available. For a Klipper printer, match its
+local Moonraker connection to the same card first. Recovering a connection
+keeps its reporting identity and leaves the other printer connections alone.
+
 ### Bambu LAN bridge
 
 The Bambu adapter is a separate, narrower trust boundary from preset sync:
@@ -446,7 +454,7 @@ host, storage or the worker stays in `filamenthub_plugin.py`.
 # name = "FilamentHub"
 # description = "Browse and sync community-rated filament profiles from FilamentHub, with spool inventory and print-cost tools."
 # author = "FilamentHub"
-# version = "0.3.0"
+# version = "0.3.1"
 # network = ["filamenthub.ru", "filamenthub.club"]
 # ///
 ```

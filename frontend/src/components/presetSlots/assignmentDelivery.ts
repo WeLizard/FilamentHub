@@ -45,6 +45,7 @@ const SAVED_ONLY_REASON_KEYS: Record<string, string> = {
   stale_assignment: 'presetSlots.delivery.savedOnlyStaleAssignment',
   expired: 'presetSlots.delivery.savedOnlyExpired',
   assignment_incomplete: 'presetSlots.delivery.savedOnlyAssignmentIncomplete',
+  material_write_disabled: 'presetSlots.delivery.savedOnlyMaterialWriteDisabled',
 };
 
 export function assignmentDeliveryNotice(

@@ -131,7 +131,7 @@ def test_failed_check_shows_the_step_message_and_reports_it(
     error = _tagged(TimeoutError("quiet"), "report")
     results = _configure(plugin_module, monkeypatch, read=_raise(error))
 
-    assert results == [{"requestId": "setup-1", "ok": False, "code": "bambuNoReportSerial"}]
+    assert results == [{"requestId": "setup-1", "physicalPrinterId": 3, "materialSystemId": 5, "ok": False, "code": "bambuNoReportSerial"}]
     assert setup_attempt_reports == [
         ("pair-code-1", "bambu", "orca_plugin_lan", "report", "bambuNoReportSerial"),
     ]
@@ -192,7 +192,7 @@ def test_success_sends_no_failure_report(plugin_module, monkeypatch, setup_attem
 
     catalog._do_configure_bambu(3, 5, "printer.local", "secret", "", "pair-code-1", "setup-1")
 
-    assert results == [{"requestId": "setup-1", "ok": True, "code": "bambuSaved"}]
+    assert results == [{"requestId": "setup-1", "physicalPrinterId": 3, "materialSystemId": 5, "ok": True, "code": "bambuSaved"}]
     assert setup_attempt_reports == []
 
 
@@ -315,7 +315,7 @@ def test_expired_code_is_replaced_by_the_open_page_and_pairing_goes_through(
     assert paired_with == ["pair-code-1", "pair-code-2"]
     assert [kind for kind, _data in asked] == ["bambu-pairing-code-needed"]
     assert asked[0][1]["physicalPrinterId"] == 3 and asked[0][1]["materialSystemId"] == 5
-    assert results == [{"requestId": "setup-1", "ok": True, "code": "bambuSaved"}]
+    assert results == [{"requestId": "setup-1", "physicalPrinterId": 3, "materialSystemId": 5, "ok": True, "code": "bambuSaved"}]
     assert setup_attempt_reports == []
     # Closing the window later must speak about the code that is alive.
     assert catalog._local_dialog_context["pairingCode"] == "pair-code-2"
@@ -332,7 +332,7 @@ def test_second_rejection_shows_its_own_message_and_does_not_try_again(
 
     assert paired_with == ["pair-code-1", "pair-code-2"]
     assert len(asked) == 1
-    assert results == [{"requestId": "setup-1", "ok": False, "code": "bambuPairingRenewFailed"}]
+    assert results == [{"requestId": "setup-1", "physicalPrinterId": 3, "materialSystemId": 5, "ok": False, "code": "bambuPairingRenewFailed"}]
     assert setup_attempt_reports == [
         ("pair-code-2", "bambu", "orca_plugin_lan", "pair", "bambuPairingRenewFailed"),
     ]

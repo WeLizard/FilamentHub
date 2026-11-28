@@ -39,10 +39,12 @@ const printer = {
   id: 7, name: 'Creator 5 Pro', material_systems: [system], connectors: [],
 } as unknown as PhysicalPrinter;
 
-function show(target: PhysicalPrinter = printer) {
+function show(target: PhysicalPrinter = printer, recovery?: {
+  connector: PhysicalPrinter['connectors'][number]; code: string; expiresAt: string;
+}, onRecoveryConsumed = vi.fn()) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(<QueryClientProvider client={client}>
-    {flashforgeAdapter.renderSetup?.({ printer: target, system, gates: [], spools: [], linkConfirmed: false })}
+    {flashforgeAdapter.renderSetup?.({ printer: target, system, gates: [], spools: [], linkConfirmed: false, recovery, onRecoveryConsumed })}
   </QueryClientProvider>);
 }
 
@@ -74,6 +76,51 @@ describe('Flashforge through OrcaSlicer', () => {
     expect(issuePairingCode).toHaveBeenCalledTimes(1);
     expect(configure).toHaveBeenNthCalledWith(1, 7, 9, 'FH-ABCDE-12345', undefined);
     expect(configure).toHaveBeenNthCalledWith(2, 7, 9, 'FH-ABCDE-12345', 'ff_b');
+  });
+
+  it('uses the explicitly selected second Orca connector recovery code without issuing pairing', async () => {
+    const connectors = [30, 31].map((id) => ({
+      id, provider: 'flashforge', transport: 'orca_plugin_lan', material_system_id: 9,
+      capabilities: ['read'], active: true, last_seen_at: null,
+    }));
+    const recovery = {
+      connector: connectors[1], code: `FHR-${'c'.repeat(64)}`,
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    };
+    configure.mockResolvedValue({ ok: true, code: 'ok' });
+    show({ ...printer, connectors } as unknown as PhysicalPrinter, recovery as never);
+
+    await waitFor(() => expect(configure).toHaveBeenCalledWith(7, 9, recovery.code, undefined));
+    expect(issuePairingCode).not.toHaveBeenCalled();
+  });
+
+  it('does not reuse a recovery code after an error clears the selected recovery', async () => {
+    const connectors = [30, 31].map((id) => ({
+      id, provider: 'flashforge', transport: 'orca_plugin_lan', material_system_id: 9,
+      capabilities: ['read'], active: true, last_seen_at: null,
+    }));
+    const recovery = {
+      connector: connectors[1], code: `FHR-${'d'.repeat(64)}`,
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    };
+    const consumed = vi.fn();
+    configure.mockResolvedValueOnce({ ok: false, code: 'choose', candidates: [
+      { connectionRef: 'ff_a', label: 'Creator 5 Pro' },
+    ] }).mockRejectedValueOnce(new Error('bridge failed'))
+      .mockResolvedValueOnce({ ok: true, code: 'ok' });
+    const view = show({ ...printer, connectors } as unknown as PhysicalPrinter, recovery, consumed);
+
+    fireEvent.click(await screen.findByText('Creator 5 Pro'));
+    await waitFor(() => expect(consumed).toHaveBeenCalledWith(31, recovery.code));
+    view.rerender(<QueryClientProvider client={new QueryClient()}>
+      {flashforgeAdapter.renderSetup?.({
+        printer: { ...printer, connectors } as unknown as PhysicalPrinter,
+        system, gates: [], spools: [], linkConfirmed: false,
+      })}
+    </QueryClientProvider>);
+    fireEvent.click(await screen.findByText('presetSlots.flashforge.connect'));
+    await waitFor(() => expect(configure).toHaveBeenLastCalledWith(7, 9, 'FH-ABCDE-12345', undefined));
+    expect(issuePairingCode).toHaveBeenCalledTimes(1);
   });
 
   it('asks only for the check code the plugin could not find, for the same printer and code', async () => {

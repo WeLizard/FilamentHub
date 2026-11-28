@@ -167,6 +167,11 @@ def _bambu_slot_locator(report, provider_index):
     return None
 
 
+def _bambu_material_presence(tray):
+    material = tray.get("tray_type")
+    return bool(material.strip()) if isinstance(material, str) else None
+
+
 def _bambu_external_slots(report):
     slots = []
     holders = report.get("vir_slot")
@@ -177,7 +182,7 @@ def _bambu_external_slots(report):
         if not isinstance(holder, dict):
             continue
         index = _bambu_int(holder.get("id"), BAMBU_EXTERNAL_TRAY_MAIN)
-        slot = _bambu_slot(holder, index, bool((holder.get("tray_type") or "").strip()))
+        slot = _bambu_slot(holder, index, _bambu_material_presence(holder))
         slots.append(slot)
     return slots
 
@@ -213,7 +218,7 @@ def parse_bambu_feed(report):
             unit_info = unit.get("info")
             index = bambu_slot_index(unit_id, slot_id, unit_info)
             if exist_bits is None:
-                present = bool((tray.get("tray_type") or "").strip())
+                present = _bambu_material_presence(tray)
             else:
                 presence_index = _bambu_presence_bit_index(unit_id, slot_id, unit_info)
                 present = bool(exist_bits & (1 << presence_index))

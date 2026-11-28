@@ -2,6 +2,11 @@
 
 Newest first. The numbered entry matching the plugin version is used for release notes.
 
+## 0.3.1
+- Reconnect an existing printer connection with a recovery code from FilamentHub. Recovery uses the same printer and reporting history. This action requires the matching website update.
+- Bambu setup collects status across MQTT messages and resumes monitoring when the stream stops delivering printer status.
+- New Bambu connections monitor by default. Writing material settings to the printer is an explicit local choice. Existing connections keep their saved settings and access.
+
 ## 0.3.0
 - Updating the plugin keeps existing printer connections and queued filament reports. Local wheel updates keep the same storage even when the wheel filename changes.
 - New printers when you add a printer, found at the address already saved in OrcaSlicer: Anycubic Kobra 3, S1 and X in LAN mode with ACE Pro slots, Creality K1, K2 and newer Ender-3 with CFS slots, Prusa over PrusaLink, Elegoo Centauri Carbon (SDCP, with CANVAS) and Centauri Carbon 2, QIDI, Snapmaker U1, and Klipper printers set up as "Octo/Klipper" or ElegooLink, such as Voron, Sovol, RatRig and Neptune 4. The plugin only reads them and sends no commands; addresses, keys and access codes stay on this computer. Turning on LAN mode takes an Anycubic printer out of your Anycubic cloud account.

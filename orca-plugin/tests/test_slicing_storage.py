@@ -1127,6 +1127,8 @@ def test_local_bambu_config_reports_unavailable_worker(monkeypatch):
         "source": "filamenthub-host",
         "type": "bambu-setup-result",
         "requestId": "connect-1",
+        "physicalPrinterId": 11,
+        "materialSystemId": 21,
         "ok": False,
         "code": "bambuSetupUnavailable",
     }
@@ -1197,6 +1199,8 @@ def test_local_bambu_connect_reports_missing_pairing_code(monkeypatch):
         "source": "filamenthub-host",
         "type": "bambu-setup-result",
         "requestId": "connect-without-pairing-code",
+        "physicalPrinterId": 11,
+        "materialSystemId": 21,
         "ok": False,
         "code": "bambuPairingFailed",
     }

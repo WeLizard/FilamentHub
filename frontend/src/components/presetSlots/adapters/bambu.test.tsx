@@ -130,6 +130,44 @@ describe('Bambu setup', () => {
     ));
   });
 
+  it('sends a selected recovery code without issuing an ordinary pairing code, and accepts its renewal', async () => {
+    const recoveryContext = {
+      ...context,
+      printer: {
+        ...context.printer,
+        connectors: [{
+          id: 30, material_system_id: 21, provider: 'bambu', transport: 'orca_plugin_lan',
+          capabilities: ['read'], active: true, last_seen_at: null,
+        }, {
+          id: 31, material_system_id: 21, provider: 'bambu', transport: 'orca_plugin_lan',
+          capabilities: ['read'], active: true, last_seen_at: null,
+        }],
+      },
+    };
+    const expiresAt = new Date(Date.now() + 60_000).toISOString();
+    const view = show(false, undefined, {
+      ...recoveryContext,
+      recovery: { connector: recoveryContext.printer.connectors[1], code: `FHR-${'a'.repeat(64)}`, expiresAt },
+    });
+
+    await waitFor(() => expect(mocks.configure).toHaveBeenCalledTimes(1));
+    expect(mocks.configure).toHaveBeenLastCalledWith(
+      11, 21, 'Bambu Lab P2S', `FHR-${'a'.repeat(64)}`, undefined,
+    );
+    expect(mocks.issuePairingCode).not.toHaveBeenCalled();
+
+    view.rerender(
+      <QueryClientProvider client={view.client}>
+        {bambuAdapter.renderSetup?.({
+          ...recoveryContext,
+          recovery: { connector: recoveryContext.printer.connectors[1], code: `FHR-${'b'.repeat(64)}`, expiresAt },
+        })}
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(mocks.configure).toHaveBeenCalledTimes(2));
+    expect(mocks.issuePairingCode).not.toHaveBeenCalled();
+  });
+
   it('does not open local pairing automatically on an ordinary printer card', async () => {
     show(false);
 

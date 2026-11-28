@@ -7,6 +7,7 @@ from typing import Any
 
 from .errors import AuthenticationError, HttpRequestError, IdentityConflict
 from .http import JsonHttpClient
+from .state import MAX_SNAPSHOT_SEQUENCE
 
 
 @dataclass(frozen=True)
@@ -15,6 +16,9 @@ class PairingResult:
     physical_printer_id: int
     material_system_id: int
     printer_discovery_key: str | None = None
+    source_instance_id: str | None = None
+    last_snapshot_sequence: int = 0
+    last_usage_batch_sequence: int = 0
 
 
 @dataclass(frozen=True)
@@ -50,10 +54,23 @@ class FilamentHubCloud:
         previous_physical_printer_id: int | None,
         previous_material_system_id: int | None,
     ) -> PairingResult:
-        _, decoded, _ = self.http.request(
-            "POST",
-            "/api/v1/printer-bridge/pair",
-            payload={
+        recovering = pairing_code.strip().upper().startswith("FHR-")
+        if recovering:
+            payload = {
+                "recovery_code": pairing_code.strip().upper(),
+                "provider": provider,
+                "transport": "edge_agent",
+                "node_instance_id": node_instance_id,
+                "plugin_version": version,
+            }
+            if previous_physical_printer_id is not None:
+                payload.update({
+                    "physical_printer_id": previous_physical_printer_id,
+                    "material_system_id": previous_material_system_id,
+                    "source_instance_id": instance_id,
+                })
+        else:
+            payload = {
                 "pairing_code": pairing_code,
                 "provider": provider,
                 "transport": "edge_agent",
@@ -63,8 +80,9 @@ class FilamentHubCloud:
                 "capabilities": capabilities,
                 "previous_physical_printer_id": previous_physical_printer_id,
                 "previous_material_system_id": previous_material_system_id,
-            },
-        )
+            }
+        path = "/api/v1/printer-bridge/recover" if recovering else "/api/v1/printer-bridge/pair"
+        _, decoded, _ = self.http.request("POST", path, payload=payload)
         if not isinstance(decoded, dict):
             raise HttpRequestError("FilamentHub pairing response is invalid")
         token = decoded.get("bridge_token")
@@ -79,7 +97,38 @@ class FilamentHubCloud:
             or system_id < 1
         ):
             raise HttpRequestError("FilamentHub pairing response is invalid")
-        return PairingResult(token, printer_id, system_id, decoded.get("printer_discovery_key"))
+        canonical_source = decoded.get("source_instance_id") if recovering else None
+        snapshot_sequence = decoded.get("last_snapshot_sequence") if recovering else 0
+        usage_sequence = decoded.get("last_usage_batch_sequence") if recovering else 0
+        if recovering and (
+            decoded.get("provider") != provider
+            or decoded.get("transport") != "edge_agent"
+            or decoded.get("node_instance_id") != node_instance_id
+            or not isinstance(canonical_source, str)
+            or not 16 <= len(canonical_source) <= 100
+            or type(snapshot_sequence) is not int
+            or not 0 <= snapshot_sequence <= MAX_SNAPSHOT_SEQUENCE
+            or type(usage_sequence) is not int
+            or not 0 <= usage_sequence <= MAX_SNAPSHOT_SEQUENCE
+            or (
+                previous_physical_printer_id is not None
+                and (
+                    printer_id != previous_physical_printer_id
+                    or system_id != previous_material_system_id
+                    or canonical_source != instance_id
+                )
+            )
+        ):
+            raise HttpRequestError("FilamentHub recovery response is invalid")
+        return PairingResult(
+            token,
+            printer_id,
+            system_id,
+            decoded.get("printer_discovery_key"),
+            canonical_source,
+            snapshot_sequence,
+            usage_sequence,
+        )
 
     def identity_context(self, *, token: str) -> str | None:
         _, decoded, _ = self._authorized_request(

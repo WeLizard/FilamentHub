@@ -529,14 +529,15 @@ async def revoke_bridge_context(
 ) -> None:
     # Snapshot issuance and usage take these locks in this same order. Relying
     # on ORM flush order here would update the connector before the connection.
+    expected_token_hash = context.connection.token_hash
     connection = await db.scalar(
         select(OctoPrintBridgeConnection)
         .where(OctoPrintBridgeConnection.id == context.connection.id)
         .with_for_update()
         .execution_options(populate_existing=True)
     )
-    if connection is None:
-        return
+    if connection is None or connection.token_hash != expected_token_hash:
+        raise_error(401, ERR_OCTOPRINT_BRIDGE_UNAUTHORIZED)
     connector = await db.scalar(
         select(PhysicalPrinterConnector)
         .where(PhysicalPrinterConnector.id == connection.connector_id)

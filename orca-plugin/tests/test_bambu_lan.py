@@ -117,7 +117,7 @@ def test_bambu_snapshot_preserves_useful_partial_report_on_read_timeout(
     )
 
     assert observed_serial == serial
-    assert report == partial_report["print"]
+    assert report == {**partial_report["print"], "_fh_feed_ready": False}
     assert plugin_module.parse_bambu_feed(report) is None
     snapshot = plugin_module.build_bambu_bridge_snapshot(
         {"material_system_id": 12}, "fixture-plugin-instance-0001", report
@@ -197,7 +197,7 @@ def test_bambu_snapshot_prefers_complete_report_after_partial_report(
     )
 
     assert observed_serial == serial
-    assert report == complete["print"]
+    assert report == {**complete["print"], "_fh_feed_ready": True}
     assert plugin_module.parse_bambu_feed(report) is not None
     assert sock.closed is True
 
@@ -505,8 +505,9 @@ def test_bambu_publish_refuses_command_when_connack_crosses_host_deadline(
     assert all(packet[0] != 0x30 for packet in sock.sent)
     assert sock.closed is True
 
+@pytest.mark.parametrize("incomplete_first_confirmation", [False, True])
 def test_bambu_material_write_is_confirmed_by_a_fresh_printer_snapshot(
-    plugin_module, monkeypatch
+    plugin_module, monkeypatch, incomplete_first_confirmation,
 ):
     before = _bambu_report(gcode_state="IDLE")
     after = _bambu_report(gcode_state="IDLE")
@@ -520,7 +521,11 @@ def test_bambu_material_write_is_confirmed_by_a_fresh_printer_snapshot(
             "nozzle_temp_max": 230,
         }
     )
-    reports = iter([("SERIAL-1", before), ("SERIAL-1", after)])
+    observations = [before]
+    if incomplete_first_confirmation:
+        observations.append({"gcode_state": "IDLE", "nozzle_temper": 24})
+    observations.append(after)
+    reports = iter(("SERIAL-1", report) for report in observations)
     published = []
     monkeypatch.setattr(
         plugin_module, "read_bambu_lan_snapshot", lambda *_args, **_kwargs: next(reports)
@@ -2691,7 +2696,9 @@ def test_bambu_cloud_rejection_preserves_local_connection_on_each_action(
 ):
     plugin = plugin_module
     identity = plugin._bambu_device_identity("a" * 64, "SERIAL-2")
-    local = plugin.configure_bambu_bridge(3, 5, "printer.local", "secret", "SERIAL-2", "fhpb_old", identity)
+    local = plugin.configure_bambu_bridge(
+        3, 5, "printer.local", "secret", "SERIAL-2", "fhpb_old", identity, material_write_enabled=True,
+    )
     binding = local["printers"][0]
     monkeypatch.setattr(plugin, "http_get_bridge_json", lambda *_args: (401, b""))
     monkeypatch.setattr(plugin, "http_post_bridge_json", lambda *_args: (401, b"", None))
@@ -2800,3 +2807,160 @@ def test_bambu_address_must_resolve_to_the_lan(plugin_module, monkeypatch):
     monkeypatch.setattr(plugin_module.socket, "getaddrinfo", private)
     resolved = plugin_module._resolved_bambu_address("bambu.local")
     assert resolved[3] == ("192.168.1.42", 8883)
+
+
+def test_bambu_one_shot_merges_full_inventory_and_later_print_state(plugin_module, monkeypatch):
+    serial = "SERIAL-2"
+    inventory = _bambu_report(command="push_status", msg=0)
+    inventory.pop("gcode_state", None)
+    sock = _bambu_snapshot_socket(
+        plugin_module,
+        *[
+            _bambu_mqtt_report(plugin_module, serial, json.dumps({"print": packet}).encode())
+            for packet in (inventory, {"gcode_state": "IDLE", "msg": 1}, {"nozzle_temper": 29})
+        ],
+    )
+    monkeypatch.setattr(plugin_module, "_open_bambu_mqtt", lambda *_args: sock)
+
+    _, report = plugin_module.read_bambu_lan_snapshot(
+        {"host": "printer.local", "access_code": "local-secret", "serial": serial}, timeout=1,
+    )
+
+    assert report["gcode_state"] == "IDLE"
+    assert report["ams"] == inventory["ams"]
+
+
+def test_bambu_partial_external_does_not_claim_complete_topology(plugin_module):
+    full = _bambu_report(command="push_status", msg=0)
+    partial = {
+        "command": "push_status",
+        "msg": 1,
+        "gcode_state": "IDLE",
+        "vt_tray": {"id": "255", "tray_type": "PLA"},
+    }
+    report = plugin_module._merge_bambu_report({}, partial)
+    snapshot = plugin_module.build_bambu_bridge_snapshot(
+        {"material_system_id": 12}, "fixture-plugin-instance-0001", report,
+    )
+    assert [slot["provider_index"] for slot in snapshot["slots"]] == [255]
+    assert snapshot["slot_topology_complete"] is False
+
+    report = plugin_module._merge_bambu_report(report, full)
+    report = plugin_module._merge_bambu_report(report, {"gcode_state": "RUNNING"})
+    snapshot = plugin_module.build_bambu_bridge_snapshot(
+        {"material_system_id": 12}, "fixture-plugin-instance-0001", report,
+    )
+    assert snapshot["slot_topology_complete"] is True
+
+
+def test_bambu_new_binding_monitors_and_legacy_binding_keeps_write_policy(plugin_module, monkeypatch, tmp_path):
+    plugin = plugin_module
+    config_file = tmp_path / ".fh_bambu.json"
+    monkeypatch.setattr(plugin, "BAMBU_CONFIG_FILE", str(config_file))
+    new = plugin.configure_bambu_bridge(3, 5, "printer.local", "secret", "SERIAL-2")["printers"][0]
+    assert new["material_write_enabled"] is False
+    snapshot = plugin.build_bambu_bridge_snapshot(new, "fixture-plugin-instance-0001", _bambu_report())
+    assert "write" not in snapshot["capabilities"]
+
+    saved = plugin.load_bambu_config()
+    del saved["printers"][0]["material_write_enabled"]
+    plugin.save_bambu_config(saved)
+    renewed = plugin.configure_bambu_bridge(3, 5, "printer.local", "secret", "SERIAL-2")["printers"][0]
+    assert renewed["material_write_enabled"] is True
+    changed = plugin.configure_bambu_bridge(3, 5, "printer.local", "secret", "SERIAL-3")["printers"][0]
+    assert changed["material_write_enabled"] is False
+
+
+def test_bambu_sparse_tray_data_does_not_prove_absence(plugin_module):
+    feed = plugin_module.parse_bambu_feed({
+        "ams": {"ams": [{"id": "0", "tray": [{"id": "0"}, {"id": "1", "tray_type": ""}]}]},
+        "vt_tray": {"id": "255"},
+    })
+    assert {item["index"]: item["present"] for item in feed["slots"]} == {
+        0: None, 1: False, 255: None,
+    }
+
+
+@pytest.mark.parametrize("feed_fields,complete", [
+    ({}, False),
+    ({"ams": {"ams_exist_bits": "0"}}, False),
+    ({"ams": {"ams": []}}, True),
+])
+def test_bambu_external_only_status_requires_an_explicit_inventory(plugin_module, feed_fields, complete):
+    report = {
+        "command": "push_status", "msg": 0, "gcode_state": "IDLE",
+        "vt_tray": {"id": "255", "tray_type": "PLA"},
+        **feed_fields,
+    }
+    snapshot = plugin_module.build_bambu_bridge_snapshot(
+        {"material_system_id": 12}, "fixture-plugin-instance-0001", report,
+    )
+    assert [slot["provider_index"] for slot in snapshot["slots"]] == [255]
+    assert snapshot["slot_topology_complete"] is complete
+
+
+@pytest.mark.parametrize("msg,units", [
+    (1, []),
+    (1, [{"id": "broken", "tray": []}]),
+    (0, [{"id": "broken", "tray": []}]),
+    (0, [{"id": "0", "tray": [{}]}]),
+])
+def test_bambu_empty_delta_or_invalid_report_does_not_replace_inventory(plugin_module, msg, units):
+    initial = _bambu_report(command="push_status", msg=0, gcode_state="IDLE")
+    report = plugin_module._merge_bambu_report({}, initial)
+    report = plugin_module._merge_bambu_report(report, {
+        "command": "push_status", "msg": msg, "ams": {"ams": units},
+    })
+
+    snapshot = plugin_module.build_bambu_bridge_snapshot(
+        {"material_system_id": 12}, "fixture-plugin-instance-0001", report,
+    )
+    assert snapshot["slot_topology_complete"] is True
+    assert [slot["provider_index"] for slot in snapshot["slots"]] == [0, 1, 2]
+
+
+def test_bambu_old_saved_binding_observes_with_same_token_without_repair(plugin_module, monkeypatch, tmp_path):
+    plugin = plugin_module
+    config_file = tmp_path / ".fh_bambu.json"
+    binding = {
+        "physical_printer_id": 3, "material_system_id": 5, "host": "printer.local",
+        "access_code": "fixture-code", "serial": "SERIAL-2", "bridge_token": "fhpb_fixture_old",
+        "device_identity": plugin._bambu_device_identity("a" * 64, "SERIAL-2"),
+    }
+    original = json.dumps({
+        "version": 1, "source_instance_id": "fixture-plugin-instance-0001", "printers": [binding],
+    })
+    config_file.write_text(original, encoding="utf-8")
+    monkeypatch.setattr(plugin, "BAMBU_CONFIG_FILE", str(config_file))
+
+    def unexpected_server_call(*_args):
+        pytest.fail("an existing verified local connection should not need pairing or identity lookup")
+
+    monkeypatch.setattr(plugin, "_fetch_bambu_device_identity", unexpected_server_call)
+    monkeypatch.setattr(plugin, "http_post_json", unexpected_server_call)
+    loaded, status = plugin.load_bambu_config_diagnostic()
+    assert status == "valid"
+
+    current, source_id = plugin._prepare_bambu_observation(loaded["printers"][0], "SERIAL-2")
+    assert current == binding
+    assert source_id == "fixture-plugin-instance-0001"
+    snapshot = plugin.build_bambu_bridge_snapshot(current, source_id, _bambu_report(gcode_state="IDLE"))
+    assert "write" in snapshot["capabilities"]
+    assert config_file.read_text(encoding="utf-8") == original
+
+
+
+def test_bambu_monitoring_blocks_material_commands_before_lan_access(plugin_module, monkeypatch):
+    plugin = plugin_module
+
+    def unexpected_lan_access(*_args, **_kwargs):
+        pytest.fail("monitoring-only connection must not access LAN for a material write")
+
+    monkeypatch.setattr(plugin, "read_bambu_lan_snapshot", unexpected_lan_access)
+    monkeypatch.setattr(plugin, "_open_bambu_mqtt", unexpected_lan_access)
+    config = {"serial": "SERIAL-2", "material_write_enabled": False}
+
+    result = plugin.apply_bambu_material_targets(config, {1: _bambu_material_target()})
+    assert result["ok"] is False and result["code"] == "material_write_disabled"
+    with pytest.raises(PermissionError, match="material_write_disabled"):
+        plugin._publish_bambu_json(config, "SERIAL-2", {"print": {"command": "ams_filament_setting"}})

@@ -37,6 +37,56 @@ class NormalizeOriginTest(unittest.TestCase):
         with patch.object(cloud, "_authorized_request", return_value=(200, valid, {})):
             cloud.upload_usage_batch(token="fhpb_fixture", payload=payload)
 
+    def test_recovery_targets_existing_source_and_rejects_another_node(self) -> None:
+        cloud = FilamentHubCloud("https://filamenthub.test", timeout=2, allow_insecure_http=False)
+        code = "FHR-" + "A" * 64
+        response = {
+            "bridge_token": "fhpb_recovered",
+            "physical_printer_id": 10,
+            "material_system_id": 20,
+            "provider": "bambu",
+            "transport": "edge_agent",
+            "source_instance_id": "existing-source-1",
+            "node_instance_id": "existing-node-001",
+            "last_snapshot_sequence": 43,
+            "last_usage_batch_sequence": 11,
+        }
+        settings = dict(
+            pairing_code=code,
+            provider="bambu",
+            instance_id="existing-source-1",
+            node_instance_id="existing-node-001",
+            version="0.1.0",
+            capabilities=["read"],
+            previous_physical_printer_id=10,
+            previous_material_system_id=20,
+        )
+
+        with patch.object(cloud.http, "request", return_value=(200, response, {})) as request:
+            recovered = cloud.pair(**settings)
+        assert recovered.source_instance_id == "existing-source-1"
+        assert recovered.last_snapshot_sequence == 43
+        assert recovered.last_usage_batch_sequence == 11
+        request.assert_called_once_with(
+            "POST", "/api/v1/printer-bridge/recover",
+            payload={
+                "recovery_code": code,
+                "provider": "bambu",
+                "transport": "edge_agent",
+                "node_instance_id": "existing-node-001",
+                "plugin_version": "0.1.0",
+                "physical_printer_id": 10,
+                "material_system_id": 20,
+                "source_instance_id": "existing-source-1",
+            },
+        )
+        changed = {**response, "node_instance_id": "another-edge-node"}
+        with (
+            patch.object(cloud.http, "request", return_value=(200, changed, {})),
+            self.assertRaises(HttpRequestError),
+        ):
+            cloud.pair(**settings)
+
     def test_cloud_origin_requires_https_by_default(self) -> None:
         with self.assertRaises(ConfigurationError):
             normalize_origin("http://filamenthub.test", allow_http=False)

@@ -107,6 +107,18 @@ describe('assignment delivery coordinator', () => {
     });
   });
 
+  it('explains when material writes are disabled for this printer connection', () => {
+    expect(assignmentDeliveryNotice({
+      printer: committedPrinter,
+      system: committedPrinter.material_systems[0],
+      slot: committedPrinter.material_systems[0].slots[0],
+      delivery: { status: 'saved_only', code: 'material_write_disabled' },
+    })).toEqual({
+      tone: 'info',
+      key: 'presetSlots.delivery.savedOnlyMaterialWriteDisabled',
+    });
+  });
+
   it.each([
     ['host_unavailable', 'presetSlots.delivery.savedOnlyHostUnavailable'],
     ['preset_not_loaded', 'presetSlots.delivery.savedOnlyPresetNotLoaded'],

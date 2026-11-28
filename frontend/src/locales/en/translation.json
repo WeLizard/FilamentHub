@@ -9116,6 +9116,17 @@
     "native": "Moonraker (Spoolman link)",
     "revoke": "Disconnect",
     "revokeConfirm": "This helper loses access to the printer. Other connections stay. It can be paired again later.",
+    "recover": "Restore connection",
+    "recoveryExpires": "Code expires {{time}}",
+    "recoveryExpired": "This recovery code has expired. Request a new code for this connection.",
+    "recoverySucceeded": "Connection restored",
+    "recoveryFailed": "Could not restore this connection",
+    "recoveryResult": {
+      "connection_not_found": "The matching local printer connection was not found in OrcaSlicer.",
+      "failed": "Could not restore this connection"
+    },
+    "copy": "Copy",
+    "copied": "Recovery code copied",
     "channel": {
       "edge": "Edge agent",
       "orca": "OrcaSlicer plugin",
@@ -9179,7 +9190,8 @@
       "savedOnlyConnectionNotFound": "Assignment saved in FilamentHub. The linked printer connection was not found.",
       "savedOnlyStaleAssignment": "Assignment saved in FilamentHub. The assignment changed in FilamentHub; refresh the data and try again.",
       "savedOnlyExpired": "Assignment saved in FilamentHub. The delivery request expired; try again.",
-      "savedOnlyAssignmentIncomplete": "Assignment saved in FilamentHub. Complete the printer assignment before trying again."
+      "savedOnlyAssignmentIncomplete": "Assignment saved in FilamentHub. Complete the printer assignment before trying again.",
+      "savedOnlyMaterialWriteDisabled": "Assignment saved in FilamentHub. Material changes are disabled for this printer connection."
     },
     "newSystem": {
       "add": "Add material system",

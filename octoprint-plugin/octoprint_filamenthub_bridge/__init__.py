@@ -30,7 +30,7 @@ from octoprint.plugins.softwareupdate.version_checks import (
 
 from .tracker import ExtrusionTracker
 
-PLUGIN_VERSION = "0.1.5"
+PLUGIN_VERSION = "0.1.6"
 PLUGIN_IDENTIFIER = "filamenthub_bridge"
 PLUGIN_AUTHOR = "FilamentHub"
 PLUGIN_HOMEPAGE = "https://filamenthub.ru"
@@ -722,6 +722,7 @@ class FilamentHubBridgePlugin(
         *,
         server_url: Optional[str] = None,
         include_token: bool = True,
+        bridge_prefix: str = "/api/v1/octoprint-bridge",
     ):
         with self._lock:
             server_url = server_url or self._settings.get(["server_url"])
@@ -740,7 +741,7 @@ class FilamentHubBridgePlugin(
             headers["X-FilamentHub-Bridge-Token"] = token
         headers.update(extra_headers or {})
         request = Request(
-            f"{server_url}/api/v1/octoprint-bridge{path}", body, headers, method=method
+            f"{server_url}{bridge_prefix}{path}", body, headers, method=method
         )
         try:
             with urlopen(request, timeout=15) as response:
@@ -781,19 +782,56 @@ class FilamentHubBridgePlugin(
                 )
             previous_binding = self._current_binding()
         instance_id = self._settings.get(["instance_id"]) or str(uuid.uuid4())
-        _, _, response = self._request(
-            "POST",
-            "/pair",
-            {
-                "pairing_code": normalized_pairing_code,
-                "instance_id": instance_id,
-                "plugin_version": PLUGIN_VERSION,
-                "octoprint_version": self._octoprint_version(),
-                "capabilities": CAPABILITIES,
-            },
-            server_url=normalized_server_url,
-            include_token=False,
-        )
+        recovering = normalized_pairing_code.startswith("FHR-")
+        if recovering:
+            with self._lock:
+                previous_binding = previous_binding or self._normalize_binding(
+                    self._settings.get(["binding"])
+                )
+            constraints = {}
+            if previous_binding and previous_binding["service_origin"] == self._service_origin(normalized_server_url):
+                constraints = {
+                    "physical_printer_id": previous_binding["physical_printer_id"],
+                    "material_system_id": previous_binding["material_system_id"],
+                    "source_instance_id": previous_binding["instance_id"],
+                }
+            _, _, response = self._request(
+                "POST",
+                "/recover",
+                {
+                    "recovery_code": normalized_pairing_code,
+                    "plugin_version": PLUGIN_VERSION,
+                    "transport": "bridge_https",
+                    "provider": "octoprint",
+                    **constraints,
+                },
+                server_url=normalized_server_url,
+                include_token=False,
+                bridge_prefix="/api/v1/printer-bridge",
+            )
+            if (
+                not isinstance(response, dict)
+                or response.get("transport") != "bridge_https"
+                or response.get("provider") != "octoprint"
+                or not isinstance(response.get("source_instance_id"), str)
+                or not response["source_instance_id"].strip()
+            ):
+                raise ValueError("FilamentHub returned an invalid recovery response.")
+            instance_id = response["source_instance_id"]
+        else:
+            _, _, response = self._request(
+                "POST",
+                "/pair",
+                {
+                    "pairing_code": normalized_pairing_code,
+                    "instance_id": instance_id,
+                    "plugin_version": PLUGIN_VERSION,
+                    "octoprint_version": self._octoprint_version(),
+                    "capabilities": CAPABILITIES,
+                },
+                server_url=normalized_server_url,
+                include_token=False,
+            )
         if not isinstance(response, dict):
             raise ValueError("FilamentHub returned an invalid pairing response.")
         token = response.get("bridge_token")

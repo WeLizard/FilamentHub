@@ -324,6 +324,9 @@ class NodeConfig:
             if key in seen_endpoints:
                 raise ConfigurationError("a printer endpoint may appear only once in a node")
             seen_endpoints.add(key)
+            pairing_code = _text(entry.get("pairing_code", ""), "pairing code", maximum=68)
+            if len(pairing_code) > 32 and not re.fullmatch(r"FHR-[0-9A-F]{64}", pairing_code, re.I):
+                raise ConfigurationError("Invalid printer recovery code")
             connections.append(
                 EdgeConfig(
                     connection_id=identifier,
@@ -333,8 +336,7 @@ class NodeConfig:
                     auto_refresh=_as_bool(entry.get("auto_refresh")),
                     adapter=adapter,
                     filamenthub_url=origin,
-                    pairing_code=_text(entry.get("pairing_code", ""), "pairing code", maximum=32)
-                    or None,
+                    pairing_code=pairing_code or None,
                     material_provider=provider,
                     moonraker_url=endpoint,
                     moonraker_api_key=_text(

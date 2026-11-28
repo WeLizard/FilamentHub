@@ -553,7 +553,7 @@ def test_stream_reconnect_discards_stale_snapshot_and_preserves_terminal(
 
         resume.set()
         partial = runtime._stream_observation(config)[1]
-        assert partial == {"nozzle_temper": 220}
+        assert partial == {"nozzle_temper": 220, "_fh_feed_ready": False}
         assert [item["report"].get("gcode_state") for item in stream["usage_reports"]] == [
             "FAILED", None,
         ]

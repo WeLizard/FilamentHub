@@ -27,6 +27,9 @@ from app.schemas.printer_bridge import (
     PrinterBridgeTransport,
     PrinterBridgeUsageBatchRequest,
     PrinterBridgeUsageBatchResponse,
+    PrinterConnectionRecoveryCodeResponse,
+    PrinterConnectionRecoveryRequest,
+    PrinterConnectionRecoveryResponse,
 )
 from app.services.material_contract_service import (
     build_printer_bridge_desired_snapshot,
@@ -46,8 +49,38 @@ from app.services.printer_bridge_service import (
     revoke_printer_bridge_for_user,
     validate_snapshot_context,
 )
+from app.services.printer_connection_recovery_service import (
+    issue_printer_connection_recovery_code,
+    recover_printer_connection,
+)
 
 router = APIRouter(prefix="/printer-bridge", tags=["printer-bridge"])
+
+
+@router.post(
+    "/connectors/{connector_id}/recovery-code",
+    response_model=PrinterConnectionRecoveryCodeResponse,
+)
+@limiter.limit("5/minute")
+async def create_connector_recovery_code(
+    connector_id: int,
+    request: Request,
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> PrinterConnectionRecoveryCodeResponse:
+    return await issue_printer_connection_recovery_code(
+        db, user_id=current_user.id, connector_id=connector_id
+    )
+
+
+@router.post("/recover", response_model=PrinterConnectionRecoveryResponse)
+@limiter.limit("10/minute", key_func=client_key)
+async def recover_connector(
+    request: Request,
+    payload: PrinterConnectionRecoveryRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> PrinterConnectionRecoveryResponse:
+    return await recover_printer_connection(db, payload)
 
 
 @router.get("/identity-context")

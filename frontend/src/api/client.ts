@@ -4971,6 +4971,11 @@ export interface PhysicalPrinterConnector {
   status_observation?: PhysicalPrinterStatusObservation | null;
 }
 
+export interface PrinterBridgeRecoveryCode {
+  recovery_code: string;
+  expires_at: string;
+}
+
 export interface PhysicalPrinterStatusObservation {
   source: string;
   observed_at: string;
@@ -5661,6 +5666,12 @@ export const octoprintBridgeAPI = {
 };
 
 export const printerBridgeAPI = {
+  recoverConnector: async (connectorId: number): Promise<PrinterBridgeRecoveryCode> => {
+    const response = await api.post<PrinterBridgeRecoveryCode>(
+      `/printer-bridge/connectors/${connectorId}/recovery-code`,
+    );
+    return response.data;
+  },
   revoke: async (
     physicalPrinterId: number,
     materialSystemId: number,

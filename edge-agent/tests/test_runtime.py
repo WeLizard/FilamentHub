@@ -434,6 +434,41 @@ class EdgeRuntimeTest(unittest.TestCase):
             self.assertIsNone(reset_state.desired_snapshot)
             self.assertEqual(reset_state.last_snapshot_sequence, 0)
 
+    def test_recovery_with_missing_state_resumes_server_sequences(self) -> None:
+        class RecoveredCloud(FakeCloud):
+            def pair(self, **kwargs) -> PairingResult:
+                self.pair_payloads.append(kwargs)
+                return PairingResult("fhpb_recovered", 10, 20, None, "canonical-source", 43, 11)
+
+        for from_backup in (False, True):
+            with self.subTest(from_backup=from_backup), tempfile.TemporaryDirectory() as directory:
+                state_path = Path(directory) / "edge-state.json"
+                config = replace(self._config(state_path), pairing_code="FHR-" + "A" * 64)
+                cloud = RecoveredCloud()
+                cloud.fail_upload = False
+                store = StateStore(state_path)
+                state = store.load()
+                previous_printer_id = None
+                if from_backup:
+                    previous_printer_id = 10
+                    state.physical_printer_id = previous_printer_id
+                    state.material_system_id = 20
+                    state.instance_id = "canonical-source"
+                    state.last_snapshot_sequence = 4
+                    state.last_usage_batch_sequence = 3
+                runtime = EdgeRuntime(
+                    config=config, cloud=cloud, provider=FakeProvider(), store=store, state=state,
+                )
+
+                runtime.run_cycle()
+
+                restored = store.load()
+                self.assertEqual(cloud.pair_payloads[0]["previous_physical_printer_id"], previous_printer_id)
+                self.assertEqual(restored.instance_id, "canonical-source")
+                self.assertEqual([snapshot["sequence"] for snapshot in cloud.uploads], [44])
+                self.assertEqual(cloud.uploads[0]["source_instance_id"], "canonical-source")
+                self.assertEqual(restored.last_usage_batch_sequence, 11)
+
     def test_reset_refuses_to_discard_durable_usage_or_active_job(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             state_path = Path(directory) / "edge-state.json"

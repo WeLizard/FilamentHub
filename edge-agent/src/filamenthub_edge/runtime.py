@@ -320,7 +320,22 @@ class EdgeRuntime:
             previous_material_system_id=self.state.material_system_id,
         )
         self.state.bridge_token = result.bridge_token
-        self.state.printer_discovery_key = result.printer_discovery_key
+        if result.source_instance_id is not None:
+            # An empty journal can resume after the server watermark, even after
+            # restoring an old backup. Pending reports keep their original numbers.
+            if self.state.pending_observation is None:
+                self.state.last_snapshot_sequence = max(
+                    self.state.last_snapshot_sequence, result.last_snapshot_sequence
+                )
+            if not self.state.usage_outbox:
+                self.state.last_usage_batch_sequence = max(
+                    self.state.last_usage_batch_sequence, result.last_usage_batch_sequence
+                )
+            self.state.instance_id = result.source_instance_id
+            if result.printer_discovery_key is not None:
+                self.state.printer_discovery_key = result.printer_discovery_key
+        else:
+            self.state.printer_discovery_key = result.printer_discovery_key
         self.state.physical_printer_id = result.physical_printer_id
         self.state.material_system_id = result.material_system_id
         self.state.pairing_code_digest = _pairing_digest(self.config.pairing_code)

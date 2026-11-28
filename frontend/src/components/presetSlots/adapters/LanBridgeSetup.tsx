@@ -59,6 +59,8 @@ export function LanBridgeSetup({
   autoConnect = false,
   connectionRef,
   onConnectionObserved,
+  recovery,
+  onRecoveryConsumed,
 }: AdapterViewContext & { route: LanBridgeRoute }) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
@@ -74,6 +76,7 @@ export function LanBridgeSetup({
   const lastRef = useRef<string | undefined>(undefined);
   const autoConnectAttempted = useRef(false);
   const refreshedOnOpen = useRef(false);
+  const recoveryAttempted = useRef<string | null>(null);
   const now = useNow();
   const text = `presetSlots.${route.textKey}`;
   const connector = (printer.connectors ?? []).find(
@@ -140,19 +143,59 @@ export function LanBridgeSetup({
   };
 
   const connect = (chosenRef?: string, typed?: string) => run(async () => {
+    const selectedRecovery = recovery
+      && recovery.connector.provider === route.provider
+      && recovery.connector.transport === 'orca_plugin_lan'
+      && recovery.connector.material_system_id === system.id
+      && recovery.connector.active
+      && (printer.connectors ?? []).some((item) => item.id === recovery.connector.id
+        && item.provider === route.provider && item.transport === 'orca_plugin_lan'
+        && item.material_system_id === system.id && item.active) ? recovery : null;
     let current = pairing.current;
-    if (!current || current.expiresAt - Date.now() < 15_000) {
+    if (selectedRecovery && Date.parse(selectedRecovery.expiresAt) <= Date.now()) {
+      onRecoveryConsumed?.(selectedRecovery.connector.id, selectedRecovery.code);
+      throw new Error('recovery code expired');
+    }
+    if (selectedRecovery) {
+      current = { code: selectedRecovery.code, expiresAt: Date.parse(selectedRecovery.expiresAt) };
+    } else if (!current || current.expiresAt - Date.now() < 15_000) {
       const issued = await printerBridgeAPI.issuePairingCode(printer.id, system.id);
       current = { code: issued.pairing_code, expiresAt: Date.parse(issued.expires_at) };
     }
     const target = chosenRef ?? (typed ? lastRef.current : undefined) ?? connectionRef;
     lastRef.current = target;
-    const result = typed && route.secret
-      ? await route.secret.configure(printer.id, system.id, current.code, target, typed)
-      : await route.configure(printer.id, system.id, current.code, target);
+    let result: LanBridgeResult;
+    try {
+      result = typed && route.secret
+        ? await route.secret.configure(printer.id, system.id, current.code, target, typed)
+        : await route.configure(printer.id, system.id, current.code, target);
+    } catch (err) {
+      if (selectedRecovery) {
+        pairing.current = null;
+        onRecoveryConsumed?.(selectedRecovery.connector.id, selectedRecovery.code);
+      }
+      throw err;
+    }
     pairing.current = KEEPS_PAIRING_CODE.has(result.code) ? current : null;
+    if (selectedRecovery && !KEEPS_PAIRING_CODE.has(result.code)) {
+      onRecoveryConsumed?.(selectedRecovery.connector.id, selectedRecovery.code);
+    }
     return result;
   });
+
+  useEffect(() => {
+    if (!canAct || !recovery || recovery.connector.provider !== route.provider
+      || recovery.connector.transport !== 'orca_plugin_lan'
+      || recovery.connector.material_system_id !== system.id
+      || !recovery.connector.active
+      || !(printer.connectors ?? []).some((item) => item.id === recovery.connector.id
+        && item.provider === route.provider && item.transport === 'orca_plugin_lan'
+        && item.material_system_id === system.id && item.active)) return;
+    const key = `${recovery.connector.id}:${recovery.code}`;
+    if (recoveryAttempted.current === key) return;
+    recoveryAttempted.current = key;
+    void connect();
+  }, [canAct, onRecoveryConsumed, printer.connectors, recovery, route.provider, system.id]);
 
   const refresh = () => run(() => route.refresh(printer.id, system.id));
 

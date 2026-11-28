@@ -8,6 +8,7 @@ import type {
   MaterialSlot,
   MaterialSystem,
   PhysicalPrinter,
+  PhysicalPrinterConnector,
   UserSpool,
 } from '../../api/client';
 import type { Preset } from '../../types/api';
@@ -113,6 +114,9 @@ function MaterialSystemSection({ printer, system, presetsSeedMap, spools, spoolC
   const [issuingKey, setIssuingKey] = useState(false);
   const [confirmReissue, setConfirmReissue] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
+  const [recovery, setRecovery] = useState<{
+    connector: PhysicalPrinterConnector; code: string; expiresAt: string;
+  } | undefined>(undefined);
   const collapseStorageKey = `filamenthub:material-system:collapsed:${user?.id ?? 'anonymous'}:${system.id}`;
   const [collapsed, setCollapsed] = useState(
     () => safeStorage.get(collapseStorageKey) === '1',
@@ -511,10 +515,14 @@ function MaterialSystemSection({ printer, system, presetsSeedMap, spools, spoolC
         confirmText={t('presetSlots.deleteSystem')}
         message={t('presetSlots.deleteSystemConfirm', { name: systemLabel })}
       />
-      {!collapsed && <ConnectionsList printer={printer} systemId={system.id} />}
+      {!collapsed && <ConnectionsList printer={printer} systemId={system.id}
+        onRecovery={(recovery) => setRecovery(recovery)} />}
       {setupOpen && <PrinterSetupWizard physicalPrinter={printer} onClose={() => setSetupOpen(false)} />}
 
-      {!collapsed && adapter.renderSetup?.({ printer, system, gates, spools, linkConfirmed })}
+      {!collapsed && adapter.renderSetup?.({ printer, system, gates, spools, linkConfirmed, recovery,
+        onRecoveryConsumed: (connectorId, code) => setRecovery((current) => (
+          current?.connector.id === connectorId && current.code === code ? undefined : current
+        )) })}
 
       {!collapsed && issuedKey && adapter.link && !linkConfirmed && (
         <div className="mb-4 rounded-xl border border-white/10 bg-white/5 p-4">

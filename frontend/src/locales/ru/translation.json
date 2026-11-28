@@ -9310,6 +9310,17 @@
     "native": "Moonraker (связь Spoolman)",
     "revoke": "Отключить",
     "revokeConfirm": "Этот помощник потеряет доступ к принтеру. Остальные подключения останутся. Позже его можно подключить снова.",
+    "recover": "Восстановить связь",
+    "recoveryExpires": "Код истечёт {{time}}",
+    "recoveryExpired": "Срок действия кода истёк. Запроси новый код для этого подключения.",
+    "recoverySucceeded": "Связь восстановлена",
+    "recoveryFailed": "Не удалось восстановить это подключение",
+    "recoveryResult": {
+      "connection_not_found": "В OrcaSlicer не найдено соответствующее локальное подключение принтера.",
+      "failed": "Не удалось восстановить это подключение"
+    },
+    "copy": "Копировать",
+    "copied": "Код восстановления скопирован",
     "channel": {
       "edge": "Агент Edge",
       "orca": "Плагин OrcaSlicer",
@@ -9373,7 +9384,8 @@
       "savedOnlyConnectionNotFound": "Назначение сохранено в FilamentHub. Связанное подключение к принтеру не найдено.",
       "savedOnlyStaleAssignment": "Назначение сохранено в FilamentHub. Назначение изменилось в FilamentHub; обновите данные и повторите попытку.",
       "savedOnlyExpired": "Назначение сохранено в FilamentHub. Срок запроса передачи истёк; повторите попытку.",
-      "savedOnlyAssignmentIncomplete": "Назначение сохранено в FilamentHub. Заполните назначение принтера и повторите попытку."
+      "savedOnlyAssignmentIncomplete": "Назначение сохранено в FilamentHub. Заполните назначение принтера и повторите попытку.",
+      "savedOnlyMaterialWriteDisabled": "Назначение сохранено в FilamentHub. Изменение материала отключено для этого подключения принтера."
     },
     "newSystem": {
       "add": "Добавить систему подачи",

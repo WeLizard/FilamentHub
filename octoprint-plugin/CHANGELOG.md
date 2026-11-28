@@ -2,6 +2,9 @@
 
 Newest first. The top entry is used for GitHub release notes.
 
+## 0.1.6
+- Recover access to a selected printer connection with a FilamentHub recovery code. The existing tool-to-slot routing and queued usage stay with that connection.
+
 ## 0.1.5
 - Finds Bridge updates inside OctoPrint and installs the exact owner-tested
   wheel while ignoring OrcaSlicer releases published from the same project.

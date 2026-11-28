@@ -4,6 +4,7 @@ import type {
   MaterialSlot,
   MaterialSystem,
   PhysicalPrinter,
+  PhysicalPrinterConnector,
   UserSpool,
 } from '../../../api/client';
 import type { DeviceContactFreshness, DeviceContactMode } from '../../../utils/deviceLink';
@@ -54,6 +55,12 @@ export interface AdapterViewContext {
   connectionRef?: string;
   /** Notify the wizard when the first authenticated printer snapshot exists. */
   onConnectionObserved?: () => void;
+  recovery?: {
+    connector: PhysicalPrinterConnector;
+    code: string;
+    expiresAt: string;
+  };
+  onRecoveryConsumed?: (connectorId: number, code: string) => void;
 }
 
 export interface FeedAdapterLink {

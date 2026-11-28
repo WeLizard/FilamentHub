@@ -142,11 +142,17 @@
   "usageNotDeductedSlot": "FilamentHub: part of this print was not deducted because a slot it used has no spool assigned.",
   "bambuNotLocal": "This address is outside the local network. Enter the printer's IP address from its screen (Settings > Network), for example 192.168.1.50.",
   "bambuUnreachable": "The printer did not answer at this address. Check the IP address on the printer screen and that the printer and this computer are on the same network.",
-  "bambuTlsFailed": "A device answered at this address, but not as a Bambu Lab printer. Check the IP address on the printer screen.",
-  "bambuSubscriptionRejected": "The printer accepted the access code but refused to share its status. Turn on LAN Only Mode and Developer Mode on the printer, then try again.",
-  "bambuNoReport": "The printer accepted the access code but sent no data. Check the serial number or clear it so the plugin finds it. If that does not help, turn on LAN Only Mode and Developer Mode on the printer.",
-  "bambuNoReportSerial": "The printer accepted the access code but sent no data. Enter the printer's serial number below and try again. If that does not help, turn on LAN Only Mode and Developer Mode on the printer.",
+  "bambuTlsFailed": "Could not establish a secure connection to the printer. Check its IP address. If this repeats, share the firmware version and plugin log with support.",
+  "bambuSubscriptionRejected": "The printer accepted the access code but rejected the status subscription. Check the printer serial number. If this repeats, share the firmware version and plugin log; keep LAN Only off to retain Bambu Handy.",
+  "bambuNoReport": "The printer accepted the access code but sent no status data. Check the printer serial number and try again. If this repeats, share the firmware version and plugin log; this error alone does not mean LAN Only is required.",
+  "bambuNoReportSerial": "The printer accepted the access code but sent no status data. Enter the printer serial number below and try again. Keep LAN Only off to retain Bambu Handy.",
   "bambuPairingExpired": "The printer answered, but the setup code from the site has expired. Close this window and start the printer connection on the site again.",
   "bambuPairingRenewFailed": "The printer answered, but the site turned down the setup code twice, even after issuing a new one. Close this window, reload the FilamentHub page and start the printer connection again.",
-  "bambuSiteUnreachable": "The printer answered, but the FilamentHub site did not. Check the internet connection and try again."
+  "bambuSiteUnreachable": "The printer answered, but the FilamentHub site did not. Check the internet connection and try again.",
+  "bambuMonitorHint": "FilamentHub reads printer status and materials over the local network. Keep LAN Only Mode off if you use Bambu Handy.",
+  "bambuMaterialWrite": "Allow changing materials on the printer",
+  "bambuMaterialWriteHint": "The printer must support local material changes. This option does not unlock restricted commands. LAN Only Mode disables Bambu Handy.",
+  "bambuMaterialWriteDisabled": "Material changes on the printer are disabled for this connection. Monitoring and spool assignments in FilamentHub remain available.",
+  "bambuAddressRequired": "Enter the printer address.",
+  "bambuMessageFailed": "Could not send the request to OrcaSlicer. Reopen the connection window and try again."
 }

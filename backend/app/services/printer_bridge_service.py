@@ -780,9 +780,28 @@ async def revoke_printer_bridge(
     db: AsyncSession,
     context: PrinterBridgeContext,
 ) -> None:
-    _mark_bridge_revoked(context.credential, context.connector)
-    if context.connector.material_system_id is not None:
-        await refresh_material_system_capabilities(db, context.connector.material_system_id)
+    # The token may have rotated after authentication but before this request
+    # acquired its write locks. Never let that stale request revoke the new token.
+    expected_token_hash = context.credential.token_hash
+    credential = await db.scalar(
+        select(PrinterBridgeCredential)
+        .where(PrinterBridgeCredential.id == context.credential.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if credential is None or credential.token_hash != expected_token_hash:
+        raise_error(401, ERR_PRINTER_BRIDGE_UNAUTHORIZED)
+    connector = await db.scalar(
+        select(PhysicalPrinterConnector)
+        .where(PhysicalPrinterConnector.id == credential.connector_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if connector is None or connector.transport not in SUPPORTED_TRANSPORTS:
+        raise_error(401, ERR_PRINTER_BRIDGE_UNAUTHORIZED)
+    _mark_bridge_revoked(credential, connector)
+    if connector.material_system_id is not None:
+        await refresh_material_system_capabilities(db, connector.material_system_id)
     await db.commit()
 
 
@@ -939,37 +958,56 @@ async def revoke_connector_for_user(
     """
     from app.models.octoprint_bridge import OctoPrintBridgeConnection
 
+    # Read the adapter type first, then lock its credential before the shared
+    # connector. Pairing and recovery use this order as well.
     connector = await db.scalar(
-        select(PhysicalPrinterConnector)
-        .where(
+        select(PhysicalPrinterConnector).where(
             PhysicalPrinterConnector.id == connector_id,
             PhysicalPrinterConnector.user_id == user_id,
             PhysicalPrinterConnector.physical_printer_id == physical_printer_id,
         )
-        .with_for_update()
     )
     if connector is None or connector.transport in {"spoolman_compat", "legacy_adapter"}:
         # The native link is the device key; it is cut by replacing that key.
         raise_error(404, ERR_PRINTER_BRIDGE_UNAUTHORIZED)
-    credential = await db.scalar(
-        select(PrinterBridgeCredential)
-        .where(PrinterBridgeCredential.connector_id == connector.id)
-        .with_for_update()
-    )
-    if credential is not None:
-        _mark_bridge_revoked(credential, connector)
-    else:
+    if connector.provider == "octoprint" and connector.transport == "bridge_https":
         connection = await db.scalar(
             select(OctoPrintBridgeConnection)
             .where(OctoPrintBridgeConnection.connector_id == connector.id)
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
+        connector = await db.scalar(
+            select(PhysicalPrinterConnector)
+            .where(PhysicalPrinterConnector.id == connector_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        if connector is None:
+            raise_error(404, ERR_PRINTER_BRIDGE_UNAUTHORIZED)
         if connection is not None:
             connection.token_hash = None
             connection.pairing_code_hash = None
             connection.pairing_expires_at = None
             connection.revoked_at = _now()
-        connector.active = False
+    else:
+        credential = await db.scalar(
+            select(PrinterBridgeCredential)
+            .where(PrinterBridgeCredential.connector_id == connector.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        connector = await db.scalar(
+            select(PhysicalPrinterConnector)
+            .where(PhysicalPrinterConnector.id == connector_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        if connector is None:
+            raise_error(404, ERR_PRINTER_BRIDGE_UNAUTHORIZED)
+        if credential is not None:
+            _mark_bridge_revoked(credential, connector)
+    connector.active = False
     connector.usage_authority = False
     if connector.material_system_id is not None:
         await refresh_material_system_capabilities(db, connector.material_system_id)
