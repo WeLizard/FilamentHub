@@ -5,14 +5,17 @@ import unittest
 from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
+from unittest.mock import Mock
 
-from filamenthub_edge.cloud import DesiredResult, PairingResult
+from filamenthub_edge.cloud import DesiredResult, FilamentHubCloud, ObservationResult, PairingResult
 from filamenthub_edge.config import EdgeConfig
 from filamenthub_edge.errors import (
     HttpRequestError,
     IdentityConflict,
     ProviderUnavailable,
     StateError,
+    UsageBatchSequenceConflict,
+    UsageEventConflict,
 )
 from filamenthub_edge.providers.base import ProviderSnapshot
 from filamenthub_edge.runtime import EdgeRuntime
@@ -49,10 +52,11 @@ class FakeCloud:
             },
         )
 
-    def upload_observation(self, **kwargs) -> None:  # noqa: ANN003
+    def upload_observation(self, **kwargs) -> ObservationResult:  # noqa: ANN003
         if self.fail_upload:
             raise HttpRequestError("cloud unavailable")
         self.uploads.append(kwargs["payload"])
+        return ObservationResult(True)
 
     def upload_usage_batch(self, **kwargs) -> None:  # noqa: ANN003
         if self.fail_upload:
@@ -239,7 +243,7 @@ class EdgeRuntimeTest(unittest.TestCase):
     def test_stale_observation_cannot_confirm_a_new_device(self) -> None:
         class StaleCloud(FakeCloud):
             def upload_observation(self, **kwargs):
-                return False
+                return ObservationResult(False)
 
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "edge-state.json"
@@ -380,7 +384,7 @@ class EdgeRuntimeTest(unittest.TestCase):
             persisted = store.load()
             self.assertEqual([batch["sequence"] for batch in persisted.usage_outbox], [1, 2])
             first_event_id = persisted.usage_outbox[0]["events"][0]["event_id"]
-            self.assertTrue(first_event_id.endswith(":1:1"))
+            self.assertRegex(first_event_id, r"^edge-[0-9a-f]{32}$")
             self.assertEqual(persisted.usage_outbox[1]["events"][0]["outcome"], "completed")
             self.assertIsNotNone(persisted.pending_observation)
 
@@ -471,6 +475,289 @@ class EdgeRuntimeTest(unittest.TestCase):
                 self.assertEqual([snapshot["sequence"] for snapshot in cloud.uploads], [44])
                 self.assertEqual(cloud.uploads[0]["source_instance_id"], "canonical-source")
                 self.assertEqual(restored.last_usage_batch_sequence, 11)
+
+    def test_recovery_replays_old_receipts_and_preserves_a_rebased_mixed_batch(self) -> None:
+        source = "recovered-edge-source"
+        context = {
+            "material_system_id": 20,
+            "provider": "happy_hare",
+            "transport": "edge_agent",
+            "source_instance_id": source,
+        }
+
+        def event(sequence, position, job):
+            return {"event_id": f"{source}:{sequence}:{position}", "job_id": job}
+
+        def batch(sequence, *events):
+            return {**context, "sequence": sequence, "events": list(events)}
+
+        old_three = batch(3, event(3, 1, "old-three"))
+        common = event(4, 1, "counted-four")
+        old_four = batch(4, common, event(4, 2, "counted-other-job"))
+        pending_four = batch(4, common, event(4, 2, "new-job"))
+        old_five = batch(5, event(5, 1, "old-five"))
+        fresh_event = {"job_id": "fresh-job"}
+
+        class RecoveredCloud(FakeCloud):
+            def __init__(self):
+                super().__init__()
+                self.fail_upload = False
+                self.next_sequence = 12
+                self.receipts = {3: old_three, 4: old_four, 5: old_five}
+                self.events = {
+                    item["event_id"]: item
+                    for receipt in self.receipts.values()
+                    for item in receipt["events"]
+                }
+                self.lose_ack = True
+                self.client = FilamentHubCloud(
+                    "https://filamenthub.test", timeout=2, allow_insecure_http=False,
+                )
+                self.client.http.request = Mock(side_effect=self.request)
+
+            def pair(self, **kwargs):
+                self.pair_calls += 1
+                return PairingResult("fhpb_recovered", 10, 20, None, source, 43, 11)
+
+            def upload_usage_batch(self, **kwargs):
+                return self.client.upload_usage_batch(**kwargs)
+
+            def request(self, method, path, *, payload, headers, expected_statuses):
+                assert (method, path) == ("POST", "/api/v1/printer-bridge/usage-batches")
+                assert headers == {"X-FilamentHub-Bridge-Token": "fhpb_recovered"}
+                assert payload.keys() == {**context, "sequence": None, "events": None}.keys()
+                payload = deepcopy(payload)
+                self.usage_uploads.append(payload)
+                sequence = payload["sequence"]
+
+                def conflict(code, **params):
+                    detail = {"code": f"ERR_PRINTER_BRIDGE_{code}", "params": params}
+                    return 409, {"detail": detail}, {}
+
+                if self.receipts.get(sequence) == payload:
+                    pass
+                elif sequence < self.next_sequence:
+                    return conflict("BATCH_CONFLICT", expected_sequence=self.next_sequence)
+                elif sequence != self.next_sequence:
+                    return conflict("BATCH_OUT_OF_ORDER", expected_sequence=self.next_sequence)
+                else:
+                    for item in payload["events"]:
+                        existing = self.events.get(item["event_id"])
+                        if existing is not None and existing != item:
+                            return conflict(
+                                "EVENT_CONFLICT", event_id=item["event_id"],
+                                retry_with_new_event_id=True,
+                            )
+                    for item in payload["events"]:
+                        self.events[item["event_id"]] = item
+                    self.receipts[sequence] = payload
+                    self.next_sequence += 1
+                    if self.lose_ack:
+                        self.lose_ack = False
+                        raise HttpRequestError("lost usage acknowledgement")
+                return 200, {
+                    "accepted": True,
+                    "ack_sequence": sequence,
+                    "events": [{"event_id": item["event_id"]} for item in payload["events"]],
+                }, {}
+
+        class SampleProvider(FakeProvider):
+            def capture_usage(self, state, *, observed_at):
+                return [fresh_event]
+
+        with tempfile.TemporaryDirectory() as directory:
+            state_path = Path(directory) / "edge-state.json"
+            config = replace(self._config(state_path), pairing_code="FHR-" + "A" * 64)
+            store = StateStore(state_path)
+            state = store.load()
+            state.instance_id = source
+            state.physical_printer_id = 10
+            state.material_system_id = 20
+            state.last_snapshot_sequence = 4
+            state.pending_observation = {"sequence": 4, "printer": {"state": "offline"}}
+            state.last_usage_batch_sequence = 5
+            state.usage_outbox = [old_three, pending_four, old_five]
+            store.save(state)
+            cloud = RecoveredCloud()
+
+            runtime = EdgeRuntime(
+                config=config, cloud=cloud, provider=FakeProvider(), store=store,
+                state=store.load(),
+            )
+            with self.assertRaisesRegex(HttpRequestError, "lost usage acknowledgement"):
+                runtime.run_cycle()
+
+            persisted = store.load()
+            self.assertEqual(persisted.last_snapshot_sequence, 44)
+            self.assertEqual(persisted.last_usage_batch_sequence, 12)
+            self.assertEqual([item["sequence"] for item in persisted.usage_outbox], [4, 5])
+            self.assertEqual([item["sequence"] for item in cloud.usage_uploads], [3, 4, 12, 12])
+            self.assertEqual(cloud.usage_uploads[2]["events"], pending_four["events"])
+            self.assertEqual(cloud.receipts[12]["events"][0], common)
+            self.assertEqual(cloud.receipts[12]["events"][1]["job_id"], "new-job")
+            self.assertNotEqual(cloud.receipts[12]["events"][1]["event_id"], f"{source}:4:2")
+
+            EdgeRuntime(
+                config=config, cloud=cloud, provider=SampleProvider(), store=store, state=persisted,
+            ).run_cycle()
+
+            self.assertEqual(cloud.pair_calls, 1)
+            self.assertEqual(
+                [item["sequence"] for item in cloud.usage_uploads], [3, 4, 12, 12, 12, 5, 13]
+            )
+            self.assertEqual(cloud.usage_uploads[4], cloud.usage_uploads[3])
+            self.assertEqual(cloud.usage_uploads[5], old_five)
+            self.assertEqual([item["sequence"] for item in cloud.uploads], [44, 45])
+            self.assertEqual(cloud.uploads[0]["printer"], {"state": "idle"})
+            self.assertEqual(cloud.receipts[13]["events"][0]["job_id"], "fresh-job")
+            self.assertEqual(store.load().usage_outbox, [])
+            self.assertCountEqual(
+                [item["job_id"] for item in cloud.events.values()],
+                [
+                    "old-three", "old-five", "counted-four", "counted-other-job", "new-job",
+                    "fresh-job",
+                ],
+            )
+
+    def test_ambiguous_usage_survives_restart_and_other_events_are_delivered(self) -> None:
+        ambiguous = {"event_id": "legacy-event", "job_id": "legacy-job", "items": ["evidence"]}
+        unrelated = {"event_id": "unrelated-event", "job_id": "unrelated-job"}
+
+        class DisputeCloud(FakeCloud):
+            def upload_usage_batch(self, **kwargs):
+                payload = kwargs["payload"]
+                if payload["sequence"] == 3:
+                    raise UsageBatchSequenceConflict(12)
+                if ambiguous in payload["events"]:
+                    raise UsageEventConflict(
+                        "ERR_PRINTER_BRIDGE_EVENT_CONFLICT", ambiguous["event_id"],
+                        retry_with_new_event_id=False,
+                    )
+                super().upload_usage_batch(**kwargs)
+
+        with tempfile.TemporaryDirectory() as directory:
+            state_path = Path(directory) / "edge-state.json"
+            config = replace(self._config(state_path), pairing_code="")
+            store = StateStore(state_path)
+            state = store.load()
+            state.bridge_token = "fhpb_fixture"
+            state.physical_printer_id = 10
+            state.material_system_id = 20
+            state.last_usage_batch_sequence = 3
+            state.usage_outbox = [{"sequence": 3, "events": [ambiguous, unrelated]}]
+            store.save(state)
+            cloud = DisputeCloud()
+            cloud.fail_upload = False
+            runtime = EdgeRuntime(
+                config=config, cloud=cloud, provider=FakeProvider(), store=store,
+                state=store.load(),
+            )
+            runtime.run_cycle()
+
+            persisted = store.load()
+            self.assertEqual(persisted.usage_outbox, [])
+            self.assertEqual(cloud.usage_uploads, [{"sequence": 12, "events": [unrelated]}])
+            self.assertEqual(persisted.disputed_usage_events, [{
+                "source_instance_id": state.instance_id,
+                "sequence": 3, "reason": "ERR_PRINTER_BRIDGE_EVENT_CONFLICT", "event": ambiguous,
+            }])
+            restarted = EdgeRuntime(
+                config=config, cloud=cloud, provider=FakeProvider(), store=store, state=persisted,
+            )
+            self.assertEqual(restarted.diagnostic_status()["disputed_usage_events"], 1)
+            with self.assertRaisesRegex(StateError, "disputed usage evidence"):
+                restarted.reset_connection()
+            self.assertEqual(cloud.revoked_tokens, [])
+
+    def test_job_gap_waits_unless_its_missing_segment_is_already_preserved(self) -> None:
+        predecessor = {"event_id": "first", "job_id": "same-job", "segment_sequence": 1}
+        successor = {"event_id": "second", "job_id": "same-job", "segment_sequence": 2}
+        unrelated = {"event_id": "third", "job_id": "another-job", "segment_sequence": 1}
+
+        class GapCloud(FakeCloud):
+            def upload_usage_batch(self, **kwargs):
+                if successor in kwargs["payload"]["events"]:
+                    raise UsageEventConflict(
+                        "ERR_PRINT_JOB_REPLAY_CONFLICT", successor["event_id"],
+                        retry_with_new_event_id=False, expected_job_sequence=1,
+                    )
+                super().upload_usage_batch(**kwargs)
+
+        for has_preserved_predecessor in (False, True):
+            with self.subTest(has_predecessor=has_preserved_predecessor):
+                with tempfile.TemporaryDirectory() as directory:
+                    state_path = Path(directory) / "edge-state.json"
+                    config = replace(self._config(state_path), pairing_code="")
+                    cloud = GapCloud()
+                    cloud.fail_upload = False
+                    store = StateStore(state_path)
+                    state = store.load()
+                    state.bridge_token = "fhpb_fixture"
+                    state.physical_printer_id = 10
+                    state.material_system_id = 20
+                    state.last_usage_batch_sequence = 3
+                    state.usage_outbox = [{"sequence": 3, "events": [successor, unrelated]}]
+                    if has_preserved_predecessor:
+                        state.disputed_usage_events = [{
+                            "source_instance_id": state.instance_id,
+                            "sequence": 2,
+                            "reason": "ERR_PRINTER_BRIDGE_EVENT_CONFLICT",
+                            "event": predecessor,
+                        }]
+                    store.save(state)
+                    runtime = EdgeRuntime(
+                        config=config, cloud=cloud, provider=FakeProvider(), store=store,
+                        state=store.load(),
+                    )
+
+                    if has_preserved_predecessor:
+                        runtime.run_cycle()
+                        persisted = store.load()
+                        self.assertEqual(persisted.usage_outbox, [])
+                        self.assertEqual(cloud.usage_uploads, [{
+                            "sequence": 3, "events": [unrelated],
+                        }])
+                        self.assertEqual(
+                            [dispute["event"] for dispute in persisted.disputed_usage_events],
+                            [predecessor, successor],
+                        )
+                    else:
+                        with self.assertRaises(UsageEventConflict):
+                            runtime.run_cycle()
+                        self.assertEqual(store.load().usage_outbox, state.usage_outbox)
+                        self.assertEqual(store.load().disputed_usage_events, [])
+                        self.assertEqual(cloud.usage_uploads, [])
+
+    def test_stale_snapshot_advances_sequence_without_another_recovery_code(self) -> None:
+        class ExistingCloud(FakeCloud):
+            def upload_observation(self, **kwargs):
+                super().upload_observation(**kwargs)
+                if kwargs["payload"]["sequence"] <= 43:
+                    return ObservationResult(False, 43)
+                return ObservationResult(True)
+
+        with tempfile.TemporaryDirectory() as directory:
+            state_path = Path(directory) / "edge-state.json"
+            config = replace(self._config(state_path), pairing_code="")
+            cloud = ExistingCloud()
+            cloud.fail_upload = False
+            store = StateStore(state_path)
+            state = store.load()
+            state.bridge_token = "fhpb_fixture"
+            state.physical_printer_id = 10
+            state.material_system_id = 20
+            state.last_snapshot_sequence = 4
+            state.pending_observation = {"sequence": 4}
+            store.save(state)
+
+            EdgeRuntime(
+                config=config, cloud=cloud, provider=FakeProvider(), store=store,
+                state=store.load(),
+            ).run_cycle()
+
+            self.assertEqual([item["sequence"] for item in cloud.uploads], [4, 44])
+            self.assertEqual(store.load().last_snapshot_sequence, 44)
+            self.assertEqual(cloud.pair_calls, 0)
 
     def test_reset_refuses_to_discard_durable_usage_or_active_job(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

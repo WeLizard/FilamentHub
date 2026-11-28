@@ -24,6 +24,7 @@ from app.schemas.spool import (
     SpoolBatchResponse,
     SpoolCreateRequest,
     SpoolFeedResponse,
+    SpoolFromTagCreateRequest,
     SpoolImportColumnMapping,
     SpoolImportPreviewResponse,
     SpoolImportResponse,
@@ -35,7 +36,11 @@ from app.schemas.spool import (
     SpoolUseRequest,
 )
 from app.schemas.spool_spending import SpoolSpendingResponse
-from app.services.spool_batch_service import create_spool_batch, effective_spool_batch_limit
+from app.services.spool_batch_service import (
+    create_spool_batch,
+    create_spool_from_tag,
+    effective_spool_batch_limit,
+)
 from app.services.spool_import_service import import_spool_file, preview_spool_import
 from app.services.spool_service import (
     create_spool,
@@ -160,6 +165,16 @@ async def add_spool(
     created = await create_spool(db, current_user, payload)
     await _announce(db, current_user.id, created.id, "added")
     return created
+
+
+@router.post("/from-tag", response_model=SpoolResponse, status_code=status.HTTP_201_CREATED)
+async def add_spool_from_tag(
+    payload: SpoolFromTagCreateRequest,
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> SpoolResponse:
+    """Save one spool with its physical tag, reusing an existing tagged spool."""
+    return await create_spool_from_tag(db, current_user, payload)
 
 
 @router.post("/batch", response_model=SpoolBatchResponse, status_code=status.HTTP_201_CREATED)

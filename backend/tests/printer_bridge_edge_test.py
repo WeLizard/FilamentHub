@@ -1,7 +1,7 @@
 """Vertical contract checks for the provider-neutral Edge bridge."""
 
 import math
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from httpx import AsyncClient
@@ -363,6 +363,7 @@ async def test_edge_usage_batches_ack_replay_order_and_atomic_ledger_application
     auth_client: AsyncClient,
     auth_user: User,
     db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     printer = await auth_client.post(
         "/api/v1/physical-printers",
@@ -434,7 +435,7 @@ async def test_edge_usage_batches_ack_replay_order_and_atomic_ledger_application
         "transport": "edge_agent",
         "source_instance_id": source_instance_id,
     }
-    observed_at = datetime.now(timezone.utc).isoformat()
+    observed_at = (datetime.now(timezone.utc) - timedelta(seconds=5)).isoformat()
     checkpoint = {
         "event_id": f"{source_instance_id}:1:1",
         "job_id": f"{source_instance_id}:job-1",
@@ -666,6 +667,167 @@ async def test_edge_usage_batches_ack_replay_order_and_atomic_ledger_application
     assert len(usage_events) == 2
     assert len([row for row in receipts if row.receipt_kind == "usage_batch"]) == 4
     assert len([row for row in receipts if row.receipt_kind == "usage_event"]) == 3
+
+    async def deliver(sequence, *events):
+        return await auth_client.post(
+            "/api/v1/printer-bridge/usage-batches",
+            headers=headers,
+            json={**context, "sequence": sequence, "events": list(events)},
+        )
+
+    legacy_event = checkpoint
+    next_observed = (datetime.fromisoformat(observed_at) + timedelta(seconds=1)).isoformat()
+    new_job = {
+        **legacy_event,
+        "job_id": f"{source_instance_id}:another-job",
+        "started_at": next_observed,
+        "observed_at": next_observed,
+        "items": [{"slot_index": 0, "spool_id": assigned_spool.id, "used_length_mm": 100}],
+    }
+    sibling = {**new_job, "event_id": "sibling", "job_id": "independent-job"}
+    collision = await deliver(5, sibling, new_job)
+    assert collision.status_code == 409
+    assert collision.json()["detail"] == {
+        "code": "ERR_PRINTER_BRIDGE_EVENT_CONFLICT",
+        "params": {"event_id": legacy_event["event_id"], "retry_with_new_event_id": True},
+    }
+    await db_session.refresh(assigned_spool)
+    assert assigned_spool.used_weight_g == pytest.approx(expected_weight * 1.1)
+
+    renamed = {**new_job, "event_id": "edge-recovered-unique-job"}
+    accepted = await deliver(5, sibling, renamed)
+    assert accepted.status_code == 200
+    assert not any(item["deduplicated"] for item in accepted.json()["events"])
+    replay = await deliver(5, sibling, renamed)
+    assert replay.status_code == 200 and replay.json()["deduplicated"] is True
+    await db_session.refresh(assigned_spool)
+    assert assigned_spool.used_weight_g == pytest.approx(expected_weight * 1.3)
+
+    ambiguous = await deliver(6, {**legacy_event, "observed_at": next_observed})
+    assert ambiguous.status_code == 409
+    assert ambiguous.json()["detail"] == {
+        "code": "ERR_PRINTER_BRIDGE_EVENT_CONFLICT",
+        "params": {"event_id": legacy_event["event_id"], "retry_with_new_event_id": False},
+    }
+
+    recorded = {
+        **new_job,
+        "event_id": f"{source_instance_id}:6:1",
+        "job_id": "ordered-v2-job",
+        "contract_version": 2,
+        "segment_sequence": 1,
+        "observed_at": observed_at,
+    }
+    assert (await deliver(6, recorded)).status_code == 200
+    duplicate = await deliver(7, recorded)
+    assert duplicate.status_code == 200 and duplicate.json()["events"][0]["deduplicated"] is True
+    timestamp_only = await deliver(8, {**recorded, "observed_at": next_observed})
+    assert timestamp_only.status_code == 200
+    assert timestamp_only.json()["events"][0]["deduplicated"] is True
+
+    replay_conflict = await deliver(
+        9, {**recorded, "event_id": "different-id", "items": [
+            {**recorded["items"][0], "used_length_mm": 300},
+        ]},
+    )
+    assert replay_conflict.status_code == 409
+    assert replay_conflict.json()["detail"] == {
+        "code": "ERR_PRINT_JOB_REPLAY_CONFLICT",
+        "params": {"expected_sequence": 2, "event_id": "different-id"},
+    }
+    await db_session.refresh(assigned_spool)
+    assert assigned_spool.used_weight_g == pytest.approx(expected_weight * 1.4)
+
+    edge = await db_session.scalar(
+        select(PhysicalPrinterConnector).where(
+            PhysicalPrinterConnector.source_instance_id == source_instance_id
+        )
+    )
+    edge.usage_authority = False
+    await db_session.flush()
+    previous_authority = PhysicalPrinterConnector(
+        user_id=edge.user_id,
+        physical_printer_id=printer_id,
+        material_system_id=system_id,
+        provider="happy_hare",
+        transport="orca_plugin_lan",
+        usage_authority=True,
+        last_seen_at=datetime.now(timezone.utc),
+    )
+    db_session.add(previous_authority)
+    await db_session.commit()
+
+    ignored_legacy = {
+        **new_job,
+        "event_id": f"{source_instance_id}:9:1",
+        "job_id": "ignored-old",
+        "contract_version": 2,
+        "segment_sequence": 1,
+    }
+    ignored_current = {**new_job, "event_id": "edge-ignored-current", "job_id": "ignored-current"}
+    ignored_direct = {
+        **ignored_legacy, "event_id": f"{source_instance_id}:9:3", "job_id": "direct-successor",
+    }
+    ignored_terminal = {
+        **ignored_legacy,
+        "event_id": f"{source_instance_id}:9:4",
+        "job_id": "terminal-predecessor",
+        "event_type": "terminal",
+        "outcome": "completed",
+    }
+    historical = [ignored_legacy, ignored_direct, ignored_terminal]
+    all_ignored = [*historical, ignored_current]
+    ignored = await deliver(9, *all_ignored)
+    assert ignored.status_code == 200
+    assert all(item["consumed_weight_g"] == 0 for item in ignored.json()["events"])
+    assert (await deliver(10, ignored_current)).status_code == 200
+    monkeypatch.setattr("app.services.printer_usage_service.LEGACY_EDGE_BATCH_PAGE_SIZE", 1)
+    receipts = (await db_session.scalars(
+        select(PrinterBridgeReceipt).where(
+            PrinterBridgeReceipt.connector_id == edge.id,
+            PrinterBridgeReceipt.receipt_kind == "usage_event",
+            PrinterBridgeReceipt.receipt_id.in_([event["event_id"] for event in all_ignored]),
+        )
+    )).all()
+    assert {receipt.receipt_id for receipt in receipts} == {event["event_id"] for event in all_ignored}
+    # Pre-fix servers kept only the batch receipt for ignored events.
+    for receipt in receipts:
+        if receipt.receipt_id != ignored_current["event_id"]:
+            await db_session.delete(receipt)
+    previous_authority.active = False
+    await db_session.commit()
+
+    unique = {
+        **ignored_legacy,
+        "event_id": "edge-new-after-takeover",
+        "segment_sequence": 2,
+        "observed_at": (datetime.fromisoformat(next_observed) + timedelta(seconds=1)).isoformat(),
+    }
+    after_terminal = await deliver(11, {**unique, "job_id": ignored_terminal["job_id"]})
+    assert after_terminal.status_code == 409
+    assert after_terminal.json()["detail"]["code"] == "ERR_PRINT_JOB_REPLAY_CONFLICT"
+
+    direct = {**unique, "event_id": "edge-direct-successor", "job_id": ignored_direct["job_id"]}
+    direct_ack = await deliver(11, direct)
+    assert direct_ack.status_code == 200, direct_ack.text
+    assert direct_ack.json()["events"][0]["consumed_weight_g"] == pytest.approx(expected_weight * 0.1)
+    await db_session.refresh(assigned_spool)
+    assert assigned_spool.used_weight_g == pytest.approx(expected_weight * 1.5)
+
+    occupied = await deliver(9, ignored_legacy, ignored_current, unique)
+    assert occupied.status_code == 409
+    assert occupied.json()["detail"]["params"]["expected_sequence"] == 12
+    replay_after_takeover = await deliver(12, ignored_legacy, ignored_current, unique)
+    assert replay_after_takeover.status_code == 200
+    event_results = replay_after_takeover.json()["events"]
+    assert [item["deduplicated"] for item in event_results] == [True, True, False]
+    assert [item["consumed_weight_g"] for item in event_results] == pytest.approx([
+        0, 0, expected_weight * 0.1,
+    ])
+    await db_session.refresh(edge)
+    await db_session.refresh(assigned_spool)
+    assert edge.usage_authority is True
+    assert assigned_spool.used_weight_g == pytest.approx(expected_weight * 1.6)
 
 
 @pytest.mark.asyncio

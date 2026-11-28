@@ -44,10 +44,9 @@ const spool: Pick<UserSpool, 'id' | 'filament'> = {
   filament: null,
 };
 
-function renderButton() {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
+function renderButton(client = new QueryClient({
+  defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+})) {
   return render(
     <QueryClientProvider client={client}>
       <SpoolTagsButton spool={spool} />
@@ -96,7 +95,7 @@ describe('spool physical tags', () => {
     }));
   });
 
-  it('lists and unlinks the canonical binding', async () => {
+  it('unlinks the binding and refreshes the printer cards', async () => {
     tagApi.list.mockResolvedValue([{
       id: 9,
       spool_id: 41,
@@ -106,7 +105,10 @@ describe('spool physical tags', () => {
       created_at: '2026-09-01T00:00:00Z',
       updated_at: '2026-09-01T00:00:00Z',
     }]);
-    renderButton();
+    const client = new QueryClient();
+    const printerKey = ['physical-printers'];
+    client.setQueryData(printerKey, []);
+    renderButton(client);
     fireEvent.click(screen.getByRole('button', { name: 'spoolTags.action' }));
 
     expect(await screen.findByText('DEADBEEF')).toBeInTheDocument();
@@ -114,6 +116,7 @@ describe('spool physical tags', () => {
     fireEvent.click(screen.getByTitle('spoolTags.unlink'));
 
     await waitFor(() => expect(tagApi.unlink).toHaveBeenCalledWith(41, 'DEADBEEF'));
+    await waitFor(() => expect(client.getQueryState(printerKey)?.isInvalidated).toBe(true));
   });
 });
 

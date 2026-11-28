@@ -5,6 +5,7 @@ retained; this test never creates/drops schema or cleans another task's data.
 """
 
 import asyncio
+import hashlib
 import os
 from datetime import datetime, timezone
 from uuid import uuid4
@@ -12,6 +13,7 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 from sqlalchemy import select
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.api.v1.endpoints import spool_compat
@@ -39,6 +41,52 @@ POSTGRES_URL = os.getenv("FH_TEST_POSTGRES_URL")
 pytestmark = [pytest.mark.asyncio, pytest.mark.skipif(
     not POSTGRES_URL, reason="requires FH_TEST_POSTGRES_URL pointing at migrated local dev",
 )]
+
+
+async def test_accepted_bridge_report_holds_credential_until_transaction_ends() -> None:
+    """An owner rotation and an accepted report have a defined commit order."""
+    engine = create_async_engine(POSTGRES_URL)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    suffix = uuid4().hex
+    token = f"fhpb_qa_{suffix}"
+    try:
+        async with sessions.begin() as setup:
+            user = User(email=f"bridge-lock-{suffix}@example.com", username=f"bl_{suffix[:15]}",
+                        password_hash="unused", active=True, email_verified=True, **accepted_legal())
+            setup.add(user)
+            await setup.flush()
+            printer = UserPrinterDevice(user_id=user.id, name="Credential lock test")
+            setup.add(printer)
+            await setup.flush()
+            system = MaterialSystem(user_id=user.id, physical_printer_id=printer.id,
+                                    name="Feed", provider="legacy", kind="direct_feed")
+            setup.add(system)
+            await setup.flush()
+            connector = PhysicalPrinterConnector(user_id=user.id, physical_printer_id=printer.id,
+                                                 material_system_id=system.id, provider="legacy",
+                                                 transport="orca_plugin_lan", source_instance_id=suffix, active=True)
+            setup.add(connector)
+            await setup.flush()
+            credential = PrinterBridgeCredential(connector_id=connector.id, source_instance_id=suffix,
+                                                 token_hash=hashlib.sha256(token.encode()).hexdigest())
+            setup.add(credential)
+            await setup.flush()
+            credential_id = credential.id
+
+        exclusive = select(PrinterBridgeCredential.id).where(
+            PrinterBridgeCredential.id == credential_id
+        ).with_for_update(nowait=True)
+        for kind in ("heartbeat", "snapshot", "usage_batch"):
+            async with sessions() as report, sessions() as owner:
+                await bridges.require_printer_bridge_token(report, token, write=kind)
+                with pytest.raises(DBAPIError) as occupied:
+                    await owner.scalar(exclusive)
+                assert occupied.value.orig.sqlstate == "55P03"
+                await owner.rollback()
+                await report.commit()
+                assert await owner.scalar(exclusive) == credential_id
+    finally:
+        await engine.dispose()
 
 
 @pytest.mark.parametrize("scenario", ["first_snapshot", "sparse_edit"])

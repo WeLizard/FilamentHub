@@ -220,7 +220,7 @@ async def observed_snapshot(
         Header(alias="X-FilamentHub-Bridge-Token"),
     ] = None,
 ) -> PrinterBridgeSnapshotResponse:
-    context = await require_printer_bridge_token(db, bridge_token)
+    context = await require_printer_bridge_token(db, bridge_token, write="snapshot")
     validate_snapshot_context(
         context,
         material_system_id=payload.material_system_id,
@@ -283,7 +283,7 @@ async def heartbeat(
         Header(alias="X-FilamentHub-Bridge-Token"),
     ] = None,
 ) -> PrinterBridgeHeartbeatResponse:
-    context = await require_printer_bridge_token(db, bridge_token)
+    context = await require_printer_bridge_token(db, bridge_token, write="heartbeat")
     return await record_printer_bridge_heartbeat(db, context, payload)
 
 
@@ -299,7 +299,7 @@ async def usage_batch(
         Header(alias="X-FilamentHub-Bridge-Token"),
     ] = None,
 ) -> PrinterBridgeUsageBatchResponse:
-    context = await require_printer_bridge_token(db, bridge_token)
+    context = await require_printer_bridge_token(db, bridge_token, write="usage_batch")
     validate_snapshot_context(
         context,
         material_system_id=payload.material_system_id,

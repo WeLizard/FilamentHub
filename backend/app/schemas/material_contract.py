@@ -224,6 +224,36 @@ class MaterialSlotObservationResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+def _slot_observation_response(
+    observation: Any, bambu_tag_spools: dict[int, int | None],
+) -> MaterialSlotObservationResponse:
+    response = MaterialSlotObservationResponse.model_validate(observation)
+    if observation.id not in bambu_tag_spools:
+        return response
+
+    # Bambu reports tag identifiers, not inventory IDs. A saved match is
+    # derived from the tag. An unlinked observation still has any independently
+    # observed inventory fact, and an explicit saved conflict must be preserved.
+    provider_identity_known = response.spool_identity_known and response.tag_match_status != "matched"
+    provider_spool_id = response.spool_id if provider_identity_known else None
+    linked_spool_id = bambu_tag_spools[observation.id]
+    if linked_spool_id is None:
+        response.tag_match_status = "unlinked"
+        response.spool_id = provider_spool_id
+        response.spool_identity_known = provider_identity_known
+    elif response.tag_match_status == "conflict" or (
+        provider_spool_id is not None and provider_spool_id != linked_spool_id
+    ):
+        response.tag_match_status = "conflict"
+        response.spool_id = None
+        response.spool_identity_known = False
+    else:
+        response.tag_match_status = "matched"
+        response.spool_id = linked_spool_id
+        response.spool_identity_known = True
+    return response
+
+
 MaterialSlotConflictField = Literal[
     "present",
     "active_feed",
@@ -466,7 +496,8 @@ class PhysicalPrinterResponse(BaseModel):
 
     @classmethod
     def from_model(
-        cls, printer: Any, native_lease: bool | None = None
+        cls, printer: Any, native_lease: bool | None = None,
+        *, bambu_tag_spools: dict[int, int | None] | None = None,
     ) -> "PhysicalPrinterResponse":
         from app.services.contact_status_service import build_contact_channels
 
@@ -487,7 +518,9 @@ class PhysicalPrinterResponse(BaseModel):
                 next((s.id for s in systems if s.provider in ("happy_hare", "legacy")), None),
             ),
             printer_profile_ids=sorted(link.printer_profile_id for link in printer.profile_links),
-            material_systems=[cls._material_system_response(system) for system in systems],
+            material_systems=[
+                cls._material_system_response(system, bambu_tag_spools or {}) for system in systems
+            ],
             connectors=[
                 PhysicalPrinterConnectorResponse.model_validate(connector)
                 for connector in sorted(printer.connectors, key=lambda item: item.id)
@@ -497,7 +530,9 @@ class PhysicalPrinterResponse(BaseModel):
         )
 
     @staticmethod
-    def _material_system_response(system: Any) -> MaterialSystemResponse:
+    def _material_system_response(
+        system: Any, bambu_tag_spools: dict[int, int | None],
+    ) -> MaterialSystemResponse:
         slots = []
         for slot in sorted(system.slots, key=lambda item: (item.provider_index, item.id)):
             state = slot.legacy_gate_state
@@ -522,7 +557,11 @@ class PhysicalPrinterResponse(BaseModel):
                 assignment = MaterialSlotAssignmentResponse.model_validate(
                     slot.assignment, from_attributes=True
                 )
-            observations = _fresh_active_slot_observations(slot)
+            observations = [
+                _slot_observation_response(observation, bambu_tag_spools)
+                for observation in _fresh_active_slot_observations(slot)
+            ]
+            current = slot.observation
             slots.append(
                 MaterialSlotResponse(
                     id=slot.id,
@@ -534,14 +573,10 @@ class PhysicalPrinterResponse(BaseModel):
                     user_visibility=slot.user_visibility,
                     assignment=assignment,
                     observation=(
-                        MaterialSlotObservationResponse.model_validate(slot.observation)
-                        if slot.observation is not None
-                        else None
+                        _slot_observation_response(current, bambu_tag_spools)
+                        if current is not None else None
                     ),
-                    observations=[
-                        MaterialSlotObservationResponse.model_validate(observation)
-                        for observation in observations
-                    ],
+                    observations=observations,
                     source_conflict=_slot_source_conflict(observations),
                     legacy_projection=projection,
                 )

@@ -8,6 +8,7 @@ from app.models.brand import Brand
 from app.models.filament import Filament
 from app.models.preset_usage_event import PresetUsageEvent
 from app.models.spool_batch_receipt import SpoolBatchReceipt
+from app.models.spool_tag import SpoolTag
 from app.models.user import User
 from app.models.user_limit import UserLimit
 from app.models.user_spool import UserSpool
@@ -277,3 +278,66 @@ async def test_replay_survives_a_lowered_limit(
     assert retry.status_code == 201
     assert retry.json()["replayed"] is True
     assert len(retry.json()["spools"]) == 21
+
+
+@pytest.mark.asyncio
+async def test_create_from_tag_reuses_owned_spool_even_when_the_form_changes(
+    auth_client, db_session: AsyncSession
+):
+    filament = await _filament(db_session)
+    body = {
+        "filament_id": filament.id,
+        "initial_weight_g": 1000,
+        "used_weight_g": 10,
+        "comment": "first submission",
+        "tag": {"uid": "A1B2C3D4", "technology": "nfc"},
+    }
+    first = await auth_client.post("/api/v1/spools/from-tag", json=body)
+    assert first.status_code == 201, first.text
+    retry = await auth_client.post("/api/v1/spools/from-tag", json={
+        **body, "initial_weight_g": 750, "comment": "a reopened form",
+        "tag": {"uid": "a1:b2:c3:d4"},
+    })
+    assert retry.status_code == 201, retry.text
+    assert retry.json() == first.json()
+
+    other_tag = await auth_client.post("/api/v1/spools/from-tag", json={
+        **body, "tag": {"uid": "01020304"},
+    })
+    assert other_tag.status_code == 201, other_tag.text
+    assert other_tag.json()["id"] != first.json()["id"]
+    assert await _count(db_session, UserSpool) == 2
+    assert await _count(db_session, SpoolTag) == 2
+    assert await _count(db_session, PresetUsageEvent) == 2
+
+
+@pytest.mark.asyncio
+async def test_create_from_tag_rolls_back_the_spool_if_binding_fails(
+    auth_client, db_session: AsyncSession, monkeypatch
+):
+    filament = await _filament(db_session)
+    body = {
+        "filament_id": filament.id,
+        "initial_weight_g": 1000,
+        "used_weight_g": 10,
+        "tag": {"uid": "A1B2C3D4"},
+    }
+
+    async def fail_after_staging_spool(db, **kwargs):
+        assert await _count(db, UserSpool) == 1
+        raise RuntimeError("simulated tag persistence failure")
+
+    with monkeypatch.context() as failure:
+        failure.setattr(
+            spool_batch_service, "link_spool_tag", fail_after_staging_spool, raising=False,
+        )
+        with pytest.raises(RuntimeError, match="simulated tag persistence failure"):
+            await auth_client.post("/api/v1/spools/from-tag", json=body)
+
+    assert await _count(db_session, UserSpool) == 0
+    assert await _count(db_session, SpoolTag) == 0
+    assert await _count(db_session, PresetUsageEvent) == 0
+    retry = await auth_client.post("/api/v1/spools/from-tag", json=body)
+    assert retry.status_code == 201, retry.text
+    assert await _count(db_session, UserSpool) == 1
+    assert await _count(db_session, SpoolTag) == 1

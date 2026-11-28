@@ -298,6 +298,7 @@ class EdgeNode:
                         "pending_refresh_revision": (state.pending_refresh or {}).get("revision"),
                         "applied_refresh_revision": state.applied_refresh_revision,
                         "usage_outbox_batches": len(state.usage_outbox),
+                        "disputed_usage_events": len(state.disputed_usage_events),
                         "usage_tracker_active": bool(
                             state.usage_tracker
                             and state.usage_tracker.get("terminal_emitted") is not True

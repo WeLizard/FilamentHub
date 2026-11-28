@@ -8,7 +8,7 @@ import json
 from datetime import datetime, timezone
 from uuid import NAMESPACE_URL, uuid5
 
-from sqlalchemy import and_, delete, func, or_, select, update
+from sqlalchemy import and_, delete, func, or_, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
@@ -111,6 +111,34 @@ def _printer_load_options():
             PhysicalPrinterConnector.status_observation
         ),
     )
+
+
+async def current_bambu_tag_spools(
+    db: AsyncSession, printers: list[UserPrinterDevice],
+) -> dict[int, int | None]:
+    """Look up live tag bindings for the Bambu observations in this response."""
+    observation_keys = {
+        observation.id: (printer.user_id, observation.tag_uid)
+        for printer in printers
+        for system in printer.material_systems
+        for slot in system.slots
+        for observation in slot.observations
+        if observation.connector.provider == "bambu"
+        and observation.user_id == printer.user_id
+        and observation.tag_uid is not None
+    }
+    if not observation_keys:
+        return {}
+    rows = await db.execute(
+        select(SpoolTag.user_id, SpoolTag.uid, SpoolTag.spool_id)
+        .join(UserSpool, and_(UserSpool.id == SpoolTag.spool_id, UserSpool.user_id == SpoolTag.user_id))
+        .where(tuple_(SpoolTag.user_id, SpoolTag.uid).in_(set(observation_keys.values())))
+    )
+    spool_ids = {(user_id, uid): spool_id for user_id, uid, spool_id in rows}
+    return {
+        observation_id: spool_ids.get(key)
+        for observation_id, key in observation_keys.items()
+    }
 
 
 async def require_physical_printer(

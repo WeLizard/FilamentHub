@@ -7,6 +7,7 @@ import json
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from typing import Literal
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -40,13 +41,21 @@ from app.schemas.printer_bridge import (
     PrinterBridgeUsageBatchRequest,
     PrinterBridgeUsageBatchResponse,
 )
-from app.schemas.printer_usage import PrinterUsageEventResult
+from app.schemas.printer_usage import PrinterUsageEvent, PrinterUsageEventResult
 from app.services.material_contract_service import require_physical_printer
+from app.services.orca_import_guard import hold_account_import_lock
 from app.services.printer_capability_service import refresh_material_system_capabilities
 from app.services.printer_confirmation_service import confirm_printer_if_needed
 from app.services.printer_identity_service import discovery_key
 from app.services.printer_usage_route_service import hold_usage_authority, resolve_usage_routes
-from app.services.printer_usage_service import process_printer_usage_event, usage_payload_data
+from app.services.printer_usage_service import (
+    USAGE_RECEIPT_KIND,
+    process_printer_usage_event,
+    replay_edge_usage_receipt,
+    replay_suppressed_edge_usage_event,
+    usage_payload_data,
+    usage_payload_hash,
+)
 
 PAIRING_TTL = timedelta(minutes=10)
 BAMBU_PROVIDER = "bambu"
@@ -177,8 +186,7 @@ async def _find_bridge_connector(
     provider: str,
     transport: PrinterBridgeTransport,
 ) -> PhysicalPrinterConnector | None:
-    # Several helpers may be paired to one system; the newest link is the one
-    # a pairing code or status belongs to.
+    # A newer retired helper must not shadow a working one in setup or status.
     return await db.scalar(
         select(PhysicalPrinterConnector)
         .where(
@@ -188,7 +196,7 @@ async def _find_bridge_connector(
             PhysicalPrinterConnector.provider == provider,
             PhysicalPrinterConnector.transport == transport,
         )
-        .order_by(PhysicalPrinterConnector.id.desc())
+        .order_by(PhysicalPrinterConnector.active.desc(), PhysicalPrinterConnector.id.desc())
         .limit(1)
     )
 
@@ -209,6 +217,7 @@ async def issue_printer_bridge_pairing_code(
     material_system_id: int,
     transport: PrinterBridgeTransport = BAMBU_TRANSPORT,
 ) -> PrinterBridgePairingCodeResponse:
+    await hold_account_import_lock(db, user_id)
     system = await _require_bridge_system(
         db,
         user_id=user_id,
@@ -236,8 +245,6 @@ async def issue_printer_bridge_pairing_code(
         )
         db.add(connector)
         await db.flush()
-    else:
-        connector.active = True
 
     credential = await db.scalar(
         select(PrinterBridgeCredential).where(PrinterBridgeCredential.connector_id == connector.id)
@@ -405,17 +412,11 @@ async def _connector_for_source(
     payload: PrinterBridgePairRequest,
 ) -> tuple[PrinterBridgeCredential, PhysicalPrinterConnector]:
     """Give each workstation or Edge its own connector, so pairing one never evicts another."""
-    paired_elsewhere = (
-        credential.token_hash is not None
-        and credential.revoked_at is None
-        and connector.source_instance_id not in (None, payload.source_instance_id)
-        # An Edge that restarted keeps its node identity and takes its own link back.
-        and (
-            payload.node_instance_id is None
-            or payload.node_instance_id != connector.node_instance_id
-        )
-    )
-    if not paired_elsewhere:
+    source_matches = PhysicalPrinterConnector.source_instance_id == payload.source_instance_id
+    identity = source_matches
+    if payload.node_instance_id is not None:
+        identity = or_(source_matches, PhysicalPrinterConnector.node_instance_id == payload.node_instance_id)
+    if connector.source_instance_id == payload.source_instance_id:
         return credential, connector
     sibling = await db.scalar(
         select(PhysicalPrinterConnector)
@@ -423,10 +424,15 @@ async def _connector_for_source(
             PhysicalPrinterConnector.physical_printer_id == connector.physical_printer_id,
             PhysicalPrinterConnector.provider == connector.provider,
             PhysicalPrinterConnector.transport == connector.transport,
-            PhysicalPrinterConnector.source_instance_id == payload.source_instance_id,
+            identity,
         )
-        .with_for_update()
+        .order_by(source_matches.desc().nulls_last(), PhysicalPrinterConnector.id.desc())
+        .limit(1)
     )
+    if sibling is not None and sibling.material_system_id != connector.material_system_id:
+        raise_error(409, ERR_PRINTER_BRIDGE_PAIRING_INVALID)
+    if sibling is connector or (sibling is None and connector.source_instance_id is None):
+        return credential, connector
     if sibling is None:
         sibling = PhysicalPrinterConnector(
             user_id=connector.user_id,
@@ -448,9 +454,16 @@ async def _connector_for_source(
     if sibling_credential is None:
         sibling_credential = PrinterBridgeCredential(connector_id=sibling.id)
         db.add(sibling_credential)
+    elif sibling_credential.revoked_at is not None and credential.pairing_expires_at is not None:
+        issued_at = _as_utc(credential.pairing_expires_at) - PAIRING_TTL
+        if _as_utc(sibling_credential.revoked_at) >= issued_at:
+            raise_error(401, ERR_PRINTER_BRIDGE_PAIRING_INVALID)
     # The code was spent on this pairing; the other workstation keeps its token.
     credential.pairing_code_hash = None
     credential.pairing_expires_at = None
+    if connector.source_instance_id is None and credential.token_hash is None:
+        # This setup placeholder never became a connection of its own.
+        connector.active = False
     return sibling_credential, sibling
 
 
@@ -458,9 +471,20 @@ async def pair_printer_bridge(
     db: AsyncSession, payload: PrinterBridgePairRequest
 ) -> PrinterBridgePairResponse:
     normalized_code = _normalize_pairing_code(payload.pairing_code)
+    code_hash = _digest(normalized_code)
+    owner_id = await db.scalar(
+        select(PhysicalPrinterConnector.user_id)
+        .join(PrinterBridgeCredential, PrinterBridgeCredential.connector_id == PhysicalPrinterConnector.id)
+        .where(PrinterBridgeCredential.pairing_code_hash == code_hash)
+    )
+    if owner_id is None:
+        raise_error(401, ERR_PRINTER_BRIDGE_PAIRING_INVALID)
+    # One pairing may need the code on one workstation and the credential on
+    # another. Resolve both under the same lock used when issuing a new code.
+    await hold_account_import_lock(db, owner_id)
     credential = await db.scalar(
         select(PrinterBridgeCredential)
-        .where(PrinterBridgeCredential.pairing_code_hash == _digest(normalized_code))
+        .where(PrinterBridgeCredential.pairing_code_hash == code_hash)
         .with_for_update()
     )
     if (
@@ -522,6 +546,8 @@ async def issue_moonraker_usage_bridge(
     Each installation gets its own connector, so two of them watching one
     printer are told apart and only one of them is deducted.
     """
+    # Discovery and concurrent first-time grants must agree on one bound source.
+    await hold_account_import_lock(db, user_id)
     await require_physical_printer(db, user_id, physical_printer_id)
     bound = await db.scalar(
         select(PrinterConnectionBinding.id)
@@ -560,8 +586,8 @@ async def issue_moonraker_usage_bridge(
     else:
         raise_error(409, ERR_PRINTER_BRIDGE_WRONG_PROVIDER)
 
-    connector = await db.scalar(
-        select(PhysicalPrinterConnector)
+    connector_id = await db.scalar(
+        select(PhysicalPrinterConnector.id)
         .where(
             PhysicalPrinterConnector.user_id == user_id,
             PhysicalPrinterConnector.physical_printer_id == physical_printer_id,
@@ -569,9 +595,9 @@ async def issue_moonraker_usage_bridge(
             PhysicalPrinterConnector.transport == BAMBU_TRANSPORT,
             PhysicalPrinterConnector.source_instance_id == source_instance_id,
         )
-        .with_for_update()
     )
-    if connector is None:
+    credential = None
+    if connector_id is None:
         connector = PhysicalPrinterConnector(
             user_id=user_id,
             physical_printer_id=physical_printer_id,
@@ -580,6 +606,26 @@ async def issue_moonraker_usage_bridge(
             source_instance_id=source_instance_id,
         )
         db.add(connector)
+    else:
+        # Revoke, recovery and explicit reconnect all lock in this order.
+        credential = await db.scalar(
+            select(PrinterBridgeCredential)
+            .where(PrinterBridgeCredential.connector_id == connector_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        connector = await db.scalar(
+            select(PhysicalPrinterConnector)
+            .where(PhysicalPrinterConnector.id == connector_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        if (
+            connector is None or not connector.active
+            or (credential is not None and credential.revoked_at is not None)
+        ):
+            # Both old and current plugins request this grant automatically.
+            raise_error(403, ERR_PRINTER_BRIDGE_UNAUTHORIZED)
     connector.material_system_id = system.id
     connector.capabilities = _safe_capabilities(
         capabilities, provider=provider, transport=BAMBU_TRANSPORT
@@ -587,11 +633,6 @@ async def issue_moonraker_usage_bridge(
     connector.active = True
     await db.flush()
 
-    credential = await db.scalar(
-        select(PrinterBridgeCredential)
-        .where(PrinterBridgeCredential.connector_id == connector.id)
-        .with_for_update()
-    )
     if credential is None:
         credential = PrinterBridgeCredential(connector_id=connector.id)
         db.add(credential)
@@ -601,18 +642,66 @@ async def issue_moonraker_usage_bridge(
     return token, connector
 
 
-async def require_printer_bridge_token(db: AsyncSession, token: str | None) -> PrinterBridgeContext:
-    if token is None or not token.startswith("fhpb_"):
-        raise_error(401, ERR_PRINTER_BRIDGE_UNAUTHORIZED)
+async def reconnect_klipper_connector_for_user(
+    db: AsyncSession, *, user_id: int, physical_printer_id: int, connector_id: int
+) -> None:
+    """Allow the selected Orca installation to request its Klipper token again."""
+    target = (
+        PhysicalPrinterConnector.id == connector_id,
+        PhysicalPrinterConnector.user_id == user_id,
+        PhysicalPrinterConnector.physical_printer_id == physical_printer_id,
+        PhysicalPrinterConnector.transport == BAMBU_TRANSPORT,
+        PhysicalPrinterConnector.provider.in_(("legacy", "happy_hare")),
+        PhysicalPrinterConnector.source_instance_id.is_not(None),
+    )
     credential = await db.scalar(
-        select(PrinterBridgeCredential).where(
-            PrinterBridgeCredential.token_hash == _digest(token),
-            PrinterBridgeCredential.revoked_at.is_(None),
-        )
+        select(PrinterBridgeCredential)
+        .join(PhysicalPrinterConnector, PrinterBridgeCredential.connector_id == PhysicalPrinterConnector.id)
+        .where(*target)
+        .with_for_update(of=PrinterBridgeCredential)
+        .execution_options(populate_existing=True)
     )
     if credential is None:
+        raise_error(404, ERR_PRINTER_BRIDGE_UNAUTHORIZED)
+    connector = await db.scalar(
+        select(PhysicalPrinterConnector).where(*target)
+        .with_for_update().execution_options(populate_existing=True)
+    )
+    if connector is None or (not connector.active and credential.revoked_at is None):
+        raise_error(404, ERR_PRINTER_BRIDGE_UNAUTHORIZED)
+    credential.revoked_at = None
+    connector.active = True
+    await db.commit()
+
+
+async def require_printer_bridge_token(
+    db: AsyncSession, token: str | None, *, write: Literal["snapshot", "heartbeat", "usage_batch"] | None = None,
+) -> PrinterBridgeContext:
+    if token is None or not token.startswith("fhpb_"):
         raise_error(401, ERR_PRINTER_BRIDGE_UNAUTHORIZED)
-    connector = await db.get(PhysicalPrinterConnector, credential.connector_id)
+    token_hash = _digest(token)
+    query = select(PrinterBridgeCredential).where(
+        PrinterBridgeCredential.token_hash == token_hash,
+        PrinterBridgeCredential.revoked_at.is_(None),
+    )
+    if write == "snapshot":
+        owner_id = await db.scalar(
+            select(PhysicalPrinterConnector.user_id)
+            .join(PrinterBridgeCredential, PrinterBridgeCredential.connector_id == PhysicalPrinterConnector.id)
+            .where(PrinterBridgeCredential.token_hash == token_hash)
+        )
+        if owner_id is None:
+            raise_error(401, ERR_PRINTER_BRIDGE_UNAUTHORIZED)
+        # Snapshot ingestion and pairing both need this lock before credentials.
+        await hold_account_import_lock(db, owner_id)
+    if write is not None:
+        # Multiple reports may read the credential. Rotation or revoke must
+        # wait for all accepted reports to commit before replacing it.
+        query = query.with_for_update(read=True).execution_options(populate_existing=True)
+    credential = await db.scalar(query)
+    if credential is None:
+        raise_error(401, ERR_PRINTER_BRIDGE_UNAUTHORIZED)
+    connector = await db.get(PhysicalPrinterConnector, credential.connector_id, populate_existing=write is not None)
     if (
         connector is None
         or not connector.active
@@ -634,6 +723,54 @@ async def _next_batch_sequence(
         )
     )
     return int(last_sequence or 0) + 1
+
+
+async def _legacy_edge_suppressed_events(
+    db: AsyncSession, connector_id: int, payload: PrinterBridgeUsageBatchRequest
+) -> dict[str, dict]:
+    """Look up suppressed legacy events only when they are sent under new batch numbers."""
+    if payload.transport != EDGE_TRANSPORT:
+        return {}
+    prefix = f"{payload.source_instance_id}:"
+    old_sequences = set()
+    for event in payload.events:
+        if not event.event_id.startswith(prefix):
+            continue
+        number, separator, position = event.event_id[len(prefix):].partition(":")
+        if separator and number.isascii() and number.isdecimal() and position.isdecimal():
+            origin = int(number)
+            if 0 < origin < payload.sequence:
+                old_sequences.add(origin)
+    if not old_sequences:
+        return {}
+
+    receipts = await db.scalars(
+        select(PrinterBridgeReceipt.response_payload).where(
+            PrinterBridgeReceipt.connector_id == connector_id,
+            PrinterBridgeReceipt.source_instance_id == payload.source_instance_id,
+            PrinterBridgeReceipt.receipt_kind == BATCH_RECEIPT_KIND,
+            PrinterBridgeReceipt.sequence.in_(old_sequences),
+        )
+    )
+    return {
+        event["event_id"]: event
+        for receipt in receipts
+        for event in (receipt or {}).get("not_applied_events", [])
+    }
+
+
+def _new_suppressed_usage_receipt(
+    connector_id: int, source_instance_id: str, event: PrinterUsageEvent
+) -> PrinterBridgeReceipt:
+    return PrinterBridgeReceipt(
+        connector_id=connector_id,
+        source_instance_id=source_instance_id,
+        receipt_kind=USAGE_RECEIPT_KIND,
+        receipt_id=event.event_id,
+        payload_hash=usage_payload_hash(event),
+        consumed_weight_g=0.0,
+        response_payload={"not_applied_event": usage_payload_data(event)},
+    )
 
 
 async def record_printer_bridge_usage_batch(
@@ -710,8 +847,25 @@ async def record_printer_bridge_usage_batch(
     # drains, but its reports are not deducted: the authority already counts them.
     applies = await hold_usage_authority(db, connector)
     try:
-        if not applies:
-            for event in payload.events:
+        suppressed = await _legacy_edge_suppressed_events(db, connector.id, payload)
+        usage_receipts = {}
+        replay_event_ids = [
+            event.event_id for event in payload.events if not applies or event.event_id in suppressed
+        ]
+        if replay_event_ids and payload.transport == EDGE_TRANSPORT:
+            usage_receipts = {
+                receipt.receipt_id: receipt
+                for receipt in await db.scalars(
+                    select(PrinterBridgeReceipt).where(
+                        PrinterBridgeReceipt.connector_id == connector.id,
+                        PrinterBridgeReceipt.source_instance_id == payload.source_instance_id,
+                        PrinterBridgeReceipt.receipt_kind == USAGE_RECEIPT_KIND,
+                        PrinterBridgeReceipt.receipt_id.in_(replay_event_ids),
+                    )
+                )
+            }
+        for event in payload.events:
+            if not applies:
                 # Still refuse forged or foreign proofs; only the deduction is skipped.
                 await resolve_usage_routes(
                     db,
@@ -719,16 +873,50 @@ async def record_printer_bridge_usage_batch(
                     source_instance_id=payload.source_instance_id,
                     items=event.items,
                 )
-        for event in payload.events if applies else []:
-            result = await process_printer_usage_event(
-                db,
-                connector=connector,
-                source_instance_id=payload.source_instance_id,
-                payload=event,
-                print_job_source=PRINT_JOB_SOURCE,
-                print_job_source_ref=_print_job_source_ref(connector.id, event.job_id),
-                adapter=adapter,
-            )
+            prior = usage_receipts.get(event.event_id)
+            if event.event_id in suppressed:
+                historical = suppressed[event.event_id]
+                result = replay_suppressed_edge_usage_event(event, historical)
+                if prior is None and event.contract_version == 2:
+                    receipt = _new_suppressed_usage_receipt(
+                        connector.id,
+                        payload.source_instance_id,
+                        PrinterUsageEvent.model_validate(historical),
+                    )
+                    db.add(receipt)
+                    # A later event in the same batch can depend on this segment.
+                    await db.flush([receipt])
+            elif applies:
+                result = await process_printer_usage_event(
+                    db,
+                    connector=connector,
+                    source_instance_id=payload.source_instance_id,
+                    payload=event,
+                    print_job_source=PRINT_JOB_SOURCE,
+                    print_job_source_ref=_print_job_source_ref(connector.id, event.job_id),
+                    adapter=adapter,
+                )
+            else:
+                if prior is not None:
+                    await replay_edge_usage_receipt(
+                        db,
+                        connector=connector,
+                        source_instance_id=payload.source_instance_id,
+                        payload=event,
+                        receipt=prior,
+                    )
+                elif payload.transport == EDGE_TRANSPORT:
+                    db.add(
+                        _new_suppressed_usage_receipt(connector.id, payload.source_instance_id, event)
+                    )
+                event_results.append(
+                    PrinterUsageEventResult(
+                        event_id=event.event_id,
+                        deduplicated=prior is not None,
+                        consumed_weight_g=0.0,
+                    )
+                )
+                continue
             event_results.append(
                 PrinterUsageEventResult(
                     event_id=result.event_id,
@@ -742,13 +930,6 @@ async def record_printer_bridge_usage_batch(
         await db.rollback()
         raise
 
-    if not applies:
-        event_results = [
-            PrinterUsageEventResult(
-                event_id=event.event_id, deduplicated=False, consumed_weight_g=0.0
-            )
-            for event in payload.events
-        ]
     response = PrinterBridgeUsageBatchResponse(
         accepted=True,
         deduplicated=False,
@@ -922,7 +1103,6 @@ async def record_printer_bridge_heartbeat(
     # request. A workstation clock may be wrong by hours or years, so the
     # client-supplied observed_at must not make a live adapter look stale.
     context.connector.last_seen_at = received_at
-    context.connector.active = True
     context.connector.provider_reachable = payload.provider_reachable
     context.connector.contact_interval_s = payload.contact_interval_s
     if payload.capabilities is not None:

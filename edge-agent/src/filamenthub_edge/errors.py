@@ -29,6 +29,32 @@ class IdentityConflict(HttpRequestError):
     """A snapshot belongs to a different device; retrying it cannot fix the binding."""
 
 
+class UsageBatchSequenceConflict(HttpRequestError):
+    """The server rejected this batch number and returned its next number."""
+
+    def __init__(self, expected_sequence: int) -> None:
+        super().__init__("FilamentHub rejected the usage batch sequence", status_code=409)
+        self.expected_sequence = expected_sequence
+
+
+class UsageEventConflict(HttpRequestError):
+    """The server rejected a specific event and rolled back the batch."""
+
+    def __init__(
+        self,
+        code: str,
+        event_id: str,
+        *,
+        retry_with_new_event_id: bool,
+        expected_job_sequence: int | None = None,
+    ) -> None:
+        super().__init__(f"FilamentHub rejected a usage event ({code})", status_code=409)
+        self.code = code
+        self.event_id = event_id
+        self.retry_with_new_event_id = retry_with_new_event_id
+        self.expected_job_sequence = expected_job_sequence
+
+
 class PairingRequired(EdgeError):
     """A new one-time pairing code is required."""
 

@@ -253,7 +253,7 @@ async def _find_connector(
             PhysicalPrinterConnector.provider == OCTOPRINT_PROVIDER,
             PhysicalPrinterConnector.transport == OCTOPRINT_TRANSPORT,
         )
-        .order_by(PhysicalPrinterConnector.id.desc())
+        .order_by(PhysicalPrinterConnector.active.desc(), PhysicalPrinterConnector.id.desc())
     )
 
 
@@ -290,7 +290,6 @@ async def issue_pairing_code(
         await db.flush()
     else:
         connector.material_system_id = material_system_id
-        connector.active = True
 
     old_connectors = (
         await db.execute(

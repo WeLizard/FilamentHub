@@ -132,7 +132,7 @@ import {
 import { AchievementShowcase } from '../components/AchievementShowcase';
 import { GuidedEmptyState } from '../components/GuidedEmptyState';
 import { PresetSlotsPanel, type SlotSpoolRequest } from '../components/presetSlots/PresetSlotsPanel';
-import { linkSlotTag, SlotTagChanged, verifySlotTagForNewSpool, type SlotTagTarget } from '../components/presetSlots/slotTagBinding';
+import { readSlotTagForNewSpool, SlotTagChanged } from '../components/presetSlots/slotTagBinding';
 import { ViewModeToggle } from '../components/ViewModeToggle';
 import type { ViewMode } from '../components/ViewModeToggle';
 import { useStoredUiChoice } from '../hooks/useStoredUiChoice';
@@ -2640,7 +2640,6 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
   const cameraScanAvailable = !pluginEmbedded;
   const slotTag = mode === 'create' ? initialSlot?.tag : undefined;
   const useCatalogPicker = mode === 'create' && (!pluginEmbedded || !!slotTag);
-  const slotTagAttemptKey = `ams-spool:${user?.id}:${slotTag?.slotId}`;
   const [isMaterialFormOpen, setIsMaterialFormOpen] = useState(false);
   const [isAddingColor, setIsAddingColor] = useState(false);
   const [baseFilamentId, setBaseFilamentId] = useState<number | null>(null);
@@ -3275,24 +3274,6 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
     setQrSuccess(t('profilePage.spoolAddModal.scanQrSuccess'));
   };
 
-  const finishAmsSpoolLink = async (target: SlotTagTarget, spoolId: number) => {
-    setErrorText(null);
-    try {
-      await linkSlotTag(target, spoolId);
-      clearIdempotencyAttempt(slotTagAttemptKey);
-      void queryClient.invalidateQueries({ queryKey: ['spool-tags'] });
-      toast.success(t('spoolTags.linked'));
-      onSaved();
-    } catch (error) {
-      const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
-      setErrorText(error instanceof SlotTagChanged
-        ? t('spoolTags.slotChanged')
-        : translateApiError(t, detail, t('spoolTags.error')));
-    } finally {
-      void queryClient.invalidateQueries({ queryKey: ['physical-printers'] });
-    }
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (saving) return;
@@ -3379,22 +3360,18 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
           comment: comment || null,
         };
         if (slotTag) {
-          await verifySlotTagForNewSpool(slotTag);
-            const batch = {
-              ...payload,
-              ...(basePresetId ? { base_preset_id: Number(basePresetId) } : {}),
-              state: 'shelf' as const,
-              quantity: 1,
-              price_mode: 'per_spool' as const,
-            };
-          const result = await spoolsAPI.createBatch({
-            ...batch,
-            idempotency_key: idempotencyKeyForAttempt(slotTagAttemptKey, 'ams-spool', { batch, uid: slotTag.uid }),
+          const tag = await readSlotTagForNewSpool(slotTag);
+          await spoolsAPI.createFromTag({
+            ...payload,
+            ...(basePresetId ? { base_preset_id: Number(basePresetId) } : {}),
+            state: 'shelf',
+            tag,
           });
-          const newSpool = result.spools[0];
-          setCreatedSpool(newSpool);
           void queryClient.invalidateQueries({ queryKey: ['user-spools'] });
-          await finishAmsSpoolLink(slotTag, newSpool.id);
+          void queryClient.invalidateQueries({ queryKey: ['spool-tags'] });
+          void queryClient.invalidateQueries({ queryKey: ['physical-printers'] });
+          toast.success(t('spoolTags.linked'));
+          onSaved();
           return;
         }
         let newSpool: UserSpool;
@@ -3511,30 +3488,6 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
   // A spool added for a slot is meant for that slot: assigning is the main action.
   const gatePrimaryCls = 'px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium transition-colors disabled:opacity-50';
   const gateSecondaryCls = 'px-4 py-2 rounded-lg border border-white/20 text-gray-200 text-sm font-medium hover:bg-white/10 disabled:opacity-50 transition-colors';
-  if (slotTag && createdSpool) {
-    return (
-      <div className="glass-panel mx-auto max-w-2xl space-y-3 rounded-2xl border border-white/20 p-5">
-        <h3 className="font-semibold text-white">{t('profilePage.spoolGateStep.title')}</h3>
-        <p className="text-sm text-gray-300">{t('spoolTags.spoolCreated')}</p>
-        {errorText && <p role="alert" className="text-sm text-red-300">{errorText}</p>}
-        <div className="flex flex-wrap gap-2">
-          <button type="button" disabled={saving} className={gatePrimaryCls} onClick={async () => {
-            setSaving(true);
-            try {
-              await finishAmsSpoolLink(slotTag, createdSpool.id);
-            } finally {
-              setSaving(false);
-            }
-          }}>
-            {t('spoolTags.linkSlot')}
-          </button>
-          <button type="button" disabled={saving} className={gateSecondaryCls} onClick={onSaved}>
-            {t('common.close')}
-          </button>
-        </div>
-      </div>
-    );
-  }
   if (gateStep && createdSpool) {
     const selectedTarget = feedTargets.find((item) => item.key === selectedTargetKey);
     const selectedTargetSlot = selectedTarget?.slots.find(
@@ -4079,7 +4032,7 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
       </div>
 
       {errorText && (
-        <p className="text-xs text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2">{errorText}</p>
+        <p role="alert" className="text-xs text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2">{errorText}</p>
       )}
 
       <div className="flex gap-2 pt-1">

@@ -75,6 +75,7 @@ from app.services.material_assignment_service import (
 from app.services.material_contract_service import (
     create_material_system,
     create_physical_printer,
+    current_bambu_tag_spools,
     delete_material_system,
     delete_physical_printer,
     list_physical_printer_page,
@@ -90,7 +91,10 @@ from app.services.orca_printer_bundle_service import (
     build_orca_printer_bundle,
     build_orca_printer_recovery_bundle,
 )
-from app.services.printer_bridge_service import revoke_connector_for_user
+from app.services.printer_bridge_service import (
+    reconnect_klipper_connector_for_user,
+    revoke_connector_for_user,
+)
 from app.services.printer_confirmation_service import (
     list_printer_suggestions,
     set_printer_confirmation,
@@ -114,18 +118,22 @@ from app.services.spool_shelf_filters import AVAILABLE_STATES
 router = APIRouter(prefix="/physical-printers", tags=["physical-printers"])
 
 
-async def _respond_all(printers: list) -> list[PhysicalPrinterResponse]:
+async def _respond_all(
+    db: AsyncSession, printers: list[UserPrinterDevice],
+) -> list[PhysicalPrinterResponse]:
     leases = await native_leases([printer.id for printer in printers if printer.api_key])
+    bambu_tag_spools = await current_bambu_tag_spools(db, printers)
     return [
         PhysicalPrinterResponse.from_model(
-            printer, None if leases is None else leases.get(printer.id, False)
+            printer, None if leases is None else leases.get(printer.id, False),
+            bambu_tag_spools=bambu_tag_spools,
         )
         for printer in printers
     ]
 
 
-async def _respond(printer) -> PhysicalPrinterResponse:
-    return (await _respond_all([printer]))[0]
+async def _respond(db: AsyncSession, printer: UserPrinterDevice) -> PhysicalPrinterResponse:
+    return (await _respond_all(db, [printer]))[0]
 
 
 def _encode_printer_cursor(printer: UserPrinterDevice) -> str:
@@ -293,7 +301,7 @@ async def list_items(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> list[PhysicalPrinterResponse]:
     printers = await list_physical_printers(db, current_user.id)
-    return await _respond_all(printers)
+    return await _respond_all(db, printers)
 
 
 @router.get("/feed", response_model=PhysicalPrinterFeedResponse)
@@ -314,7 +322,7 @@ async def list_feed(
         cursor_id=cursor_id,
     )
     return PhysicalPrinterFeedResponse(
-        items=await _respond_all(printers),
+        items=await _respond_all(db, printers),
         next_cursor=(_encode_printer_cursor(printers[-1]) if has_more and printers else None),
         has_more=has_more,
         total=total,
@@ -415,7 +423,7 @@ async def create_item(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> PhysicalPrinterResponse:
     printer = await create_physical_printer(db, current_user.id, payload)
-    return await _respond(printer)
+    return await _respond(db, printer)
 
 
 @router.get("/{physical_printer_id}", response_model=PhysicalPrinterResponse)
@@ -425,7 +433,7 @@ async def get_item(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> PhysicalPrinterResponse:
     printer = await require_physical_printer(db, current_user.id, physical_printer_id)
-    return await _respond(printer)
+    return await _respond(db, printer)
 
 
 @router.post("/{physical_printer_id}/connection-setup", response_model=PhysicalPrinterResponse)
@@ -448,7 +456,7 @@ async def setup_connection(
         )
     await setup_material_system(db, current_user.id, physical_printer_id, payload.material_system)
     await db.commit()
-    return await _respond(await require_physical_printer(db, current_user.id, physical_printer_id))
+    return await _respond(db, await require_physical_printer(db, current_user.id, physical_printer_id))
 
 
 @router.get("/{physical_printer_id}/orcaslicer-bundle", response_model=None)
@@ -510,7 +518,7 @@ async def patch_item(
     printer = await update_physical_printer(
         db, current_user.id, physical_printer_id, payload
     )
-    return await _respond(printer)
+    return await _respond(db, printer)
 
 
 @router.put(
@@ -526,7 +534,7 @@ async def replace_configurations(
     printer = await set_physical_printer_configurations(
         db, current_user.id, physical_printer_id, payload
     )
-    return await _respond(printer)
+    return await _respond(db, printer)
 
 
 @router.post(
@@ -543,7 +551,7 @@ async def add_material_system(
     printer = await create_material_system(
         db, current_user.id, physical_printer_id, payload
     )
-    return await _respond(printer)
+    return await _respond(db, printer)
 
 
 @router.patch(
@@ -560,7 +568,7 @@ async def patch_material_system(
     printer = await update_material_system(
         db, current_user.id, physical_printer_id, material_system_id, payload
     )
-    return await _respond(printer)
+    return await _respond(db, printer)
 
 
 @router.delete(
@@ -576,7 +584,7 @@ async def remove_material_system(
     printer = await delete_material_system(
         db, current_user.id, physical_printer_id, material_system_id
     )
-    return await _respond(printer)
+    return await _respond(db, printer)
 
 
 @router.delete(
@@ -596,7 +604,23 @@ async def revoke_connector(
         physical_printer_id=physical_printer_id,
         connector_id=connector_id,
     )
-    return await _respond(await require_physical_printer(db, current_user.id, physical_printer_id))
+    return await _respond(db, await require_physical_printer(db, current_user.id, physical_printer_id))
+
+
+@router.post(
+    "/{physical_printer_id}/connectors/{connector_id}/reconnect",
+    response_model=PhysicalPrinterResponse,
+)
+async def reconnect_klipper_connector(
+    physical_printer_id: int,
+    connector_id: int,
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> PhysicalPrinterResponse:
+    await reconnect_klipper_connector_for_user(
+        db, user_id=current_user.id, physical_printer_id=physical_printer_id, connector_id=connector_id,
+    )
+    return await _respond(db, await require_physical_printer(db, current_user.id, physical_printer_id))
 
 
 @router.put(
@@ -612,7 +636,7 @@ async def upsert_connector(
     printer = await upsert_physical_printer_connector(
         db, current_user.id, physical_printer_id, payload
     )
-    return await _respond(printer)
+    return await _respond(db, printer)
 
 
 @router.patch(
@@ -636,7 +660,7 @@ async def patch_material_slot_assignment(
     printer = await require_physical_printer(
         db, current_user.id, physical_printer_id
     )
-    return await _respond(printer)
+    return await _respond(db, printer)
 
 
 @router.post(
@@ -660,7 +684,7 @@ async def clear_material_system(
     printer = await require_physical_printer(
         db, current_user.id, physical_printer_id
     )
-    return await _respond(printer)
+    return await _respond(db, printer)
 
 
 async def _economics_response(

@@ -8,6 +8,7 @@ const apiMocks = vi.hoisted(() => ({
   assignMaterialSlot: vi.fn(),
   createSpool: vi.fn(),
   createBatch: vi.fn(),
+  createFromTag: vi.fn(),
   batchLimit: vi.fn(),
   listCurrencies: vi.fn(),
   updateSpool: vi.fn(),
@@ -94,6 +95,7 @@ vi.mock('../api/client', async (importOriginal) => {
       ...original.spoolsAPI,
       create: apiMocks.createSpool,
       createBatch: apiMocks.createBatch,
+      createFromTag: apiMocks.createFromTag,
       batchLimit: apiMocks.batchLimit,
       update: apiMocks.updateSpool,
     },
@@ -646,16 +648,14 @@ describe('SpoolForm with an FH Edge tag station', () => {
     expect(apiMocks.issueQr).toHaveBeenCalledWith(1270);
   });
 
-  it('retries the AMS tag link on the created spool without another create or an assignment', async () => {
+  it('retries an AMS save for the same UID even after the server shows it as linked', async () => {
     const uid = 'DEADBEEF0123456789';
     const slot = {
       id: 31, active: true, kind: 'slot',
       observation: { present: true, received_at: new Date().toISOString(), tag_uid: uid, tag_match_status: 'unlinked' },
     };
     apiMocks.getPrinter.mockResolvedValue({ material_systems: [{ id: 21, provider: 'bambu', active: true, slots: [slot] }] });
-    apiMocks.resolveTag.mockResolvedValue({ status: 'unlinked' });
-    apiMocks.createBatch.mockResolvedValue({ spools: [{ id: 1270 }] });
-    apiMocks.linkTag.mockRejectedValueOnce(new Error('link response failed')).mockResolvedValueOnce({});
+    apiMocks.createFromTag.mockRejectedValueOnce(new Error('response lost')).mockResolvedValueOnce({ id: 1270 });
     const onSaved = vi.fn();
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -669,23 +669,28 @@ describe('SpoolForm with an FH Edge tag station', () => {
     expect(screen.queryByText('profilePage.spoolAddModal.quantity')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'profilePage.spoolAddModal.submit' }));
     await screen.findByRole('alert');
-    expect(screen.getByText('spoolTags.spoolCreated')).toBeInTheDocument();
-    expect(apiMocks.createBatch).toHaveBeenCalledWith(expect.objectContaining({ filament_id: 91, quantity: 1 }));
+    expect(apiMocks.createFromTag).toHaveBeenCalledWith(expect.objectContaining({
+      filament_id: 91, tag: { uid, technology: 'unknown' },
+    }));
     expect(onSaved).not.toHaveBeenCalled();
 
     apiMocks.getPrinter.mockResolvedValueOnce({
       material_systems: [{ id: 21, provider: 'bambu', active: true,
         slots: [{ ...slot, observation: { ...slot.observation, tag_uid: 'FEED1234' } }] }],
     });
-    fireEvent.click(screen.getByRole('button', { name: 'spoolTags.linkSlot' }));
+    fireEvent.click(screen.getByRole('button', { name: 'profilePage.spoolAddModal.submit' }));
     expect(await screen.findByText('spoolTags.slotChanged')).toBeInTheDocument();
-    expect(apiMocks.linkTag).toHaveBeenCalledOnce();
+    expect(apiMocks.createFromTag).toHaveBeenCalledOnce();
 
-    fireEvent.click(screen.getByRole('button', { name: 'spoolTags.linkSlot' }));
+    apiMocks.getPrinter.mockResolvedValueOnce({
+      material_systems: [{ id: 21, provider: 'bambu', active: true,
+        slots: [{ ...slot, observation: { ...slot.observation, tag_match_status: 'matched', spool_id: 1270 } }] }],
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'profilePage.spoolAddModal.submit' }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
-    expect(apiMocks.linkTag).toHaveBeenNthCalledWith(1, 1270, { uid, technology: 'unknown', format: undefined });
-    expect(apiMocks.linkTag).toHaveBeenNthCalledWith(2, 1270, { uid, technology: 'unknown', format: undefined });
-    expect(apiMocks.createBatch).toHaveBeenCalledOnce();
+    expect(apiMocks.createFromTag).toHaveBeenCalledTimes(2);
+    expect(apiMocks.createBatch).not.toHaveBeenCalled();
+    expect(apiMocks.linkTag).not.toHaveBeenCalled();
     expect(apiMocks.assignMaterialSlot).not.toHaveBeenCalled();
   });
 

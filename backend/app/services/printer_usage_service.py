@@ -5,10 +5,12 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from sqlalchemy import select
+from fastapi import HTTPException
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -46,6 +48,7 @@ from app.services.stock_alert_service import announce_spool_out_by_estimate
 DEFAULT_DENSITY_G_CM3 = 1.24
 DEFAULT_DIAMETER_MM = 1.75
 USAGE_RECEIPT_KIND = "usage_event"
+LEGACY_EDGE_BATCH_PAGE_SIZE = 64
 
 
 @dataclass(frozen=True)
@@ -178,6 +181,189 @@ async def _unexplained_empty_job_issues(
     return [{"reason": "no_spool_assigned" if assigned is None else "unknown"}]
 
 
+async def replay_edge_usage_receipt(
+    db: AsyncSession,
+    *,
+    connector: PhysicalPrinterConnector,
+    source_instance_id: str,
+    payload: PrinterUsageEvent,
+    receipt: PrinterBridgeReceipt,
+) -> PrinterUsageResult:
+    if receipt.payload_hash == usage_payload_hash(payload):
+        return PrinterUsageResult(payload.event_id, True, receipt.consumed_weight_g)
+    skipped = (receipt.response_payload or {}).get("not_applied_event")
+    if isinstance(skipped, dict):
+        return _resolve_edge_event_collision(payload, skipped, receipt.payload_hash, 0.0)
+
+    prefix = f"printer_bridge:{connector.id}:{payload.event_id}:"
+    recorded = await db.scalar(
+        select(PresetUsageEvent.meta)
+        .where(
+            PresetUsageEvent.user_id == connector.user_id,
+            PresetUsageEvent.event_type == PresetUsageEventType.printer_report,
+            func.substr(PresetUsageEvent.job_ref, 1, len(prefix)) == prefix,
+            PresetUsageEvent.meta["source_instance_id"].as_string() == source_instance_id,
+            PresetUsageEvent.meta["event_id"].as_string() == payload.event_id,
+        )
+        .limit(1)
+    )
+    return _resolve_edge_event_collision(
+        payload, recorded, receipt.payload_hash, receipt.consumed_weight_g
+    )
+
+
+def replay_suppressed_edge_usage_event(
+    payload: PrinterUsageEvent, recorded: dict
+) -> PrinterUsageResult:
+    recorded_hash = usage_payload_hash(PrinterUsageEvent.model_validate(recorded))
+    if recorded_hash == usage_payload_hash(payload):
+        return PrinterUsageResult(payload.event_id, True, 0.0)
+    return _resolve_edge_event_collision(payload, recorded, recorded_hash, 0.0)
+
+
+def _resolve_edge_event_collision(
+    payload: PrinterUsageEvent,
+    recorded: dict | None,
+    recorded_hash: str,
+    recorded_weight_g: float,
+) -> PrinterUsageResult:
+    """Distinguish an old receipt from a new event using recorded source evidence."""
+    can_rename = False
+    if isinstance(recorded, dict):
+        old_job = recorded.get("job_id")
+        old_segment = recorded.get("segment_sequence")
+        old_observed = recorded.get("observed_at")
+        old_time = (
+            datetime.fromisoformat(old_observed)
+            if recorded.get("source_time_known") is not False and isinstance(old_observed, str)
+            else None
+        )
+        if (
+            old_job == payload.job_id
+            and recorded.get("contract_version") == 2
+            and payload.contract_version == 2
+        ):
+            if payload.segment_sequence == old_segment and old_time is not None:
+                original_observation = payload.model_copy(update={"observed_at": old_time})
+                if usage_payload_hash(original_observation) == recorded_hash:
+                    return PrinterUsageResult(payload.event_id, True, recorded_weight_g)
+            can_rename = (
+                type(old_segment) is int
+                and payload.segment_sequence is not None
+                and payload.segment_sequence > old_segment
+            )
+        elif isinstance(old_job, str) and old_job != payload.job_id:
+            # Job IDs are generated locally and may change after restoring a
+            # backup. Different files or disjoint source times identify new work.
+            old_file = recorded.get("file_name")
+            can_rename = (
+                isinstance(old_file, str)
+                and bool(old_file)
+                and bool(payload.file_name)
+                and old_file != payload.file_name
+            ) or (
+                old_time is not None
+                and payload.started_at is not None
+                and payload.observed_at is not None
+                and _as_utc(old_time)
+                <= _as_utc(payload.started_at)
+                <= _received_source_time(payload.observed_at, _now())
+                and all(
+                    item.usage_started_at is None
+                    or _as_utc(item.usage_started_at) >= _as_utc(old_time)
+                    for item in payload.items
+                )
+            )
+
+    raise_error(
+        409,
+        ERR_PRINTER_BRIDGE_EVENT_CONFLICT,
+        {"event_id": payload.event_id, "retry_with_new_event_id": can_rename},
+    )
+
+
+async def _suppressed_edge_predecessors(
+    db: AsyncSession,
+    connector: PhysicalPrinterConnector,
+    source_instance_id: str,
+    payload: PrinterUsageEvent,
+    first_missing: int,
+) -> list[dict]:
+    """Bridge a v2 gap only when every intervening segment has a zero receipt."""
+    next_sequence = payload.segment_sequence
+    if next_sequence is None:
+        return []
+    missing_count = next_sequence - first_missing
+    predecessors: dict[int, dict] = {}
+
+    def collect(events: Iterable[dict]) -> bool:
+        for event in events:
+            sequence = event.get("segment_sequence")
+            if (
+                event.get("job_id") != payload.job_id
+                or event.get("contract_version") != 2
+                or type(sequence) is not int
+                or not first_missing <= sequence < next_sequence
+            ):
+                continue
+            # A finished job cannot have a successor. Conflicting copies also
+            # cannot establish where the next segment's measurement starts.
+            if event.get("event_type") != "checkpoint" or (
+                sequence in predecessors and predecessors[sequence] != event
+            ):
+                return False
+            predecessors[sequence] = event
+        return True
+
+    scoped = (
+        PrinterBridgeReceipt.connector_id == connector.id,
+        PrinterBridgeReceipt.source_instance_id == source_instance_id,
+    )
+    stored_event = PrinterBridgeReceipt.response_payload["not_applied_event"]
+    rows = await db.scalars(
+        select(stored_event).where(
+            *scoped,
+            PrinterBridgeReceipt.receipt_kind == USAGE_RECEIPT_KIND,
+            stored_event["job_id"].as_string() == payload.job_id,
+        )
+    )
+    if not collect(rows):
+        return []
+
+    sequence_column = PrinterBridgeReceipt.sequence
+    stored_batch = PrinterBridgeReceipt.response_payload["not_applied_events"]
+    history = (
+        select(sequence_column, stored_batch)
+        .where(
+            *scoped,
+            PrinterBridgeReceipt.receipt_kind == "usage_batch",
+            sequence_column.is_not(None),
+            stored_batch.as_string().is_not(None),
+        )
+        .order_by(sequence_column.desc())
+        .limit(LEGACY_EDGE_BATCH_PAGE_SIZE)
+    )
+    # Older servers acknowledged the whole batch without recording each
+    # suppressed event. Seek back by batch sequence only as far as this gap needs.
+    before = None
+    while len(predecessors) < missing_count:
+        page = (await db.execute(
+            history if before is None else history.where(sequence_column < before)
+        )).all()
+        if not collect(event for _, events in page for event in events):
+            return []
+        if len(page) < LEGACY_EDGE_BATCH_PAGE_SIZE:
+            break
+        before = page[-1][0]
+
+    if len(predecessors) != missing_count:
+        return []
+    return [
+        {**event, "source_time_known": event.get("observed_at") is not None}
+        for event in predecessors.values()
+    ]
+
+
 async def process_printer_usage_event(
     db: AsyncSession,
     *,
@@ -196,6 +382,9 @@ async def process_printer_usage_event(
     only after all of its receipts and ledger rows are durable together.
     """
     payload_hash = usage_payload_hash(payload)
+    edge_event = (
+        connector.transport == "edge_agent" and conflict_error == ERR_PRINTER_BRIDGE_EVENT_CONFLICT
+    )
     existing = await db.scalar(
         select(PrinterBridgeReceipt).where(
             PrinterBridgeReceipt.connector_id == connector.id,
@@ -206,6 +395,14 @@ async def process_printer_usage_event(
     )
     if existing is not None:
         if existing.payload_hash != payload_hash:
+            if edge_event:
+                return await replay_edge_usage_receipt(
+                    db,
+                    connector=connector,
+                    source_instance_id=source_instance_id,
+                    payload=payload,
+                    receipt=existing,
+                )
             raise_error(409, conflict_error)
         return PrinterUsageResult(
             event_id=payload.event_id,
@@ -322,12 +519,19 @@ async def process_printer_usage_event(
             and isinstance(meta.get("segment_sequence"), int)
         ]
         expected_sequence = max(previous_sequences, default=0) + 1
-        if payload.segment_sequence != expected_sequence:
-            raise_error(
-                409,
-                ERR_PRINT_JOB_REPLAY_CONFLICT,
-                {"expected_sequence": expected_sequence},
+        if edge_event and payload.segment_sequence > expected_sequence:
+            suppressed = await _suppressed_edge_predecessors(
+                db, connector, source_instance_id, payload, expected_sequence
             )
+            if suppressed:
+                previous_meta.extend(suppressed)
+                previous_sequences.append(payload.segment_sequence - 1)
+                expected_sequence = payload.segment_sequence
+        if payload.segment_sequence != expected_sequence:
+            params = {"expected_sequence": expected_sequence}
+            if edge_event:
+                params["event_id"] = payload.event_id
+            raise_error(409, ERR_PRINT_JOB_REPLAY_CONFLICT, params)
 
         if previous_sequences:
             previous_segment = next(
@@ -363,27 +567,34 @@ async def process_printer_usage_event(
         if usage_issues:
             details["usage_issues"] = usage_issues
 
-    print_job, should_record_usage = await ensure_provider_job_event(
-        db,
-        user_id=connector.user_id,
-        physical_printer_id=connector.physical_printer_id,
-        printer_name=physical_printer.name,
-        source=print_job_source,
-        source_ref=print_job_source_ref,
-        event_key=f"{payload.event_type}:{payload.event_id}",
-        payload_hash=job_payload_hash,
-        status=status,
-        title=payload.file_name or payload.job_id,
-        file_name=payload.file_name,
-        actual_duration_s=payload.duration_s,
-        materials=[
-            (spools_by_id[item.spool_id], f"slot:{item.slot_index}", None)
-            for item in payload.items
-        ],
-        occurred_at=occurred_at,
-        started_at=started_at,
-        details=details,
-    )
+    try:
+        print_job, should_record_usage = await ensure_provider_job_event(
+            db,
+            user_id=connector.user_id,
+            physical_printer_id=connector.physical_printer_id,
+            printer_name=physical_printer.name,
+            source=print_job_source,
+            source_ref=print_job_source_ref,
+            event_key=f"{payload.event_type}:{payload.event_id}",
+            payload_hash=job_payload_hash,
+            status=status,
+            title=payload.file_name or payload.job_id,
+            file_name=payload.file_name,
+            actual_duration_s=payload.duration_s,
+            materials=[
+                (spools_by_id[item.spool_id], f"slot:{item.slot_index}", None)
+                for item in payload.items
+            ],
+            occurred_at=occurred_at,
+            started_at=started_at,
+            details=details,
+        )
+    except HTTPException as exc:
+        if edge_event and exc.status_code == 409 and exc.detail == {
+            "code": ERR_PRINT_JOB_REPLAY_CONFLICT
+        }:
+            raise_error(409, ERR_PRINT_JOB_REPLAY_CONFLICT, {"event_id": payload.event_id})
+        raise
     if not should_record_usage:
         consumed_weight_g = await confirmed_consumption_for_job(db, print_job.id)
         db.add(

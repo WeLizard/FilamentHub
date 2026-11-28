@@ -5,6 +5,7 @@ const updateMock = vi.fn();
 const setConfigurationsMock = vi.fn();
 const assignBindingMock = vi.fn();
 const detachBindingMock = vi.fn();
+const reconnectConnector = vi.fn();
 const previewMergeMock = vi.fn();
 const mergeMock = vi.fn();
 
@@ -57,6 +58,7 @@ vi.mock('../api/client', () => ({
     setConfigurations: setConfigurationsMock,
     assignBinding: assignBindingMock,
     detachBinding: detachBindingMock,
+    reconnectConnector,
     listBindingsForSettings: vi.fn(),
     list: vi.fn(),
     previewMerge: previewMergeMock,
@@ -113,6 +115,16 @@ describe('PhysicalPrinterSettingsModal', () => {
     await renderModal();
     expect(screen.getByDisplayValue('My Voron')).toBeTruthy();
     expect(screen.getByText(/Voron 2\.4 350 · 0\.4/)).toBeTruthy();
+  });
+
+  it('can explicitly reconnect the retired Klipper installation', async () => {
+    await renderModal({ connectors: [
+      { id: 42, material_system_id: 9, source_instance_id: 'orca-desk', transport: 'orca_plugin_lan', provider: 'legacy', active: false },
+      { id: 43, material_system_id: 9, source_instance_id: 'orca-laptop', transport: 'orca_plugin_lan', provider: 'legacy', active: true },
+    ] });
+    fireEvent.click(screen.getByText('printerSettings.detachedConnections'));
+    fireEvent.click(screen.getByRole('button', { name: 'printerSettings.connectionRestore' }));
+    expect(reconnectConnector).toHaveBeenCalledWith(5, 42);
   });
 
   it('requires preview and explicit confirmation before merging cards', async () => {

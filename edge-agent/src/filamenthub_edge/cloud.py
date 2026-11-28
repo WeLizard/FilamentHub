@@ -5,7 +5,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from .errors import AuthenticationError, HttpRequestError, IdentityConflict
+from .errors import (
+    AuthenticationError,
+    HttpRequestError,
+    IdentityConflict,
+    UsageBatchSequenceConflict,
+    UsageEventConflict,
+)
 from .http import JsonHttpClient
 from .state import MAX_SNAPSHOT_SEQUENCE
 
@@ -26,6 +32,12 @@ class DesiredResult:
     changed: bool
     etag: str | None
     snapshot: dict[str, Any] | None
+
+
+@dataclass(frozen=True)
+class ObservationResult:
+    accepted: bool
+    last_sequence: int | None = None
 
 
 class FilamentHubCloud:
@@ -167,7 +179,9 @@ class FilamentHubCloud:
             raise HttpRequestError("FilamentHub desired snapshot is invalid")
         return DesiredResult(True, response_etag, decoded)
 
-    def upload_observation(self, *, token: str, payload: dict[str, Any]) -> bool:
+    def upload_observation(
+        self, *, token: str, payload: dict[str, Any]
+    ) -> ObservationResult:
         status, decoded, _ = self._authorized_request(
             "POST",
             "/api/v1/printer-bridge/snapshot",
@@ -184,15 +198,23 @@ class FilamentHubCloud:
             raise HttpRequestError("FilamentHub rejected the observation", status_code=409)
         if not isinstance(decoded, dict) or not isinstance(decoded.get("accepted"), bool):
             raise HttpRequestError("FilamentHub observation response is invalid")
-        return decoded["accepted"]
+        last_sequence = decoded.get("last_sequence")
+        if last_sequence is not None and (
+            type(last_sequence) is not int or not 1 <= last_sequence <= MAX_SNAPSHOT_SEQUENCE
+        ):
+            raise HttpRequestError("FilamentHub observation sequence is invalid")
+        return ObservationResult(decoded["accepted"], last_sequence)
 
     def upload_usage_batch(self, *, token: str, payload: dict[str, Any]) -> None:
-        _, decoded, _ = self._authorized_request(
+        status, decoded, _ = self._authorized_request(
             "POST",
             "/api/v1/printer-bridge/usage-batches",
             token=token,
             payload=payload,
+            expected_statuses={200, 409},
         )
+        if status == 409:
+            self._raise_usage_conflict(decoded, payload)
         if (
             not isinstance(decoded, dict)
             or decoded.get("accepted") is not True
@@ -206,6 +228,48 @@ class FilamentHubCloud:
             != [item.get("event_id") for item in payload["events"]]
         ):
             raise HttpRequestError("FilamentHub usage batch response is invalid")
+
+    @staticmethod
+    def _raise_usage_conflict(decoded: Any, payload: dict[str, Any]) -> None:
+        detail = decoded.get("detail") if isinstance(decoded, dict) else None
+        code = detail.get("code") if isinstance(detail, dict) else None
+        params = detail.get("params") if isinstance(detail, dict) else None
+        if isinstance(params, dict):
+            if code in (
+                "ERR_PRINTER_BRIDGE_BATCH_CONFLICT", "ERR_PRINTER_BRIDGE_BATCH_OUT_OF_ORDER"
+            ):
+                expected = params.get("expected_sequence")
+                if (
+                    type(expected) is int
+                    and 1 <= expected <= MAX_SNAPSHOT_SEQUENCE
+                    and expected != payload.get("sequence")
+                ):
+                    raise UsageBatchSequenceConflict(expected)
+            if code in ("ERR_PRINTER_BRIDGE_EVENT_CONFLICT", "ERR_PRINT_JOB_REPLAY_CONFLICT"):
+                event_id = params.get("event_id")
+                retry = params.get("retry_with_new_event_id", False)
+                expected_job_sequence = (
+                    params.get("expected_sequence") if code == "ERR_PRINT_JOB_REPLAY_CONFLICT"
+                    else None
+                )
+                if (
+                    isinstance(event_id, str)
+                    and any(event.get("event_id") == event_id for event in payload["events"])
+                    and type(retry) is bool
+                    and (
+                        expected_job_sequence is None
+                        or (type(expected_job_sequence) is int and expected_job_sequence > 0)
+                    )
+                ):
+                    raise UsageEventConflict(
+                        code,
+                        event_id,
+                        retry_with_new_event_id=(
+                            code == "ERR_PRINTER_BRIDGE_EVENT_CONFLICT" and retry
+                        ),
+                        expected_job_sequence=expected_job_sequence,
+                    )
+        raise HttpRequestError("FilamentHub rejected the usage batch", status_code=409)
 
     def heartbeat(self, *, token: str, payload: dict[str, Any]) -> None:
         _, decoded, _ = self._authorized_request(

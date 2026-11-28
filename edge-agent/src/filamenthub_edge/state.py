@@ -36,7 +36,10 @@ class EdgeState:
     rejected_observation: dict[str, Any] | None = None
     confirmed_device_identity: dict[str, str] | None = None
     last_usage_batch_sequence: int = 0
+    last_acked_usage_batch_sequence: int | None = None
+    retry_usage_batch_sequence: int | None = None
     usage_outbox: list[dict[str, Any]] = field(default_factory=list)
+    disputed_usage_events: list[dict[str, Any]] = field(default_factory=list)
     usage_tracker: dict[str, Any] | None = None
 
 
@@ -145,6 +148,31 @@ class StateStore(JsonStateFile):
             raise StateError("Edge usage outbox is invalid")
         if state.usage_outbox and state.material_system_id is None:
             raise StateError("Edge usage outbox has no binding")
+        acknowledged = state.last_acked_usage_batch_sequence
+        if acknowledged is not None and (
+            type(acknowledged) is not int
+            or not 0 <= acknowledged <= state.last_usage_batch_sequence
+        ):
+            raise StateError("Edge acknowledged usage batch sequence is invalid")
+        retry_sequence = state.retry_usage_batch_sequence
+        if retry_sequence is not None and (
+            type(retry_sequence) is not int
+            or not 1 <= retry_sequence <= state.last_usage_batch_sequence
+            or not state.usage_outbox
+        ):
+            raise StateError("Edge usage batch retry sequence is invalid")
+        if not isinstance(state.disputed_usage_events, list) or any(
+            not isinstance(dispute, dict)
+            or not isinstance(dispute.get("event"), dict)
+            or not isinstance(dispute.get("reason"), str)
+            or dispute.get("source_instance_id") != state.instance_id
+            or type(dispute.get("sequence")) is not int
+            or not 1 <= dispute["sequence"] <= MAX_SNAPSHOT_SEQUENCE
+            for dispute in state.disputed_usage_events
+        ):
+            raise StateError("Edge disputed usage evidence is invalid")
+        if state.disputed_usage_events and state.material_system_id is None:
+            raise StateError("Edge disputed usage evidence has no binding")
         previous_sequence = 0
         for batch in state.usage_outbox:
             if not isinstance(batch, dict):

@@ -61,12 +61,17 @@ export function SpoolTagsButton({
     toast.error(translateApiError(t, detail, t('spoolTags.error')), undefined, TOAST_KEY);
   };
 
+  const refreshTagViews = () => Promise.all([
+    queryClient.invalidateQueries({ queryKey }),
+    queryClient.invalidateQueries({ queryKey: ['physical-printers'] }),
+  ]);
+
   const link = useMutation({
     mutationFn: (payload: SpoolTagCreatePayload) => spoolTagsAPI.link(spool.id, payload),
     onSuccess: async () => {
       setUid('');
       setFormat('');
-      await queryClient.invalidateQueries({ queryKey });
+      await refreshTagViews();
       toast.success(t('spoolTags.linked'), undefined, TOAST_KEY);
     },
     onError: showError,
@@ -75,7 +80,7 @@ export function SpoolTagsButton({
   const unlink = useMutation({
     mutationFn: (tagUid: string) => spoolTagsAPI.unlink(spool.id, tagUid),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey });
+      await refreshTagViews();
       toast.success(t('spoolTags.unlinked'), undefined, TOAST_KEY);
     },
     onError: showError,
@@ -115,7 +120,7 @@ export function SpoolTagsButton({
   const linkStationTag = async (tag: EdgeTagRead, format: string) => {
     // Every tag the kit reads is high-frequency: NTAG/ISO14443A or ISO15693.
     await spoolTagsAPI.link(spool.id, { uid: tag.uid, technology: 'nfc', format });
-    await queryClient.invalidateQueries({ queryKey });
+    await refreshTagViews();
   };
 
   const readAndLink = () => {

@@ -94,6 +94,11 @@ export const PhysicalPrinterSettingsModal: React.FC<PhysicalPrinterSettingsModal
       .sort((left, right) => right.last_seen_at.localeCompare(left.last_seen_at)),
     [printerBindings],
   );
+  const detachedBindings = printerBindings.filter((binding) => binding.status === 'detached');
+  const connectors = allPrinters.find((item) => item.id === printer.id)?.connectors ?? printer.connectors ?? [];
+  const disconnectedKlipper = connectors.filter((item) => !item.active && item.source_instance_id
+    && item.material_system_id != null && item.transport === 'orca_plugin_lan'
+    && (item.provider === 'legacy' || item.provider === 'happy_hare'));
   const assignableBindings = useMemo(
     () =>
       settingsBindings
@@ -293,6 +298,16 @@ export const PhysicalPrinterSettingsModal: React.FC<PhysicalPrinterSettingsModal
       setError(translateApiError(t, err.response?.data?.detail, t('printerSettings.connectionDetachError')));
     },
   });
+  const reconnect = useMutation({
+    mutationFn: (connectorId: number) => physicalPrintersAPI.reconnectConnector(printer.id, connectorId),
+    onSuccess: async () => {
+      setError(null);
+      await queryClient.invalidateQueries({ queryKey: ['physical-printers'] });
+    },
+    onError: (err: AxiosError<{ detail: unknown }>) => {
+      setError(translateApiError(t, err.response?.data?.detail, t('connections.recoveryFailed')));
+    },
+  });
   const connectionLabel = (binding: PrinterConnectionBinding) => [
     binding.preset_name,
     binding.provider ? t(`presetSlots.connectionProvider.${binding.provider}`, { defaultValue: binding.provider }) : null,
@@ -486,13 +501,22 @@ export const PhysicalPrinterSettingsModal: React.FC<PhysicalPrinterSettingsModal
               ) : (
                 <p className="text-xs text-gray-500">{t('printerSettings.noConnection')}</p>
               )}
-              {printerBindings.some((binding) => binding.status === 'detached') && <details className="text-xs text-gray-400">
+              {(detachedBindings.length > 0 || disconnectedKlipper.length > 0) && <details className="text-xs text-gray-400">
                 <summary className="cursor-pointer">{t('printerSettings.detachedConnections')}</summary>
-                <div className="mt-2 space-y-2">{printerBindings.filter((binding) => binding.status === 'detached').map((binding) => (
+                <div className="mt-2 space-y-2">{detachedBindings.map((binding) => (
                   <div key={binding.id} className="flex items-center gap-2">
                     <span className="min-w-0 flex-1 truncate" title={connectionLabel(binding)}>{connectionLabel(binding)}</span>
                     <button type="button" disabled={assignBindingMutation.isPending || detachBindingMutation.isPending}
                       onClick={() => assignBindingMutation.mutate(binding.id)} className="shrink-0 text-purple-300 underline disabled:opacity-40">
+                      {t('printerSettings.connectionRestore')}
+                    </button>
+                  </div>
+                ))}
+                {disconnectedKlipper.map((item) => (
+                  <div key={`connector-${item.id}`} className="flex items-center gap-2">
+                    <span className="min-w-0 flex-1 truncate">{t('connections.channel.orca')} · Klipper #{item.id}</span>
+                    <button type="button" disabled={reconnect.isPending}
+                      onClick={() => reconnect.mutate(item.id)} className="shrink-0 text-purple-300 underline disabled:opacity-40">
                       {t('printerSettings.connectionRestore')}
                     </button>
                   </div>

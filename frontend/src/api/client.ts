@@ -4351,6 +4351,11 @@ export interface SpoolBatchCreatePayload extends Omit<SpoolCreatePayload, 'price
   price: number | null;
 }
 
+export interface SpoolFromTagCreatePayload extends SpoolCreatePayload {
+  base_preset_id?: number;
+  tag: SpoolTagCreatePayload;
+}
+
 export interface SpoolBatchCreateResult {
   spools: UserSpool[];
   replayed: boolean;
@@ -4663,6 +4668,11 @@ export const spoolsAPI = {
 
   batchLimit: async (): Promise<{ limit: number }> => {
     const response = await api.get<{ limit: number }>('/spools/batch-limit');
+    return response.data;
+  },
+
+  createFromTag: async (payload: SpoolFromTagCreatePayload): Promise<UserSpool> => {
+    const response = await api.post<UserSpool>('/spools/from-tag', payload);
     return response.data;
   },
 
@@ -5325,6 +5335,9 @@ export const physicalPrintersAPI = {
   ).data,
   revokeConnector: async (printerId: number, connectorId: number): Promise<PhysicalPrinter> => (
     await api.delete<PhysicalPrinter>(`/physical-printers/${printerId}/connectors/${connectorId}`)
+  ).data,
+  reconnectConnector: async (printerId: number, connectorId: number): Promise<PhysicalPrinter> => (
+    await api.post<PhysicalPrinter>(`/physical-printers/${printerId}/connectors/${connectorId}/reconnect`)
   ).data,
   contactEvents: async (signal: AbortSignal): Promise<WebSocket> => {
     const { data } = await api.post<{ ticket: string }>('/physical-printers/contact-ticket', {}, { signal });

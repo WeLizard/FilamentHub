@@ -563,7 +563,10 @@ async def test_first_offline_usage_after_identical_spool_replacement_is_attribut
     assert rejected_gap.status_code == 409
     assert rejected_gap.json()["detail"] == {
         "code": "ERR_PRINT_JOB_REPLAY_CONFLICT",
-        "params": {"expected_sequence": 2},
+        "params": {
+            "expected_sequence": 2,
+            **({"event_id": "skipped-B"} if bridge.transport == "edge" else {}),
+        },
     }
     await db_session.refresh(bridge.spool_b)
     assert bridge.spool_b.used_weight_g == 0

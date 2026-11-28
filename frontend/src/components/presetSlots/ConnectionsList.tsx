@@ -63,6 +63,8 @@ export function ConnectionsList({ printer, systemId, onRecovery }: {
     const [provider = '', transport = ''] = channel.source.split(':');
     return t(`connections.channel.${connectorChannel({ provider, transport })}`);
   };
+  const channelLabels = channels.map(label);
+  const repeatedLabels = new Set(channelLabels.filter((name, index) => channelLabels.indexOf(name) < index));
   const revoke = async () => {
     if (!revoking?.connector_id) return;
     setBusy(true);
@@ -115,9 +117,13 @@ export function ConnectionsList({ printer, systemId, onRecovery }: {
     <details className="mb-3 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs">
       <summary className="cursor-pointer text-gray-300">{t('connections.title', { count: channels.length })}</summary>
       <ul className="mt-2 space-y-1.5">
-        {channels.map((channel) => (
+        {channels.map((channel, index) => (
           <li key={`${channel.kind}:${channel.connector_id ?? 'native'}`} className="flex flex-wrap items-center gap-2">
-            <span className="min-w-0 flex-1 truncate text-gray-200">{label(channel)}</span>
+            <span className="min-w-0 flex-1 truncate text-gray-200">
+              {channelLabels[index]}
+              {channel.connector_id != null && repeatedLabels.has(channelLabels[index])
+                && ` · #${channel.connector_id}`}
+            </span>
             <span className={`rounded-full px-2 py-0.5 text-[11px] ${TONE[channel.state]}`}>{t(`connections.state.${channel.state}`)}</span>
             <span className="text-gray-400">{channel.last_contact_at ? formatLastSeen(channel.last_contact_at, t, i18n.language) : t('deviceLink.never')}</span>
             {channel.kind === 'connector' && channel.connector_id !== null && (() => {

@@ -8,6 +8,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.schemas.spool_tag import SpoolTagCreateRequest
+
 SpoolState = Literal["active", "shelf", "archived", "empty"]
 SpoolSource = Literal[
     "manual",
@@ -138,16 +140,25 @@ class SpoolCreateRequest(SpoolCreateFields):
     price: float | None = Field(default=None, ge=0)
 
 
-class SpoolBatchCreateRequest(SpoolCreateFields):
+class SpoolPresetCreateFields(SpoolCreateFields):
+    base_preset_id: int | None = Field(default=None, ge=1)
+    price: Decimal | None = Field(
+        default=None, ge=0, max_digits=14, decimal_places=4, allow_inf_nan=False
+    )
+
+
+class SpoolBatchCreateRequest(SpoolPresetCreateFields):
     """Create several identical spools in one idempotent operation."""
 
     idempotency_key: str = Field(..., min_length=8, max_length=128, pattern=r"^[A-Za-z0-9._:-]+$")
     quantity: int = Field(..., ge=1, le=100)
-    base_preset_id: int | None = Field(default=None, ge=1)
     price_mode: Literal["per_spool", "total"] = "per_spool"
-    price: Decimal | None = Field(
-        default=None, ge=0, max_digits=14, decimal_places=4, allow_inf_nan=False
-    )
+
+
+class SpoolFromTagCreateRequest(SpoolPresetCreateFields):
+    """Create a single spool and claim its tag, or return its existing spool."""
+
+    tag: SpoolTagCreateRequest
 
 
 class SpoolBatchResponse(BaseModel):

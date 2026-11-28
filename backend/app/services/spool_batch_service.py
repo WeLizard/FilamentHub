@@ -1,4 +1,4 @@
-"""Idempotent creation of several identical physical spools in one transaction."""
+"""Idempotent creation of spool batches and spools with physical tags."""
 
 from __future__ import annotations
 
@@ -24,14 +24,22 @@ from app.models.spool_batch_receipt import SpoolBatchReceipt
 from app.models.user import User
 from app.models.user_limit import UserLimit
 from app.models.user_spool import UserSpool
-from app.schemas.spool import SpoolBatchCreateRequest, SpoolBatchResponse, SpoolResponse
+from app.schemas.spool import (
+    SpoolBatchCreateRequest,
+    SpoolBatchResponse,
+    SpoolFromTagCreateRequest,
+    SpoolPresetCreateFields,
+    SpoolResponse,
+)
 from app.services.preset_copy import stage_spool_color_preset
 from app.services.spool_service import (
     _build_response,
     _load_filament_info,
+    get_spool,
     stage_new_spool,
     validate_new_spool_fields,
 )
+from app.services.spool_tag_service import SpoolTagConflict, find_spool_tag, link_spool_tag
 
 DEFAULT_CURRENCY_DECIMALS = 2
 DEFAULT_SPOOL_BATCH_LIMIT = 20
@@ -138,6 +146,71 @@ async def _find_receipt(
     )
 
 
+async def _validate_spool_material(
+    db: AsyncSession, payload: SpoolPresetCreateFields,
+) -> Filament | None:
+    validate_new_spool_fields(payload)
+    if payload.filament_id is None:
+        return None
+    filament = await _load_filament_info(db, payload.filament_id)
+    if filament is None:
+        raise_error(404, ERR_FILAMENT_NOT_FOUND)
+    return filament
+
+
+async def _lock_spool_account(db: AsyncSession, user_id: int) -> None:
+    # FOR NO KEY UPDATE serializes tag creation and colour copies without
+    # blocking foreign key checks made by ordinary spool creation.
+    await db.execute(select(User.id).where(User.id == user_id).with_for_update(key_share=True))
+
+
+async def _stage_preferred_preset(
+    db: AsyncSession, user: User, payload: SpoolPresetCreateFields, filament: Filament | None,
+) -> int | None:
+    if payload.base_preset_id is None:
+        return None
+    preferred = await stage_spool_color_preset(
+        db, user=user, base_preset_id=payload.base_preset_id, target=filament,
+    )
+    return preferred.id
+
+
+async def create_spool_from_tag(
+    db: AsyncSession, user: User, payload: SpoolFromTagCreateRequest,
+) -> SpoolResponse:
+    user_id = user.id
+    tag = payload.tag
+    await _lock_spool_account(db, user_id)
+    existing = await find_spool_tag(db, user_id=user_id, uid=tag.uid)
+    if existing is not None:
+        return await get_spool(db, user_id, existing.spool_id)
+
+    filament = await _validate_spool_material(db, payload)
+    try:
+        preferred_preset_id = await _stage_preferred_preset(db, user, payload, filament)
+        spool = await stage_new_spool(
+            db, user, payload, None if payload.price is None else float(payload.price),
+            preferred_preset_id=preferred_preset_id,
+        )
+        spool_id = spool.id
+        linked = await link_spool_tag(
+            db, user_id=user_id, spool_id=spool_id, uid=tag.uid,
+            technology=tag.technology, tag_format=tag.format, source="user",
+        )
+        if linked is None:
+            raise RuntimeError("Could not link the tag to the staged spool")
+        await db.commit()
+    except SpoolTagConflict as conflict:
+        # Another client can link an existing spool via the tag API while
+        # this transaction is still staging a new spool.
+        await db.rollback()
+        spool_id = conflict.spool_id
+    except Exception:
+        await db.rollback()
+        raise
+    return await get_spool(db, user_id, spool_id)
+
+
 async def create_spool_batch(
     db: AsyncSession, user: User, payload: SpoolBatchCreateRequest
 ) -> SpoolBatchResponse:
@@ -152,15 +225,10 @@ async def create_spool_batch(
     limit = await effective_spool_batch_limit(db, user_id)
     if payload.quantity > limit:
         raise_error(422, ERR_SPOOL_BATCH_LIMIT, params={"limit": limit})
-    validate_new_spool_fields(payload)
-    filament = await _load_filament_info(db, payload.filament_id) if payload.filament_id is not None else None
-    if payload.filament_id is not None and filament is None:
-        raise_error(404, ERR_FILAMENT_NOT_FOUND)
+    filament = await _validate_spool_material(db, payload)
     prices, total_price = await _plan_prices(db, payload)
     if payload.base_preset_id is not None:
-        # Serialize colour copies for this account without conflicting with
-        # foreign key checks from ordinary spool creation.
-        await db.execute(select(User.id).where(User.id == user_id).with_for_update(key_share=True))
+        await _lock_spool_account(db, user_id)
 
     receipt = SpoolBatchReceipt(
         user_id=user_id,
@@ -183,12 +251,7 @@ async def create_spool_batch(
         return await _replay(db, user_id, winner, digest)
 
     try:
-        preferred_preset_id = None
-        if payload.base_preset_id is not None:
-            preferred = await stage_spool_color_preset(
-                db, user=user, base_preset_id=payload.base_preset_id, target=filament,
-            )
-            preferred_preset_id = preferred.id
+        preferred_preset_id = await _stage_preferred_preset(db, user, payload, filament)
         spools = [
             await stage_new_spool(
                 db, user, payload, None if price is None else float(price),

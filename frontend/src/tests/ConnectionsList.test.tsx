@@ -39,7 +39,8 @@ describe('ConnectionsList', () => {
     );
 
     expect(screen.getByText('connections.native')).toBeInTheDocument();
-    expect(screen.getAllByText('connections.channel.edge')).toHaveLength(2);
+    expect(screen.getByText('connections.channel.edge · #31')).toBeInTheDocument();
+    expect(screen.getByText('connections.channel.edge · #32')).toBeInTheDocument();
     expect(screen.getByText('connections.state.unknown')).toBeInTheDocument();
 
     fireEvent.click(screen.getAllByRole('button', { name: 'connections.revoke' })[1]);

@@ -12,10 +12,16 @@ async def _pair(client: AsyncClient, printer_id: int, system_id: int, source: st
     code = await client.post(
         f"/api/v1/printer-bridge/connections/{printer_id}/{system_id}/pairing-code"
     )
-    paired = await client.post(
+    paired = await _redeem(client, code.json()["pairing_code"], source)
+    assert paired.status_code == 200, paired.text
+    return paired.json()["bridge_token"]
+
+
+async def _redeem(client: AsyncClient, code: str, source: str):
+    return await client.post(
         "/api/v1/printer-bridge/pair",
         json={
-            "pairing_code": code.json()["pairing_code"],
+            "pairing_code": code,
             "provider": "bambu",
             "transport": "orca_plugin_lan",
             "source_instance_id": source,
@@ -23,8 +29,6 @@ async def _pair(client: AsyncClient, printer_id: int, system_id: int, source: st
             "capabilities": ["read", "presence"],
         },
     )
-    assert paired.status_code == 200, paired.text
-    return paired.json()["bridge_token"]
 
 
 async def _beat(client: AsyncClient, token: str, system_id: int, source: str, **extra):
@@ -93,6 +97,19 @@ async def test_pairing_a_second_workstation_does_not_evict_the_first(
     assert stale.status_code == 401
     assert (await _beat(auth_client, first, system_id, "workstation-aaaaaaaaaaaa")).status_code == 200
     assert again != second
+
+    # A code still outstanding on the second workstation predates the owner's
+    # disconnect of the first. It must not grant access to the first again.
+    pending = await auth_client.post(
+        f"/api/v1/printer-bridge/connections/{printer_id}/{system_id}/pairing-code"
+    )
+    retired_id = connector_ids["workstation-aaaaaaaaaaaa"]
+    disconnected = await auth_client.delete(f"/api/v1/physical-printers/{printer_id}/connectors/{retired_id}")
+    assert disconnected.status_code == 200
+    stale_pair = await _redeem(auth_client, pending.json()["pairing_code"], "workstation-aaaaaaaaaaaa")
+    assert stale_pair.status_code == 401
+    assert (await _beat(auth_client, again, system_id, "workstation-bbbbbbbbbbbb")).status_code == 200
+    await _pair(auth_client, printer_id, system_id, "workstation-aaaaaaaaaaaa")
 
 
 @pytest.mark.asyncio
@@ -174,14 +191,30 @@ async def test_revoking_one_connector_leaves_the_other_helper_connected(
     first = await _pair(auth_client, printer_id, system_id, "workstation-aaaaaaaaaaaa")
     second = await _pair(auth_client, printer_id, system_id, "workstation-bbbbbbbbbbbb")
     connectors = (await auth_client.get(f"/api/v1/physical-printers/{printer_id}")).json()["connectors"]
-    first_id = next(c["id"] for c in connectors if c["source_instance_id"] == "workstation-aaaaaaaaaaaa")
+    first_id, second_id = [
+        next(c["id"] for c in connectors if c["source_instance_id"] == source)
+        for source in ("workstation-aaaaaaaaaaaa", "workstation-bbbbbbbbbbbb")
+    ]
 
-    revoked = await auth_client.delete(f"/api/v1/physical-printers/{printer_id}/connectors/{first_id}")
+    revoked = await auth_client.delete(f"/api/v1/physical-printers/{printer_id}/connectors/{second_id}")
     assert revoked.status_code == 200, revoked.text
 
-    assert (await _beat(auth_client, first, system_id, "workstation-aaaaaaaaaaaa")).status_code == 401
-    assert (await _beat(auth_client, second, system_id, "workstation-bbbbbbbbbbbb")).status_code == 200
-    channels = revoked.json()["contact_channels"]
-    assert sorted(c["state"] for c in channels if c["kind"] == "connector") == ["needs_action", "unknown"]
+    assert (await _beat(auth_client, second, system_id, "workstation-bbbbbbbbbbbb")).status_code == 401
+    assert (await _beat(auth_client, first, system_id, "workstation-aaaaaaaaaaaa")).status_code == 200
+    assert [c["connector_id"] for c in revoked.json()["contact_channels"] if c["kind"] == "connector"] == [first_id]
+
+    # Renewing the remaining workstation must not revive the retired one.
+    await _pair(auth_client, printer_id, system_id, "workstation-aaaaaaaaaaaa")
+    printer_url = f"/api/v1/physical-printers/{printer_id}"
+    after = (await auth_client.get(printer_url)).json()
+    assert [c["id"] for c in after["connectors"] if c["active"]] == [first_id]
+    assert len(after["connectors"]) == 2
+
+    # Both retired: an explicit pairing from the older workstation still uses its own history.
+    await auth_client.delete(f"{printer_url}/connectors/{first_id}")
+    await _pair(auth_client, printer_id, system_id, "workstation-aaaaaaaaaaaa")
+    after = (await auth_client.get(printer_url)).json()
+    assert [c["id"] for c in after["connectors"] if c["active"]] == [first_id]
+    assert len(after["connectors"]) == 2
     foreign = await auth_client.delete(f"/api/v1/physical-printers/{printer_id}/connectors/999999")
     assert foreign.status_code == 404

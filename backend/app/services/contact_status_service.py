@@ -210,21 +210,14 @@ def build_contact_channels(
     for connector in sorted(printer.connectors, key=lambda item: item.id):
         # The native link's own contact time is mirrored onto this connector;
         # it is reported once, as the native channel.
-        if connector.transport in NATIVE_MIRROR_TRANSPORTS:
+        if not connector.active or connector.transport in NATIVE_MIRROR_TRANSPORTS:
             continue
-        if not connector.active:
-            # A revoked or replaced link that once worked needs a person; a
-            # connector that never paired is just an unfinished setup.
-            if connector.source_instance_id is None:
-                continue
-            state: ContactState = "needs_action"
-        else:
-            state = connector_state(
-                connector.last_seen_at,
-                now,
-                interval_s=connector.contact_interval_s,
-                provider_reachable=connector.provider_reachable,
-            )
+        state = connector_state(
+            connector.last_seen_at,
+            now,
+            interval_s=connector.contact_interval_s,
+            provider_reachable=connector.provider_reachable,
+        )
         channels.append(
             {
                 "kind": "connector",

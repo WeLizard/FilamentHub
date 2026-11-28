@@ -5,15 +5,18 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select
+from sqlalchemy import event, select
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.material_system import PhysicalPrinterConnector
+from app.models.printer_bridge_credential import PrinterBridgeCredential
 from app.models.printer_bridge_observation import PhysicalPrinterStatusObservation
 from app.models.printer_connection_binding import PrinterConnectionBinding
 from app.models.user import User
 from app.models.user_printer_device import UserPrinterDevice
 from app.models.user_spool import UserSpool, UserSpoolState
+from app.services import printer_bridge_service as bridges
 
 SOURCE = "orca-desktop-instance-01"
 BRIDGE = "/api/v1/printer-bridge/klipper-usage-link"
@@ -208,6 +211,94 @@ async def test_a_usage_link_needs_a_bound_connection_and_a_klipper_feed(
     wrong = await auth_client.post(BRIDGE, json=_request(bambu_id, bambu_system, ["read"]))
     assert wrong.status_code == 409
     assert wrong.json()["detail"]["code"] == "ERR_PRINTER_BRIDGE_WRONG_PROVIDER"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("provider", ["legacy", "happy_hare"])
+async def test_revoked_klipper_requires_owner_reconnect_on_the_same_connector(
+    auth_client: AsyncClient, auth_user: User, db_session: AsyncSession, provider: str
+) -> None:
+    printer_id, system_id, _ = await _klipper_printer(auth_client, auth_user, db_session, provider=provider)
+    request = _request(printer_id, system_id, ["read"])
+    original = await auth_client.post(BRIDGE, json=request)
+    assert original.status_code == 200, original.text
+    original_token = original.json()["bridge_token"]
+    sibling_source = "second-orca-desktop-02"
+    db_session.add(PrinterConnectionBinding(
+        user_id=auth_user.id, physical_printer_id=printer_id, source_instance_id=sibling_source,
+        connection_ref="second-ref", normalized_endpoint="second-station", status="bound", provider="moonraker",
+    ))
+    await db_session.commit()
+    sibling = await auth_client.post(BRIDGE, json={**request, "source_instance_id": sibling_source})
+    assert sibling.status_code == 200, sibling.text
+
+    channel_ids = select(PhysicalPrinterConnector.id).where(
+        PhysicalPrinterConnector.material_system_id == system_id,
+        PhysicalPrinterConnector.transport == "orca_plugin_lan",
+    ).order_by(PhysicalPrinterConnector.id)
+    original_ids = (await db_session.scalars(channel_ids)).all()
+    assert len(original_ids) == 2
+    connector_id = original_ids[0]
+    url = f"/api/v1/physical-printers/{printer_id}/connectors/{connector_id}"
+    assert (await auth_client.delete(url)).status_code == 200
+    for version in ("0.3.0", "0.3.1"):
+        denied = await auth_client.post(BRIDGE, json={**request, "plugin_version": version})
+        assert denied.status_code == 403, denied.text
+    credential = await db_session.scalar(
+        select(PrinterBridgeCredential).where(PrinterBridgeCredential.connector_id == connector_id)
+    )
+    assert credential is not None and credential.revoked_at is not None and credential.token_hash is None
+    assert (await db_session.scalars(channel_ids)).all() == original_ids
+    status_path = "/api/v1/printer-bridge/snapshot"
+    assert (await auth_client.get(status_path, headers={"X-FilamentHub-Bridge-Token": original_token})).status_code == 401
+    sibling_headers = {"X-FilamentHub-Bridge-Token": sibling.json()["bridge_token"]}
+    assert (await auth_client.get(status_path, headers=sibling_headers)).status_code == 200
+
+    wrong_printer = await auth_client.post(
+        f"/api/v1/physical-printers/{printer_id + 1}/connectors/{connector_id}/reconnect"
+    )
+    assert wrong_printer.status_code == 404
+    reopened = await auth_client.post(f"{url}/reconnect")
+    assert reopened.status_code == 200, reopened.text
+    assert credential.token_hash is None
+    restored = await auth_client.post(BRIDGE, json=request)
+    assert restored.status_code == 200, restored.text
+    fresh_token = restored.json()["bridge_token"]
+    assert fresh_token != original_token
+    assert (await auth_client.post(f"{url}/reconnect")).status_code == 200
+    assert (await auth_client.get(status_path, headers={"X-FilamentHub-Bridge-Token": fresh_token})).status_code == 200
+    assert (await db_session.scalars(channel_ids)).all() == original_ids
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["heartbeat", "snapshot", "usage_batch"])
+async def test_reports_hold_the_submitted_credential_until_commit(
+    auth_client: AsyncClient, auth_user: User, db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch, kind: str,
+) -> None:
+    printer_id, system_id, _ = await _klipper_printer(auth_client, auth_user, db_session)
+    original = await auth_client.post(BRIDGE, json=_request(printer_id, system_id, ["read"]))
+    assert original.status_code == 200
+    seen = []
+
+    async def record_account_lock(db, user_id):
+        assert db is db_session and user_id == auth_user.id
+        seen.append("account")
+
+    def inspect_statement(execution):
+        sql = str(execution.statement.compile(dialect=postgresql.dialect()))
+        if "FOR SHARE" in sql:
+            assert "printer_bridge_credentials.token_hash =" in sql
+            assert "printer_bridge_credentials.revoked_at IS NULL" in sql
+            seen.append("credential")
+
+    monkeypatch.setattr(bridges, "hold_account_import_lock", record_account_lock)
+    event.listen(db_session.sync_session, "do_orm_execute", inspect_statement)
+    try:
+        await bridges.require_printer_bridge_token(db_session, original.json()["bridge_token"], write=kind)
+    finally:
+        event.remove(db_session.sync_session, "do_orm_execute", inspect_statement)
+    assert seen == (["account", "credential"] if kind == "snapshot" else ["credential"])
 
 
 @pytest.mark.asyncio

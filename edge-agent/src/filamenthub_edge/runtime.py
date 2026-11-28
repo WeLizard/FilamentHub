@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import logging
 import re
 import uuid
@@ -22,6 +23,8 @@ from .errors import (
     PairingRequired,
     ProviderUnavailable,
     StateError,
+    UsageBatchSequenceConflict,
+    UsageEventConflict,
 )
 from .providers.base import EdgeProvider, ProviderSnapshot
 from .refresh import baseline_matches, refresh_happy_hare
@@ -207,6 +210,8 @@ class EdgeRuntime:
         self._verified_refresh_identity = None
         self.state.last_snapshot_sequence = 0
         self.state.last_usage_batch_sequence = 0
+        self.state.last_acked_usage_batch_sequence = None
+        self.state.retry_usage_batch_sequence = None
         self.state.usage_tracker = None
         self.store.save(self.state)
 
@@ -216,6 +221,8 @@ class EdgeRuntime:
             blockers.append("pending observation")
         if self.state.usage_outbox:
             blockers.append("usage outbox")
+        if self.state.disputed_usage_events:
+            blockers.append("disputed usage evidence")
         tracker = self.state.usage_tracker
         if isinstance(tracker, dict) and tracker.get("terminal_emitted") is not True:
             blockers.append("active usage tracker")
@@ -230,6 +237,7 @@ class EdgeRuntime:
             "pending_observation": self.state.pending_observation is not None,
             "identity_conflict": self.state.rejected_observation is not None,
             "usage_outbox_batches": len(self.state.usage_outbox),
+            "disputed_usage_events": len(self.state.disputed_usage_events),
             "usage_outbox_events": sum(
                 len(batch.get("events", []))
                 for batch in self.state.usage_outbox
@@ -321,16 +329,25 @@ class EdgeRuntime:
         )
         self.state.bridge_token = result.bridge_token
         if result.source_instance_id is not None:
-            # An empty journal can resume after the server watermark, even after
-            # restoring an old backup. Pending reports keep their original numbers.
-            if self.state.pending_observation is None:
-                self.state.last_snapshot_sequence = max(
-                    self.state.last_snapshot_sequence, result.last_snapshot_sequence
-                )
-            if not self.state.usage_outbox:
-                self.state.last_usage_batch_sequence = max(
-                    self.state.last_usage_batch_sequence, result.last_usage_batch_sequence
-                )
+            pending = self.state.pending_observation
+            if (
+                pending is not None
+                and result.last_snapshot_sequence > 0
+                and (pending.get("sequence") or 0) <= result.last_snapshot_sequence
+            ):
+                # A snapshot is replaceable state. Sending old telemetry under a
+                # fresh number would overwrite the server's newer observation.
+                self.state.pending_observation = None
+            self.state.last_snapshot_sequence = max(
+                self.state.last_snapshot_sequence, result.last_snapshot_sequence
+            )
+            # Each queued batch keeps its original number for the first retry.
+            self.state.last_acked_usage_batch_sequence = max(
+                self.state.last_acked_usage_batch_sequence or 0, result.last_usage_batch_sequence
+            )
+            self.state.last_usage_batch_sequence = max(
+                self.state.last_usage_batch_sequence, self.state.last_acked_usage_batch_sequence
+            )
             self.state.instance_id = result.source_instance_id
             if result.printer_discovery_key is not None:
                 self.state.printer_discovery_key = result.printer_discovery_key
@@ -363,7 +380,7 @@ class EdgeRuntime:
             return
         token = self._token()
         try:
-            accepted = self.cloud.upload_observation(
+            result = self.cloud.upload_observation(
                 token=token, payload=self.state.pending_observation
             )
         except IdentityConflict:
@@ -374,9 +391,13 @@ class EdgeRuntime:
             self.store.save(self.state)
             raise
         identity = self.state.pending_observation.get("device_identity")
-        if identity and accepted is not False:
+        if identity and result.accepted:
             self.state.confirmed_device_identity = identity
             self.state.rejected_observation = None
+        if result.last_sequence is not None:
+            self.state.last_snapshot_sequence = max(
+                self.state.last_snapshot_sequence, result.last_sequence
+            )
         self.state.pending_observation = None
         self.store.save(self.state)
 
@@ -399,9 +420,106 @@ class EdgeRuntime:
             if not self.state.usage_outbox or self._stopping():
                 return
             batch = self.state.usage_outbox[0]
-            self.cloud.upload_usage_batch(token=self._token(), payload=batch)
-            self.state.usage_outbox.pop(0)
-            self.store.save(self.state)
+            sequence = self.state.retry_usage_batch_sequence or batch["sequence"]
+            acknowledged = self.state.last_acked_usage_batch_sequence or 0
+            try:
+                self.cloud.upload_usage_batch(
+                    token=self._token(), payload={**batch, "sequence": sequence}
+                )
+            except UsageBatchSequenceConflict as exc:
+                if exc.expected_sequence <= acknowledged:
+                    raise
+                # Preserve the original numbers of later batches for exact ACK
+                # replay, even when this batch now needs a different wire number.
+                self._save_usage_state(
+                    retry_usage_batch_sequence=exc.expected_sequence,
+                    last_acked_usage_batch_sequence=exc.expected_sequence - 1,
+                    last_usage_batch_sequence=max(
+                        self.state.last_usage_batch_sequence, exc.expected_sequence
+                    ),
+                )
+            except UsageEventConflict as exc:
+                self._resolve_usage_event_conflict(batch, exc)
+            else:
+                remaining = self.state.usage_outbox[1:]
+                acknowledged = max(acknowledged, sequence)
+                self._save_usage_state(
+                    usage_outbox=remaining,
+                    retry_usage_batch_sequence=None,
+                    last_acked_usage_batch_sequence=acknowledged,
+                    last_usage_batch_sequence=(
+                        self.state.last_usage_batch_sequence if remaining else acknowledged
+                    ),
+                )
+
+    def _save_usage_state(self, **changes: Any) -> None:
+        # A retry may reach the server before its response gets back. Persist
+        # every change to its number or body before sending that new request.
+        self.store.save(replace(self.state, **changes))
+        for key, value in changes.items():
+            setattr(self.state, key, value)
+
+    def _resolve_usage_event_conflict(
+        self, batch: dict[str, Any], conflict: UsageEventConflict
+    ) -> None:
+        events = batch["events"]
+        index = next(i for i, event in enumerate(events) if event["event_id"] == conflict.event_id)
+        event = events[index]
+        expected = conflict.expected_job_sequence
+        segment = event.get("segment_sequence")
+        if expected is not None and type(segment) is int and segment > expected:
+            # An ordinary gap may still be filled by another delivery. Only
+            # park a successor of a predecessor we already preserved here.
+            job_id = event.get("job_id")
+            if not isinstance(job_id, str) or not any(
+                dispute["source_instance_id"] == self.state.instance_id
+                and dispute["event"].get("job_id") == job_id
+                and dispute["event"].get("segment_sequence") == expected
+                for dispute in self.state.disputed_usage_events
+            ):
+                raise conflict
+        legacy_prefix = f"{self.state.instance_id}:{batch['sequence']}:"
+        legacy_id = conflict.event_id.removeprefix(legacy_prefix)
+        if (
+            conflict.retry_with_new_event_id
+            and conflict.event_id.startswith(legacy_prefix)
+            and legacy_id.isascii()
+            and legacy_id.isdecimal()
+        ):
+            # The old runtime derived IDs from batch numbers. Keep siblings'
+            # IDs, and give this proven collision the same new ID on every retry.
+            updated = {**event, "event_id": self._usage_event_id(event)}
+            remaining = [*events[:index], updated, *events[index + 1:]]
+            self._save_usage_state(
+                usage_outbox=[{**batch, "events": remaining}, *self.state.usage_outbox[1:]]
+            )
+            return
+
+        # The server cannot establish which amount has already been counted.
+        # Retain the exact evidence and allow unrelated usage to synchronize.
+        remaining = [*events[:index], *events[index + 1:]]
+        outbox = self.state.usage_outbox[1:]
+        if remaining:
+            outbox.insert(0, {**batch, "events": remaining})
+        self._save_usage_state(
+            usage_outbox=outbox,
+            retry_usage_batch_sequence=self.state.retry_usage_batch_sequence if remaining else None,
+            last_usage_batch_sequence=(
+                self.state.last_acked_usage_batch_sequence
+                if not outbox and self.state.last_acked_usage_batch_sequence is not None
+                else self.state.last_usage_batch_sequence
+            ),
+            disputed_usage_events=[
+                *self.state.disputed_usage_events,
+                {
+                    "source_instance_id": self.state.instance_id,
+                    "sequence": batch["sequence"],
+                    "reason": conflict.code,
+                    "event": event,
+                },
+            ],
+        )
+        logger.warning("Edge retained disputed usage evidence (%s)", conflict.code)
 
     def _pull_desired_snapshot(self) -> None:
         result = self.cloud.desired_snapshot(
@@ -479,14 +597,7 @@ class EdgeRuntime:
             raise PairingRequired("Edge usage sequence is exhausted; reset and pair Edge again")
         self.state.last_usage_batch_sequence += 1
         sequence = self.state.last_usage_batch_sequence
-        batch_events = []
-        for position, event in enumerate(events, start=1):
-            batch_events.append(
-                {
-                    **event,
-                    "event_id": f"{self.state.instance_id}:{sequence}:{position}",
-                }
-            )
+        batch_events = [{**event, "event_id": self._usage_event_id(event)} for event in events]
         self.state.usage_outbox.append(
             {
                 **self._context_payload(),
@@ -495,6 +606,18 @@ class EdgeRuntime:
             }
         )
         self.store.save(self.state)
+
+    def _usage_event_id(self, event: dict[str, Any]) -> str:
+        if event.get("contract_version") == 2:
+            identity = json.dumps([
+                self.state.instance_id, event["job_id"], event["segment_sequence"],
+            ])
+            return f"edge-{uuid.uuid5(uuid.NAMESPACE_URL, identity).hex}"
+        if "event_id" in event:
+            # A historical checkpoint may not carry an ordered segment ID.
+            encoded = json.dumps(event, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+            return f"edge-recovered-{hashlib.sha256(encoded.encode()).hexdigest()}"
+        return f"edge-{uuid.uuid4().hex}"
 
     def _checkpoint_without_provider(
         self,

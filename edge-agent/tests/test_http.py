@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from filamenthub_edge.cloud import FilamentHubCloud
 from filamenthub_edge.config import NodeConfig
-from filamenthub_edge.errors import ConfigurationError, HttpRequestError
+from filamenthub_edge.errors import ConfigurationError, HttpRequestError, UsageBatchSequenceConflict
 from filamenthub_edge.http import normalize_origin
 
 
@@ -36,6 +36,36 @@ class NormalizeOriginTest(unittest.TestCase):
                     cloud.upload_usage_batch(token="fhpb_fixture", payload=payload)
         with patch.object(cloud, "_authorized_request", return_value=(200, valid, {})):
             cloud.upload_usage_batch(token="fhpb_fixture", payload=payload)
+
+    def test_only_valid_sequence_conflicts_can_change_usage_batch_number(self) -> None:
+        cloud = FilamentHubCloud("https://filamenthub.test", timeout=2, allow_insecure_http=False)
+        payload = {"sequence": 3, "events": [{"event_id": "one"}]}
+        for code, expected in (
+            ("ERR_PRINTER_BRIDGE_BATCH_CONFLICT", True),
+            ("ERR_PRINTER_BRIDGE_BATCH_CONFLICT", 3),
+            ("ERR_PRINTER_BRIDGE_BATCH_OUT_OF_ORDER", 2**63),
+            ("ERR_MATERIAL_ASSIGNMENT_CONFLICT", 12),
+        ):
+            body = {"detail": {"code": code, "params": {"expected_sequence": expected}}}
+            with (
+                self.subTest(code=code, expected=expected),
+                patch.object(cloud, "_authorized_request", return_value=(409, body, {})),
+                self.assertRaises(HttpRequestError) as error,
+            ):
+                cloud.upload_usage_batch(token="fhpb_fixture", payload=payload)
+            self.assertIs(type(error.exception), HttpRequestError)
+            self.assertEqual(error.exception.status_code, 409)
+
+        body = {"detail": {
+            "code": "ERR_PRINTER_BRIDGE_BATCH_OUT_OF_ORDER",
+            "params": {"expected_sequence": 12},
+        }}
+        with (
+            patch.object(cloud, "_authorized_request", return_value=(409, body, {})),
+            self.assertRaises(UsageBatchSequenceConflict) as error,
+        ):
+            cloud.upload_usage_batch(token="fhpb_fixture", payload=payload)
+        self.assertEqual(error.exception.expected_sequence, 12)
 
     def test_recovery_targets_existing_source_and_rejects_another_node(self) -> None:
         cloud = FilamentHubCloud("https://filamenthub.test", timeout=2, allow_insecure_http=False)
