@@ -364,6 +364,15 @@ describe('account request lifecycle', () => {
     expect(state.remove).not.toHaveBeenCalled();
   });
 
+  it('keeps the session on a printer-bridge connector rejection', async () => {
+    await load();
+    state.adapter.mockImplementation(async (config) => { throw failure(config, 401, 'ERR_PRINTER_BRIDGE_UNAUTHORIZED'); });
+    await expect(state.api!.post('/printer-bridge/connectors/7/recovery-code')).rejects.toMatchObject({ response: { status: 401 } });
+    expect(state.adapter).toHaveBeenCalledOnce();
+    expect(state.post).not.toHaveBeenCalled();
+    expect(state.remove).not.toHaveBeenCalled();
+  });
+
   it('propagates a definitive scheduled refresh rejection as an expiry event', async () => {
     const { authAPI } = await load();
     const expired = vi.fn();

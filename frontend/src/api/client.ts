@@ -363,6 +363,12 @@ api.interceptors.response.use(
       && error.response?.data?.detail?.code === 'ERR_WRONG_PASSWORD') {
       return Promise.reject(error);
     }
+    // Connector-state rejections share the 401 status but say nothing about the
+    // session; refreshing and expiring here would log the user out of the site.
+    if (error.response?.status === 401
+      && error.response?.data?.detail?.code === 'ERR_PRINTER_BRIDGE_UNAUTHORIZED') {
+      return Promise.reject(error);
+    }
     
     // Если токен истек или невалидный (401), пытаемся обновить
     // НО: не обрабатываем ошибки авторизации (login/register) - они должны обрабатываться в компонентах
