@@ -58,6 +58,7 @@ async def test_feedback_owner_and_admin_can_read_the_thread(
             "author_user_id": auth_user.id,
             "author_type": "user",
             "message": "Are these physical gates?",
+            "plugin_log_size": None,
             "created_at": owner_response.json()["messages"][0]["created_at"],
             "attachments": [],
         }

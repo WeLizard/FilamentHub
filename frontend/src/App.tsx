@@ -286,6 +286,7 @@ function AppContent() {
             initialMessage={problemReport.message}
             source="orca_plugin"
             attachPluginLog
+            showHub={!problemReport.subject && !problemReport.message}
           />
         </Suspense>
       )}

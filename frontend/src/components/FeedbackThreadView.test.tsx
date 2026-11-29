@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FeedbackThreadView } from './FeedbackThreadView';
 
-const mocks = vi.hoisted(() => ({ get: vi.fn(), reply: vi.fn(), replyWithImages: vi.fn() }));
+const mocks = vi.hoisted(() => ({ get: vi.fn(), reply: vi.fn(), replyWithImages: vi.fn(), capture: vi.fn() }));
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -12,6 +12,7 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 vi.mock('../api/client', () => ({ feedbackAPI: mocks }));
+vi.mock('../utils/pluginBridge', () => ({ isPluginEmbed: () => false, requestPluginDiagnosticLog: mocks.capture }));
 vi.mock('./Toast', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const feedback = {
@@ -34,11 +35,11 @@ const feedback = {
   messages: [],
 };
 
-function mount() {
+function mount(attachPluginLog = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter><FeedbackThreadView feedbackId={17} /></MemoryRouter>
+      <MemoryRouter><FeedbackThreadView feedbackId={17} attachPluginLog={attachPluginLog} /></MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -66,4 +67,24 @@ describe('feedback thread image reply', () => {
     }));
     expect(mocks.reply).not.toHaveBeenCalled();
   });
+
+  it('captures a fresh log each time and sends it to the selected conversation', async () => {
+    mocks.capture.mockResolvedValueOnce('first capture').mockResolvedValueOnce('fresh capture after retry');
+    mount(true);
+    const captureButton = await screen.findByRole('button', { name: 'feedbackThread.attachPluginLog' });
+    expect(mocks.capture).not.toHaveBeenCalled();
+    fireEvent.click(captureButton);
+    await screen.findByRole('button', { name: 'feedback.pluginLog.show' });
+    fireEvent.click(screen.getByRole('button', { name: 'feedback.pluginLog.remove' }));
+    fireEvent.click(screen.getByRole('button', { name: 'feedbackThread.attachPluginLog' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'feedback.pluginLog.show' }));
+    expect(screen.getByText('fresh capture after retry')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'feedbackThread.send' }));
+    await waitFor(() => expect(mocks.reply).toHaveBeenCalledWith(17, {
+      message: '',
+      idempotency_key: expect.any(String),
+      plugin_log: 'fresh capture after retry',
+    }));
+  });
+
 });

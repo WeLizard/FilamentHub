@@ -171,6 +171,12 @@ def _feedback_detail_response(feedback: Feedback) -> FeedbackDetailResponse:
     )
 
 
+def _protect_message_plugin_log(message: FeedbackMessage, plugin_log: str | None) -> None:
+    if plugin_log:
+        message.plugin_log = encrypt_field(plugin_log)
+        message.plugin_log_size = len(plugin_log.encode("utf-8"))
+
+
 @router.post("/", response_model=FeedbackResponse, status_code=status.HTTP_201_CREATED)
 async def create_feedback(
     feedback_data: FeedbackCreate,
@@ -419,6 +425,37 @@ async def download_feedback_plugin_log(
         media_type="text/plain; charset=utf-8",
         headers={
             "Content-Disposition": f'attachment; filename="feedback-{feedback_id}-plugin.log"',
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@router.get("/{feedback_id}/messages/{message_id}/plugin-log")
+async def download_feedback_message_plugin_log(
+    feedback_id: int,
+    message_id: int,
+    admin: Annotated[User, Depends(get_current_admin_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> Response:
+    """Download a single message's encrypted plugin log (admin only)."""
+    del admin
+    stored = await db.scalar(
+        select(FeedbackMessage.plugin_log).where(
+            FeedbackMessage.feedback_id == feedback_id,
+            FeedbackMessage.id == message_id,
+        )
+    )
+    if not stored:
+        raise_error(status.HTTP_404_NOT_FOUND, ERR_FEEDBACK_NOT_FOUND)
+    return Response(
+        content=decrypt_field(stored).encode("utf-8"),
+        media_type="text/plain; charset=utf-8",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="feedback-{feedback_id}-message-{message_id}-plugin.log"'
+            ),
             "X-Content-Type-Options": "nosniff",
             "Content-Security-Policy": "default-src 'none'; sandbox",
             "Cache-Control": "no-store",
@@ -866,14 +903,14 @@ async def add_feedback_message(
     if feedback.status in {FeedbackStatus.RESOLVED, FeedbackStatus.CLOSED}:
         raise_error(status.HTTP_409_CONFLICT, ERR_FEEDBACK_THREAD_CLOSED)
 
-    feedback.messages.append(
-        FeedbackMessage(
-            author_user_id=current_user.id,
-            author_type="user",
-            message=message_data.message,
-            idempotency_key=idempotency_key,
-        )
+    message = FeedbackMessage(
+        author_user_id=current_user.id,
+        author_type="user",
+        message=message_data.message,
+        idempotency_key=idempotency_key,
     )
+    _protect_message_plugin_log(message, message_data.plugin_log)
+    feedback.messages.append(message)
     feedback.admin_unread_count += 1
     feedback.status = FeedbackStatus.OPEN
     feedback.updated_at = datetime.now(timezone.utc)
@@ -899,10 +936,13 @@ async def add_feedback_message_with_images(
         uploads = _feedback_form_uploads(form)
         raw_message = form.get("message", "")
         raw_key = form.get("idempotency_key")
+        raw_plugin_log = form.get("plugin_log", "")
         if not isinstance(raw_message, str):
             raise _reply_validation_error("message", "Message must be text")
         if not isinstance(raw_key, str):
             raise _reply_validation_error("idempotency_key", "Idempotency key is required")
+        if not isinstance(raw_plugin_log, str):
+            raise _reply_validation_error("plugin_log", "Plugin log must be text")
         try:
             reply_key = str(UUID(raw_key))
         except ValueError as exc:
@@ -911,7 +951,7 @@ async def add_feedback_message_with_images(
         text = raw_message.strip()
         if len(text) > FEEDBACK_MESSAGE_MAX_LENGTH:
             raise _reply_validation_error("message", "Message is too long")
-        if not text and not uploads:
+        if not text and not uploads and not raw_plugin_log.strip():
             raise _reply_validation_error("message", "Message or image is required")
         if len(uploads) > FEEDBACK_MAX_IMAGES:
             raise_error(
@@ -928,6 +968,17 @@ async def add_feedback_message_with_images(
         if feedback.status in {FeedbackStatus.RESOLVED, FeedbackStatus.CLOSED}:
             raise_error(status.HTTP_409_CONFLICT, ERR_FEEDBACK_THREAD_CLOSED)
 
+        try:
+            message_data = FeedbackMessageCreate(
+                message=text,
+                idempotency_key=reply_key,
+                plugin_log=raw_plugin_log or None,
+            )
+        except ValidationError as exc:
+            raise RequestValidationError(
+                [{**error, "loc": ("body", *error["loc"])} for error in exc.errors()]
+            ) from exc
+
         normalized = await _normalize_feedback_images(uploads)
         written: list[Path] = []
         try:
@@ -936,10 +987,13 @@ async def add_feedback_message_with_images(
                 FeedbackMessage(
                     author_user_id=current_user.id,
                     author_type="user",
-                    message=text,
+                    message=message_data.message,
                     idempotency_key=reply_key,
                     attachments=attachments,
                 )
+            )
+            _protect_message_plugin_log(
+                feedback.messages[-1], message_data.plugin_log
             )
             feedback.admin_unread_count += 1
             feedback.status = FeedbackStatus.OPEN

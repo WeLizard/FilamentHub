@@ -1568,6 +1568,7 @@
     "close": "Закрыть картинку"
   },
   "feedbackThread": {
+    "attachPluginLog": "Приложить журнал плагина",
     "back": "Назад",
     "notFoundTitle": "Обращение недоступно",
     "notFound": "Обращение не найдено или у вас нет доступа к нему.",
@@ -7197,13 +7198,6 @@
     "titleLabel": "Заголовок",
     "titlePlaceholder": "Например: Обновление платформы FilamentHub",
     "messageLabel": "Сообщение",
-    "attachImages": "Прикрепить изображения",
-    "imageTypes": "PNG, JPG или WebP, до 8 МБ каждое и 16 МБ суммарно. Не больше 4.",
-    "imagePasteHint": "Изображение также можно вставить из буфера обмена.",
-    "imagesLimit": "Можно прикрепить не больше {{count}} изображений.",
-    "imageRejected": "Принимаются PNG, JPG и WebP размером до 8 МБ каждое.",
-    "imagesTotalLimit": "Общий размер изображений не должен превышать 16 МБ.",
-    "removeImage": "Убрать изображение {{name}}",
     "messagePlaceholder": "Текст сообщения для пользователей...",
     "linkLabel": "Ссылка (необязательно)",
     "linkHint": "Укажите локальный путь FilamentHub, например /profile.",
@@ -8101,7 +8095,29 @@
       "filament_common_edit_requested_message": "{{requester_name}} просит исправить общие данные материала «{{filament_name}}»: {{request_message}}"
     }
   },
+  "feedbackHub": {
+    "title": "Обратная связь",
+    "subtitle": "Твои обращения и новые сообщения",
+    "navigation": "Разделы обращений",
+    "myRequests": "Мои обращения",
+    "newRequest": "Новое обращение",
+    "empty": "У тебя пока нет обращений.",
+    "loading": "Загружаем обращения",
+    "loadError": "Не удалось загрузить обращения.",
+    "retry": "Повторить",
+    "backToList": "К моим обращениям",
+    "previousPage": "Назад",
+    "nextPage": "Дальше",
+    "signInRequired": "Войди в аккаунт, чтобы отправить обращение."
+  },
   "feedback": {
+    "attachImages": "Прикрепить изображения",
+    "imageTypes": "PNG, JPG или WebP, до 8 МБ каждое и 16 МБ суммарно. Не больше 4.",
+    "imagePasteHint": "Изображение также можно вставить из буфера обмена.",
+    "imagesLimit": "Можно прикрепить не больше {{count}} изображений.",
+    "imageRejected": "Принимаются PNG, JPG и WebP размером до 8 МБ каждое.",
+    "imagesTotalLimit": "Общий размер изображений не должен превышать 16 МБ.",
+    "removeImage": "Убрать изображение {{name}}",
     "title": "Обратная связь",
     "subtitle": "Сообщите о багах, предложите функции или задайте вопрос",
     "typeLabel": "Тип обращения",

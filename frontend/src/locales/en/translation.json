@@ -1407,6 +1407,7 @@
     "close": "Close image"
   },
   "feedbackThread": {
+    "attachPluginLog": "Attach plugin log",
     "back": "Back",
     "notFoundTitle": "Feedback unavailable",
     "notFound": "This feedback was not found or you do not have access to it.",
@@ -7020,13 +7021,6 @@
     "titleLabel": "Title",
     "titlePlaceholder": "Example: FilamentHub platform update",
     "messageLabel": "Message",
-    "attachImages": "Attach images",
-    "imageTypes": "PNG, JPG or WebP, up to 8 MB each and 16 MB total. Up to 4 images.",
-    "imagePasteHint": "You can also paste an image.",
-    "imagesLimit": "You can attach up to {{count}} images.",
-    "imageRejected": "PNG, JPG and WebP images up to 8 MB each are accepted.",
-    "imagesTotalLimit": "The combined image size must not exceed 16 MB.",
-    "removeImage": "Remove image {{name}}",
     "messagePlaceholder": "Message text for users...",
     "linkLabel": "Link (optional)",
     "linkHint": "Use a local FilamentHub path, for example /profile.",
@@ -7908,7 +7902,29 @@
       "filament_common_edit_requested_message": "{{requester_name}} asks to correct shared data for “{{filament_name}}”: {{request_message}}"
     }
   },
+  "feedbackHub": {
+    "title": "Feedback",
+    "subtitle": "Your requests and new messages",
+    "navigation": "Feedback sections",
+    "myRequests": "My requests",
+    "newRequest": "New request",
+    "empty": "You have no requests yet.",
+    "loading": "Loading requests",
+    "loadError": "Could not load your requests.",
+    "retry": "Try again",
+    "backToList": "Back to my requests",
+    "previousPage": "Previous",
+    "nextPage": "Next",
+    "signInRequired": "Sign in to send a request."
+  },
   "feedback": {
+    "attachImages": "Attach images",
+    "imageTypes": "PNG, JPG or WebP, up to 8 MB each and 16 MB total. Up to 4 images.",
+    "imagePasteHint": "You can also paste an image.",
+    "imagesLimit": "You can attach up to {{count}} images.",
+    "imageRejected": "PNG, JPG and WebP images up to 8 MB each are accepted.",
+    "imagesTotalLimit": "The combined image size must not exceed 16 MB.",
+    "removeImage": "Remove image {{name}}",
     "title": "Feedback",
     "subtitle": "Report bugs, suggest features, or ask a question",
     "typeLabel": "Type",

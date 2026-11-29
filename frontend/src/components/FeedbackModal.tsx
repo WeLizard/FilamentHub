@@ -1,16 +1,19 @@
 /** Модалка обратной связи для бетатестеров и пользователей */
 
 import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import type { AxiosError } from 'axios';
-import { X, Send, Bug, Lightbulb, HelpCircle, MessageSquare, Loader2, Paperclip } from 'lucide-react';
+import { X, Send, Bug, Lightbulb, HelpCircle, MessageSquare, Loader2, Paperclip, ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
 import { feedbackAPI } from '../api/client';
 import { translateApiError } from '../utils/translateApiError';
 import { requestPluginDiagnosticLog } from '../utils/pluginBridge';
-import type { FeedbackType } from '../types/api';
+import { formatMediumDateTime } from '../utils/formatDate';
+import type { Feedback, FeedbackType } from '../types/api';
 import { useAuth } from '../contexts/AuthContext';
 import { ModalOverlay } from './ModalOverlay';
 import { FeedbackImagePicker } from './FeedbackImagePicker';
+import { FeedbackThreadView } from './FeedbackThreadView';
 
 interface FeedbackModalProps {
   isOpen: boolean;
@@ -22,6 +25,117 @@ interface FeedbackModalProps {
   source?: string;
   /** Attach the OrcaSlicer plugin log; only meaningful inside the plugin. */
   attachPluginLog?: boolean;
+  /** Show the user's requests hub for a general feedback entry point. */
+  showHub?: boolean;
+}
+
+type FeedbackHubView = 'list' | 'create' | 'thread';
+
+function FeedbackHubList({
+  userId,
+  onSelect,
+  onCreate,
+}: {
+  userId: number;
+  onSelect: (feedbackId: number) => void;
+  onCreate: () => void;
+}) {
+  const { t } = useTranslation();
+  const [page, setPage] = useState(1);
+  const query = useQuery({
+    queryKey: ['my-feedback', userId, page, 50],
+    queryFn: () => feedbackAPI.listMy({ page, size: 50 }),
+    retry: false,
+  });
+
+  if (query.isError) {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+        <p className="max-w-sm text-sm text-slate-300">{t('feedbackHub.loadError')}</p>
+        <button
+          type="button"
+          onClick={() => void query.refetch()}
+          className="rounded-lg border border-white/15 px-3 py-2 text-sm text-white transition hover:bg-white/10"
+        >
+          {t('feedbackHub.retry')}
+        </button>
+      </div>
+    );
+  }
+
+  if (query.isLoading) {
+    return (
+      <div className="flex min-h-48 flex-1 items-center justify-center text-purple-200" role="status">
+        <Loader2 className="h-6 w-6 animate-spin" />
+        <span className="sr-only">{t('feedbackHub.loading')}</span>
+      </div>
+    );
+  }
+
+  const items = query.data?.items ?? [];
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 md:px-6 custom-scrollbar">
+      {items.length === 0 ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 py-10 text-center">
+          <MessageSquare className="h-9 w-9 text-purple-300" />
+          <p className="max-w-sm text-sm text-slate-300">{t('feedbackHub.empty')}</p>
+          <button
+            type="button"
+            onClick={onCreate}
+            className="rounded-lg bg-purple-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-purple-500"
+          >
+            {t('feedbackHub.newRequest')}
+          </button>
+        </div>
+      ) : (
+        <>
+          <ul className="space-y-2">
+            {items.map((item: Feedback) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  onClick={() => onSelect(item.id)}
+                  className="flex w-full flex-col gap-2 rounded-xl border border-white/10 bg-white/[0.04] p-4 text-left transition hover:border-purple-300/30 hover:bg-white/[0.07] sm:flex-row sm:items-start sm:justify-between"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block break-words font-medium text-white">{item.subject}</span>
+                    <span className="mt-1 block line-clamp-2 text-sm leading-5 text-slate-400">{item.message}</span>
+                    <span className="mt-2 block text-xs text-slate-500">#{item.id} · {formatMediumDateTime(item.updated_at)}</span>
+                  </span>
+                  <span className="inline-flex w-fit shrink-0 items-center rounded-full border border-white/10 bg-black/20 px-2.5 py-1 text-xs text-slate-300">
+                    {t(`feedbackThread.status.${item.status}`)}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {query.data && query.data.pages > 1 && (
+            <div className="mt-4 flex items-center justify-between gap-3 border-t border-white/10 pt-3">
+              <button
+                type="button"
+                onClick={() => setPage((current) => Math.max(1, current - 1))}
+                disabled={page <= 1}
+                aria-label={t('feedbackHub.previousPage')}
+                className="inline-flex min-h-10 items-center gap-1 rounded-lg px-3 text-sm text-slate-200 hover:bg-white/10 disabled:opacity-40"
+              >
+                <ChevronLeft className="h-4 w-4" />{t('feedbackHub.previousPage')}
+              </button>
+              <span className="text-xs text-slate-400">{page} / {query.data.pages}</span>
+              <button
+                type="button"
+                onClick={() => setPage((current) => Math.min(query.data?.pages ?? current, current + 1))}
+                disabled={page >= query.data.pages}
+                aria-label={t('feedbackHub.nextPage')}
+                className="inline-flex min-h-10 items-center gap-1 rounded-lg px-3 text-sm text-slate-200 hover:bg-white/10 disabled:opacity-40"
+              >
+                {t('feedbackHub.nextPage')}<ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
 }
 
 type PluginLogState =
@@ -46,9 +160,12 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
   initialMessage,
   source,
   attachPluginLog = false,
+  showHub = false,
 }) => {
   const { t } = useTranslation();
   const { user } = useAuth();
+  const [hubView, setHubView] = useState<FeedbackHubView>('create');
+  const [selectedFeedbackId, setSelectedFeedbackId] = useState<number | null>(null);
   const FEEDBACK_TYPES: FeedbackTypeInfo[] = [
     {
       value: 'bug',
@@ -96,13 +213,14 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const [pluginLog, setPluginLog] = useState<PluginLogState>({
-    status: attachPluginLog ? 'loading' : 'idle',
+    status: attachPluginLog && !showHub ? 'loading' : 'idle',
   });
+  const [includePluginLog, setIncludePluginLog] = useState(attachPluginLog && !showHub);
   const [pluginLogExpanded, setPluginLogExpanded] = useState(false);
   const [pluginLogRemoved, setPluginLogRemoved] = useState(false);
 
   useEffect(() => {
-    if (!isOpen || !attachPluginLog) return undefined;
+    if (!isOpen || !attachPluginLog || !includePluginLog || (showHub && hubView !== 'create')) return undefined;
     let cancelled = false;
     void requestPluginDiagnosticLog().then((text) => {
       if (cancelled) return;
@@ -111,7 +229,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, attachPluginLog]);
+  }, [isOpen, attachPluginLog, includePluginLog, showHub, hubView]);
 
   // Получаем текущий тип обратной связи
   const currentTypeInfo = FEEDBACK_TYPES.find(t => t.value === type) || FEEDBACK_TYPES[0];
@@ -119,10 +237,14 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
   // Показываем модалку только для авторизованных пользователей
   if (!isOpen || !user) return null;
 
-  const attachedPluginLog = pluginLog.status === 'ready' && !pluginLogRemoved ? pluginLog.text : null;
+  const attachedPluginLog = includePluginLog && pluginLog.status === 'ready' && !pluginLogRemoved ? pluginLog.text : null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!user) {
+      setError(t('feedbackHub.signInRequired'));
+      return;
+    }
     if (pluginLog.status === 'loading') return;
     setError(null);
     setIsSubmitting(true);
@@ -169,27 +291,88 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
   return (
     <ModalOverlay onClose={onClose} className="!bg-black/60">
       <div
-        className="bg-gradient-to-br from-gray-900 to-gray-800 rounded-t-2xl md:rounded-2xl shadow-2xl border-t md:border border-white/20 w-full md:max-w-2xl max-h-[90vh] overflow-hidden flex flex-col"
+        className={`bg-gradient-to-br from-gray-900 to-gray-800 rounded-t-2xl md:rounded-2xl shadow-2xl border-t md:border border-white/20 w-full ${showHub ? 'md:max-w-3xl' : 'md:max-w-2xl'} ${showHub && hubView === 'thread' ? 'h-[min(760px,90dvh)] max-h-[90dvh]' : 'max-h-[90vh]'} overflow-hidden flex flex-col`}
         onClick={(e) => e.stopPropagation()}
       >
           {/* Header */}
-          <div className="flex items-start justify-between gap-3 md:gap-4 px-4 md:px-6 pt-4 md:pt-6 pb-3 md:pb-4 border-b border-white/10">
-            <div>
-              <h2 className="text-lg md:text-2xl font-semibold text-white">{t('feedback.title')}</h2>
-              <p className="text-xs md:text-sm text-gray-400 mt-0.5 md:mt-1">
-                {t('feedback.subtitle')}
-              </p>
-            </div>
+          <div className={`flex items-center justify-between gap-3 border-b border-white/10 px-4 md:px-6 ${showHub && hubView === 'thread' ? 'min-h-12 py-1.5' : 'items-start pt-4 pb-3 md:pt-6 md:pb-4'}`}>
+            {showHub && hubView === 'thread' ? (
+              <button
+                type="button"
+                onClick={() => setHubView('list')}
+                className="inline-flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm text-purple-200 hover:bg-white/10"
+              >
+                <ArrowLeft className="h-4 w-4" />{t('feedbackHub.backToList')}
+              </button>
+            ) : (
+              <div>
+                <h2 className="text-lg md:text-2xl font-semibold text-white">
+                  {showHub ? t('feedbackHub.title') : t('feedback.title')}
+                </h2>
+                <p className="mt-0.5 text-xs text-gray-400 md:mt-1 md:text-sm">
+                  {showHub ? t('feedbackHub.subtitle') : t('feedback.subtitle')}
+                </p>
+              </div>
+            )}
             <button
               type="button"
               onClick={onClose}
-              className="text-gray-400 hover:text-white transition-colors p-2 -mt-1 md:-mt-2 -mr-1 md:-mr-2"
+              aria-label={t('common.close')}
+              className="grid h-10 w-10 flex-none place-items-center rounded-lg text-gray-400 transition-colors hover:bg-white/10 hover:text-white"
               disabled={isSubmitting}
             >
-              <X className="w-5 h-5" />
+              <X className="h-5 w-5" />
             </button>
           </div>
 
+          {showHub && hubView !== 'thread' && (
+            <div role="tablist" aria-label={t('feedbackHub.navigation')} className="flex gap-2 border-b border-white/10 px-4 py-2 md:px-6">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={hubView === 'create'}
+                onClick={() => setHubView('create')}
+                className={`min-h-10 rounded-lg px-3 py-2 text-sm font-medium transition ${hubView === 'create' ? 'bg-purple-500/20 text-white' : 'text-slate-300 hover:bg-white/10'}`}
+              >
+                {t('feedbackHub.newRequest')}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={hubView === 'list'}
+                onClick={() => setHubView('list')}
+                className={`min-h-10 rounded-lg px-3 py-2 text-sm font-medium transition ${hubView === 'list' ? 'bg-purple-500/20 text-white' : 'text-slate-300 hover:bg-white/10'}`}
+              >
+                {t('feedbackHub.myRequests')}
+              </button>
+            </div>
+          )}
+
+          {showHub && user && hubView === 'list' && (
+            <FeedbackHubList
+              userId={user.id}
+              onSelect={(feedbackId) => {
+                setSelectedFeedbackId(feedbackId);
+                setHubView('thread');
+              }}
+              onCreate={() => setHubView('create')}
+            />
+          )}
+
+          {showHub && hubView === 'thread' && selectedFeedbackId !== null && (
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                <FeedbackThreadView
+                  feedbackId={selectedFeedbackId}
+                  compact
+                  attachPluginLog={attachPluginLog}
+                />
+              </div>
+            </div>
+          )}
+
+          {(!showHub || hubView === 'create') && (
+          <>
           {/* Content */}
           <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto px-4 md:px-6 py-3 md:py-4 space-y-3 md:space-y-4 custom-scrollbar">
             {success ? (
@@ -290,7 +473,40 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
 
                 <FeedbackImagePicker files={images} onChange={setImages} disabled={isSubmitting} />
 
-                {attachPluginLog && (
+                {showHub && attachPluginLog && (
+                  <div className="space-y-1 rounded-lg border border-white/10 bg-white/5 px-3 py-2">
+                    <label htmlFor="feedback-plugin-log" className="inline-flex min-h-10 cursor-pointer items-center gap-2 text-sm text-gray-200">
+                      <input
+                        id="feedback-plugin-log"
+                        type="checkbox"
+                        checked={includePluginLog}
+                        disabled={isSubmitting}
+                        onChange={(event) => {
+                          const checked = event.currentTarget.checked;
+                          setIncludePluginLog(checked);
+                          setPluginLog((current) => {
+                            if (!checked && current.status === 'loading') return { status: 'idle' };
+                            if (checked && (current.status === 'idle' || current.status === 'unavailable')) return { status: 'loading' };
+                            return current;
+                          });
+                        }}
+                        className="h-4 w-4 accent-purple-500"
+                      />
+                      {t('feedbackThread.attachPluginLog')}
+                    </label>
+                    {includePluginLog && pluginLog.status === 'loading' && (
+                      <p className="text-xs text-slate-400">{t('feedback.pluginLog.loading')}</p>
+                    )}
+                    {includePluginLog && pluginLog.status === 'ready' && (
+                      <p className="text-xs text-slate-400">{t('feedback.pluginLog.privacy')}</p>
+                    )}
+                    {includePluginLog && pluginLog.status === 'unavailable' && (
+                      <p className="text-xs text-slate-400">{t('feedback.pluginLog.unavailable')}</p>
+                    )}
+                  </div>
+                )}
+
+                {attachPluginLog && !showHub && (
                   <div className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-gray-300">
                     {pluginLog.status === 'loading' ? (
                       <span className="inline-flex items-center gap-2">
@@ -373,6 +589,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                 onClick={handleSubmit}
                 disabled={
                   isSubmitting
+                  || !user
                   || !subject.trim()
                   || !message.trim()
                   || pluginLog.status === 'loading'
@@ -392,6 +609,8 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                 )}
               </button>
             </div>
+          )}
+          </>
           )}
         </div>
     </ModalOverlay>

@@ -611,6 +611,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
           <FeedbackModal
             isOpen
             onClose={() => setIsFeedbackModalOpen(false)}
+            showHub
           />
         </Suspense>
       )}

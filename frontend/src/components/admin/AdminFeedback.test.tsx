@@ -223,4 +223,34 @@ describe('AdminFeedback emoji picker', () => {
     fireEvent.click(screen.getByRole('button', { name: 'adminFeedback.showPluginLog' }));
     expect(await screen.findByText('FilamentHub plugin 0.2.0')).toBeInTheDocument();
   });
+
+  it('downloads the log from the chosen reply without opening the original log', async () => {
+    const withLogs: FeedbackDetail = {
+      ...feedback,
+      plugin_log_size: 1000,
+      messages: [
+        ...feedback.messages,
+        {
+          ...feedback.messages[0],
+          id: 2,
+          message: 'Fresh diagnostics',
+          plugin_log_size: 2048,
+        },
+      ],
+    };
+    const blob = new Blob(['Fresh plugin log']);
+    mocks.list.mockResolvedValue({ items: [withLogs], total: 1, page: 1, size: 20, pages: 1 });
+    mocks.get.mockResolvedValue(withLogs);
+    mocks.downloadLog.mockResolvedValue(blob);
+    renderFeedback();
+
+    fireEvent.click(await screen.findByText(feedback.subject));
+    await screen.findByText('Fresh diagnostics');
+    const logs = screen.getAllByRole('button', { name: /adminFeedback.downloadPluginLog/ });
+    expect(logs).toHaveLength(2);
+    fireEvent.click(logs[1]);
+    await waitFor(() => expect(mocks.downloadBlob).toHaveBeenCalledWith(blob, 'feedback-17-message-2-plugin.log'));
+    expect(mocks.downloadLog).toHaveBeenCalledExactlyOnceWith(17, 2);
+  });
+
 });

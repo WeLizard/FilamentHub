@@ -145,6 +145,10 @@ class FeedbackMessage(Base):
 
     __tablename__ = "feedback_messages"
     __table_args__ = (
+        CheckConstraint(
+            "plugin_log_size IS NULL OR (plugin_log_size > 0 AND plugin_log_size <= 65536)",
+            name="ck_feedback_message_plugin_log_size",
+        ),
         UniqueConstraint(
             "feedback_id",
             "author_user_id",
@@ -165,6 +169,9 @@ class FeedbackMessage(Base):
     )
     author_type: Mapped[str] = mapped_column(String(16), nullable=False)
     message: Mapped[str] = mapped_column(Text, nullable=False)
+    # Message-level Orca logs remain encrypted and omitted from serialized threads.
+    plugin_log: Mapped[str | None] = mapped_column(Text, nullable=True, deferred=True)
+    plugin_log_size: Mapped[int | None] = mapped_column(Integer, nullable=True)
     idempotency_key: Mapped[str | None] = mapped_column(String(36), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

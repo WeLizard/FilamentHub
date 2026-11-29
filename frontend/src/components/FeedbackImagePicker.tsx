@@ -43,10 +43,11 @@ export function FeedbackImagePreview(props: {
   );
 }
 
-export function FeedbackImagePicker({ files, onChange, disabled = false }: {
+export function FeedbackImagePicker({ files, onChange, disabled = false, compact = false }: {
   files: File[];
   onChange: (files: File[]) => void;
   disabled?: boolean;
+  compact?: boolean;
 }) {
   const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -104,6 +105,7 @@ export function FeedbackImagePicker({ files, onChange, disabled = false }: {
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
+          title={compact ? `${t('feedback.imageTypes')} ${t('feedback.imagePasteHint')}` : undefined}
           disabled={disabled || files.length >= MAX_FEEDBACK_IMAGES}
           className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-sm text-gray-200 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
         >
@@ -111,8 +113,12 @@ export function FeedbackImagePicker({ files, onChange, disabled = false }: {
           {t('feedback.attachImages')}
           {files.length > 0 && <span className="text-gray-400">{files.length}/{MAX_FEEDBACK_IMAGES}</span>}
         </button>
-        <span className="text-xs text-gray-500">{t('feedback.imageTypes')}</span>
-        <span className="text-xs text-gray-500">{t('feedback.imagePasteHint')}</span>
+        {!compact && (
+          <>
+            <span className="text-xs text-gray-500">{t('feedback.imageTypes')}</span>
+            <span className="text-xs text-gray-500">{t('feedback.imagePasteHint')}</span>
+          </>
+        )}
       </div>
       {error && <p role="alert" className="text-xs text-amber-200">{error}</p>}
       {files.length > 0 && (

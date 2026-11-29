@@ -1320,6 +1320,7 @@ export interface FeedbackAttachment {
 }
 
 export interface FeedbackMessage {
+  plugin_log_size?: number | null;
   id: number;
   author_user_id: number | null;
   author_type: 'user' | 'admin';

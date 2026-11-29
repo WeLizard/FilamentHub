@@ -1406,6 +1406,7 @@
     "close": "关闭图片"
   },
   "feedbackThread": {
+    "attachPluginLog": "附加插件日志",
     "back": "返回",
     "notFoundTitle": "反馈不可用",
     "notFound": "未找到此反馈，或您无权访问。",
@@ -7881,6 +7882,21 @@
       "filament_common_edit_requested": "已请求更正材料数据",
       "filament_common_edit_requested_message": "{{requester_name}} 请求更正材料“{{filament_name}}”的公共数据：{{request_message}}"
     }
+  },
+  "feedbackHub": {
+    "title": "反馈",
+    "subtitle": "你的请求和新消息",
+    "navigation": "反馈栏目",
+    "myRequests": "我的请求",
+    "newRequest": "新请求",
+    "empty": "你还没有提交请求。",
+    "loading": "正在加载请求",
+    "loadError": "无法加载请求。",
+    "retry": "重试",
+    "backToList": "返回我的请求",
+    "previousPage": "上一页",
+    "nextPage": "下一页",
+    "signInRequired": "请登录后提交请求。"
   },
   "feedback": {
     "title": "反馈",

@@ -3536,7 +3536,7 @@ export const feedbackAPI = {
 
   reply: async (
     feedbackId: number,
-    data: { message: string; idempotency_key: string },
+    data: { message: string; idempotency_key: string; plugin_log?: string },
   ): Promise<FeedbackDetail> => {
     const response = await api.post<FeedbackDetail>(`/feedback/${feedbackId}/messages`, data);
     return response.data;
@@ -3544,11 +3544,12 @@ export const feedbackAPI = {
 
   replyWithImages: async (
     feedbackId: number,
-    data: { message: string; idempotency_key: string; images: File[] },
+    data: { message: string; idempotency_key: string; images: File[]; plugin_log?: string },
   ): Promise<FeedbackDetail> => {
     const form = new FormData();
     form.append('message', data.message);
     form.append('idempotency_key', data.idempotency_key);
+    if (data.plugin_log) form.append('plugin_log', data.plugin_log);
     data.images.forEach((image) => form.append('images', image, image.name));
     const response = await api.post<FeedbackDetail>(
       `/feedback/${feedbackId}/messages-with-images`,
@@ -3710,8 +3711,11 @@ export const adminFeedbackAPI = {
     return response.data;
   },
 
-  downloadPluginLog: async (feedbackId: number): Promise<Blob> => {
-    const response = await api.get(`/feedback/${feedbackId}/plugin-log`, {
+  downloadPluginLog: async (feedbackId: number, messageId?: number): Promise<Blob> => {
+    const path = messageId === undefined
+      ? `/feedback/${feedbackId}/plugin-log`
+      : `/feedback/${feedbackId}/messages/${messageId}/plugin-log`;
+    const response = await api.get(path, {
       responseType: 'blob',
     });
     return response.data;

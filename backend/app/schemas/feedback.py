@@ -5,7 +5,7 @@ from datetime import datetime
 from enum import Enum
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 PLUGIN_LOG_MAX_BYTES = 64 * 1024
 
@@ -106,16 +106,32 @@ class FeedbackUpdate(BaseModel):
 class FeedbackMessageCreate(BaseModel):
     """Schema for adding a message to an existing feedback conversation."""
 
-    message: str = Field(..., min_length=1, max_length=10_000)
+    message: str = Field(default="", max_length=10_000)
     idempotency_key: UUID
+    plugin_log: str | None = Field(None, max_length=PLUGIN_LOG_MAX_BYTES)
 
     @field_validator("message")
     @classmethod
     def strip_message(cls, value: str) -> str:
-        value = value.strip()
-        if not value:
-            raise ValueError("Message cannot be empty")
-        return value
+        return value.strip()
+
+    @field_validator("plugin_log")
+    @classmethod
+    def validate_plugin_log(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        text = sanitize_plugin_log(value)
+        if not text:
+            return None
+        if len(text.encode("utf-8")) > PLUGIN_LOG_MAX_BYTES:
+            raise ValueError("Plugin log is too large")
+        return text
+
+    @model_validator(mode="after")
+    def require_message_or_log(self) -> "FeedbackMessageCreate":
+        if not self.message and not self.plugin_log:
+            raise ValueError("Message or plugin log is required")
+        return self
 
 
 class FeedbackMarkRead(BaseModel):
@@ -144,6 +160,7 @@ class FeedbackMessageResponse(BaseModel):
     author_user_id: int | None
     author_type: str
     message: str
+    plugin_log_size: int | None = None
     created_at: datetime
     attachments: list[FeedbackAttachmentResponse] = Field(default_factory=list)
 

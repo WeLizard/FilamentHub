@@ -93,6 +93,73 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
 }
 
+function AdminFeedbackLog({ feedbackId, messageId, logSize }: {
+  feedbackId: number;
+  messageId?: number;
+  logSize: number;
+}) {
+  const { t } = useTranslation();
+  const [isPluginLogOpen, setIsPluginLogOpen] = useState(false);
+  const filename = messageId === undefined
+    ? `feedback-${feedbackId}-plugin.log`
+    : `feedback-${feedbackId}-message-${messageId}-plugin.log`;
+  const fetchLog = () => messageId === undefined
+    ? adminFeedbackAPI.downloadPluginLog(feedbackId)
+    : adminFeedbackAPI.downloadPluginLog(feedbackId, messageId);
+  const pluginLogQuery = useQuery({
+    queryKey: ['admin-feedback-plugin-log', feedbackId, messageId ?? null],
+    queryFn: async () => (await fetchLog()).text(),
+    enabled: isPluginLogOpen,
+    staleTime: Infinity,
+    gcTime: 0,
+  });
+
+  return (
+    <div className="rounded-lg border border-white/10 bg-white/5 text-sm text-gray-300">
+      <div className="flex items-center gap-2 px-3 py-1.5">
+        <FileText className="h-4 w-4 shrink-0 text-gray-400" />
+        <span className="min-w-0 flex-1 truncate text-xs">
+          {t('adminFeedback.pluginLog', { size: Math.max(1, Math.round(logSize / 1024)) })}
+        </span>
+        <button
+          type="button"
+          onClick={() => setIsPluginLogOpen((open) => !open)}
+          aria-expanded={isPluginLogOpen}
+          className="shrink-0 rounded-md border border-white/15 px-2 py-0.5 text-xs text-gray-200 transition hover:bg-white/10 hover:text-white"
+        >
+          {isPluginLogOpen ? t('adminFeedback.hidePluginLog') : t('adminFeedback.showPluginLog')}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            fetchLog()
+              .then((blob) => downloadBlob(blob, filename))
+              .catch(() => toast.error(t('adminFeedback.pluginLogDownloadError')));
+          }}
+          aria-label={t('adminFeedback.downloadPluginLog')}
+          title={t('adminFeedback.downloadPluginLog')}
+          className="shrink-0 rounded-md border border-white/15 p-1 text-gray-200 transition hover:bg-white/10 hover:text-white"
+        >
+          <Download className="h-3.5 w-3.5" />
+        </button>
+      </div>
+      {isPluginLogOpen && (
+        <div className="border-t border-white/10">
+          {pluginLogQuery.isLoading ? (
+            <p className="px-3 py-2 text-xs text-gray-400">{t('adminFeedback.loading')}</p>
+          ) : pluginLogQuery.isError ? (
+            <p className="px-3 py-2 text-xs text-red-300">{t('adminFeedback.pluginLogLoadError')}</p>
+          ) : (
+            <pre className="max-h-72 overflow-auto whitespace-pre px-3 py-2 font-mono text-[11px] leading-5 text-gray-300 custom-scrollbar">
+              {pluginLogQuery.data}
+            </pre>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function AdminFeedback() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
@@ -108,7 +175,6 @@ export function AdminFeedback() {
   const [replyIdempotencyKey, setReplyIdempotencyKey] = useState(createIdempotencyKey);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isEmojiPickerOpen, setIsEmojiPickerOpen] = useState(false);
-  const [isPluginLogOpen, setIsPluginLogOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const responseTextareaRef = useRef<HTMLTextAreaElement>(null);
   const emojiPickerRef = useRef<HTMLDivElement>(null);
@@ -167,13 +233,6 @@ export function AdminFeedback() {
     const container = messagesRef.current;
     if (container) container.scrollTop = container.scrollHeight;
   }, [selectedFeedback?.id, latestMessageId]);
-
-  const pluginLogQuery = useQuery({
-    queryKey: ['admin-feedback-plugin-log', selectedFeedback?.id],
-    queryFn: async () => (await adminFeedbackAPI.downloadPluginLog(selectedFeedback!.id)).text(),
-    enabled: isPluginLogOpen && selectedFeedback !== null,
-    staleTime: Infinity,
-  });
 
   const cacheDetail = (updatedFeedback: FeedbackDetail) => {
     queryClient.setQueryData(['admin-feedback-detail', updatedFeedback.id], updatedFeedback);
@@ -285,7 +344,6 @@ export function AdminFeedback() {
     setReplyImageError(null);
     setReplyIdempotencyKey(createIdempotencyKey());
     setIsEmojiPickerOpen(false);
-    setIsPluginLogOpen(false);
   };
 
   const closeFeedback = () => {
@@ -294,7 +352,6 @@ export function AdminFeedback() {
     setReplyImages([]);
     setReplyImageError(null);
     setIsEmojiPickerOpen(false);
-    setIsPluginLogOpen(false);
   };
 
   const canSend = Boolean(adminResponse.trim() || replyImages.length) && !replyMutation.isPending;
@@ -387,6 +444,7 @@ export function AdminFeedback() {
     selectedFeedback
       ? [{
           id: `initial-${selectedFeedback.id}`,
+          plugin_log_size: null,
           author_type: 'user' as const,
           message: selectedFeedback.message,
           created_at: selectedFeedback.created_at,
@@ -478,53 +536,6 @@ export function AdminFeedback() {
     const TypeIcon = TYPE_ICONS[selectedFeedbackView.type];
     const language = feedbackLanguage(selectedFeedbackView);
     const logSize = selectedFeedbackView.plugin_log_size;
-
-    const pluginLogBlock = logSize ? (
-      <div className="rounded-lg border border-white/10 bg-white/5 text-sm text-gray-300">
-        <div className="flex items-center gap-2 px-3 py-1.5">
-          <FileText className="h-4 w-4 shrink-0 text-gray-400" />
-          <span className="min-w-0 flex-1 truncate text-xs">
-            {t('adminFeedback.pluginLog', { size: Math.max(1, Math.round(logSize / 1024)) })}
-          </span>
-          <button
-            type="button"
-            onClick={() => setIsPluginLogOpen((open) => !open)}
-            aria-expanded={isPluginLogOpen}
-            className="shrink-0 rounded-md border border-white/15 px-2 py-0.5 text-xs text-gray-200 transition hover:bg-white/10 hover:text-white"
-          >
-            {isPluginLogOpen ? t('adminFeedback.hidePluginLog') : t('adminFeedback.showPluginLog')}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              const feedbackId = selectedFeedbackView.id;
-              adminFeedbackAPI
-                .downloadPluginLog(feedbackId)
-                .then((blob) => downloadBlob(blob, `feedback-${feedbackId}-plugin.log`))
-                .catch(() => toast.error(t('adminFeedback.pluginLogDownloadError')));
-            }}
-            aria-label={t('adminFeedback.downloadPluginLog')}
-            title={t('adminFeedback.downloadPluginLog')}
-            className="shrink-0 rounded-md border border-white/15 p-1 text-gray-200 transition hover:bg-white/10 hover:text-white"
-          >
-            <Download className="h-3.5 w-3.5" />
-          </button>
-        </div>
-        {isPluginLogOpen && (
-          <div className="border-t border-white/10">
-            {pluginLogQuery.isLoading ? (
-              <p className="px-3 py-2 text-xs text-gray-400">{t('adminFeedback.loading')}</p>
-            ) : pluginLogQuery.isError ? (
-              <p className="px-3 py-2 text-xs text-red-300">{t('adminFeedback.pluginLogLoadError')}</p>
-            ) : (
-              <pre className="max-h-72 overflow-auto whitespace-pre px-3 py-2 font-mono text-[11px] leading-5 text-gray-300 custom-scrollbar">
-                {pluginLogQuery.data}
-              </pre>
-            )}
-          </div>
-        )}
-      </div>
-    ) : null;
 
     return (
       <div className="flex h-full min-h-[480px] flex-col lg:min-h-0">
@@ -627,7 +638,12 @@ export function AdminFeedback() {
                     <FeedbackImages attachments={threadMessage.attachments} />
                   </div>
                 </div>
-                {index === 0 && pluginLogBlock}
+                {index === 0 && logSize ? (
+                  <AdminFeedbackLog key={`legacy-${selectedFeedbackView.id}`} feedbackId={selectedFeedbackView.id} logSize={logSize} />
+                ) : null}
+                {threadMessage.plugin_log_size ? (
+                  <AdminFeedbackLog feedbackId={selectedFeedbackView.id} messageId={threadMessage.id} logSize={threadMessage.plugin_log_size} />
+                ) : null}
               </Fragment>
             );
           })}
