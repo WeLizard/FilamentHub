@@ -69,6 +69,20 @@ describe('usageSetupProgress', () => {
     expect(progress.viaOrca).toBe(true);
   });
 
+  it('does not demand a Moonraker spoolman block from a legacy Klipper system', () => {
+    // QIDI Box is stored as legacy; the plugin counts the extruder's figure itself.
+    const progress = usageSetupProgress(
+      printer({
+        material_systems: [{ active: true, provider: 'legacy', slots: [slot(null)] }],
+        connectors: [{ active: true, transport: 'orca_plugin_lan', capabilities: ['read'] }],
+        contact_channels: [{ kind: 'connector', last_contact_at: '2026-11-29T08:00:00Z' }],
+      }),
+      { has_spools: true, last_usage_at: {} },
+    );
+    expect(progress.nativeOnly).toBe(false);
+    expect(progress.current).toBe('slot');
+  });
+
   it('has nothing left to ask once a print was deducted', () => {
     const progress = usageSetupProgress(
       printer({

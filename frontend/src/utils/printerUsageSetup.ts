@@ -1,6 +1,10 @@
 import type { PhysicalPrinter, PrinterUsageSetup as UsageSetup } from '../api/client';
 
-const NATIVE_PROVIDERS = new Set(['happy_hare', 'legacy']);
+// Only Happy Hare has a native Spoolman link to paste into moonraker.conf. A
+// legacy Klipper system (QIDI Box included) is counted by the plugin or Edge
+// itself, so demanding Moonraker's own report there sends the user to a block
+// the setup wizard never shows.
+const NATIVE_PROVIDERS = new Set(['happy_hare']);
 export const USAGE_SETUP_STEPS = ['connect', 'spools', 'slot', 'print'] as const;
 type Step = (typeof USAGE_SETUP_STEPS)[number];
 
