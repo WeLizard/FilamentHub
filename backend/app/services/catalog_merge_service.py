@@ -98,6 +98,8 @@ MERGE_CANDIDATE_LIMIT = 100
 FILAMENT_REFERENCES = frozenset(
     {
         "filament_analytics_events.filament_id",
+        # SET NULL retains the request for review without retargeting its proposed changes.
+        "filament_correction_requests.filament_id",
         "filament_country_cells.filament_id",
         "filament_duplicate_reviews.candidate_id",
         "filament_duplicate_reviews.filament_id",

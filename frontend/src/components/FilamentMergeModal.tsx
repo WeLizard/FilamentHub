@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import type { AxiosError } from 'axios';
@@ -53,6 +53,7 @@ interface FilamentMergeModalProps {
   onClose: () => void;
   onMerged?: (target: Filament) => void;
   initialTargetId?: number;
+  reviewPair?: { filament: MergeFilamentSummary; candidate: MergeFilamentSummary };
 }
 
 export const FilamentMergeModal: React.FC<FilamentMergeModalProps> = ({
@@ -60,33 +61,50 @@ export const FilamentMergeModal: React.FC<FilamentMergeModalProps> = ({
   onClose,
   onMerged,
   initialTargetId,
+  reviewPair,
 }) => {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [targetId, setTargetId] = useState<number | null>(null);
+  const [selectedKeepId, setSelectedKeepId] = useState<number | null>(reviewPair?.candidate.id ?? null);
+  const reviewMode = reviewPair !== undefined;
+  const mergeSourceId = reviewMode
+    ? selectedKeepId === reviewPair.filament.id
+      ? reviewPair.candidate.id
+      : reviewPair.filament.id
+    : filament.id;
+  const includedTargetId = reviewMode ? selectedKeepId ?? undefined : initialTargetId;
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ['filament-merge-candidates', filament.id, initialTargetId ?? null],
-    queryFn: () => filamentsAPI.getMergeCandidates(filament.id, initialTargetId),
+    queryKey: ['filament-merge-candidates', mergeSourceId, includedTargetId ?? null],
+    queryFn: () => filamentsAPI.getMergeCandidates(mergeSourceId, includedTargetId),
   });
 
-  useEffect(() => {
-    if (targetId === null && data) {
-      // A named target that was not found must not fall back to another record.
-      const preferred = initialTargetId === undefined
-        ? data.candidates.find((item) => item.likely_same)
-        : data.candidates.find((item) => item.id === initialTargetId);
-      setTargetId(preferred?.id ?? null);
-    }
-  }, [data, targetId, initialTargetId]);
-
+  const defaultTargetId = initialTargetId === undefined
+    ? data?.candidates.find((item) => item.likely_same)?.id ?? null
+    : data?.candidates.find((item) => item.id === initialTargetId)?.id ?? null;
+  const selectedTargetId = reviewMode ? selectedKeepId : targetId ?? defaultTargetId;
   const target = useMemo(
-    () => data?.candidates.find((item) => item.id === targetId) ?? null,
-    [data, targetId],
+    () => data?.candidates.find((item) => item.id === selectedTargetId) ?? null,
+    [data, selectedTargetId],
   );
 
+  const keepChoices = reviewPair
+    ? [reviewPair.filament, reviewPair.candidate].map((item) =>
+      data?.source.id === item.id
+        ? data.source
+        : data?.candidates.find((candidate) => candidate.id === item.id) ?? item,
+    )
+    : [];
+  const mergeSource = reviewMode && selectedKeepId !== null
+    ? keepChoices.find((item) => item.id !== selectedKeepId) ?? null
+    : data?.source;
+  const mergeTarget = reviewMode
+    ? keepChoices.find((item) => item.id === selectedKeepId) ?? null
+    : target;
+
   const mergeMutation = useMutation({
-    mutationFn: (id: number) => filamentsAPI.merge(filament.id, id),
+    mutationFn: (id: number) => filamentsAPI.merge(mergeSourceId, id),
     onSuccess: (merged) => {
       queryClient.invalidateQueries({ queryKey: ['brand-filaments'] });
       queryClient.invalidateQueries({ queryKey: ['filaments'] });
@@ -100,8 +118,7 @@ export const FilamentMergeModal: React.FC<FilamentMergeModalProps> = ({
     },
   });
 
-  const source = data?.source;
-  const qrPreserved = Boolean(source?.has_qr_code && target?.has_qr_code);
+  const qrPreserved = Boolean(mergeSource?.has_qr_code && mergeTarget?.has_qr_code);
 
   return (
     <ModalOverlay
@@ -114,7 +131,7 @@ export const FilamentMergeModal: React.FC<FilamentMergeModalProps> = ({
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-purple-500/20">
             <GitMerge className="h-5 w-5 text-purple-300" />
           </div>
-          <h3 className="text-lg font-bold text-white">{t('catalogMerge.filamentTitle', { name: filament.name })}</h3>
+          <h3 className="text-lg font-bold text-white">{t('catalogMerge.filamentTitle', { name: mergeSource?.name ?? filament.name })}</h3>
         </div>
 
         {isLoading && (
@@ -130,31 +147,69 @@ export const FilamentMergeModal: React.FC<FilamentMergeModalProps> = ({
           </p>
         )}
 
-        {source && data && (
-          <div className="space-y-4">
-            <p className="text-sm text-gray-300">{t('catalogMerge.filamentExplanation')}</p>
-            <div>
-              <span className="text-sm text-gray-400">{t('catalogMerge.duplicateHas')} </span>
-              <MergeContributions filament={source} />
-            </div>
+        {reviewPair && (
+          <fieldset disabled={mergeMutation.isPending} className="space-y-2">
+            <legend className="mb-2 text-sm font-medium text-gray-200">{t('catalogMerge.keepFilament')}</legend>
+            {keepChoices.map((choice) => (
+              <label
+                key={choice.id}
+                className={`flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors ${
+                  selectedKeepId === choice.id
+                    ? 'border-purple-400 bg-purple-500/15'
+                    : 'border-white/15 bg-white/[0.03] hover:bg-white/[0.07]'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="filament-merge-keep"
+                  value={choice.id}
+                  checked={selectedKeepId === choice.id}
+                  onChange={() => setSelectedKeepId(choice.id)}
+                  className="mt-1 accent-purple-500"
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center justify-between gap-2 text-sm text-white">
+                    <MergeFilamentOption filament={choice} />
+                    <span className="shrink-0 text-xs text-purple-200">#{choice.id} · {t('catalogMerge.keepChoice')}</span>
+                  </span>
+                  <span className="mt-1 block"><MergeContributions filament={choice} /></span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        )}
 
-            {data.candidates.length === 0 ? (
+        {mergeSource && data && (
+          <div className="space-y-4">
+            {reviewMode ? (
+              <p className="text-sm text-gray-200">
+                {t('catalogMerge.mergeDirection', { source: mergeSource.name, target: mergeTarget?.name ?? '' })}
+              </p>
+            ) : (
+              <p className="text-sm text-gray-300">{t('catalogMerge.filamentExplanation')}</p>
+            )}
+            {!reviewMode && <div>
+              <span className="text-sm text-gray-400">{t('catalogMerge.duplicateHas')} </span>
+              <MergeContributions filament={mergeSource} />
+            </div>}
+
+            {data.candidates.length === 0 && !reviewMode ? (
               <p className="rounded-xl border border-white/10 bg-white/5 p-3 text-sm text-gray-300">
                 {t('catalogMerge.noCandidates')}
               </p>
-            ) : (
+            ) : !reviewMode ? (
               <Dropdown
                 label={t('catalogMerge.keepFilament')}
-                value={targetId ?? ''}
+                value={selectedTargetId ?? ''}
                 placeholder={t('catalogMerge.chooseFilament')}
                 options={data.candidates.map((item) => ({ value: item.id, label: mergeFilamentLabel(item) }))}
                 renderOption={(option) => {
                   const item = data.candidates.find((candidate) => candidate.id === option.value);
                   return item ? <MergeFilamentOption filament={item} likelySame={item.likely_same} /> : option.label;
                 }}
-                onChange={(value) => setTargetId(Number(value))}
+                onChange={(value) => setTargetId(value === '' ? null : Number(value))}
               />
-            )}
+            ) : null}
 
             {qrPreserved && (
               <p className="flex items-start gap-2 rounded-xl border border-green-500/30 bg-green-500/10 p-3 text-sm text-green-200">
@@ -176,8 +231,8 @@ export const FilamentMergeModal: React.FC<FilamentMergeModalProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => targetId && mergeMutation.mutate(targetId)}
-            disabled={!targetId || mergeMutation.isPending}
+            onClick={() => selectedTargetId && target && mergeMutation.mutate(selectedTargetId)}
+            disabled={!selectedTargetId || !target || mergeMutation.isPending}
             className="flex items-center gap-2 rounded-xl bg-purple-600 px-4 py-2 text-white transition-all hover:bg-purple-700 disabled:opacity-50"
           >
             {mergeMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <GitMerge className="h-4 w-4" />}

@@ -8462,6 +8462,8 @@
     "duplicateHas": "重复项上有：",
     "noCandidates": "该品牌没有其他相同材料和直径的耗材，无可合并对象。",
     "keepFilament": "保留的耗材",
+    "keepChoice": "保留此卡片",
+    "mergeDirection": "“{{source}}”中的数据将转移到“{{target}}”。",
     "chooseFilament": "选择耗材",
     "qrPreserved": "两个二维码都会继续有效，并指向合并后的耗材。已打印的料盘标签和品牌批次保留原有编码。",
     "cancel": "取消",

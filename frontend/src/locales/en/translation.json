@@ -8481,6 +8481,8 @@
     "duplicateHas": "On the duplicate:",
     "noCandidates": "This brand has no other filament of the same material and diameter, so there is nothing to merge with.",
     "keepFilament": "Filament that stays",
+    "keepChoice": "Keep this card",
+    "mergeDirection": "Data from “{{source}}” will move to “{{target}}”.",
     "chooseFilament": "Choose a filament",
     "qrPreserved": "Both QR codes will keep working and open the merged filament. Printed spool labels and brand batches retain their codes.",
     "cancel": "Cancel",

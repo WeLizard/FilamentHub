@@ -194,7 +194,7 @@ export function AdminFilamentDuplicates() {
       {merging && (
         <FilamentMergeModal
           filament={merging.filament}
-          initialTargetId={merging.candidate.id}
+          reviewPair={{ filament: merging.filament, candidate: merging.candidate }}
           onClose={() => setMerging(null)}
           onMerged={refresh}
         />
