@@ -3354,6 +3354,7 @@
       "four": "Четырёхцветный"
     },
     "colorNamePlaceholder": "Например: Красный, Синий, Зелёный",
+    "invalidColorHex": "Введи 6 знаков от 0 до 9 или от A до F, например 000000. Знак # можно пропустить.",
     "clickToPickColor": "Нажмите для выбора цвета",
     "surfaceTypeLabel": "Тип поверхности",
     "surface": {
@@ -3448,7 +3449,7 @@
     "commonEditRequestCancel": "Отмена",
     "commonEditRequestSend": "Отправить запрос",
     "commonEditRequestSending": "Отправляем…",
-    "commonEditRequestSent": "Запрос отправлен ответственному получателю.",
+    "commonEditRequestSent": "Запрос принят на рассмотрение.",
     "commonEditRequestFailed": "Не удалось отправить запрос.",
     "commonEditRequestNoRecipients": "Сейчас запрос некому доставить. Обратитесь в support@filamenthub.ru.",
     "mm": "мм"

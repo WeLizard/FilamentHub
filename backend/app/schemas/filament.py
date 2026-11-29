@@ -799,6 +799,7 @@ class FilamentCommonEditRequest(BaseModel):
 
 
 class FilamentCommonEditRequestResponse(BaseModel):
+    request_id: int = Field(..., ge=1)
     recipients: int = Field(..., ge=0)
 
 

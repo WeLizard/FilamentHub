@@ -3179,6 +3179,7 @@
       "four": "四色"
     },
     "colorNamePlaceholder": "例如 红色、蓝色、绿色",
+    "invalidColorHex": "请输入六位十六进制颜色，例如 000000 或 #000000。",
     "clickToPickColor": "点击选择颜色",
     "surfaceTypeLabel": "表面类型",
     "surface": {
@@ -3273,7 +3274,7 @@
     "commonEditRequestCancel": "取消",
     "commonEditRequestSend": "发送请求",
     "commonEditRequestSending": "正在发送…",
-    "commonEditRequestSent": "请求已发送给相应的负责人。",
+    "commonEditRequestSent": "请求已提交审核。",
     "commonEditRequestFailed": "无法发送请求。",
     "commonEditRequestNoRecipients": "目前无人可接收此请求。请联系 support@filamenthub.ru。",
     "mm": "mm"

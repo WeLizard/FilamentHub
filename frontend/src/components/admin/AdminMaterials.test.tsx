@@ -70,13 +70,14 @@ describe('AdminMaterials catalogue refresh', () => {
 
     expect(await screen.findByRole('heading', { name: 'PETG' })).toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText('adminMaterials.searchPlaceholder'), {
-      target: { value: 'petg' },
+      target: { value: 'Kingroon ASA' },
     });
     await waitFor(() => expect(mocks.list).toHaveBeenLastCalledWith({
       page: 1,
       size: 20,
       active_only: false,
-      search: 'petg',
+      search: 'Kingroon ASA',
+      search_mode: 'identity_all',
     }, { bypassSharedCache: true }));
 
     fireEvent.click(screen.getByRole('button', { name: 'adminMaterials.edit' }));

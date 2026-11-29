@@ -29,6 +29,32 @@ async def test_list_filaments_empty(client: AsyncClient):
 
 
 @pytest.mark.asyncio
+async def test_strict_identity_search_combines_brand_material_and_color(
+    client: AsyncClient, db_session: AsyncSession
+):
+    kingroon = Brand(name="Kingroon", slug="kingroon")
+    other = Brand(name="Other", slug="other")
+    db_session.add_all([kingroon, other])
+    await db_session.flush()
+    expected = Filament(brand_id=kingroon.id, name="ASA", slug="asa-black", material_type="ASA", color_name="Black")
+    db_session.add_all([
+        expected,
+        Filament(brand_id=kingroon.id, name="PLA", slug="pla-black", material_type="PLA", color_name="Black"),
+        Filament(brand_id=other.id, name="ASA", slug="asa-black", material_type="ASA", color_name="Black"),
+    ])
+    await db_session.commit()
+
+    response = await client.get(
+        "/api/v1/filaments/",
+        params={"search_mode": "identity_all", "search": "kingroon asa black", "size": 1},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["total"] == 1
+    assert [item["id"] for item in response.json()["items"]] == [expected.id]
+
+
+@pytest.mark.asyncio
 async def test_identity_search_ranks_exact_matches_before_pagination(
     client: AsyncClient, db_session: AsyncSession
 ):

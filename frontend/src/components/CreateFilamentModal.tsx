@@ -8,6 +8,7 @@ import { filamentsAPI, brandsAPI, qrAPI, filamentLinesAPI } from '../api/client'
 import { translateApiError } from '../utils/translateApiError';
 import { filamentHolderMessage, readFilamentSlugHolder } from '../utils/filamentDuplicate';
 import { MATERIAL_DENSITY } from '../utils/materialDensity';
+import { normalizeColorHex } from '../utils/colorHex';
 import { ColorMaterialSection } from './ColorMaterialSection';
 import { ColorGroupPalette } from './ColorGroupPalette';
 import { FilamentPaletteForm } from './FilamentPaletteForm';
@@ -327,7 +328,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
   const currentVisualSettings: FilamentVisualSettings | undefined = hasVisualSettings
     ? {
         color_type: visualColorType,
-        colors: visualColors,
+        colors: visualColors.map((color) => normalizeColorHex(color) ?? color),
         finish: visualFinish,
         filler: effectiveFiller,
         effects: resolvedVisualEffects,
@@ -602,6 +603,13 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
     e.preventDefault();
     setError(null);
 
+    const normalizedColorHex = normalizeColorHex(colorHex);
+    if (colorHex.trim() && !normalizedColorHex) {
+      setError(t('createFilament.invalidColorHex'));
+      return;
+    }
+    if (normalizedColorHex && normalizedColorHex !== colorHex) setColorHex(normalizedColorHex);
+
     if (!brandIdValue) {
       setError(t('createFilament.selectBrandError'));
       return;
@@ -641,7 +649,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
       const commonGaps: FilamentPatch = {};
       if (!canEditFilamentCommon) {
         if (touched.has('color_hex') && !filament.color_hex && colorHex) {
-          commonGaps.color_hex = colorHex;
+          commonGaps.color_hex = normalizedColorHex ?? undefined;
         }
         if (touched.has('ral_code') && !filament.ral_code && ralCode) {
           commonGaps.ral_code = ralCode;
@@ -701,7 +709,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
       const visualSettings: FilamentVisualSettings | undefined = showAdvancedVisual || resolvedVisualEffects.length > 0 || visualColorType !== 'single' || visualFinish !== 'matte' || visualTransparency
         ? {
             color_type: visualColorType,
-            colors: visualColors,
+            colors: visualColors.map((color) => normalizeColorHex(color) ?? color),
             finish: visualFinish,
             filler: effectiveFiller,
             effects: resolvedVisualEffects,
@@ -715,7 +723,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
           name,
           material_type: finalMaterialType,
           color_name: colorName || undefined,
-          color_hex: colorHex || undefined,
+          color_hex: normalizedColorHex || undefined,
           color_group: colorGroupSource === 'manual' ? colorGroup : null,
           color_group_source: colorGroupSource,
           ral_code: ralCode || null,
@@ -759,7 +767,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
       const visualSettings: FilamentVisualSettings | undefined = showAdvancedVisual || resolvedVisualEffects.length > 0 || visualColorType !== 'single' || visualFinish !== 'matte' || visualTransparency
         ? {
             color_type: visualColorType,
-            colors: visualColors,
+            colors: visualColors.map((color) => normalizeColorHex(color) ?? color),
             finish: visualFinish,
             filler: effectiveFiller,
             effects: resolvedVisualEffects,
@@ -772,7 +780,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
         name,
         material_type: finalMaterialType,
         color_name: (scopeCountry ? marketColorName : colorName) || undefined,
-        color_hex: colorHex || undefined,
+        color_hex: normalizedColorHex || undefined,
         color_group: colorGroupSource === 'manual' ? colorGroup : null,
         color_group_source: colorGroupSource,
         ral_code: ralCode || undefined,
@@ -894,21 +902,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto p-6">
-          {/* Success Message */}
-          {successMessage && (
-            <div className="mb-4 p-3 bg-green-500/20 border border-green-500/30 rounded-lg text-green-300 text-sm flex items-center space-x-2">
-              <Check className="w-4 h-4" />
-              <span>{successMessage}</span>
-            </div>
-          )}
-
-          {/* Error */}
-          {error && (
-            <div className="mb-4 p-3 bg-red-500/20 border border-red-500/30 rounded-lg text-red-300 text-sm">
-              {error}
-            </div>
-          )}
+        <div className="min-h-0 flex-1 overflow-y-auto p-6">
 
           {/* Form or QR Code */}
           {createdFilament && createdFilament.qr_code ? (
@@ -1002,7 +996,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
                 />
               ) : (
             // Form
-            <form onSubmit={handleSubmit} className="space-y-6">
+            <form id="create-filament-form" onSubmit={handleSubmit} className="space-y-6">
           {commonLocked && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3">
               <p className="text-xs leading-5 text-gray-400">
@@ -1121,7 +1115,12 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
             onColorNameChange={scopeCountry ? setMarketColorName : setColorName}
             colorAppearanceDisabled={colorAppearanceLocked}
             colorHex={colorHex}
-            onColorHexChange={(value) => { touchCommonGap('color_hex'); setColorHex(value); }}
+            hexError={colorHex.trim() && !normalizeColorHex(colorHex) ? t('createFilament.invalidColorHex') : undefined}
+            onColorHexChange={(value) => {
+              touchCommonGap('color_hex');
+              setColorHex(normalizeColorHex(value) ?? value);
+              setError(null);
+            }}
             ralCode={ralCode}
             onRalCodeChange={(value) => { touchCommonGap('ral_code'); setRalCode(value); }}
             visualSettings={currentVisualSettings}
@@ -1570,39 +1569,48 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
             />
           </div>
 
-          {/* Actions */}
-          <div className="flex justify-end space-x-3 pt-4 border-t border-white/10">
-            <button
-              type="button"
-              onClick={requestClose}
-              disabled={isLoading}
-              className="px-6 py-3 bg-white/10 hover:bg-white/20 text-white rounded-xl transition-all disabled:opacity-50"
-            >
-              {t('createFilament.cancel')}
-            </button>
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="px-6 py-3 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white rounded-xl transition-all shadow-lg shadow-purple-500/25 hover:shadow-purple-500/40 disabled:opacity-50 flex items-center space-x-2"
-            >
-              {isLoading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>{t('createFilament.saving')}</span>
-                </>
-              ) : (
-                <>
-                  <Save className="w-4 h-4" />
-                  <span>{filament ? t('createFilament.save') : t('createFilament.create')}</span>
-                </>
-              )}
-            </button>
-          </div>
         </form>
               )}
             </>
           )}
         </div>
+      {!createdFilament?.qr_code && !(formMode === 'palette' && !filament && brandIdValue) && (
+        <div data-testid="filament-save-footer" className="shrink-0 border-t border-white/10 bg-gray-900/95 px-4 py-3 sm:px-6 sm:py-4">
+          {successMessage && (
+            <div role="status" className="mb-3 flex items-center gap-2 rounded-lg border border-green-500/30 bg-green-500/20 p-3 text-sm text-green-300">
+              <Check className="h-4 w-4 shrink-0" />
+              <span>{successMessage}</span>
+            </div>
+          )}
+          {error && (
+            <div role="alert" className="mb-3 rounded-lg border border-red-500/30 bg-red-500/20 p-3 text-sm text-red-300">
+              {error}
+            </div>
+          )}
+          <div className="flex justify-end gap-3">
+            <button
+              type="button"
+              onClick={requestClose}
+              disabled={isLoading}
+              className="min-h-11 rounded-xl bg-white/10 px-5 py-2.5 text-white transition-all hover:bg-white/20 disabled:opacity-50"
+            >
+              {t('createFilament.cancel')}
+            </button>
+            <button
+              type="submit"
+              form="create-filament-form"
+              disabled={isLoading}
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 px-5 py-2.5 text-white shadow-lg shadow-purple-500/25 transition-all hover:from-purple-700 hover:to-pink-700 hover:shadow-purple-500/40 disabled:opacity-50"
+            >
+              {isLoading ? (
+                <><Loader2 className="h-4 w-4 animate-spin" /><span>{t('createFilament.saving')}</span></>
+              ) : (
+                <><Save className="h-4 w-4" /><span>{filament ? t('createFilament.save') : t('createFilament.create')}</span></>
+              )}
+            </button>
+          </div>
+        </div>
+      )}
       </div>
       <ConfirmModal
         isOpen={showDiscardConfirm}

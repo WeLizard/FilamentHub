@@ -55,6 +55,15 @@ describe('filament correction queue', () => {
     }));
   });
 
+  it('accepts a six-digit HEX value without the optional hash', async () => {
+    mount();
+    fireEvent.change(await screen.findByPlaceholderText('#RRGGBB'), { target: { value: 'e08020' } });
+    fireEvent.click(screen.getByRole('button', { name: /adminFilamentCorrections.apply$/ }));
+    await waitFor(() => expect(mocks.resolve).toHaveBeenCalledWith(51, {
+      action: 'apply', color_hex: '#E08020',
+    }));
+  });
+
   it('does not silently apply around an invalid HEX value', async () => {
     mount();
     fireEvent.change(await screen.findByPlaceholderText('#RRGGBB'), { target: { value: '#GGGGGG' } });

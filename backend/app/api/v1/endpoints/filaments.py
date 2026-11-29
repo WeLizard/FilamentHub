@@ -504,7 +504,7 @@ def _identity_search_terms(search: str) -> list[str]:
     return list(dict.fromkeys(terms))[:IDENTITY_SEARCH_MAX_TERMS]
 
 
-def _identity_search(terms: list[str]):
+def _identity_search(terms: list[str], *, require_all: bool = False):
     fields = (
         Brand.name,
         Filament.name,
@@ -531,7 +531,8 @@ def _identity_search(terms: list[str]):
 
     all_terms_exact = case((and_(*exact_matches), 1), else_=0)
     matched_terms = reduce(add, (case((partial, 1), else_=0) for partial in partial_matches))
-    return or_(*partial_matches), (all_terms_exact.desc(), matched_terms.desc())
+    matches = and_(*partial_matches) if require_all else or_(*partial_matches)
+    return matches, (all_terms_exact.desc(), matched_terms.desc())
 
 
 async def _catalog_brand_page(
@@ -660,9 +661,9 @@ async def list_filaments(
         None,
         description="Поиск по материалу, бренду, типу, цвету, составу, эффекту или свойству",
     ),
-    search_mode: Literal["catalog", "identity"] = Query(
+    search_mode: Literal["catalog", "identity", "identity_all"] = Query(
         "catalog",
-        description="identity: поиск по названию, бренду, линейке, типу, цвету и диаметру",
+        description="identity: поиск по идентификаторам материала; identity_all требует совпадения всех слов",
     ),
     country: str | None = Query(
         None,
@@ -718,10 +719,10 @@ async def list_filaments(
             Filament.visual_settings["color_type"].as_string().in_(MULTICOLOR_COLOR_TYPES)
         )
     identity_order = ()
-    if normalized_search and search_mode == "identity":
+    if normalized_search and search_mode in {"identity", "identity_all"}:
         terms = _identity_search_terms(normalized_search)
         if terms:
-            matches, identity_order = _identity_search(terms)
+            matches, identity_order = _identity_search(terms, require_all=search_mode == "identity_all")
             query = query.outerjoin(Brand).outerjoin(
                 FilamentLine, Filament.line_id == FilamentLine.id
             ).where(matches)
@@ -1436,61 +1437,61 @@ async def request_filament_common_edit(
         raise HTTPException(status_code=400, detail=error_msg)
 
     requester_name = current_user.full_name or current_user.username
-    recipient_ids: set[int] = set()
-    if is_brand_representative:
-        if filament.contributed_by_organization_id is not None:
-            recipient_ids = await _active_brand_organization_members(
-                db,
-                filament.brand_id,
-                organization_id=filament.contributed_by_organization_id,
-            )
-            recipient_ids.discard(current_user.id)
+    # Every request enters the admin review queue. The queue is the durable
+    # source of truth even when the maker team can also help verify it.
+    from hashlib import sha256
 
-        if not recipient_ids:
-            recipient_ids = await _active_brand_organization_members(
-                db, filament.brand_id, global_only=True,
-            )
-            recipient_ids.discard(current_user.id)
+    source_urls = list(
+        dict.fromkeys(
+            candidate.rstrip(".,;:!?)]")
+            for candidate in re.findall(r"https?://[^\s<>]+", message)
+        )
+    )
+    queue_request = FilamentCorrectionRequest(
+        filament_id=filament.id,
+        filament_name=filament.name,
+        link=filament_public_path(filament, brand),
+        request_message=message,
+        requester_name=requester_name,
+        source_urls=source_urls,
+        dedupe_key=sha256(
+            f"{filament.id}:{current_user.id}:{datetime.now(timezone.utc).isoformat()}".encode()
+        ).hexdigest(),
+        original_color_hex=filament.color_hex,
+        original_transparency=bool((filament.visual_settings or {}).get("transparency", False)),
+    )
+    db.add(queue_request)
 
-        # A regional team can receive internal requests when there is no global holder.
-        if not recipient_ids:
-            recipient_ids = await _active_brand_organization_members(db, filament.brand_id)
-            recipient_ids.discard(current_user.id)
+    maker_recipient_ids: set[int] = set()
+    if filament.contributed_by_organization_id is not None:
+        maker_recipient_ids = await _active_brand_organization_members(
+            db,
+            filament.brand_id,
+            organization_id=filament.contributed_by_organization_id,
+        )
+        maker_recipient_ids.discard(current_user.id)
+    if not maker_recipient_ids:
+        maker_recipient_ids = await _active_brand_organization_members(
+            db, filament.brand_id, global_only=True,
+        )
+        maker_recipient_ids.discard(current_user.id)
+    # If no global holder is active, any active regional team may review it.
+    if not maker_recipient_ids:
+        maker_recipient_ids = await _active_brand_organization_members(db, filament.brand_id)
+        maker_recipient_ids.discard(current_user.id)
 
-    # Community suggestions go to moderators rather than directly to a brand team.
-    if not recipient_ids:
-        from hashlib import sha256
-
-        source_urls = list(
-            dict.fromkeys(
-                candidate.rstrip(".,;:!?)]")
-                for candidate in re.findall(r"https?://[^\s<>]+", message)
+    admin_recipient_ids = set(
+        await db.scalars(
+            select(User.id).where(
+                User.role == UserRole.ADMIN,
+                User.active.is_(True),
+                User.id != current_user.id,
             )
         )
-        db.add(
-            FilamentCorrectionRequest(
-                filament_id=filament.id,
-                filament_name=filament.name,
-                link=filament_public_path(filament, brand),
-                request_message=message,
-                requester_name=requester_name,
-                source_urls=source_urls,
-                dedupe_key=sha256(
-                    f"{filament.id}:{current_user.id}:{datetime.now(timezone.utc).isoformat()}".encode()
-                ).hexdigest(),
-                original_color_hex=filament.color_hex,
-                original_transparency=bool((filament.visual_settings or {}).get("transparency", False)),
-            )
-        )
-        recipient_ids = set(
-            await db.scalars(
-                select(User.id).where(
-                    User.role == UserRole.ADMIN,
-                    User.active.is_(True),
-                    User.id != current_user.id,
-                )
-            )
-        )
+    )
+    # Sets guarantee one notification per recipient, including users who are
+    # both administrators and active maker representatives.
+    recipient_ids = maker_recipient_ids | admin_recipient_ids
 
     for recipient_id in recipient_ids:
         db.add(
@@ -1511,8 +1512,13 @@ async def request_filament_common_edit(
             )
         )
 
+    await db.flush()
+    request_id = queue_request.id
     await db.commit()
-    return FilamentCommonEditRequestResponse(recipients=len(recipient_ids))
+    return FilamentCommonEditRequestResponse(
+        request_id=request_id,
+        recipients=len(recipient_ids),
+    )
 
 
 @router.patch("/{filament_id}", response_model=FilamentResponse)

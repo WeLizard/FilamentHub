@@ -1219,7 +1219,7 @@ export const filamentsAPI = {
   },
 
   requestCommonEdit: async (filamentId: number, message: string) => {
-    const response = await api.post<{ recipients: number }>(
+    const response = await api.post<{ recipients: number; request_id?: number }>(
       `/filaments/${filamentId}/common-edit-request`,
       { message },
     );
@@ -1247,7 +1247,7 @@ export const filamentsAPI = {
     material_base?: string;
     printer_id?: number;
     search?: string;
-    search_mode?: 'identity';
+    search_mode?: 'identity' | 'identity_all';
     country?: string;
     color_group?: import('../types/api').FilamentColorGroup;
     multicolor?: boolean;

@@ -18,6 +18,7 @@ from app.models.brand_territorial_grant import (
 )
 from app.models.filament import Filament
 from app.models.filament_analytics_event import FilamentAnalyticsEvent
+from app.models.filament_correction_request import FilamentCorrectionRequest
 from app.models.filament_country_cell import FilamentCountryCell
 from app.models.notification import Notification
 from app.models.organization import (
@@ -874,10 +875,10 @@ async def test_the_representative_is_told_where_their_area_ends(
 
 
 @pytest.mark.asyncio
-async def test_catalogue_corrections_go_to_moderators_or_brand_by_role(
+async def test_catalogue_corrections_always_queue_and_notify_admins_and_brand(
     client: AsyncClient, db_session: AsyncSession
 ):
-    """An ordinary verified user cannot send a request directly to the brand team."""
+    """Any request is queued for admins and also reaches an active brand team."""
     brand, filament = await _brand_with_one_filament(db_session)
     await _representative(db_session, brand, "global-correction", None)
     global_user = await db_session.scalar(
@@ -901,12 +902,21 @@ async def test_catalogue_corrections_go_to_moderators_or_brand_by_role(
         json={"message": "The manufacturer's datasheet lists a different density."},
     )
     assert community.status_code == 200, community.text
-    assert community.json()["recipients"] == 1
+    assert community.json()["recipients"] == 2
+    assert community.json()["request_id"] > 0
+    queued_community_request = await db_session.scalar(
+        select(FilamentCorrectionRequest).where(
+            FilamentCorrectionRequest.request_message
+            == "The manufacturer's datasheet lists a different density."
+        )
+    )
+    assert queued_community_request is not None
+    assert queued_community_request.source_urls == []
     assert set(await db_session.scalars(
         select(Notification.user_id).where(
             Notification.title == "filament_common_edit_requested"
         )
-    )) == {admin.id}
+    )) == {admin.id, global_user.id}
 
     response = await client.post(
         f"/api/v1/filaments/{filament.id}/common-edit-request",
@@ -915,7 +925,8 @@ async def test_catalogue_corrections_go_to_moderators_or_brand_by_role(
     )
 
     assert response.status_code == 200, response.text
-    assert response.json()["recipients"] == 1
+    assert response.json()["recipients"] == 2
+    assert response.json()["request_id"] > 0
     recipients = set(
         await db_session.scalars(
             select(Notification.user_id).where(
@@ -944,12 +955,51 @@ async def test_catalogue_correction_falls_back_to_moderation_without_responsible
 
     assert response.status_code == 200, response.text
     assert response.json()["recipients"] == 1
+    assert await db_session.scalar(
+        select(FilamentCorrectionRequest.id).where(
+            FilamentCorrectionRequest.request_message
+            == "Please verify the material name against the packaging."
+        )
+    ) is not None
     recipient = await db_session.scalar(
         select(Notification.user_id).where(
             Notification.title == "filament_common_edit_requested"
         )
     )
     assert recipient == admin.id
+
+
+@pytest.mark.asyncio
+async def test_catalogue_correction_falls_through_when_requester_is_only_global_member(
+    client: AsyncClient, db_session: AsyncSession
+):
+    brand, filament = await _brand_with_one_filament(db_session)
+    requester = await _representative(db_session, brand, "only-global-requester", None)
+    await _representative(db_session, brand, "regional-peer", "DE")
+    regional = await db_session.scalar(
+        select(User).where(User.email == "regional-peer@example.com")
+    )
+    assert regional is not None
+    admin, _ = await _outsider(db_session, "fallback-peer-admin")
+    admin.role = UserRole.ADMIN
+    await db_session.commit()
+
+    response = await client.post(
+        f"/api/v1/filaments/{filament.id}/common-edit-request",
+        headers=requester,
+        json={"message": "Please check the material's published product data."},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["recipients"] == 2
+    recipients = set(
+        await db_session.scalars(
+            select(Notification.user_id).where(
+                Notification.title == "filament_common_edit_requested"
+            )
+        )
+    )
+    assert recipients == {regional.id, admin.id}
 
 
 @pytest.mark.asyncio
@@ -975,7 +1025,7 @@ async def test_community_record_correction_reaches_regional_rep_when_no_global_h
     )
 
     assert response.status_code == 200, response.text
-    assert response.json()["recipients"] == 1
+    assert response.json()["recipients"] == 2
     recipients = set(
         await db_session.scalars(
             select(Notification.user_id).where(
@@ -983,8 +1033,13 @@ async def test_community_record_correction_reaches_regional_rep_when_no_global_h
             )
         )
     )
-    assert recipients == {representative.id}
-    assert admin.id not in recipients
+    assert recipients == {representative.id, admin.id}
+    assert await db_session.scalar(
+        select(FilamentCorrectionRequest.id).where(
+            FilamentCorrectionRequest.request_message
+            == "Please verify the density on this community-created record."
+        )
+    ) is not None
 
 
 @pytest.mark.asyncio

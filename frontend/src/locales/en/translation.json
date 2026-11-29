@@ -3185,6 +3185,7 @@
       "four": "Four-color"
     },
     "colorNamePlaceholder": "e.g. Red, Blue, Green",
+    "invalidColorHex": "Enter a six-digit hexadecimal color, such as 000000 or #000000.",
     "clickToPickColor": "Click to pick color",
     "surfaceTypeLabel": "Surface type",
     "surface": {
@@ -3279,7 +3280,7 @@
     "commonEditRequestCancel": "Cancel",
     "commonEditRequestSend": "Send request",
     "commonEditRequestSending": "Sending…",
-    "commonEditRequestSent": "The request was sent to the responsible recipient.",
+    "commonEditRequestSent": "Your request was submitted for review.",
     "commonEditRequestFailed": "Could not send the request.",
     "commonEditRequestNoRecipients": "There is nobody to receive this request right now. Contact support@filamenthub.ru.",
     "mm": "mm"

@@ -31,8 +31,8 @@ export const FilamentCorrectionRequestModal: React.FC<FilamentCorrectionRequestM
 
   const mutation = useMutation({
     mutationFn: () => filamentsAPI.requestCommonEdit(filamentId, message.trim()),
-    onSuccess: ({ recipients }) => {
-      if (recipients === 0) {
+    onSuccess: ({ recipients, request_id }) => {
+      if (recipients === 0 && request_id === undefined) {
         setError(t('createFilament.commonEditRequestNoRecipients'));
         return;
       }

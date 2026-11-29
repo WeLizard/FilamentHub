@@ -1,6 +1,6 @@
 /** Компонент секции цвета материала с поддержкой режимов preview и edit */
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createPortal } from 'react-dom';
 import { FilamentPreview } from './FilamentPreview';
@@ -8,6 +8,7 @@ import { HSLColorPicker } from './HSLColorPicker';
 import { useModalPortalRef } from './ModalOverlay';
 import type { FilamentVisualSettings } from '../types/api';
 import { formatRalCode, normalizeRalCode } from '../utils/ralCode';
+import { normalizeColorHex } from '../utils/colorHex';
 
 interface ColorMaterialSectionProps {
   /** Режим работы: preview (только отображение) или edit (редактирование) */
@@ -24,6 +25,8 @@ interface ColorMaterialSectionProps {
   hexPlaceholder?: string;
   /** Callback при изменении HEX цвета (только в режиме edit) */
   onColorHexChange?: (value: string) => void;
+  /** Field-specific validation message for an invalid RGB HEX value. */
+  hexError?: string;
 
   /** Необязательный четырёхзначный код RAL Classic */
   ralCode?: string;
@@ -54,6 +57,7 @@ export const ColorMaterialSection: React.FC<ColorMaterialSectionProps> = ({
   colorHex,
   hexPlaceholder = '#FF0000',
   onColorHexChange,
+  hexError,
   ralCode = '',
   onRalCodeChange,
   visualSettings,
@@ -64,6 +68,8 @@ export const ColorMaterialSection: React.FC<ColorMaterialSectionProps> = ({
   colorAppearanceDisabled = false,
 }) => {
   const { t } = useTranslation();
+  const hexInputId = useId();
+  const normalizedColorHex = normalizeColorHex(colorHex);
   const isEditMode = mode === 'edit';
   const [isColorPickerOpen, setIsColorPickerOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
@@ -153,7 +159,7 @@ export const ColorMaterialSection: React.FC<ColorMaterialSectionProps> = ({
                   >
                     <div style={{ transform: 'scale(0.8)', transformOrigin: 'center' }}>
                       <FilamentPreview
-                        colorHex={colorHex}
+                        colorHex={normalizedColorHex ?? '#FFFFFF'}
                         visualSettings={visualSettings}
                         size={previewSize}
                       />
@@ -172,7 +178,7 @@ export const ColorMaterialSection: React.FC<ColorMaterialSectionProps> = ({
                       }}
                     >
                     <HSLColorPicker
-                      color={colorHex || '#FFFFFF'}
+                      color={normalizedColorHex ?? '#FFFFFF'}
                       onChange={(hex) => onColorHexChange?.(hex)}
                       isOpen={isColorPickerOpen}
                       onToggle={setIsColorPickerOpen}
@@ -186,7 +192,7 @@ export const ColorMaterialSection: React.FC<ColorMaterialSectionProps> = ({
               <div className="h-full flex items-center justify-center">
                 <div style={{ transform: 'scale(0.8)', transformOrigin: 'center' }}>
                   <FilamentPreview
-                    colorHex={colorHex}
+                    colorHex={normalizedColorHex ?? '#FFFFFF'}
                     visualSettings={visualSettings}
                     size={previewSize}
                   />
@@ -198,24 +204,32 @@ export const ColorMaterialSection: React.FC<ColorMaterialSectionProps> = ({
 
         {/* Инпут HEX (справа) */}
         <div className="w-32">
-          <label className="block text-gray-400 mb-1 text-xs font-medium">{t('colorMaterial.hexColor')}</label>
+          <label htmlFor={hexInputId} className="block text-gray-400 mb-1 text-xs font-medium">{t('colorMaterial.hexColor')}</label>
           {isEditMode ? (
             <input
+              id={hexInputId}
               type="text"
               value={colorHex}
               disabled={colorAppearanceDisabled}
+              aria-invalid={Boolean(hexError)}
+              aria-describedby={hexError ? `${hexInputId}-error` : undefined}
               onChange={(e) => {
                 // Разрешаем свободный ввод - можно писать любой текст
                 onColorHexChange?.(e.target.value);
               }}
+              onBlur={(event) => {
+                const normalized = normalizeColorHex(event.currentTarget.value);
+                if (normalized) onColorHexChange?.(normalized);
+              }}
               placeholder={hexPlaceholder}
-              className="w-full h-12 px-4 py-3 bg-white/10 border border-white/20 rounded-xl text-white placeholder-gray-400 placeholder:text-center focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all font-mono text-sm disabled:cursor-not-allowed disabled:opacity-60"
+              className={`w-full h-12 px-4 py-3 bg-white/10 border rounded-xl text-white placeholder-gray-400 placeholder:text-center focus:outline-none focus:ring-2 focus:border-transparent transition-all font-mono text-sm disabled:cursor-not-allowed disabled:opacity-60 ${hexError ? 'border-red-400/70 focus:ring-red-400' : 'border-white/20 focus:ring-purple-500'}`}
             />
           ) : (
             <div className="h-12 px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white flex items-center font-mono text-sm">
               {colorHex || <span className="text-gray-400 italic">#000000</span>}
             </div>
           )}
+          {isEditMode && hexError && <p id={`${hexInputId}-error`} role="alert" className="mt-1 text-xs text-red-200">{hexError}</p>}
         </div>
 
         {/* RAL — справочный код; экранный цвет по-прежнему задаётся HEX */}

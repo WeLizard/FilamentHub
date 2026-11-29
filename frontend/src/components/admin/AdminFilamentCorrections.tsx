@@ -4,6 +4,7 @@ import { Check, ExternalLink, Loader2, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { adminFilamentCorrectionsAPI } from '../../api/client';
 import type { FilamentCorrectionRequest, FilamentCorrectionResolution, FilamentCorrectionStatus } from '../../types/api';
+import { normalizeColorHex } from '../../utils/colorHex';
 
 const PAGE_SIZE = 20;
 
@@ -33,7 +34,8 @@ function CorrectionCard({ request, onResolve, busy }: {
   const [colorHex, setColorHex] = useState('');
   const [transparency, setTransparency] = useState('');
   const [reason, setReason] = useState('');
-  const validHex = /^#[0-9a-fA-F]{6}$/.test(colorHex.trim());
+  const normalizedHex = normalizeColorHex(colorHex);
+  const validHex = Boolean(normalizedHex);
   const invalidHex = colorHex.trim().length > 0 && !validHex;
   const sourceUrls = request.source_urls
     .map(safeSourceUrl)
@@ -101,7 +103,7 @@ function CorrectionCard({ request, onResolve, busy }: {
               disabled={busy || invalidHex || (!validHex && transparency === '')}
               onClick={() => onResolve(request, {
                 action: 'apply',
-                ...(validHex ? { color_hex: colorHex.trim().toUpperCase() } : {}),
+                ...(normalizedHex ? { color_hex: normalizedHex } : {}),
                 ...(transparency !== '' ? { transparency: transparency === 'true' } : {}),
                 ...(reason.trim() ? { reason: reason.trim() } : {}),
               })}

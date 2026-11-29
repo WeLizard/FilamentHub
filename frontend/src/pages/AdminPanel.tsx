@@ -27,13 +27,14 @@ const AdminOrcaSchemaObservations = lazy(() => import('../components/admin/Admin
 const AdminCatalogImport = lazy(() => import('../components/admin/AdminCatalogImport').then((module) => ({ default: module.AdminCatalogImport })));
 const AdminFilamentCorrections = lazy(() => import('../components/admin/AdminFilamentCorrections').then((module) => ({ default: module.AdminFilamentCorrections })));
 
-type AdminTab = 'requests' | 'brands' | 'materials' | 'filament-corrections' | 'catalog-import' | 'presets' | 'users' | 'stats' | 'printers' | 'printer-requests' | 'communications' | 'database' | 'maintenance' | 'wiki' | 'calculator' | 'orca-schema';
+type AdminTab = 'requests' | 'brands' | 'materials' | 'catalog-import' | 'presets' | 'users' | 'stats' | 'printers' | 'printer-requests' | 'communications' | 'database' | 'maintenance' | 'wiki' | 'calculator' | 'orca-schema';
 
 export function AdminPanel() {
   const { t } = useTranslation();
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<AdminTab>('requests');
+  const [showFilamentCorrections, setShowFilamentCorrections] = useState(false);
   const schemaCountQuery = useQuery({
     queryKey: ['admin-orca-schema-count'],
     queryFn: () => adminAPI.listOrcaSchemaObservations({ page: 1, size: 1, status: 'new' }),
@@ -82,7 +83,6 @@ export function AdminPanel() {
     { id: 'requests' as AdminTab, label: t('adminPanel.tabs.requests'), shortLabel: t('adminPanel.shortTabs.requests'), icon: FileText, count: null },
     { id: 'brands' as AdminTab, label: t('adminPanel.tabs.brands'), shortLabel: t('adminPanel.shortTabs.brands'), icon: Building2, count: null },
     { id: 'materials' as AdminTab, label: t('adminPanel.tabs.materials'), shortLabel: t('adminPanel.shortTabs.materials'), icon: Layers, count: pendingDuplicatesQuery.data?.pending_count || null },
-    { id: 'filament-corrections' as AdminTab, label: t('adminPanel.tabs.filamentCorrections'), shortLabel: t('adminPanel.shortTabs.filamentCorrections'), icon: ClipboardList, count: null },
     { id: 'catalog-import' as AdminTab, label: t('adminPanel.tabs.catalogImport'), shortLabel: t('adminPanel.shortTabs.catalogImport'), icon: FileSpreadsheet, count: null },
     { id: 'presets' as AdminTab, label: t('adminPanel.tabs.presets'), shortLabel: t('adminPanel.shortTabs.presets'), icon: CheckCircle, count: pendingPresetsQuery.data?.pending_count || null },
     { id: 'printers' as AdminTab, label: t('adminPanel.tabs.printers'), shortLabel: t('adminPanel.shortTabs.printers'), icon: Printer3DIcon, count: null },
@@ -190,8 +190,31 @@ export function AdminPanel() {
           <Suspense fallback={<div className="flex min-h-48 items-center justify-center"><Loader2 className="h-7 w-7 animate-spin text-purple-300" /></div>}>
             {activeTab === 'requests' && <AdminBrandRequests />}
             {activeTab === 'brands' && <AdminBrands />}
-            {activeTab === 'materials' && <AdminMaterials />}
-            {activeTab === 'filament-corrections' && <AdminFilamentCorrections />}
+            {activeTab === 'materials' && (
+              <>
+                <div className="mb-4 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    aria-pressed={!showFilamentCorrections}
+                    onClick={() => setShowFilamentCorrections(false)}
+                    className="inline-flex items-center gap-2 rounded-lg bg-white/5 px-3 py-2 text-sm text-gray-200 hover:bg-white/10 aria-pressed:bg-purple-600 aria-pressed:text-white"
+                  >
+                    <Layers className="h-4 w-4" />
+                    {t('adminMaterials.title')}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={showFilamentCorrections}
+                    onClick={() => setShowFilamentCorrections(true)}
+                    className="inline-flex items-center gap-2 rounded-lg bg-white/5 px-3 py-2 text-sm text-gray-200 hover:bg-white/10 aria-pressed:bg-purple-600 aria-pressed:text-white"
+                  >
+                    <ClipboardList className="h-4 w-4" />
+                    {t('adminPanel.tabs.filamentCorrections')}
+                  </button>
+                </div>
+                {showFilamentCorrections ? <AdminFilamentCorrections /> : <AdminMaterials />}
+              </>
+            )}
             {activeTab === 'catalog-import' && <AdminCatalogImport />}
             {activeTab === 'presets' && <AdminPresets />}
             {activeTab === 'printers' && <AdminPrinters />}

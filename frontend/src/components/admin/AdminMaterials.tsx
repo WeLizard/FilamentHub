@@ -39,7 +39,8 @@ export function AdminMaterials() {
         page,
         size: PAGE_SIZE,
         active_only: !showOffShelf,
-        search: debouncedSearch || undefined,
+        search: debouncedSearch.trim() || undefined,
+        search_mode: 'identity_all',
       }, { bypassSharedCache: true }),
   });
 
