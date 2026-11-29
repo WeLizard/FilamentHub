@@ -4,7 +4,7 @@ import { lazy, Suspense, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Shield, FileText, Building2, Users, BarChart3, CheckCircle, Home, Package, User, LogOut, Database, Mail, MessageCircle, Settings, BookOpen, ScanSearch, Layers, Loader2, Calculator, FileSpreadsheet } from 'lucide-react';
+import { Shield, FileText, Building2, Users, BarChart3, CheckCircle, Home, Package, User, LogOut, Database, Mail, MessageCircle, Settings, BookOpen, ScanSearch, Layers, Loader2, Calculator, FileSpreadsheet, ClipboardList } from 'lucide-react';
 import { Printer3DIcon } from '../components/icons/Printer3DIcon';
 import { useAuth } from '../contexts/AuthContext';
 import { adminAPI } from '../api/client';
@@ -25,8 +25,9 @@ const AdminWiki = lazy(() => import('../components/admin/AdminWiki').then((modul
 const AdminCalculatorDefaults = lazy(() => import('../components/admin/AdminCalculatorDefaults').then((module) => ({ default: module.AdminCalculatorDefaults })));
 const AdminOrcaSchemaObservations = lazy(() => import('../components/admin/AdminOrcaSchemaObservations').then((module) => ({ default: module.AdminOrcaSchemaObservations })));
 const AdminCatalogImport = lazy(() => import('../components/admin/AdminCatalogImport').then((module) => ({ default: module.AdminCatalogImport })));
+const AdminFilamentCorrections = lazy(() => import('../components/admin/AdminFilamentCorrections').then((module) => ({ default: module.AdminFilamentCorrections })));
 
-type AdminTab = 'requests' | 'brands' | 'materials' | 'catalog-import' | 'presets' | 'users' | 'stats' | 'printers' | 'printer-requests' | 'communications' | 'database' | 'maintenance' | 'wiki' | 'calculator' | 'orca-schema';
+type AdminTab = 'requests' | 'brands' | 'materials' | 'filament-corrections' | 'catalog-import' | 'presets' | 'users' | 'stats' | 'printers' | 'printer-requests' | 'communications' | 'database' | 'maintenance' | 'wiki' | 'calculator' | 'orca-schema';
 
 export function AdminPanel() {
   const { t } = useTranslation();
@@ -81,6 +82,7 @@ export function AdminPanel() {
     { id: 'requests' as AdminTab, label: t('adminPanel.tabs.requests'), shortLabel: t('adminPanel.shortTabs.requests'), icon: FileText, count: null },
     { id: 'brands' as AdminTab, label: t('adminPanel.tabs.brands'), shortLabel: t('adminPanel.shortTabs.brands'), icon: Building2, count: null },
     { id: 'materials' as AdminTab, label: t('adminPanel.tabs.materials'), shortLabel: t('adminPanel.shortTabs.materials'), icon: Layers, count: pendingDuplicatesQuery.data?.pending_count || null },
+    { id: 'filament-corrections' as AdminTab, label: t('adminPanel.tabs.filamentCorrections'), shortLabel: t('adminPanel.shortTabs.filamentCorrections'), icon: ClipboardList, count: null },
     { id: 'catalog-import' as AdminTab, label: t('adminPanel.tabs.catalogImport'), shortLabel: t('adminPanel.shortTabs.catalogImport'), icon: FileSpreadsheet, count: null },
     { id: 'presets' as AdminTab, label: t('adminPanel.tabs.presets'), shortLabel: t('adminPanel.shortTabs.presets'), icon: CheckCircle, count: pendingPresetsQuery.data?.pending_count || null },
     { id: 'printers' as AdminTab, label: t('adminPanel.tabs.printers'), shortLabel: t('adminPanel.shortTabs.printers'), icon: Printer3DIcon, count: null },
@@ -189,6 +191,7 @@ export function AdminPanel() {
             {activeTab === 'requests' && <AdminBrandRequests />}
             {activeTab === 'brands' && <AdminBrands />}
             {activeTab === 'materials' && <AdminMaterials />}
+            {activeTab === 'filament-corrections' && <AdminFilamentCorrections />}
             {activeTab === 'catalog-import' && <AdminCatalogImport />}
             {activeTab === 'presets' && <AdminPresets />}
             {activeTab === 'printers' && <AdminPrinters />}

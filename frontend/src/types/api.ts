@@ -1515,6 +1515,35 @@ export interface CatalogCurationList {
   total: number;
 }
 
+export type FilamentCorrectionStatus = 'pending' | 'applied' | 'rejected';
+
+export interface FilamentCorrectionRequest {
+  id: number;
+  filament_id: number | null;
+  filament_name: string;
+  link: string | null;
+  request_message: string;
+  requester_name: string | null;
+  source_urls: string[];
+  created_at: string;
+  status: FilamentCorrectionStatus;
+  resolution_reason: string | null;
+}
+
+export interface FilamentCorrectionList {
+  items: FilamentCorrectionRequest[];
+  total: number;
+  offset: number;
+  size: number;
+}
+
+export interface FilamentCorrectionResolution {
+  action: 'apply' | 'reject';
+  color_hex?: string;
+  transparency?: boolean;
+  reason?: string;
+}
+
 export interface CatalogCurationPreview extends CatalogImportPreview {
   proposal_id: number;
   revision: number;

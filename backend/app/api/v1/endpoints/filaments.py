@@ -37,6 +37,7 @@ from app.db.session import get_db
 from app.models.brand import Brand
 from app.models.brand_territorial_grant import BrandTerritorialGrant, GrantStatus
 from app.models.filament import Filament, FilamentAvailability
+from app.models.filament_correction_request import FilamentCorrectionRequest
 from app.models.filament_country_cell import FilamentCountryCell
 from app.models.filament_line import FilamentLine
 from app.models.filament_review import FilamentReview
@@ -1434,6 +1435,7 @@ async def request_filament_common_edit(
     if not is_valid:
         raise HTTPException(status_code=400, detail=error_msg)
 
+    requester_name = current_user.full_name or current_user.username
     recipient_ids: set[int] = set()
     if is_brand_representative:
         if filament.contributed_by_organization_id is not None:
@@ -1457,6 +1459,29 @@ async def request_filament_common_edit(
 
     # Community suggestions go to moderators rather than directly to a brand team.
     if not recipient_ids:
+        from hashlib import sha256
+
+        source_urls = list(
+            dict.fromkeys(
+                candidate.rstrip(".,;:!?)]")
+                for candidate in re.findall(r"https?://[^\s<>]+", message)
+            )
+        )
+        db.add(
+            FilamentCorrectionRequest(
+                filament_id=filament.id,
+                filament_name=filament.name,
+                link=filament_public_path(filament, brand),
+                request_message=message,
+                requester_name=requester_name,
+                source_urls=source_urls,
+                dedupe_key=sha256(
+                    f"{filament.id}:{current_user.id}:{datetime.now(timezone.utc).isoformat()}".encode()
+                ).hexdigest(),
+                original_color_hex=filament.color_hex,
+                original_transparency=bool((filament.visual_settings or {}).get("transparency", False)),
+            )
+        )
         recipient_ids = set(
             await db.scalars(
                 select(User.id).where(
@@ -1467,7 +1492,6 @@ async def request_filament_common_edit(
             )
         )
 
-    requester_name = current_user.full_name or current_user.username
     for recipient_id in recipient_ids:
         db.add(
             Notification(
