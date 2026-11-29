@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { AxiosError } from 'axios';
 import { X, Send, Bug, Lightbulb, HelpCircle, MessageSquare, Loader2, Paperclip } from 'lucide-react';
 import { feedbackAPI } from '../api/client';
 import { translateApiError } from '../utils/translateApiError';
@@ -9,6 +10,7 @@ import { requestPluginDiagnosticLog } from '../utils/pluginBridge';
 import type { FeedbackType } from '../types/api';
 import { useAuth } from '../contexts/AuthContext';
 import { ModalOverlay } from './ModalOverlay';
+import { FeedbackImagePicker } from './FeedbackImagePicker';
 
 interface FeedbackModalProps {
   isOpen: boolean;
@@ -89,6 +91,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
   const [type, setType] = useState<FeedbackType>(initialType ?? 'bug');
   const [subject, setSubject] = useState(initialSubject ?? '');
   const [message, setMessage] = useState(initialMessage ?? '');
+  const [images, setImages] = useState<File[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
@@ -125,27 +128,31 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
     setIsSubmitting(true);
 
     try {
-      await feedbackAPI.create({
+      const payload = {
         type,
         subject: subject.trim(),
         message: message.trim(),
         email: null, // Email не нужен для авторизованных пользователей
         source: source ?? null,
         plugin_log: attachedPluginLog,
-      });
+      };
+      if (images.length) await feedbackAPI.createWithImages({ payload, images });
+      else await feedbackAPI.create(payload);
 
       setSuccess(true);
       // Очищаем форму
       setTimeout(() => {
         setSubject('');
         setMessage('');
+        setImages([]);
         setType('bug');
         setSuccess(false);
         onClose();
       }, 2000);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Feedback submission error:', err);
-      setError(translateApiError(t, err?.response?.data?.detail, t('feedback.sendError')));
+      const detail = (err as AxiosError<{ detail?: unknown }>).response?.data?.detail;
+      setError(translateApiError(t, detail, t('feedback.sendError')));
     } finally {
       setIsSubmitting(false);
     }
@@ -280,6 +287,8 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                     disabled={isSubmitting}
                   />
                 </div>
+
+                <FeedbackImagePicker files={images} onChange={setImages} disabled={isSubmitting} />
 
                 {attachPluginLog && (
                   <div className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-gray-300">

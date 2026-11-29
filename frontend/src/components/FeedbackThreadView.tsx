@@ -16,6 +16,7 @@ import type { AxiosError } from 'axios';
 
 import { feedbackAPI } from '../api/client';
 import { FeedbackImages } from './FeedbackImages';
+import { FeedbackImagePicker } from './FeedbackImagePicker';
 import { toast } from './Toast';
 import type { FeedbackStatus } from '../types/api';
 import { createIdempotencyKey } from '../utils/idempotencyKey';
@@ -42,6 +43,7 @@ export function FeedbackThreadView({ feedbackId, onClose, titleId }: FeedbackThr
   const queryClient = useQueryClient();
   const { t } = useTranslation();
   const [message, setMessage] = useState('');
+  const [images, setImages] = useState<File[]>([]);
   const [idempotencyKey, setIdempotencyKey] = useState(createIdempotencyKey);
   const messagesRef = useRef<HTMLDivElement>(null);
   const inDialog = Boolean(onClose);
@@ -56,8 +58,13 @@ export function FeedbackThreadView({ feedbackId, onClose, titleId }: FeedbackThr
   });
 
   const replyMutation = useMutation({
-    mutationFn: () =>
-      feedbackAPI.reply(feedbackId, {
+    mutationFn: () => images.length
+      ? feedbackAPI.replyWithImages(feedbackId, {
+        message: message.trim(),
+        idempotency_key: idempotencyKey,
+        images,
+      })
+      : feedbackAPI.reply(feedbackId, {
         message: message.trim(),
         idempotency_key: idempotencyKey,
       }),
@@ -65,6 +72,7 @@ export function FeedbackThreadView({ feedbackId, onClose, titleId }: FeedbackThr
       queryClient.setQueryData(['feedback-thread', feedbackId], updatedFeedback);
       queryClient.invalidateQueries({ queryKey: ['my-feedback'] });
       setMessage('');
+      setImages([]);
       setIdempotencyKey(createIdempotencyKey());
       toast.success(t('feedbackThread.replySent'));
     },
@@ -223,7 +231,7 @@ export function FeedbackThreadView({ feedbackId, onClose, titleId }: FeedbackThr
           <form
             onSubmit={(event) => {
               event.preventDefault();
-              if (message.trim()) {
+              if (message.trim() || images.length) {
                 replyMutation.mutate();
               }
             }}
@@ -248,13 +256,14 @@ export function FeedbackThreadView({ feedbackId, onClose, titleId }: FeedbackThr
               disabled={replyMutation.isPending}
               className="w-full resize-y rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:border-purple-300/40 focus:outline-none focus:ring-2 focus:ring-purple-400/25 disabled:opacity-60"
             />
+            <FeedbackImagePicker files={images} onChange={setImages} disabled={replyMutation.isPending} />
             <div className="flex items-center justify-between gap-4">
               <span className="text-xs text-slate-500">
                 {t('feedbackThread.characters', { count: message.length })}
               </span>
               <button
                 type="submit"
-                disabled={!message.trim() || replyMutation.isPending}
+                disabled={(!message.trim() && !images.length) || replyMutation.isPending}
                 className="inline-flex items-center gap-2 rounded-xl bg-purple-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-purple-950/30 transition-colors hover:bg-purple-500 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {replyMutation.isPending ? (

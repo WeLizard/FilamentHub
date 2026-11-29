@@ -9,12 +9,15 @@ from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse
+from pydantic import ValidationError
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
+from starlette.datastructures import FormData, UploadFile
+from starlette.formparsers import FormParser, MultiPartException, MultiPartParser
 
 from app.core.dependencies import (
     get_current_active_user,
@@ -34,6 +37,7 @@ from app.core.errors import (
     raise_error,
 )
 from app.core.field_encryption import decrypt_field, encrypt_field
+from app.core.limiter import limiter
 from app.core.utils import like_pattern
 from app.db.session import get_db
 from app.models.feedback import (
@@ -67,6 +71,10 @@ router = APIRouter(prefix="/feedback", tags=["feedback"])
 
 FEEDBACK_MAX_IMAGES = 4
 FEEDBACK_MAX_IMAGE_BYTES = 8 * 1024 * 1024
+FEEDBACK_MAX_BATCH_BYTES = 16 * 1024 * 1024
+FEEDBACK_MAX_USER_REQUEST_BYTES = FEEDBACK_MAX_BATCH_BYTES + 1024 * 1024
+FEEDBACK_MAX_ADMIN_REQUEST_BYTES = FEEDBACK_MAX_IMAGES * FEEDBACK_MAX_IMAGE_BYTES + 1024 * 1024
+FEEDBACK_MAX_FORM_PART_BYTES = 512 * 1024
 FEEDBACK_MESSAGE_MAX_LENGTH = 10_000
 _PUBLIC_ID_RE = re.compile(r"^[0-9a-f]{32}$")
 _CLOSED_STATUSES = (FeedbackStatus.RESOLVED, FeedbackStatus.CLOSED)
@@ -219,6 +227,87 @@ async def create_feedback(
     return FeedbackResponse.model_validate(feedback).model_copy(
         update={"user_username": current_user.username}
     )
+
+
+@router.post("/with-images", response_model=FeedbackDetailResponse, status_code=status.HTTP_201_CREATED)
+@limiter.limit("10/hour")
+async def create_feedback_with_images(
+    request: Request,
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> FeedbackDetailResponse:
+    """Create an authenticated feedback thread with up to four screenshots."""
+    form = await _parse_bounded_feedback_form(
+        request, max_request_bytes=FEEDBACK_MAX_USER_REQUEST_BYTES
+    )
+    try:
+        uploads = _feedback_form_uploads(form)
+        payload = form.get("payload")
+        if not isinstance(payload, str):
+            raise _reply_validation_error("payload", "Feedback payload is required")
+        if len(uploads) > FEEDBACK_MAX_IMAGES:
+            raise_error(
+                status.HTTP_400_BAD_REQUEST,
+                ERR_MAX_FILES_EXCEEDED,
+                {"max": FEEDBACK_MAX_IMAGES},
+            )
+        try:
+            feedback_data = FeedbackCreate.model_validate_json(payload)
+        except ValidationError as exc:
+            raise RequestValidationError(
+                [
+                    {**error, "loc": ("body", "payload", *error["loc"])}
+                    for error in exc.errors()
+                ]
+            ) from exc
+        if not feedback_data.message.strip() and not uploads:
+            raise _reply_validation_error("payload", "Message or image is required")
+
+        try:
+            feedback_type = FeedbackType(feedback_data.type)
+        except ValueError:
+            raise_error(status.HTTP_400_BAD_REQUEST, ERR_INVALID_FEEDBACK_TYPE)
+
+        normalized = await _normalize_feedback_images(uploads)
+        feedback = Feedback(
+            user_id=current_user.id,
+            type=feedback_type,
+            subject=feedback_data.subject,
+            message=feedback_data.message,
+            email=None,
+            status=FeedbackStatus.OPEN,
+            admin_unread_count=1,
+            source=feedback_data.source,
+            source_url=feedback_data.source_url,
+            source_id=feedback_data.source_id,
+        )
+        if feedback_data.plugin_log:
+            feedback.plugin_log = encrypt_field(feedback_data.plugin_log)
+            feedback.plugin_log_size = len(feedback_data.plugin_log.encode("utf-8"))
+
+        written: list[Path] = []
+        try:
+            db.add(feedback)
+            await db.flush()
+            attachments = _store_feedback_images(feedback.id, normalized, written)
+            message = FeedbackMessage(
+                feedback_id=feedback.id,
+                author_user_id=current_user.id,
+                author_type="user",
+                message=feedback_data.message,
+                attachments=attachments,
+            )
+            db.add(message)
+            await db.commit()
+        except BaseException:
+            await db.rollback()
+            _unlink_quietly(written)
+            raise
+
+        feedback = await _load_feedback_thread(db, feedback.id)
+        return _feedback_detail_response(feedback)
+    finally:
+        await form.close()
 
 
 @router.get("/", response_model=FeedbackListResponse)
@@ -386,6 +475,19 @@ async def _find_admin_reply(
     return result.scalar_one_or_none()
 
 
+async def _find_user_reply(
+    db: AsyncSession, feedback_id: int, user_id: int, reply_key: str
+) -> FeedbackMessage | None:
+    result = await db.execute(
+        select(FeedbackMessage).where(
+            FeedbackMessage.feedback_id == feedback_id,
+            FeedbackMessage.author_user_id == user_id,
+            FeedbackMessage.idempotency_key == reply_key,
+        )
+    )
+    return result.scalar_one_or_none()
+
+
 async def _apply_admin_reply(
     db: AsyncSession,
     feedback: Feedback,
@@ -443,6 +545,164 @@ def _unlink_quietly(paths: list[Path]) -> None:
             logger.warning("Failed to remove feedback attachment %s", path.name, exc_info=True)
 
 
+async def _normalize_feedback_images(
+    uploads: list[UploadFile],
+    *,
+    max_batch_bytes: int = FEEDBACK_MAX_BATCH_BYTES,
+) -> list[tuple[bytes, int, int]]:
+    """Read a bounded batch, close uploads and normalize off the event loop."""
+    sources: list[tuple[bytes, str]] = []
+    total_bytes = 0
+    try:
+        for upload in uploads:
+            file_ext = Path(upload.filename or "").suffix.lower()
+            if file_ext not in WIKI_IMAGE_ALLOWED_EXTENSIONS:
+                raise_error(
+                    status.HTTP_400_BAD_REQUEST,
+                    ERR_FILE_EXT_NOT_ALLOWED,
+                    {"ext": file_ext, "allowed": ", ".join(sorted(WIKI_IMAGE_ALLOWED_EXTENSIONS))},
+                )
+            content = await upload.read(FEEDBACK_MAX_IMAGE_BYTES + 1)
+            if len(content) > FEEDBACK_MAX_IMAGE_BYTES:
+                limit_mb = f"{FEEDBACK_MAX_IMAGE_BYTES / (1024 * 1024):.0f}"
+                raise_error(
+                    status.HTTP_400_BAD_REQUEST,
+                    ERR_FILE_SIZE_EXCEEDED,
+                    {"size_mb": f">{limit_mb}", "max_mb": limit_mb},
+                )
+            total_bytes += len(content)
+            if total_bytes > max_batch_bytes:
+                limit_mb = f"{max_batch_bytes / (1024 * 1024):.0f}"
+                raise_error(
+                    status.HTTP_400_BAD_REQUEST,
+                    ERR_FILE_SIZE_EXCEEDED,
+                    {"size_mb": f">{limit_mb}", "max_mb": limit_mb},
+                )
+            sources.append((content, file_ext))
+    finally:
+        for upload in uploads:
+            await upload.close()
+
+    normalized = []
+    for content, file_ext in sources:
+        normalized.append(
+            await asyncio.to_thread(normalize_wiki_image_upload, content, file_ext)
+        )
+    return normalized
+
+
+async def _close_feedback_uploads(uploads: list[UploadFile]) -> None:
+    for upload in uploads:
+        await upload.close()
+
+
+def _feedback_form_uploads(form: FormData) -> list[UploadFile]:
+    values = form.getlist("images")
+    if any(not isinstance(value, UploadFile) for value in values):
+        raise _reply_validation_error("images", "Images must be uploaded files")
+    return values
+
+
+async def _parse_bounded_feedback_form(
+    request: Request, *, max_request_bytes: int
+) -> FormData:
+    """Parse multipart only after auth and reject oversized bodies while streaming."""
+    content_type = request.headers.get("content-type", "").lower()
+    is_multipart = content_type.startswith("multipart/form-data")
+    is_urlencoded = content_type.startswith("application/x-www-form-urlencoded")
+    if not is_multipart and not is_urlencoded:
+        raise _reply_validation_error("body", "Expected multipart form data")
+    if is_urlencoded:
+        max_request_bytes = min(max_request_bytes, FEEDBACK_MAX_FORM_PART_BYTES)
+
+    content_length = request.headers.get("content-length")
+    if content_length and content_length.isdecimal() and int(content_length) > max_request_bytes:
+        limit_mb = f"{max_request_bytes / (1024 * 1024):.0f}"
+        raise_error(
+            status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            ERR_FILE_SIZE_EXCEEDED,
+            {"size_mb": f">{limit_mb}", "max_mb": limit_mb},
+        )
+
+    received_bytes = 0
+    too_large = False
+
+    async def bounded_stream():
+        nonlocal received_bytes, too_large
+        async for chunk in request.stream():
+            received_bytes += len(chunk)
+            if received_bytes > max_request_bytes:
+                too_large = True
+                raise MultiPartException("Feedback request exceeds the size limit")
+            yield chunk
+
+    try:
+        if is_multipart:
+            parser = MultiPartParser(
+                request.headers,
+                bounded_stream(),
+                max_files=FEEDBACK_MAX_IMAGES,
+                max_fields=3,
+                max_part_size=FEEDBACK_MAX_FORM_PART_BYTES,
+            )
+            return await parser.parse()
+        form = await FormParser(request.headers, bounded_stream()).parse()
+        if len(form) > 3:
+            await form.close()
+            raise _reply_validation_error("body", "Too many form fields")
+        return form
+    except MultiPartException as exc:
+        if exc.message.startswith("Too many files"):
+            raise_error(
+                status.HTTP_400_BAD_REQUEST,
+                ERR_MAX_FILES_EXCEEDED,
+                {"max": FEEDBACK_MAX_IMAGES},
+            )
+        if too_large:
+            limit_mb = f"{max_request_bytes / (1024 * 1024):.0f}"
+            raise_error(
+                status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                ERR_FILE_SIZE_EXCEEDED,
+                {"size_mb": f">{limit_mb}", "max_mb": limit_mb},
+            )
+        raise _reply_validation_error("body", "Invalid multipart form") from exc
+
+
+def _store_feedback_images(
+    feedback_id: int,
+    normalized: list[tuple[bytes, int, int]],
+    written: list[Path],
+) -> list[FeedbackMessageAttachment]:
+    attachments = []
+    for content, width, height in normalized:
+        public_id = uuid.uuid4().hex
+        storage_path = f"feedback_media/{public_id[:2]}/{public_id}.webp"
+        path = feedback_media_path(storage_path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            with path.open("xb") as output:
+                output.write(content)
+        except OSError:
+            logger.warning(
+                "Failed to store feedback attachment feedback_id=%s",
+                feedback_id,
+                exc_info=True,
+            )
+            raise_error(status.HTTP_500_INTERNAL_SERVER_ERROR, ERR_FILE_SAVE_FAILED)
+        written.append(path)
+        attachments.append(
+            FeedbackMessageAttachment(
+                public_id=public_id,
+                storage_path=storage_path,
+                mime_type="image/webp",
+                width=width,
+                height=height,
+                size_bytes=len(content),
+            )
+        )
+    return attachments
+
+
 def _reply_validation_error(field: str, message: str) -> RequestValidationError:
     return RequestValidationError(
         [{"type": "value_error", "loc": ("body", field), "msg": message, "input": None}]
@@ -481,97 +741,62 @@ async def update_feedback(
 
 
 @router.post("/{feedback_id}/admin-reply", response_model=FeedbackDetailResponse)
+@limiter.limit("10/hour")
 async def admin_reply_with_images(
     feedback_id: int,
+    request: Request,
     admin: Annotated[User, Depends(get_current_admin_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
-    idempotency_key: Annotated[UUID, Form()],
-    message: Annotated[str, Form()] = "",
-    images: Annotated[list[UploadFile] | None, File()] = None,
 ) -> FeedbackDetailResponse:
     """Reply to a thread with text and/or up to four images (admin only)."""
-    uploads = images or []
-    text = message.strip()
-    if len(text) > FEEDBACK_MESSAGE_MAX_LENGTH:
-        raise _reply_validation_error("message", "Message is too long")
-    if not text and not uploads:
-        raise _reply_validation_error("message", "Message or image is required")
-    if len(uploads) > FEEDBACK_MAX_IMAGES:
-        raise_error(
-            status.HTTP_400_BAD_REQUEST,
-            ERR_MAX_FILES_EXCEEDED,
-            {"max": FEEDBACK_MAX_IMAGES},
-        )
-
-    exists = await db.scalar(select(Feedback.id).where(Feedback.id == feedback_id))
-    if exists is None:
-        raise_error(status.HTTP_404_NOT_FOUND, ERR_FEEDBACK_NOT_FOUND)
-
-    normalized: list[tuple[bytes, int, int]] = []
-    for upload in uploads:
-        file_ext = Path(upload.filename or "").suffix.lower()
-        if file_ext not in WIKI_IMAGE_ALLOWED_EXTENSIONS:
-            raise_error(
-                status.HTTP_400_BAD_REQUEST,
-                ERR_FILE_EXT_NOT_ALLOWED,
-                {"ext": file_ext, "allowed": ", ".join(sorted(WIKI_IMAGE_ALLOWED_EXTENSIONS))},
-            )
-        try:
-            content = await upload.read(FEEDBACK_MAX_IMAGE_BYTES + 1)
-        finally:
-            await upload.close()
-        if len(content) > FEEDBACK_MAX_IMAGE_BYTES:
-            limit_mb = f"{FEEDBACK_MAX_IMAGE_BYTES / (1024 * 1024):.0f}"
-            raise_error(
-                status.HTTP_400_BAD_REQUEST,
-                ERR_FILE_SIZE_EXCEEDED,
-                {"size_mb": f">{limit_mb}", "max_mb": limit_mb},
-            )
-        normalized.append(await asyncio.to_thread(normalize_wiki_image_upload, content, file_ext))
-
-    reply_key = str(idempotency_key)
-    feedback = await _load_feedback_thread(db, feedback_id, for_update=True)
-    if await _find_admin_reply(db, feedback.id, admin.id, reply_key):
-        return _feedback_detail_response(feedback)
-
-    written: list[Path] = []
-    attachments: list[FeedbackMessageAttachment] = []
+    form = await _parse_bounded_feedback_form(
+        request, max_request_bytes=FEEDBACK_MAX_ADMIN_REQUEST_BYTES
+    )
     try:
-        for data, width, height in normalized:
-            public_id = uuid.uuid4().hex
-            storage_path = f"feedback_media/{public_id[:2]}/{public_id}.webp"
-            path = feedback_media_path(storage_path)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            try:
-                with path.open("xb") as output:
-                    output.write(data)
-            except OSError:
-                logger.warning(
-                    "Failed to store feedback attachment feedback_id=%s",
-                    feedback.id,
-                    exc_info=True,
-                )
-                raise_error(status.HTTP_500_INTERNAL_SERVER_ERROR, ERR_FILE_SAVE_FAILED)
-            written.append(path)
-            attachments.append(
-                FeedbackMessageAttachment(
-                    public_id=public_id,
-                    storage_path=storage_path,
-                    mime_type="image/webp",
-                    width=width,
-                    height=height,
-                    size_bytes=len(data),
-                )
+        uploads = _feedback_form_uploads(form)
+        raw_message = form.get("message", "")
+        raw_key = form.get("idempotency_key")
+        if not isinstance(raw_message, str):
+            raise _reply_validation_error("message", "Message must be text")
+        if not isinstance(raw_key, str):
+            raise _reply_validation_error("idempotency_key", "Idempotency key is required")
+        try:
+            reply_key = str(UUID(raw_key))
+        except ValueError as exc:
+            raise _reply_validation_error("idempotency_key", "Invalid idempotency key") from exc
+        text = raw_message.strip()
+        if len(text) > FEEDBACK_MESSAGE_MAX_LENGTH:
+            raise _reply_validation_error("message", "Message is too long")
+        if not text and not uploads:
+            raise _reply_validation_error("message", "Message or image is required")
+        if len(uploads) > FEEDBACK_MAX_IMAGES:
+            raise_error(
+                status.HTTP_400_BAD_REQUEST,
+                ERR_MAX_FILES_EXCEEDED,
+                {"max": FEEDBACK_MAX_IMAGES},
             )
-        await _apply_admin_reply(db, feedback, admin, text, reply_key, attachments)
-        await db.commit()
-    except BaseException:
-        await db.rollback()
-        _unlink_quietly(written)
-        raise
 
-    feedback = await _load_feedback_thread(db, feedback.id)
-    return _feedback_detail_response(feedback)
+        feedback = await _load_feedback_thread(db, feedback_id, for_update=True)
+        if await _find_admin_reply(db, feedback.id, admin.id, reply_key):
+            return _feedback_detail_response(feedback)
+
+        normalized = await _normalize_feedback_images(
+            uploads, max_batch_bytes=FEEDBACK_MAX_IMAGES * FEEDBACK_MAX_IMAGE_BYTES
+        )
+        written: list[Path] = []
+        try:
+            attachments = _store_feedback_images(feedback.id, normalized, written)
+            await _apply_admin_reply(db, feedback, admin, text, reply_key, attachments)
+            await db.commit()
+        except BaseException:
+            await db.rollback()
+            _unlink_quietly(written)
+            raise
+
+        feedback = await _load_feedback_thread(db, feedback.id)
+        return _feedback_detail_response(feedback)
+    finally:
+        await form.close()
 
 
 @router.get("/{feedback_id}/attachments/{public_id}.webp", response_class=FileResponse)
@@ -656,6 +881,79 @@ async def add_feedback_message(
     feedback = await _load_feedback_thread(db, feedback.id)
 
     return _feedback_detail_response(feedback)
+
+
+@router.post("/{feedback_id}/messages-with-images", response_model=FeedbackDetailResponse)
+@limiter.limit("10/hour")
+async def add_feedback_message_with_images(
+    feedback_id: int,
+    request: Request,
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> FeedbackDetailResponse:
+    """Add an owner reply with text and/or up to four screenshots."""
+    form = await _parse_bounded_feedback_form(
+        request, max_request_bytes=FEEDBACK_MAX_USER_REQUEST_BYTES
+    )
+    try:
+        uploads = _feedback_form_uploads(form)
+        raw_message = form.get("message", "")
+        raw_key = form.get("idempotency_key")
+        if not isinstance(raw_message, str):
+            raise _reply_validation_error("message", "Message must be text")
+        if not isinstance(raw_key, str):
+            raise _reply_validation_error("idempotency_key", "Idempotency key is required")
+        try:
+            reply_key = str(UUID(raw_key))
+        except ValueError as exc:
+            raise _reply_validation_error("idempotency_key", "Invalid idempotency key") from exc
+
+        text = raw_message.strip()
+        if len(text) > FEEDBACK_MESSAGE_MAX_LENGTH:
+            raise _reply_validation_error("message", "Message is too long")
+        if not text and not uploads:
+            raise _reply_validation_error("message", "Message or image is required")
+        if len(uploads) > FEEDBACK_MAX_IMAGES:
+            raise_error(
+                status.HTTP_400_BAD_REQUEST,
+                ERR_MAX_FILES_EXCEEDED,
+                {"max": FEEDBACK_MAX_IMAGES},
+            )
+
+        feedback = await _load_feedback_thread(db, feedback_id, for_update=True)
+        if feedback.user_id != current_user.id:
+            raise_error(status.HTTP_404_NOT_FOUND, ERR_FEEDBACK_NOT_FOUND)
+        if await _find_user_reply(db, feedback.id, current_user.id, reply_key):
+            return _feedback_detail_response(feedback)
+        if feedback.status in {FeedbackStatus.RESOLVED, FeedbackStatus.CLOSED}:
+            raise_error(status.HTTP_409_CONFLICT, ERR_FEEDBACK_THREAD_CLOSED)
+
+        normalized = await _normalize_feedback_images(uploads)
+        written: list[Path] = []
+        try:
+            attachments = _store_feedback_images(feedback.id, normalized, written)
+            feedback.messages.append(
+                FeedbackMessage(
+                    author_user_id=current_user.id,
+                    author_type="user",
+                    message=text,
+                    idempotency_key=reply_key,
+                    attachments=attachments,
+                )
+            )
+            feedback.admin_unread_count += 1
+            feedback.status = FeedbackStatus.OPEN
+            feedback.updated_at = datetime.now(timezone.utc)
+            await db.commit()
+        except BaseException:
+            await db.rollback()
+            _unlink_quietly(written)
+            raise
+
+        feedback = await _load_feedback_thread(db, feedback.id)
+        return _feedback_detail_response(feedback)
+    finally:
+        await form.close()
 
 
 @router.delete("/{feedback_id}", status_code=status.HTTP_200_OK)

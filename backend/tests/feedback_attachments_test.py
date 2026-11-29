@@ -1,5 +1,6 @@
 """Image attachments on admin feedback replies."""
 
+import json
 from io import BytesIO
 from uuid import uuid4
 
@@ -11,9 +12,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.applications import Starlette
 from starlette.testclient import TestClient
 
+from app.core.field_encryption import decrypt_field
 from app.core.security import create_access_token
 from app.main import PublicStaticFiles
-from app.models.feedback import FeedbackMessage, FeedbackMessageAttachment
+from app.models.feedback import Feedback, FeedbackMessage, FeedbackMessageAttachment
 from app.models.notification import Notification
 from app.models.user import User, UserRole
 from app.services.account_deletion import delete_user_account
@@ -59,6 +61,30 @@ def _reply(client: AsyncClient, admin: User, feedback_id: int, files, *, key=Non
         headers=_headers(admin),
         data={"message": text, "idempotency_key": key or str(uuid4())},
         files=[("images", (name, data, "image/png")) for name, data in files],
+    )
+
+
+def _owner_reply(client: AsyncClient, user: User, feedback_id: int, files, *, key, text="More details"):
+    return client.post(
+        f"/api/v1/feedback/{feedback_id}/messages-with-images",
+        headers=_headers(user),
+        data={"message": text, "idempotency_key": key},
+        files=[("images", (name, data, "image/png")) for name, data in files],
+    )
+
+
+def _new_feedback(client: AsyncClient, user: User, images, *, payload=None):
+    request_payload = payload or {
+        "type": "bug",
+        "subject": "Screenshot report",
+        "message": "The failure is visible here.",
+        "plugin_log": "important plugin log",
+    }
+    return client.post(
+        "/api/v1/feedback/with-images",
+        headers=_headers(user),
+        data={"payload": json.dumps(request_payload)},
+        files=[("images", (name, data, "image/png")) for name, data in images],
     )
 
 
@@ -110,6 +136,113 @@ async def test_attachment_is_visible_only_to_thread_owner_and_admin(
     other_thread = await _thread(client, stranger)
     cross = f"/api/v1/feedback/{other_thread}/attachments/{attachment['public_id']}.webp"
     assert (await client.get(cross, headers=_headers(stranger))).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_first_feedback_accepts_images_and_keeps_plugin_log_encrypted(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    auth_user: User,
+    admin_user: User,
+    upload_root,
+) -> None:
+    response = await _new_feedback(client, auth_user, [("screen.png", _png())])
+
+    assert response.status_code == 201, response.text
+    feedback_id = response.json()["id"]
+    attachment = response.json()["messages"][0]["attachments"][0]
+    assert (attachment["width"], attachment["height"]) == (40, 30)
+    assert (await client.get(attachment["url"], headers=_headers(auth_user))).status_code == 200
+    assert (await client.get(attachment["url"], headers=_headers(admin_user))).status_code == 200
+    stored_plugin_log = await db_session.scalar(
+        select(Feedback.plugin_log).where(Feedback.id == feedback_id)
+    )
+    assert stored_plugin_log != "important plugin log"
+    assert decrypt_field(stored_plugin_log) == "important plugin log"
+    assert len(_stored_files(upload_root)) == 1
+
+
+@pytest.mark.asyncio
+async def test_owner_reply_images_enforce_owner_and_check_idempotency_before_decode(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    auth_user: User,
+    upload_root,
+    monkeypatch,
+) -> None:
+    feedback_id = await _thread(client, auth_user)
+    key = str(uuid4())
+    first = await _owner_reply(
+        client, auth_user, feedback_id, [("screen.png", _png())], key=key
+    )
+    assert first.status_code == 200, first.text
+    assert len(first.json()["messages"][-1]["attachments"]) == 1
+
+    def fail_decode(*_args, **_kwargs):
+        raise AssertionError("idempotent retries must return before image decoding")
+
+    monkeypatch.setattr(
+        "app.api.v1.endpoints.feedback.normalize_wiki_image_upload", fail_decode
+    )
+    retry = await _owner_reply(
+        client, auth_user, feedback_id, [("broken.png", b"not an image")], key=key
+    )
+    assert retry.status_code == 200, retry.text
+    assert len(retry.json()["messages"]) == 2
+    assert len(_stored_files(upload_root)) == 1
+
+    stranger = await _other_user(db_session)
+    denied = await _owner_reply(
+        client, stranger, feedback_id, [("broken.png", b"not an image")], key=str(uuid4())
+    )
+    assert denied.status_code == 404
+    assert len(_stored_files(upload_root)) == 1
+
+
+@pytest.mark.asyncio
+async def test_image_routes_reject_anonymous_upload_before_decoding(
+    client: AsyncClient,
+    auth_user: User,
+    upload_root,
+    monkeypatch,
+) -> None:
+    def fail_decode(*_args, **_kwargs):
+        raise AssertionError("anonymous uploads must be rejected before image decoding")
+
+    monkeypatch.setattr(
+        "app.api.v1.endpoints.feedback.normalize_wiki_image_upload", fail_decode
+    )
+    response = await client.post(
+        "/api/v1/feedback/with-images",
+        data={"payload": json.dumps({"type": "bug", "subject": "x", "message": "x"})},
+        files=[("images", ("screen.png", _png(), "image/png"))],
+    )
+    assert response.status_code == 401
+    assert _stored_files(upload_root) == []
+
+
+@pytest.mark.asyncio
+async def test_first_feedback_rejects_over_budget_body_before_decoding(
+    client: AsyncClient,
+    auth_user: User,
+    upload_root,
+    monkeypatch,
+) -> None:
+    def fail_decode(*_args, **_kwargs):
+        raise AssertionError("oversized requests must be rejected before image decoding")
+
+    monkeypatch.setattr(
+        "app.api.v1.endpoints.feedback.normalize_wiki_image_upload", fail_decode
+    )
+    oversized_files = [
+        (f"screen-{index}.png", b"x" * (6 * 1024 * 1024)) for index in range(3)
+    ]
+
+    response = await _new_feedback(client, auth_user, oversized_files)
+
+    assert response.status_code == 413
+    assert response.json()["detail"]["code"] == "ERR_FILE_SIZE_EXCEEDED"
+    assert _stored_files(upload_root) == []
 
 
 def test_feedback_media_is_not_served_by_the_public_uploads_mount(tmp_path) -> None:

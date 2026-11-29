@@ -35,6 +35,12 @@ import { translateApiError } from '../../utils/translateApiError';
 import { createIdempotencyKey } from '../../utils/idempotencyKey';
 import { formatMediumDateTime } from '../../utils/formatDate';
 import { useDebounce } from '../../hooks/useDebounce';
+import {
+  FEEDBACK_IMAGE_ACCEPT,
+  FeedbackImagePreview,
+  MAX_FEEDBACK_IMAGE_BYTES,
+  MAX_FEEDBACK_IMAGES,
+} from '../FeedbackImagePicker';
 
 const RESPONSE_EMOJIS = [
   '😀', '😄', '🙂', '😊', '😉', '🤔',
@@ -43,14 +49,6 @@ const RESPONSE_EMOJIS = [
 ] as const;
 
 const PAGE_SIZE = 30;
-const MAX_REPLY_IMAGES = 4;
-const MAX_REPLY_IMAGE_BYTES = 8 * 1024 * 1024;
-const REPLY_IMAGE_TYPES = {
-  'image/png': ['.png'],
-  'image/jpeg': ['.jpg', '.jpeg'],
-  'image/webp': ['.webp'],
-};
-
 const STATUS_STYLES: Record<FeedbackStatus, { dot: string; text: string }> = {
   open: { dot: 'bg-amber-400', text: 'text-amber-300' },
   in_progress: { dot: 'bg-sky-400', text: 'text-sky-300' },
@@ -93,31 +91,6 @@ function feedbackLanguage(feedback: Feedback): string | null {
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
-}
-
-function ReplyImageChip({ file, onRemove }: { file: File; onRemove: () => void }) {
-  const { t } = useTranslation();
-  const [preview, setPreview] = useState<string | null>(null);
-
-  useEffect(() => {
-    const url = URL.createObjectURL(file);
-    setPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
-
-  return (
-    <div className="group relative h-16 w-16 shrink-0 overflow-hidden rounded-lg border border-white/15 bg-black/30">
-      {preview && <img src={preview} alt="" className="h-full w-full object-cover" />}
-      <button
-        type="button"
-        onClick={onRemove}
-        aria-label={t('adminFeedback.removeImage', { name: file.name })}
-        className="absolute right-0.5 top-0.5 grid h-5 w-5 place-items-center rounded-full bg-black/70 text-gray-200 transition hover:bg-red-500 hover:text-white"
-      >
-        <X className="h-3 w-3" />
-      </button>
-    </div>
-  );
 }
 
 export function AdminFeedback() {
@@ -287,16 +260,16 @@ export function AdminFeedback() {
   const addReplyImages = useCallback((files: File[]) => {
     setReplyImages((current) => {
       const next = [...current, ...files];
-      if (next.length > MAX_REPLY_IMAGES) {
-        toast.warning(t('adminFeedback.imagesLimit', { count: MAX_REPLY_IMAGES }));
+      if (next.length > MAX_FEEDBACK_IMAGES) {
+        toast.warning(t('adminFeedback.imagesLimit', { count: MAX_FEEDBACK_IMAGES }));
       }
-      return next.slice(0, MAX_REPLY_IMAGES);
+      return next.slice(0, MAX_FEEDBACK_IMAGES);
     });
   }, [t]);
 
   const { getRootProps, getInputProps, isDragActive, open: openImagePicker } = useDropzone({
-    accept: REPLY_IMAGE_TYPES,
-    maxSize: MAX_REPLY_IMAGE_BYTES,
+    accept: FEEDBACK_IMAGE_ACCEPT,
+    maxSize: MAX_FEEDBACK_IMAGE_BYTES,
     multiple: true,
     noClick: true,
     noKeyboard: true,
@@ -689,7 +662,7 @@ export function AdminFeedback() {
               if (!files.length) return;
               event.preventDefault();
               const images = files.filter(
-                (file) => file.type in REPLY_IMAGE_TYPES && file.size <= MAX_REPLY_IMAGE_BYTES,
+                (file) => file.type in FEEDBACK_IMAGE_ACCEPT && file.size <= MAX_FEEDBACK_IMAGE_BYTES,
               );
               if (images.length < files.length) setReplyImageError(t('adminFeedback.imageRejected'));
               if (images.length) addReplyImages(images);
@@ -714,9 +687,10 @@ export function AdminFeedback() {
           {replyImages.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-2">
               {replyImages.map((file, index) => (
-                <ReplyImageChip
+                <FeedbackImagePreview
                   key={`${file.name}-${file.lastModified}-${index}`}
                   file={file}
+                  removeLabel={t('adminFeedback.removeImage', { name: file.name })}
                   onRemove={() => setReplyImages((current) => current.filter((item) => item !== file))}
                 />
               ))}
@@ -726,13 +700,13 @@ export function AdminFeedback() {
             <button
               type="button"
               onClick={openImagePicker}
-              disabled={replyImages.length >= MAX_REPLY_IMAGES}
+              disabled={replyImages.length >= MAX_FEEDBACK_IMAGES}
               title={t('adminFeedback.attachHint')}
               className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-gray-300 transition hover:bg-white/10 hover:text-white disabled:opacity-40"
             >
               <ImagePlus className="h-4 w-4" />
               {t('adminFeedback.attachImages')}
-              {replyImages.length > 0 && <span className="text-gray-500">{replyImages.length}/{MAX_REPLY_IMAGES}</span>}
+              {replyImages.length > 0 && <span className="text-gray-500">{replyImages.length}/{MAX_FEEDBACK_IMAGES}</span>}
             </button>
             <div ref={emojiPickerRef} className="relative">
               <button

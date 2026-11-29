@@ -3501,6 +3501,28 @@ export const feedbackAPI = {
     return response.data;
   },
 
+  createWithImages: async (data: {
+    payload: {
+      type: FeedbackType;
+      subject: string;
+      message: string;
+      email?: string | null;
+      source?: string | null;
+      source_url?: string | null;
+      source_id?: number | null;
+      plugin_log?: string | null;
+    };
+    images: File[];
+  }): Promise<FeedbackDetail> => {
+    const form = new FormData();
+    form.append('payload', JSON.stringify(data.payload));
+    data.images.forEach((image) => form.append('images', image, image.name));
+    const response = await api.post<FeedbackDetail>('/feedback/with-images', form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return response.data;
+  },
+
   // Получить список своей обратной связи
   listMy: async (params?: { page?: number; size?: number }): Promise<FeedbackListResponse> => {
     const response = await api.get<FeedbackListResponse>('/feedback/my/list', { params });
@@ -3517,6 +3539,22 @@ export const feedbackAPI = {
     data: { message: string; idempotency_key: string },
   ): Promise<FeedbackDetail> => {
     const response = await api.post<FeedbackDetail>(`/feedback/${feedbackId}/messages`, data);
+    return response.data;
+  },
+
+  replyWithImages: async (
+    feedbackId: number,
+    data: { message: string; idempotency_key: string; images: File[] },
+  ): Promise<FeedbackDetail> => {
+    const form = new FormData();
+    form.append('message', data.message);
+    form.append('idempotency_key', data.idempotency_key);
+    data.images.forEach((image) => form.append('images', image, image.name));
+    const response = await api.post<FeedbackDetail>(
+      `/feedback/${feedbackId}/messages-with-images`,
+      form,
+      { headers: { 'Content-Type': 'multipart/form-data' } },
+    );
     return response.data;
   },
 
