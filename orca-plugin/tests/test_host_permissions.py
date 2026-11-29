@@ -287,6 +287,18 @@ def test_open_in_system_browser_uses_startfile_on_windows(plugin_module, monkeyp
     assert started == ["https://filamenthub.ru/x"]
 
 
+def test_open_site_path_follows_the_server_setting_without_reload(plugin_module, monkeypatch):
+    opened = []
+    monkeypatch.setattr(plugin_module, "open_in_system_browser", lambda url: opened.append(url) or True)
+    monkeypatch.setattr(plugin_module, "DEV_CONTOUR", False)
+    monkeypatch.setattr(plugin_module, "SITE_URL_ENV_OVERRIDE", "")
+    monkeypatch.setattr(plugin_module, "SITE_URL", plugin_module.PROD_SITE_URL)
+    monkeypatch.setitem(plugin_module._PLUGIN_SETTINGS, "server", "club")
+
+    assert plugin_module.open_site_path("/") is True
+    assert opened == ["https://filamenthub.club/"]
+
+
 def test_heavy_modules_are_not_loaded_by_the_plugin_import():
     source = open(
         os.path.join(os.path.dirname(__file__), "..", "filamenthub_plugin.py"),

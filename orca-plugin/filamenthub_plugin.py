@@ -7,7 +7,7 @@
 # name = "FilamentHub"
 # description = "Browse and sync community-rated filament profiles from FilamentHub, with spool inventory and print-cost tools."
 # author = "FilamentHub"
-# version = "0.3.1"
+# version = "0.3.2"
 #
 # # Informational metadata; runtime grants are declared with
 # # orca.request_permissions() during capability registration.
@@ -690,7 +690,7 @@ def push_native_notification(level_name, text, hyper_text=None, on_click=None):
 # --------------------------------------------------------------------------- #
 # Configuration
 # --------------------------------------------------------------------------- #
-PLUGIN_VERSION = "0.3.1"
+PLUGIN_VERSION = "0.3.2"
 PLUGIN_CAPABILITIES = (
     "printer-bundle-install",
     "printer-bundle-result-v1",
@@ -1029,7 +1029,12 @@ def open_site_path(path):
     """
     if not isinstance(path, str) or not path.startswith("/") or path.startswith("//"):
         return False
-    return open_in_system_browser(SITE_URL + path)
+    # The domain setting can change while the plugin stays loaded, so the origin
+    # is resolved per call instead of using the origin frozen at load time.
+    origin = SITE_URL
+    if not DEV_CONTOUR and not SITE_URL_ENV_OVERRIDE:
+        origin = PROD_SITE_URLS.get(plugin_setting("server"), SITE_URL)
+    return open_in_system_browser(origin + path)
 
 
 def _valid_external_browser_url(url):

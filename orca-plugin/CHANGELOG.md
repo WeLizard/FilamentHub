@@ -2,6 +2,9 @@
 
 Newest first. The numbered entry matching the plugin version is used for release notes.
 
+## 0.3.2
+- The "Open site" button opens the domain selected in plugin settings right away. Switching between filamenthub.ru and filamenthub.club no longer needs an OrcaSlicer restart.
+
 ## 0.3.1
 - Reconnect an existing printer connection with a recovery code from FilamentHub. Recovery uses the same printer and reporting history. This action requires the matching website update.
 - Bambu setup collects status across MQTT messages and resumes monitoring when the stream stops delivering printer status.
