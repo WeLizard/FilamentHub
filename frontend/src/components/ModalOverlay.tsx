@@ -6,6 +6,7 @@ import {
   type RefObject,
   useCallback,
   useContext,
+  useId,
   useLayoutEffect,
   useRef,
 } from 'react';
@@ -374,7 +375,7 @@ interface ModalOverlayProps {
   initialFocusRef?: RefObject<HTMLElement | null>;
   /** Keep the current step mounted while a local credential dialog owns input. */
   suspended?: boolean;
-  /** Accessible name for the dialog region; prefer dialogLabelledBy when a visible title exists. */
+  /** Accessible name for the dialog region; without it the first visible heading names it. */
   dialogLabel?: string;
   /** Id of the visible heading that names the dialog region. */
   dialogLabelledBy?: string;
@@ -397,6 +398,7 @@ export const ModalOverlay: React.FC<ModalOverlayProps> = ({
   );
   const overlayRef = useRef<HTMLDivElement>(null);
   const scopeRef = useRef<HTMLDivElement>(null);
+  const generatedRegionId = useId();
   const recordRef = useRef<OverlayRecord | null>(null);
   if (recordRef.current === null) {
     recordRef.current = {
@@ -456,22 +458,39 @@ export const ModalOverlay: React.FC<ModalOverlayProps> = ({
     if (!suspended && activeOverlay() === record) focusOverlay(record, true);
   }, [record, suspended]);
 
-  // Most panels declare their own `role="dialog"`; claiming the region here too would nest
-  // two dialogs around the same content, so the scope only speaks for panels that stay silent.
+  // Panels that declare their own `role="dialog"` keep it: a second region around the same
+  // content would nest. A silent panel gets a region only when it can be named, because an
+  // unlabelled dialog is a violation rather than an improvement. Derived from the rendered
+  // children so a title that appears with loaded data still names the region.
   useLayoutEffect(() => {
     const scope = scopeRef.current;
-    if (!scope || scope.querySelector('[role="dialog"]')) return;
+    if (!scope) return;
+    const clearRegion = () => {
+      scope.removeAttribute('role');
+      scope.removeAttribute('aria-labelledby');
+      scope.removeAttribute('aria-label');
+      scope.removeAttribute('aria-modal');
+    };
+    if (scope.querySelector('[role="dialog"]')) {
+      clearRegion();
+      return;
+    }
+    const heading = scope.querySelector<HTMLElement>('h1,h2,h3,h4,h5,h6');
+    if (heading && !heading.id) heading.id = generatedRegionId;
+    const labelId = dialogLabelledBy ?? (heading?.id || null);
+    const names = labelId ? null : dialogLabel || null;
+    if (!labelId && !names) {
+      clearRegion();
+      return;
+    }
     scope.setAttribute('role', 'dialog');
-    if (dialogLabel) scope.setAttribute('aria-label', dialogLabel);
-    if (dialogLabelledBy) scope.setAttribute('aria-labelledby', dialogLabelledBy);
-  }, [dialogLabel, dialogLabelledBy]);
-
-  useLayoutEffect(() => {
-    const scope = scopeRef.current;
-    if (!scope || scope.querySelector('[role="dialog"]')) return;
+    if (labelId) scope.setAttribute('aria-labelledby', labelId);
+    else scope.removeAttribute('aria-labelledby');
+    if (names) scope.setAttribute('aria-label', names);
+    else scope.removeAttribute('aria-label');
     if (suspended) scope.removeAttribute('aria-modal');
     else scope.setAttribute('aria-modal', 'true');
-  }, [suspended]);
+  }, [children, dialogLabel, dialogLabelledBy, generatedRegionId, suspended]);
 
   const backdropPointerRef = useRef<number | null>(null);
   const handleOverlayPointerDown = useCallback((event: React.PointerEvent) => {

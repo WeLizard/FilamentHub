@@ -479,4 +479,50 @@ describe('ModalOverlay focus lifecycle', () => {
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
     expect(screen.getByRole('dialog')).toHaveAccessibleName('Panel');
   });
+
+  it('names a silent panel from its first visible heading', () => {
+    const root = pageRoot();
+    render(
+      <ModalOverlay onClose={vi.fn()}>
+        <h3>Новый пресет</h3>
+        <button type="button">Save</button>
+      </ModalOverlay>,
+      { container: root },
+    );
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveAccessibleName('Новый пресет');
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+  });
+
+  it('renames the region when the heading arrives with loaded data', () => {
+    const root = pageRoot();
+    const { rerender } = render(
+      <ModalOverlay onClose={vi.fn()}><button type="button">Save</button></ModalOverlay>,
+      { container: root },
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    rerender(
+      <ModalOverlay onClose={vi.fn()}>
+        <h2>Прайс-лист</h2>
+        <button type="button">Save</button>
+      </ModalOverlay>,
+    );
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('Прайс-лист');
+  });
+
+  it('does not declare a dialog region it cannot name', () => {
+    const root = pageRoot();
+    render(
+      <ModalOverlay onClose={vi.fn()}>
+        <p>Nothing titled</p>
+        <button type="button">Action</button>
+      </ModalOverlay>,
+      { container: root },
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const scope = screen.getByText('Nothing titled').parentElement as HTMLElement;
+    expect(scope).not.toHaveAttribute('aria-modal');
+    expect(scope).not.toHaveAttribute('role');
+  });
 });
