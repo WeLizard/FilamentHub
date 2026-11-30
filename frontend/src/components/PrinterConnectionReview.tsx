@@ -113,7 +113,7 @@ export function PrinterConnectionReview({
     <section className="space-y-3 rounded-xl border border-amber-400/30 bg-amber-500/5 p-4">
       <h4 className="font-semibold text-amber-200">{t('printerConnections.title')}</h4>
       <p className="text-sm text-gray-300">{t('printerConnections.hint')}</p>
-      <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+      <div className="card-flow">
         {data.map((connection) => {
           const lookups = connection.candidate_printer_ids
             .filter((printerId) => !visibleIds.has(printerId))

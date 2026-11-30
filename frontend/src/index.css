@@ -49,6 +49,25 @@ body {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
+/*
+ * Плотность карточек считается от ширины контейнера, а не от экрана: в ряд
+ * становится столько колонок по 24rem, сколько в контейнер помещается, а излишек
+ * остаётся пустым и центрируется. Четыре колонки появятся автоматически там, где
+ * под них есть место, а не по breakpoint экрана. Колонка не растягивается на всю
+ * ширину; в узком контейнере единственная колонка сжимается до его ширины, поэтому
+ * в полосе примерно 640–780 px остаётся одна колонка — это осознанный размен
+ * постоянной ширины карточки на предсказуемую плотность.
+ */
+.card-flow {
+  display: grid;
+  gap: var(--card-flow-gap, 0.75rem);
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, var(--card-flow-min, 17rem)), var(--card-flow-max, 24rem))
+  );
+  justify-content: center;
+}
+
 .app-shell-header-popover {
   left: calc(0.5rem + env(safe-area-inset-left, 0px));
   right: calc(0.5rem + env(safe-area-inset-right, 0px));
