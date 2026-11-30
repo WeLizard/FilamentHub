@@ -106,6 +106,34 @@ describe('PresetAssignModal', () => {
     });
   });
 
+  it('exposes one dialog region named by the slot heading', async () => {
+    const { PresetAssignModal } = await import('../components/presetSlots/PresetAssignModal');
+
+    render(
+      <PresetAssignModal
+        isOpen
+        gateIndex={0}
+        gate={null}
+        physicalPrinterId={1}
+        materialSystemId={2}
+        materialSlotId={10}
+        assignmentRevision={0}
+        expectedSpoolId={null}
+        deviceName="Device"
+        systemName="MMU"
+        provider="manual"
+        spools={[]}
+        onClose={vi.fn()}
+        onAssigned={vi.fn()}
+      />
+    );
+
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(dialog).toHaveAccessibleName('presetSlots.modal.title');
+  });
+
   it('refreshes both standalone and profile spool caches after assignment', async () => {
     const { PresetAssignModal } = await import('../components/presetSlots/PresetAssignModal');
 
