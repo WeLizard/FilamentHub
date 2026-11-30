@@ -434,4 +434,49 @@ describe('ModalOverlay focus lifecycle', () => {
     fireEvent.pointerUp(backdrop, { pointerId: 6, pointerType: 'touch' });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('declares a modal dialog region only while the background is actually inert', () => {
+    const root = pageRoot();
+    const { rerender } = render(
+      <ModalOverlay onClose={vi.fn()} dialogLabel="Assign slot">
+        <button type="button">Inside</button>
+      </ModalOverlay>,
+      { container: root },
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Assign slot' });
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    rerender(
+      <ModalOverlay onClose={vi.fn()} dialogLabel="Assign slot" suspended>
+        <button type="button">Inside</button>
+      </ModalOverlay>,
+    );
+    expect(dialog).not.toHaveAttribute('aria-modal');
+    const overlay = dialog.closest('[data-modal-overlay]') as HTMLElement | null;
+    expect(overlay).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('names the dialog region from a visible heading id', () => {
+    const root = pageRoot();
+    render(
+      <ModalOverlay onClose={vi.fn()} dialogLabelledBy="slot-title">
+        <h2 id="slot-title">Gate 3</h2>
+      </ModalOverlay>,
+      { container: root },
+    );
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('Gate 3');
+  });
+
+  it('leaves the dialog region to a panel that already declares one', () => {
+    const root = pageRoot();
+    render(
+      <ModalOverlay onClose={vi.fn()} dialogLabel="Ignored">
+        <section role="dialog" aria-modal="true" aria-label="Panel">
+          Inside
+        </section>
+      </ModalOverlay>,
+      { container: root },
+    );
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('Panel');
+  });
 });

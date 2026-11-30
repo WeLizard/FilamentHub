@@ -374,6 +374,10 @@ interface ModalOverlayProps {
   initialFocusRef?: RefObject<HTMLElement | null>;
   /** Keep the current step mounted while a local credential dialog owns input. */
   suspended?: boolean;
+  /** Accessible name for the dialog region; prefer dialogLabelledBy when a visible title exists. */
+  dialogLabel?: string;
+  /** Id of the visible heading that names the dialog region. */
+  dialogLabelledBy?: string;
 }
 
 export const ModalOverlay: React.FC<ModalOverlayProps> = ({
@@ -385,6 +389,8 @@ export const ModalOverlay: React.FC<ModalOverlayProps> = ({
   contentClassName = 'min-h-full flex items-center justify-center p-4',
   initialFocusRef,
   suspended = false,
+  dialogLabel,
+  dialogLabelledBy,
 }) => {
   const openerRef = useRef<HTMLElement | null>(
     document.activeElement instanceof HTMLElement ? document.activeElement : null,
@@ -449,6 +455,23 @@ export const ModalOverlay: React.FC<ModalOverlayProps> = ({
     applyLayerIsolation();
     if (!suspended && activeOverlay() === record) focusOverlay(record, true);
   }, [record, suspended]);
+
+  // Most panels declare their own `role="dialog"`; claiming the region here too would nest
+  // two dialogs around the same content, so the scope only speaks for panels that stay silent.
+  useLayoutEffect(() => {
+    const scope = scopeRef.current;
+    if (!scope || scope.querySelector('[role="dialog"]')) return;
+    scope.setAttribute('role', 'dialog');
+    if (dialogLabel) scope.setAttribute('aria-label', dialogLabel);
+    if (dialogLabelledBy) scope.setAttribute('aria-labelledby', dialogLabelledBy);
+  }, [dialogLabel, dialogLabelledBy]);
+
+  useLayoutEffect(() => {
+    const scope = scopeRef.current;
+    if (!scope || scope.querySelector('[role="dialog"]')) return;
+    if (suspended) scope.removeAttribute('aria-modal');
+    else scope.setAttribute('aria-modal', 'true');
+  }, [suspended]);
 
   const backdropPointerRef = useRef<number | null>(null);
   const handleOverlayPointerDown = useCallback((event: React.PointerEvent) => {

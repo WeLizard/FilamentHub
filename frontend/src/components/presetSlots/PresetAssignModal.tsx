@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useId, useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, X, Loader2, CheckCircle2, Trash2, Package, Copy, Check, AlertTriangle } from 'lucide-react';
@@ -74,6 +74,7 @@ export function PresetAssignModal({
   onAssigned,
   onCreateSpool,
 }: PresetAssignModalProps) {
+  const dialogTitleId = useId();
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -326,7 +327,7 @@ export function PresetAssignModal({
   const canSave = selectedPresetId !== null || selectedSpoolId !== null;
 
   return (
-    <ModalOverlay onClose={onClose} className="!bg-black/60">
+    <ModalOverlay onClose={onClose} className="!bg-black/60" dialogLabelledBy={dialogTitleId}>
       <div className="flex w-full max-w-md flex-col rounded-2xl border border-white/10 bg-[#0e0e1b] shadow-2xl" onClick={(e) => e.stopPropagation()}>
         {/* Header */}
         <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
@@ -335,7 +336,7 @@ export function PresetAssignModal({
               {slotDisplayLabel}
             </span>
             <div>
-              <h2 className="text-sm font-semibold text-white">
+              <h2 id={dialogTitleId} className="text-sm font-semibold text-white">
                 {t('presetSlots.modal.title', { gate: slotDisplayLabel })}
               </h2>
               <p className="text-xs text-gray-500">{deviceName} · {systemName}</p>
