@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowUpRight,
   BookOpen,
   Bug,
@@ -30,6 +31,45 @@ interface OrcaPluginToolbarProps {
 }
 
 const TOOLBAR_HEIGHT_PROPERTY = '--orca-plugin-toolbar-height';
+const PLUGIN_HOME_PATH = '/embed';
+const PLUGIN_HOME_SEARCH = '?tab=spools';
+
+// Surfaces reached from the toolbar home. On these the nickname becomes a back
+// control; every other path (including a non-plugin root) keeps the account
+// chip so guests still see how to sign in.
+const NESTED_PLUGIN_ROUTES = [
+  (pathname: string) => pathname.startsWith(`${PLUGIN_HOME_PATH}/`),
+  (pathname: string) => pathname === '/profile' || pathname.startsWith('/profile/'),
+  (pathname: string) => pathname === '/wiki' || pathname.startsWith('/wiki/'),
+  (pathname: string) => pathname.startsWith('/filaments/'),
+  (pathname: string) => pathname.startsWith('/brands/'),
+];
+
+function isNestedPluginRoute(pathname: string): boolean {
+  return NESTED_PLUGIN_ROUTES.some((matches) => matches(pathname));
+}
+
+interface InternalRoute {
+  pathname: string;
+  search?: string;
+  hash?: string;
+}
+
+// Orca opens plugin sections directly, so the previous route is not reliably in
+// browser history. Read it only from a same-origin internal hint we wrote
+// ourselves; anything else falls back to the embedded inventory.
+function readPluginReturnTarget(state: unknown): InternalRoute | null {
+  if (!state || typeof state !== 'object') return null;
+  const candidate = (state as { pluginReturnTo?: unknown }).pluginReturnTo;
+  if (!candidate || typeof candidate !== 'object') return null;
+  const { pathname, search, hash } = candidate as Record<string, unknown>;
+  if (typeof pathname !== 'string' || !pathname.startsWith('/') || pathname.startsWith('//')) return null;
+  return {
+    pathname,
+    search: typeof search === 'string' ? search : '',
+    hash: typeof hash === 'string' ? hash : '',
+  };
+}
 
 export function OrcaPluginToolbar({
   authenticated,
@@ -88,20 +128,37 @@ export function OrcaPluginToolbar({
   ];
 
   const navigateInsidePlugin = (path: string, search: string) => {
+    navigateToRoute({ pathname: path, search });
+  };
+
+  const navigateToRoute = (route: InternalRoute) => {
     // Keep the per-tab bridge binding in the URL. A hard reload on Profile or
     // Wiki must reopen the same direct plugin surface instead of site chrome.
-    const nextParams = new URLSearchParams(search);
+    const nextParams = new URLSearchParams(route.search ?? '');
     const hostLanguage = new URLSearchParams(location.search).get('lng');
     if (hostLanguage && !nextParams.has('lng')) {
       nextParams.set('lng', hostLanguage);
     }
     const nextSearch = nextParams.toString();
-    navigate({
-      pathname: path,
-      search: nextSearch ? `?${nextSearch}` : '',
-      hash: location.hash,
-    });
+    navigate(
+      {
+        pathname: route.pathname,
+        search: nextSearch ? `?${nextSearch}` : '',
+        hash: location.hash || route.hash || '',
+      },
+      {
+        state: {
+          pluginReturnTo: { pathname: location.pathname, search: location.search, hash: location.hash },
+        },
+      },
+    );
   };
+
+  const goBackInsidePlugin = () => {
+    navigateToRoute(readPluginReturnTarget(location.state) ?? { pathname: PLUGIN_HOME_PATH, search: PLUGIN_HOME_SEARCH });
+  };
+
+  const isNestedPluginPage = isNestedPluginRoute(location.pathname);
 
   const isActiveDestination = (path: string) => {
     if (path === '/embed') {
@@ -138,14 +195,27 @@ export function OrcaPluginToolbar({
     >
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
         <div data-testid="orca-plugin-account-group" className="mr-auto flex min-w-0 items-center gap-1.5">
-          <button
-            type="button"
-            onClick={authenticated ? undefined : onLogin}
-            disabled={authenticated}
-            className="inline-flex min-h-9 min-w-0 items-center rounded-md border border-white/15 px-3 py-1.5 text-sm font-semibold text-white disabled:cursor-default disabled:border-transparent"
-          >
-            <span className="truncate">{accountLabel || t('layout.nav_login')}</span>
-          </button>
+          {isNestedPluginPage && (
+            <button
+              type="button"
+              onClick={goBackInsidePlugin}
+              className="inline-flex min-h-9 min-w-0 items-center gap-1.5 rounded-md border border-white/15 px-3 py-1.5 text-sm font-semibold text-white hover:border-white/25 hover:bg-white/10"
+            >
+              <ArrowLeft aria-hidden="true" className="h-4 w-4 shrink-0" />
+              <span className="truncate">{t('layout.plugin_back')}</span>
+            </button>
+          )}
+
+          {(!isNestedPluginPage || !authenticated) && (
+            <button
+              type="button"
+              onClick={authenticated ? undefined : onLogin}
+              disabled={authenticated}
+              className="inline-flex min-h-9 min-w-0 items-center rounded-md border border-white/15 px-3 py-1.5 text-sm font-semibold text-white disabled:cursor-default disabled:border-transparent"
+            >
+              <span className="truncate">{accountLabel || t('layout.nav_login')}</span>
+            </button>
+          )}
 
           {authenticated && (
             <button type="button" onClick={onLogout} className={buttonClass()}>

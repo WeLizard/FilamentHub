@@ -28,9 +28,17 @@ function LocationProbe() {
   return <output data-testid="location">{`${location.pathname}${location.search}${location.hash}`}</output>;
 }
 
-function renderToolbar(initialEntry: string) {
+function renderToolbar(initialEntry: string, initialState?: unknown) {
+  const url = new URL(initialEntry, 'http://localhost');
   render(
-    <MemoryRouter initialEntries={[initialEntry]}>
+    <MemoryRouter
+      initialEntries={[{
+        pathname: url.pathname,
+        search: url.search,
+        hash: url.hash,
+        state: initialState,
+      }]}
+    >
       <OrcaPluginToolbar
         authenticated
         accountLabel="account"
@@ -131,5 +139,55 @@ describe('OrcaPluginToolbar inventory navigation', () => {
     expect(openSitePathInBrowser).toHaveBeenCalledWith('/');
     expect(toast.error).toHaveBeenCalledWith('layout.plugin_open_site_failed');
     expect(screen.getByTestId('location')).toHaveTextContent('/embed');
+  });
+});
+
+describe('OrcaPluginToolbar embedded back navigation', () => {
+  it('replaces the nickname with a back control on a nested plugin page', () => {
+    renderToolbar('/profile?tab=settings&lng=ru#bridge-session=abc123');
+
+    expect(screen.queryByText('account')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'layout.plugin_back' })).toBeInTheDocument();
+  });
+
+  it('keeps the nickname and hides the back control on the plugin home', () => {
+    renderToolbar('/embed?tab=spools&lng=ru#bridge-session=abc123');
+
+    expect(screen.getByText('account')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'layout.plugin_back' })).not.toBeInTheDocument();
+  });
+
+  it('returns to the previous internal plugin route and keeps the bridge binding', () => {
+    renderToolbar('/wiki?lng=ru#bridge-session=abc123', {
+      pluginReturnTo: { pathname: '/profile', search: '?tab=presets', hash: '#bridge-session=abc123' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'layout.plugin_back' }));
+
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      '/profile?tab=presets&lng=ru#bridge-session=abc123',
+    );
+  });
+
+  it('falls back to the embedded inventory when a nested page is opened directly', () => {
+    renderToolbar('/wiki/articles/getting-started?lng=ru#bridge-session=abc123');
+
+    fireEvent.click(screen.getByRole('button', { name: 'layout.plugin_back' }));
+
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      '/embed?tab=spools&lng=ru#bridge-session=abc123',
+    );
+  });
+
+  it('ignores a non-internal return hint and falls back to the embedded inventory', () => {
+    renderToolbar('/profile?tab=settings&lng=ru#bridge-session=abc123', {
+      pluginReturnTo: { pathname: 'https://evil.example/steal', search: '', hash: '' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'layout.plugin_back' }));
+
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      '/embed?tab=spools&lng=ru#bridge-session=abc123',
+    );
   });
 });
