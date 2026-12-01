@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Check, ChevronRight, Loader2, Plus, RefreshCw, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Box, Check, CheckCircle2, ChevronRight, Clock, KeyRound, Loader2, Plus, RefreshCw, X } from 'lucide-react';
 import type { AxiosError } from 'axios';
 import { devicesAPI, edgeNodesAPI, physicalPrintersAPI, printersAPI } from '../api/client';
 import type { MaterialSystem, PhysicalPrinter } from '../api/client';
@@ -32,6 +32,14 @@ import {
   subscribeToLocalPrinterSetup,
 } from '../utils/pluginBridge';
 import type { PrinterSetupCandidate, PrinterSetupResult } from '../utils/pluginBridge';
+import {
+  buildBatchCreatePayload, createBatchItem, createManualBatchItem, INITIAL_PERMISSION_STATE, logPermissionTransition,
+  permissionStateFromError, permissionStateFromResult,
+} from './printerSetup/batchSetup';
+import type { BatchPrinterItem, OrcaPermissionState } from './printerSetup/batchSetup';
+import { PermissionStateCard } from './printerSetup/PermissionStateCard';
+import { BatchPrinterReview } from './printerSetup/BatchPrinterReview';
+import { WizardStepper } from './printerSetup/WizardStepper';
 
 export interface PrinterSetupWizardProps {
   onClose: () => void;
@@ -44,6 +52,7 @@ export interface PrinterSetupWizardProps {
 
 const control = 'w-full rounded-lg border border-white/20 bg-white/5 px-3 py-2 text-sm text-white';
 const button = 'rounded-lg border border-white/20 px-3 py-2 text-sm text-white hover:bg-white/10 disabled:opacity-40';
+const primaryButton = 'rounded-lg bg-purple-600 px-3 py-2 text-sm font-medium text-white hover:bg-purple-500 disabled:opacity-40';
 
 /** The route offered first. A provider paired by the plugin connects through
  *  OrcaSlicer only from inside it; elsewhere its other route is the usable one.
@@ -68,8 +77,11 @@ export function PrinterSetupWizard({
   const [pending, setPending] = useState<PendingPrinterSetup | null>(() => (
     user ? readPrinterSetupIntent(user.id) : null
   ));
-  const [step, setStep] = useState<'choose' | 'setup'>(
-    pending || physicalPrinter || initialName || initialPrinterId || initialProfileIds.length ? 'setup' : 'choose',
+  const [step, setStep] = useState<'choose' | 'connection' | 'feed' | 'review' | 'batch-review'>(
+    pending ? 'review' : physicalPrinter ? 'connection' : 'choose',
+  );
+  const [addingManual, setAddingManual] = useState(
+    Boolean(!pending && !physicalPrinter && (initialName || initialPrinterId || initialProfileIds.length)),
   );
   const [name, setName] = useState(pending?.payload.name ?? physicalPrinter?.name ?? initialName);
   const [modelId, setModelId] = useState(pending?.payload.printer_id ?? initialPrinterId ?? 0);
@@ -102,6 +114,12 @@ export function PrinterSetupWizard({
   const [hideSetupCandidates, setHideSetupCandidates] = useState(false);
   const scanBusy = useRef(false);
   const [probe, setProbe] = useState<PrinterSetupResult | null>(pending?.probe ?? null);
+  const [permissionState, setPermissionState] = useState<OrcaPermissionState>(INITIAL_PERMISSION_STATE);
+  const [lastProbeCandidate, setLastProbeCandidate] = useState<PrinterSetupCandidate | undefined>(undefined);
+  const [selectedCandidateRefs, setSelectedCandidateRefs] = useState<Set<string>>(() => new Set());
+  const [batchItems, setBatchItems] = useState<BatchPrinterItem[]>([]);
+  const [batchProbingRef, setBatchProbingRef] = useState<string | null>(null);
+  const batchProbingLock = useRef(false);
   const [connectionRef, setConnectionRef] = useState(pending?.connectionRef);
   const [candidateModelHint, setCandidateModelHint] = useState<string | null>(null);
   const [saved, setSaved] = useState<PhysicalPrinter | null>(null);
@@ -139,11 +157,11 @@ export function PrinterSetupWizard({
     queryKey: ['printers', 'add-printer-picker', debouncedSearch],
     queryFn: () => printersAPI.list({ page: 1, size: 50, active_only: true,
       search: debouncedSearch.trim() || undefined }),
-    enabled: step === 'setup' && !targetId && !saved,
+    enabled: step === 'choose' && addingManual && !targetId && !saved,
   });
   const { data: installed } = useQuery({
     queryKey: ['printer-candidates'], queryFn: physicalPrintersAPI.listInstalledCandidates,
-    enabled: step === 'setup' && !targetId && !saved && initialProfileIds.length === 0,
+    enabled: (step === 'choose' && addingManual || step === 'connection') && !targetId && !saved && initialProfileIds.length === 0,
   });
   const current = printers.find((item) => item.id === saved?.id) ?? saved;
   const selected = printers.find((item) => item.id === targetId)
@@ -311,24 +329,45 @@ export function PrinterSetupWizard({
     }
   };
   useEffect(() => {
-    if ((step === 'choose' || mode === 'orca' || targetId > 0) && pluginReady && candidates === null && !pending) void scan();
+    if ((step === 'choose' || step === 'connection' || mode === 'orca' || targetId > 0) && pluginReady && candidates === null && !pending) void scan();
     // One bounded inventory read on entering this path; retries are explicit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, mode, pluginReady, targetId]);
 
   const inspect = (candidate?: PrinterSetupCandidate) => run(async () => {
     setProbe(null);
+    setLastProbeCandidate(candidate);
     if (candidate?.physicalPrinterId && targetId && candidate.physicalPrinterId !== targetId) {
       setError(t('printerSetup.otherCard')); return;
     }
+    setPermissionState({ status: 'pending', code: null, candidateRef: candidate?.connectionRef });
     const copy = { title: t('printerSetup.localTitle'), hint: t('printerSetup.localHint'),
       address: t('printerSetup.address'), apiKey: t('printerSetup.apiKey'), submit: t('printerSetup.check') };
-    const result = await requestPrinterSetup(candidate ? 'probe' : 'manual', {
-      ...(candidate ? { connectionRef: candidate.connectionRef } : {}), copy,
-    });
-    if (!alive.current || result.code === 'cancelled') return;
+    let result: PrinterSetupResult;
+    try {
+      result = await requestPrinterSetup(candidate ? 'probe' : 'manual', {
+        ...(candidate ? { connectionRef: candidate.connectionRef } : {}), copy,
+      });
+    } catch (err) {
+      if (!alive.current) return;
+      const errState = permissionStateFromError(err, candidate?.connectionRef);
+      if (errState.status === 'expired') {
+        setPermissionState(errState);
+        logPermissionTransition(errState);
+        return;
+      }
+      setPermissionState(INITIAL_PERMISSION_STATE);
+      throw err;
+    }
+    if (!alive.current) return;
+    const nextPerm = permissionStateFromResult(result, candidate?.connectionRef);
+    setPermissionState(nextPerm);
+    logPermissionTransition(nextPerm);
+    if (result.code === 'cancelled') return;
     if (!result.ok) {
-      setError(t('printerSetup.errors.' + result.code, { defaultValue: t('printerSetup.failed') }));
+      if (nextPerm.status !== 'denied' && nextPerm.status !== 'expired') {
+        setError(t('printerSetup.errors.' + result.code, { defaultValue: t('printerSetup.failed') }));
+      }
       return;
     }
     if (!result.probeId || !result.connection) throw new Error('probe failed');
@@ -337,6 +376,151 @@ export function PrinterSetupWizard({
     setTopology(topologyFromSystem(setupTopologiesFor(result.provider ?? 'manual', false), existingSystem));
     if (candidate?.physicalPrinterId) setTargetId(candidate.physicalPrinterId);
     if (!name.trim()) setName(result.printerHostname || candidate?.label || 'Moonraker');
+  });
+
+  const toggleCandidateSelection = (ref: string) => {
+    setSelectedCandidateRefs((prev) => {
+      const next = new Set(prev);
+      if (next.has(ref)) next.delete(ref);
+      else next.add(ref);
+      return next;
+    });
+  };
+  const allNewSelected = newCandidates.length > 0
+    && newCandidates.every((candidate) => selectedCandidateRefs.has(candidate.connectionRef));
+  const toggleSelectAllCandidates = () => {
+    if (allNewSelected) {
+      setSelectedCandidateRefs(new Set());
+    } else {
+      setSelectedCandidateRefs(new Set(newCandidates.map((candidate) => candidate.connectionRef)));
+    }
+  };
+  const openBatchReview = (refs?: string[]) => {
+    const targetRefs = refs ?? Array.from(selectedCandidateRefs);
+    const selectedCandidates = newCandidates.filter((candidate) => targetRefs.includes(candidate.connectionRef));
+    if (selectedCandidates.length === 0) return;
+    setBatchItems((prev) => {
+      const byRef = new Map(prev.map((item) => [item.candidate.connectionRef, item]));
+      return selectedCandidates.map((candidate) => (
+        byRef.get(candidate.connectionRef)
+        ?? createBatchItem(candidate, (providerId) => routeFor(feedAdapterFor(providerId)))
+      ));
+    });
+    setError(null);
+    setStep('batch-review');
+  };
+  const updateBatchItem = (ref: string, updater: (item: BatchPrinterItem) => BatchPrinterItem) => {
+    setBatchItems((prev) => prev.map((item) => (
+      item.candidate.connectionRef === ref ? updater(item) : item
+    )));
+  };
+  const probeBatchItem = async (ref: string) => {
+    if (batchProbingLock.current || busyRef.current) return;
+    const item = batchItems.find((entry) => entry.candidate.connectionRef === ref);
+    if (!item) return;
+    batchProbingLock.current = true;
+    setBatchProbingRef(ref);
+    updateBatchItem(ref, (entry) => ({
+      ...entry,
+      probeError: null,
+      permission: { status: 'pending', code: null, candidateRef: ref },
+    }));
+    try {
+      const copy = { title: t('printerSetup.localTitle'), hint: t('printerSetup.localHint'),
+        address: t('printerSetup.address'), apiKey: t('printerSetup.apiKey'), submit: t('printerSetup.check') };
+      const result = await requestPrinterSetup('probe', { connectionRef: ref, copy });
+      if (!alive.current) return;
+      const nextPerm = permissionStateFromResult(result, ref);
+      logPermissionTransition(nextPerm);
+      if (!result.ok) {
+        updateBatchItem(ref, (entry) => ({
+          ...entry,
+          permission: nextPerm,
+          probeError: nextPerm.status === 'idle'
+            ? t('printerSetup.errors.' + result.code, { defaultValue: t('printerSetup.failed') })
+            : null,
+        }));
+        return;
+      }
+      const nextProvider = result.provider ?? 'manual';
+      updateBatchItem(ref, (entry) => ({
+        ...entry,
+        probe: result,
+        provider: nextProvider,
+        topology: initialTopology(setupTopologiesFor(nextProvider, false)[0]),
+        permission: nextPerm,
+        probeError: null,
+      }));
+    } catch (err) {
+      if (!alive.current) return;
+      const errState = permissionStateFromError(err, ref);
+      logPermissionTransition(errState);
+      updateBatchItem(ref, (entry) => ({
+        ...entry,
+        permission: errState,
+        probeError: errState.status === 'idle' ? t('printerSetup.failed') : null,
+      }));
+    } finally {
+      batchProbingLock.current = false;
+      if (alive.current) setBatchProbingRef(null);
+    }
+  };
+  const saveSingleBatchItem = async (item: BatchPrinterItem) => {
+    if (item.saveStatus === 'saved') return;
+    const ref = item.candidate.connectionRef;
+    updateBatchItem(ref, (entry) => ({ ...entry, saveStatus: 'saving', saveError: null }));
+    try {
+      const printer = await physicalPrintersAPI.create(buildBatchCreatePayload(item, t));
+      let itemActivated = false;
+      let itemObserved = false;
+      if (item.probe?.ok && item.probe.probeId) {
+        try {
+          const actResult = await requestPrinterSetup('activate', {
+            probeId: item.probe.probeId,
+            physicalPrinterId: printer.id,
+          });
+          if (actResult.ok) {
+            itemActivated = true;
+            itemObserved = actResult.observed === true;
+          }
+        } catch {
+          // Printer card is already saved; local activation can be retried from the card.
+        }
+      }
+      if (!alive.current) return;
+      updateBatchItem(ref, (entry) => ({
+        ...entry,
+        saveStatus: 'saved',
+        saveError: null,
+        savedPrinter: printer,
+        activated: itemActivated,
+        observed: itemObserved,
+        editing: false,
+      }));
+    } catch (err) {
+      if (!alive.current) return;
+      const detail = (err as AxiosError<{ detail: unknown }>).response?.data?.detail;
+      const message = translateApiError(t, detail, t('printerSetup.failed'));
+      updateBatchItem(ref, (entry) => ({
+        ...entry,
+        saveStatus: 'error',
+        saveError: message,
+      }));
+    }
+  };
+  const saveBatchAll = () => run(async () => {
+    const pendingItems = batchItems.filter((item) => item.saveStatus !== 'saved');
+    for (const item of pendingItems) {
+      if (!alive.current) break;
+      await saveSingleBatchItem(item);
+    }
+    if (alive.current) await invalidate();
+  });
+  const retryBatchSaveItem = (ref: string) => run(async () => {
+    const item = batchItems.find((entry) => entry.candidate.connectionRef === ref);
+    if (!item || item.saveStatus === 'saved') return;
+    await saveSingleBatchItem(item);
+    if (alive.current) await invalidate();
   });
   const activate = async (printer: PhysicalPrinter, checked: PrinterSetupResult | null) => {
     if (!checked) return;
@@ -417,7 +601,7 @@ export function PrinterSetupWizard({
     await invalidate();
   });
   const close = () => { if (!busyRef.current) onClose(); };
-  const choose = (printer?: PhysicalPrinter) => {
+  const choose = (printer?: PhysicalPrinter, goToConnection = false) => {
     setManualSettings(false); autoPrepared.current = null; customized.current = false; setTopologyDeclared(false);
     setTargetId(printer?.id ?? 0); setName(printer?.name ?? '');
     setModelId(0); setProfileIds([]); setSearch('');
@@ -425,12 +609,19 @@ export function PrinterSetupWizard({
     setTopology(topologyFromSystem(setupTopologiesFor(printer?.material_systems[0]?.provider ?? 'manual', false), printer?.material_systems[0]));
     setSelectedModel(undefined); setOtherConnection(false); setEditTopology(false); setTopologyBase(null);
     setConnectionChosen(Boolean(printer?.material_systems[0]?.provider && printer.material_systems[0].provider !== 'manual'));
-    setProbe(null); setConnectionRef(undefined); setCandidateModelHint(null);
+    setProbe(null); setPermissionState(INITIAL_PERMISSION_STATE); setLastProbeCandidate(undefined); setConnectionRef(undefined); setCandidateModelHint(null);
     setHideSetupCandidates(false);
-    setMode('manual'); setError(null); setStep('setup');
+    setMode('manual'); setError(null);
+    if (printer || goToConnection) {
+      setAddingManual(false);
+      setStep('connection');
+    } else {
+      setAddingManual(true);
+      setStep('choose');
+    }
   };
   const changeProvider = (value: string, preserveConnectionRef = false) => {
-    setProvider(value); setProbe(null);
+    setProvider(value); setProbe(null); setPermissionState(INITIAL_PERMISSION_STATE);
     if (!preserveConnectionRef) setConnectionRef(undefined);
     setError(null);
     setTopology(topologyFromSystem(setupTopologiesFor(value, false), existingSystem));
@@ -459,7 +650,7 @@ export function PrinterSetupWizard({
   };
   const chooseCandidate = (candidate: PrinterSetupCandidate, fromPicker = false) => {
     const linkedPrinter = printers.find((item) => item.id === candidate.physicalPrinterId);
-    if (fromPicker) choose(linkedPrinter);
+    if (fromPicker) choose(linkedPrinter, true);
     const discoveredAdapter = candidateAdapter(candidate);
     if (!discoveredAdapter?.onboarding) return;
     const nextTargetId = candidate.physicalPrinterId ?? (fromPicker ? 0 : targetId);
@@ -486,7 +677,7 @@ export function PrinterSetupWizard({
     setMode(routeFor(discoveredAdapter));
   };
   useEffect(() => {
-    if (step !== 'setup' || customized.current || pending || saved || probe || !pluginReady || busyRef.current || exactCandidates.length !== 1
+    if (step !== 'connection' || customized.current || pending || saved || probe || !pluginReady || busyRef.current || exactCandidates.length !== 1
       || existingSystem && connectionAdapterFor(existingSystem.provider).id !== 'manual') return;
     const candidate = exactCandidates[0];
     if (!candidate || candidateAdapter(candidate)?.onboarding?.orcaProbe !== true) return;
@@ -507,8 +698,21 @@ export function PrinterSetupWizard({
   });
   const back = () => {
     if (busyRef.current || pending) return;
-    setTargetId(0); setProbe(null); setConnectionRef(undefined); setCandidateModelHint(null);
-    setHideSetupCandidates(false); setError(null); setStep('choose');
+    setError(null);
+    if (step === 'review') { setStep('feed'); return; }
+    if (step === 'feed') { setStep('connection'); return; }
+    if (step === 'batch-review') { setStep('choose'); return; }
+    if (step === 'connection') {
+      if (physicalPrinter) return;
+      setTargetId(0); setProbe(null); setPermissionState(INITIAL_PERMISSION_STATE);
+      setLastProbeCandidate(undefined); setConnectionRef(undefined); setCandidateModelHint(null);
+      setHideSetupCandidates(false);
+      setStep('choose');
+      return;
+    }
+    if (step === 'choose' && addingManual) {
+      setAddingManual(false);
+    }
   };
   const continueManually = () => {
     if (step === 'choose') {
@@ -516,7 +720,7 @@ export function PrinterSetupWizard({
       setHideSetupCandidates(true);
       return;
     }
-    setMode('manual'); setProbe(null); setConnectionRef(undefined); setError(null);
+    setMode('manual'); setProbe(null); setPermissionState(INITIAL_PERMISSION_STATE); setConnectionRef(undefined); setError(null);
   };
   const candidateDetails = (candidate: PrinterSetupCandidate) => {
     const source = candidate.source ?? (discoveryReady ? 'profile' : 'orca');
@@ -533,20 +737,106 @@ export function PrinterSetupWizard({
     </button>
     <button type="button" className={button} onClick={continueManually}>{t('printerSetup.manualFallback')}</button>
   </div>;
+  const queueCurrentAndAddAnother = () => {
+    if (!name.trim()) return;
+    const item = createManualBatchItem({
+      name,
+      modelId: modelId || null,
+      modelName: selectedModel?.name,
+      profileIds,
+      provider,
+      route: mode,
+      topology,
+    });
+    setBatchItems((prev) => [...prev, item]);
+    // Reset form cleanly for the next printer while staying on setup
+    setName('');
+    setModelId(0);
+    setSelectedModel(undefined);
+    setProfileIds([]);
+    setSearch('');
+    setProvider('manual');
+    setTopology(initialTopology(setupTopologiesFor('manual', false)[0]));
+    setConnectionChosen(false);
+    setOtherConnection(false);
+    setMode('manual');
+    setProbe(null);
+    setPermissionState(INITIAL_PERMISSION_STATE);
+    setError(null);
+    customized.current = false;
+  };
+  const openQueuedBatchReview = () => {
+    if (name.trim()) {
+      const item = createManualBatchItem({
+        name,
+        modelId: modelId || null,
+        modelName: selectedModel?.name,
+        profileIds,
+        provider,
+        route: mode,
+        topology,
+      });
+      setBatchItems((prev) => [...prev, item]);
+    }
+    setStep('batch-review');
+  };
   const submitLabel = pending
     ? 'printerSetup.resumeButton'
     : adapter.orcaBridge && mode === 'orca'
       ? 'printerSetup.saveAndConnect'
       : targetId ? 'printerSetup.connect' : 'printerSetup.save';
+  const batchUnsavedCount = batchItems.filter((item) => item.saveStatus !== 'saved').length;
+  const batchAllSaved = batchItems.length > 0 && batchUnsavedCount === 0;
+  const dialogWidthClass = step === 'batch-review'
+    ? 'max-w-6xl'
+    : step === 'choose' && newCandidates.length >= 2
+      ? 'max-w-4xl'
+      : 'max-w-2xl';
+  const previewFeedLabel = probe?.provider === 'happy_hare'
+    ? t('printerSetup.detectedHappyHare', { count: probe.gateCount ?? 0 })
+    : adapter.topologyFromProvider && mode !== 'manual' && !probe
+      ? t('printerSetup.batch.feedAutoAfterConnect')
+      : t(topologies.find((choice) => choice.id === topology.choice)?.labelKey ?? adapter.labelKey);
+  const canAdvanceFromChoose = Boolean(targetId || name.trim());
+  const canAdvanceFromConnection = (mode !== 'orca' || Boolean(probe?.ok) || adapter.onboarding?.orcaProbe !== true)
+    && (mode !== 'edge' || edgeAvailable);
+  const canAdvanceFromFeed = Boolean(probe || (existingSystem && !editTopology) || manualTopology);
+  const displayPrinterName = name.trim() || selected?.name || selectedModel?.name || t('printerSetup.preview.untitled');
+
+  const handleStepNext = () => {
+    setError(null);
+    if (step === 'choose' && addingManual && canAdvanceFromChoose) {
+      setStep('connection');
+    } else if (step === 'connection' && canAdvanceFromConnection) {
+      setStep('feed');
+    } else if (step === 'feed' && canAdvanceFromFeed) {
+      setStep('review');
+    }
+  };
 
   return <ModalOverlay onClose={close} suspended={localDialogOpen} closeOnOverlayClick={!busy && !confirmKey} closeOnEscape={!busy && !confirmKey}>
     <div role="dialog" aria-modal="true" aria-labelledby="printer-setup-title"
-      className="flex max-h-[calc(100dvh-2rem)] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-white/20 bg-gray-900 text-white shadow-2xl">
-      <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
+      className={`flex max-h-[calc(100dvh-2rem)] w-full ${dialogWidthClass} flex-col overflow-hidden rounded-2xl border border-purple-200/20 bg-gradient-to-br from-[#200f36] via-[#2a1345] to-[#1a0d2e] text-white shadow-2xl`}>
+      <div className="flex items-center justify-between border-b border-purple-200/15 px-6 py-4">
         <h2 id="printer-setup-title" className="text-lg font-semibold">{t(physicalPrinter ? 'printerSetup.connectionSettings' : 'printerSetup.title')}</h2>
-        <button type="button" disabled={busy} onClick={close} aria-label={t('common.close')}><X className="h-5 w-5" /></button>
+        <button type="button" disabled={busy} onClick={close} aria-label={t('common.close')} className="rounded-lg p-1 text-purple-200/70 hover:bg-white/10 hover:text-white"><X className="h-5 w-5" /></button>
       </div>
-      <form className="flex min-h-0 flex-col" onSubmit={(event) => { event.preventDefault(); if (step === 'setup' && (valid || pending || saved)) void save(); }}>
+      <WizardStepper
+        currentStep={current ? 'done' : step}
+        onSelectStep={(targetStep) => {
+          if (busy || pending) return;
+          if (physicalPrinter && targetStep === 'choose') return;
+          setStep(targetStep);
+        }}
+      />
+      <form className="flex min-h-0 flex-col" onSubmit={(event) => {
+        event.preventDefault();
+        if (step === 'choose' && addingManual && canAdvanceFromChoose) { handleStepNext(); return; }
+        if (step === 'connection' && canAdvanceFromConnection) { handleStepNext(); return; }
+        if (step === 'feed' && canAdvanceFromFeed) { handleStepNext(); return; }
+        if (step === 'review' && (valid || pending || saved)) { void save(); return; }
+        if (step === 'batch-review' && batchUnsavedCount > 0 && !batchProbingRef) void saveBatchAll();
+      }}>
         <div className="space-y-4 overflow-y-auto px-6 py-5">
           {current ? <>
             <h3 className="flex items-center gap-2 font-medium"><Check className="h-5 w-5 text-emerald-400" />{current.name}</h3>
@@ -575,191 +865,492 @@ export function PrinterSetupWizard({
               {savedAdapter.renderCreateHelp?.()}
               {issuedKey ? <LinkInstructions link={savedAdapter.link}
                 baseUrl={window.location.origin + '/api/v1/spool_compat'} apiKey={issuedKey} />
-                : current.has_api_key ? <><p className="mt-2 text-xs text-gray-400">{t('printerSetup.keyExists')}</p>
-                  <button type="button" className={button} disabled={busy} onClick={() => setConfirmKey(true)}>{t('printerSetup.replaceKey')}</button></>
-                  : <button type="button" className={button + ' mt-3'} disabled={busy} onClick={() => void issueKey()}>{t('printerSetup.issueKey')}</button>}
+                : <div className="space-y-2.5 rounded-xl border border-purple-400/35 bg-purple-500/10 p-4">
+                  <div className="flex items-start gap-2.5">
+                    <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-purple-300" />
+                    <div className="min-w-0 space-y-1">
+                      <p className="text-sm font-semibold text-white">{t('printerSetup.keyStepTitle')}</p>
+                      <p className="text-xs text-gray-200">
+                        {t(current.has_api_key ? 'printerSetup.keyExists' : 'printerSetup.keyStepHintNew')}
+                      </p>
+                    </div>
+                  </div>
+                  {current.has_api_key ? (
+                    <button type="button" className="inline-flex items-center gap-2 rounded-lg bg-purple-600 px-4 py-2 text-sm font-medium text-white hover:bg-purple-500 disabled:opacity-40" disabled={busy} onClick={() => setConfirmKey(true)}>
+                      <KeyRound className="h-4 w-4" />{t('printerSetup.replaceKey')}
+                    </button>
+                  ) : (
+                    <button type="button" className="inline-flex items-center gap-2 rounded-lg bg-purple-600 px-4 py-2 text-sm font-medium text-white hover:bg-purple-500 disabled:opacity-40" disabled={busy} onClick={() => void issueKey()}>
+                      <KeyRound className="h-4 w-4" />{t('printerSetup.issueKey')}
+                    </button>
+                  )}
+                </div>}
               </>}
               {pluginReady && probe?.connection && <button type="button" className={button} disabled={busy}
                 onClick={() => void checkInventory()}>{t('printerSetup.checkInventory')}</button>}
             </div>}
-          </> : step === 'choose' ? <fieldset disabled={busy} className="min-w-0 space-y-4">
-            <div>
-              <h3 className="font-medium">{t('printerSetup.target')}</h3>
-              <p className="mt-1 text-sm text-gray-400">{t('printerSetup.description')}</p>
-            </div>
-            {loadingPrinters && <p role="status" className="text-sm text-gray-400">{t('printerSetup.loadingPrinters')}</p>}
-            {printersFailed && <p role="alert" className="text-sm text-amber-200">
-              {t('printerSetup.listFailed')} <button type="button" className="underline" onClick={() => void reloadPrinters()}>{t('printerSetup.retry')}</button>
-            </p>}
-            {printerChoices.length > 0 && <div className="space-y-2">
-              <p className="text-xs font-medium text-gray-400">{t('printerSetup.yourPrinters')}</p>
-              {printerChoices.map(({ printer, detail }) => <button key={printer.id} type="button"
-                aria-label={printer.name + ' — ' + (detail || t('printerSetup.printerNumber', { id: printer.id }))}
-                className={button + ' flex w-full items-center gap-3 text-left'} onClick={() => choose(printer)}>
-                <LayeredPrinterIcon className="h-5 w-5 shrink-0 text-purple-300" />
-                <span className="min-w-0 flex-1 truncate font-medium" title={printer.name}>{printer.name}</span>
-                <span className="max-w-[45%] truncate text-xs text-gray-400" title={detail}>
-                  {detail || t('printerSetup.printerNumber', { id: printer.id })}
-                </span>
-                <ChevronRight className="h-4 w-4 shrink-0 text-gray-400" />
-              </button>)}
-            </div>}
-            {pluginReady && <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-medium text-gray-400">{t(discoveryReady ? 'printerSetup.discoveryTitle' : 'printerSetup.fromOrca')}</p>
-                <button type="button" disabled={loadingConnections} className="rounded p-1 text-gray-400 hover:text-white disabled:opacity-40" onClick={() => void scan()} aria-label={t('printerSetup.refresh')}><RefreshCw className="h-4 w-4" /></button>
-              </div>
-              {loadingConnections && <p role="status" className="text-sm text-gray-400">{t(discoveryReady ? 'printerSetup.searchingPrinters' : 'printerSetup.loadingConnections')}</p>}
-              {scanNotice && <p role="status" className="text-sm text-amber-100">{scanNotice}</p>}
-              {newCandidates.map((candidate) => <button key={candidate.connectionRef} type="button"
-                className={button + ' flex w-full items-center gap-3 text-left'} onClick={() => chooseCandidate(candidate, true)}>
-                <LayeredPrinterIcon className="h-5 w-5 shrink-0 text-purple-300" />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate" title={candidate.label}>{candidate.label}</span>
-                  <span className="block truncate text-xs text-gray-400" title={candidateDetails(candidate)}>{candidateDetails(candidate)}</span>
-                </span>
-                <ChevronRight className="h-4 w-4 shrink-0 text-gray-400" />
-              </button>)}
-              {candidates !== null && newCandidates.length === 0 && !scanNotice && !loadingConnections && <p className="text-sm text-gray-400">
-                {t(discoveryReady ? 'printerSetup.noDiscoveredPrinters' : 'printerSetup.noNewConnections')}
-              </p>}
-              {candidates !== null && !loadingConnections && (scanNotice || newCandidates.length === 0) && searchActions}
-            </div>}
-            {!loadingPrinters && !printersFailed && printers.length === 0 && !pluginReady && <p className="text-sm text-gray-400">{t('printerSetup.emptyPrinters')}</p>}
-          </fieldset> : <>
-            {pending && <p role="status" className="rounded-lg bg-amber-500/10 p-3 text-sm text-amber-200">{t('printerSetup.resume')}</p>}
-            <fieldset disabled={busy || Boolean(pending)} className="min-w-0 space-y-4 disabled:opacity-70">
-              {!targetId && !probe && <div className="space-y-2">
-                <Dropdown label={t('printerSetup.model')} value={modelId || ''} onChange={(value) => {
-                  const model = models?.items.find((item) => item.id === Number(value));
-                  chooseModel(model);
-                }} options={[...(selectedModel && !models?.items.some((item) => item.id === selectedModel.id) ? [selectedModel] : []),
-                  ...(models?.items ?? [])].map((item) => ({ value: item.id, label: item.name }))}
-                  placeholder={t('addPrinter.modelPlaceholder')} filterable filterValue={search} onFilterChange={setSearch} />
-                <p className="text-xs text-gray-400">{t('printerSetup.modelHint')}</p>
-                {(installed ?? []).length > 0 && <details>
-                  <summary className="cursor-pointer text-xs text-gray-400">{t('printerSetup.savedModels')}</summary>
-                  <p className="my-2 text-xs text-gray-400">{t('printerSetup.savedModelsHint')}</p>
-                  <div className="flex flex-wrap gap-2">{(installed ?? []).map((item) => <button key={item.model}
-                    type="button" className={button} onClick={() => { chooseModel(models?.items.find((model) => model.id === item.printer_id)); setModelId(item.printer_id ?? 0);
-                      setName(item.model); setProfileIds(item.printer_profile_id ? [item.printer_profile_id] : []); }}>{item.model}</button>)}</div>
-                </details>}
-              </div>}
-              {!targetId && <label className="block text-sm">{t('printerSetup.name')}
-                <input className={control + ' mt-1'} value={name} maxLength={200} required
-                  onChange={(event) => setName(event.target.value)} placeholder={t('printerSetup.namePlaceholder')} />
-              </label>}
-              {targetId > 0 && <p className="break-words text-sm text-purple-200">{t('printerSetup.keepExisting', { name: selected?.name ?? name })}</p>}
-              {!manualSettings && <div className="space-y-3">
-                {probe?.ok ? <div role="status" className="rounded-lg bg-emerald-500/10 p-3 text-sm text-emerald-200">
-                  {t(probe.provider === 'happy_hare' ? 'printerSetup.detectedHappyHare' : 'printerSetup.probeConnected', { count: probe.gateCount ?? 0 })}
-                  {probe.provider === 'happy_hare' && <p className="mt-1 text-xs text-gray-300">{t('printerSetup.inventoryNext')}</p>}
-                </div> : <>
-                  {octoKlipper && !connectionChosen && <p className="rounded-lg bg-sky-500/10 p-3 text-sm text-sky-100">{t('printerSetup.octoKlipperHint')}</p>}
-                  {connectionChosen && connectionAdapter.onboarding && <p className="text-sm text-gray-300">{t(connectionAdapter.onboarding.connectionHintKey)}</p>}
-                  {!hideSetupCandidates && loadingConnections && <p role="status" className="text-xs text-gray-400">{t(discoveryReady ? 'printerSetup.searchingPrinters' : 'printerSetup.loadingConnections')}</p>}
-                  {!hideSetupCandidates && scanNotice && <p role="status" className="text-xs text-amber-100">{scanNotice}</p>}
-                  {pluginReady && visibleSetupCandidates.map((candidate) => <button key={candidate.connectionRef}
-                    type="button" aria-pressed={connectionRef === candidate.connectionRef}
-                    className={button + ' w-full text-left' + (connectionRef === candidate.connectionRef ? ' border-purple-400 bg-purple-500/20' : '')} title={candidate.label}
-                    onClick={() => chooseCandidate(candidate)}>
-                    <span className="block truncate">{candidate.label}</span>
-                    <span className="block truncate text-xs text-gray-400">{candidateDetails(candidate)}</span>
-                  </button>)}
-                  {pluginReady && visibleSetupCandidates.length === 0 && (adapter.onboarding?.orcaProbe || !connectionChosen) && <button type="button" className={button} disabled={busy}
-                    onClick={() => { setMode('orca'); setConnectionChosen(true); void inspect(); }}>
-                    {t('printerSetup.enterAddress')}
-                  </button>}
-                  {pluginReady && !hideSetupCandidates && !loadingConnections && scanNotice && searchActions}
-                  {!pluginReady && connectionChosen && adapter.onboarding?.orcaProbe && <p className="text-xs text-gray-400">{t('printerSetup.withoutLocalAccess')}</p>}
-                  {!connectionChosen && <p className="text-xs text-gray-400">{t('printerSetup.manualStart')}</p>}
-                </>}
-              </div>}
-              <details className="rounded-lg border border-white/10 p-3" open={manualSettings}
-                onToggle={(event) => setManualSettings(event.currentTarget.open)}>
-                <summary className="cursor-pointer text-sm font-medium">{t('printerSetup.connectionOptional')}</summary>
-                <div className="mt-3 space-y-3">
-                  {(!existingSystem || existingSystem.provider === 'manual') && !probe && <>
-                    <Dropdown label={t('printerSetup.connectionType')} value={connectionChosen ? connectionAdapter.id : ''} clearable={false}
-                      options={setupAdapters.map((item) => ({ value: item.id, label: t(item.onboarding!.connectionLabelKey) }))}
-                      onChange={(value) => {
-                        customized.current = true;
-                        const keepFeed = String(value) === connectionAdapter.id;
-                        if (!keepFeed) changeProvider(String(value));
-                        setConnectionChosen(true);
-                        if (!keepFeed && existingSystem && value !== existingSystem.provider) { setEditTopology(true); setTopologyBase(existingSystem); }
-                        if (!keepFeed || !connectionChosen) setMode(routeFor(feedAdapterFor(keepFeed ? provider : String(value)))); }} />
-                    {selectedModel && !otherConnection && <button type="button" className="text-xs text-gray-400 underline"
-                      onClick={() => setOtherConnection(true)}>{t('printerSetup.otherConnection')}</button>}
-                  </>}
-                  {connectionChosen && connectionAdapter.onboarding && <p className="text-xs text-gray-400">{t(connectionAdapter.onboarding.connectionHintKey)}</p>}
-                  <p className="mb-2 text-sm font-medium">{t('printerSetup.route')}</p>
-                  <div className="flex flex-wrap gap-2" role="group" aria-label={t('printerSetup.route')}>
-                    {(['manual', ...methods] as const).map((route) => <button key={route} type="button"
-                      disabled={route === 'edge' && !edgeAvailable}
-                      aria-pressed={mode === route} className={button + (mode === route ? ' border-purple-400 bg-purple-500/20' : '')}
-                      onClick={() => { customized.current = true; setMode(route); setProbe(null);
-                        if (route !== 'orca') setConnectionRef(undefined); setError(null); }}>{t('printerSetup.routes.' + route)}</button>)}
-                  </div>
-                  {mode === 'manual' && <p className="text-xs text-gray-400">{t('printerSetup.manualHint')}</p>}
-                  {mode === 'edge' && <p className="text-xs text-gray-400">{t('printerSetup.edgeHint')}</p>}
-                  {mode === 'edge' && edgeNodes && !hasEdgeNode && <p className="rounded-lg bg-amber-500/10 p-2 text-xs text-amber-100">
-                    {t('printerSetup.edgeNeedsInstall')}{' '}
-                    <a className="underline" href="/download/edge#edge-install" target="_blank" rel="noreferrer">{t('printerSetup.edgeInstallLink')}</a>
-                  </p>}
-                  {mode === 'native' && <p className="text-xs text-gray-400">{t('printerSetup.nativeHint')}</p>}
-                  {mode === 'orca' && adapter.onboarding?.orcaProbe && <div className="space-y-2 rounded-lg border border-white/10 p-3">
-                    {!pluginReady ? <p className="text-sm text-amber-200">{t('printerSetup.pluginUnavailable')}</p> : <>
-                      <p className="text-xs text-gray-400">{t('printerSetup.orcaHint')}</p>
-                      {!hideSetupCandidates && loadingConnections && <p role="status" className="text-xs text-gray-400">{t(discoveryReady ? 'printerSetup.searchingPrinters' : 'printerSetup.loadingConnections')}</p>}
-                      {!hideSetupCandidates && scanNotice && <p role="status" className="text-xs text-amber-100">{scanNotice}</p>}
-                      {visibleSetupCandidates.map((candidate) => <button key={candidate.connectionRef} type="button"
-                        aria-pressed={connectionRef === candidate.connectionRef}
-                        className={button + ' w-full break-words text-left' + (connectionRef === candidate.connectionRef ? ' border-purple-400 bg-purple-500/20' : '')}
-                        onClick={() => chooseCandidate(candidate)}>
-                        <span className="block">{candidate.label}</span>
-                        <span className="block text-xs text-gray-400">{candidateDetails(candidate)}</span>
-                      </button>)}
-                      {!hideSetupCandidates && candidates !== null && visibleSetupCandidates.length === 0 && !scanNotice && !loadingConnections && <p className="text-xs text-gray-400">{t('printerSetup.noConnections')}</p>}
-                      <div className="flex flex-wrap gap-2"><button type="button" className={button} onClick={() => void inspect()}>{t('printerSetup.enterAddress')}</button>
-                        <button type="button" disabled={loadingConnections} className={button} onClick={() => void scan()} aria-label={t('printerSetup.refresh')}><RefreshCw className="h-4 w-4" /></button></div>
-                      {!hideSetupCandidates && scanNotice && searchActions}
-                    </>}
-                    {probe?.ok && manualSettings && <div role="status" className="text-sm text-emerald-300">
-                      {t(probe.gateCount ? 'printerSetup.probeGates' : 'printerSetup.probeConnected', { count: probe.gateCount ?? undefined })}
-                      <p className="mt-1 text-xs text-gray-400">{t('printerSetup.readOnly')}</p>
-                    </div>}
+          </> : step === 'batch-review' ? (
+            <BatchPrinterReview
+              items={batchItems}
+              busy={busy}
+              probingRef={batchProbingRef}
+              onProbeItem={(ref) => void probeBatchItem(ref)}
+              onRetrySaveItem={(ref) => void retryBatchSaveItem(ref)}
+              onToggleEdit={(ref) => updateBatchItem(ref, (entry) => ({ ...entry, editing: !entry.editing }))}
+              onRemoveItem={(ref) => {
+                setBatchItems((prev) => prev.filter((entry) => entry.candidate.connectionRef !== ref));
+                setSelectedCandidateRefs((prev) => {
+                  const next = new Set(prev);
+                  next.delete(ref);
+                  return next;
+                });
+              }}
+              onUpdateName={(ref, nextName) => updateBatchItem(ref, (entry) => ({ ...entry, name: nextName }))}
+              onSwitchToManual={(ref) => updateBatchItem(ref, (entry) => ({
+                ...entry,
+                route: 'manual',
+                probe: null,
+                permission: INITIAL_PERMISSION_STATE,
+                probeError: null,
+              }))}
+              onUpdateTopology={(ref, nextTopology) => updateBatchItem(ref, (entry) => {
+                const choices = setupTopologiesFor(entry.provider, !entry.probe);
+                const choice = choices.find((item) => item.id === nextTopology.choice);
+                return {
+                  ...entry,
+                  topology: nextTopology,
+                  provider: choice?.provider ?? entry.provider,
+                };
+              })}
+            />
+          ) : step === 'choose' ? (
+            addingManual ? (
+              <fieldset disabled={busy} className="min-w-0 space-y-4">
+                <div>
+                  <h3 className="text-base font-semibold text-white">{t('printerSetup.newDevice')}</h3>
+                  <p className="mt-1 text-sm text-gray-400">{t('printerSetup.manualStart')}</p>
+                </div>
+                <div className="space-y-2">
+                  <Dropdown label={t('printerSetup.model')} value={modelId || ''} onChange={(value) => {
+                    const model = models?.items.find((item) => item.id === Number(value));
+                    chooseModel(model);
+                  }} options={[...(selectedModel && !models?.items.some((item) => item.id === selectedModel.id) ? [selectedModel] : []),
+                    ...(models?.items ?? [])].map((item) => ({ value: item.id, label: item.name }))}
+                    placeholder={t('addPrinter.modelPlaceholder')} filterable filterValue={search} onFilterChange={setSearch} />
+                  <p className="text-xs text-gray-400">{t('printerSetup.modelHint')}</p>
+                  {(installed ?? []).length > 0 && <div className="space-y-1.5 pt-1">
+                    <p className="text-xs font-medium text-gray-400">{t('printerSetup.savedModels')}</p>
+                    <p className="text-xs text-gray-400">{t('printerSetup.savedModelsHint')}</p>
+                    <div className="flex flex-wrap gap-2">{(installed ?? []).map((item) => <button key={item.model}
+                      type="button" className={button} onClick={() => { chooseModel(models?.items.find((model) => model.id === item.printer_id)); setModelId(item.printer_id ?? 0);
+                        setName(item.model); setProfileIds(item.printer_profile_id ? [item.printer_profile_id] : []); }}>{item.model}</button>)}</div>
                   </div>}
                 </div>
-              </details>
-              {existingSystem && (!probe || probe.provider === 'manual') && !editTopology && <button type="button" className={button} onClick={() => {
-                setTopology(topologyFromSystem(topologies, existingSystem)); setEditTopology(true); setTopologyBase(existingSystem);
-              }}>{t('printerSetup.feed.edit')}</button>}
-              {(!existingSystem || editTopology || provider !== existingSystem.provider) && (!probe || probe.provider === 'manual') && <details className="rounded-lg border border-white/10 p-3"
-                open={manualSettings && adapter.topologyFromProvider === true}>
-                <summary className="cursor-pointer text-sm font-medium">{t('printerSetup.feed.configure')}</summary>
-                <div className="mt-3 space-y-3"><TopologyEditor choices={topologies} value={topology} onChange={changeTopology}
-                  heldExtras={existingSystem?.slots.filter((slot) => slot.displayed !== false).map((slot) => slot.provider_index)} />
+                <label className="block text-sm">{t('printerSetup.name')}
+                  <input className={control + ' mt-1'} value={name} maxLength={200} required
+                    onChange={(event) => setName(event.target.value)} placeholder={t('printerSetup.namePlaceholder')} />
+                </label>
+                {batchItems.length > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-purple-400/30 bg-purple-500/10 px-3 py-2.5">
+                    <span className="text-xs text-purple-100">
+                      {t('printerSetup.batch.selectedCount', { count: batchItems.length })}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={openQueuedBatchReview}
+                      className="rounded-lg bg-purple-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-purple-500"
+                    >
+                      {t('printerSetup.preview.openQueue', { count: batchItems.length })}
+                    </button>
+                  </div>
+                )}
+              </fieldset>
+            ) : (
+              <fieldset disabled={busy} className="min-w-0 space-y-4">
+                <div>
+                  <h3 className="font-medium">{t('printerSetup.target')}</h3>
+                  <p className="mt-1 text-sm text-gray-400">{t('printerSetup.description')}</p>
+                </div>
+                {loadingPrinters && <p role="status" className="text-sm text-gray-400">{t('printerSetup.loadingPrinters')}</p>}
+                {printersFailed && <p role="alert" className="text-sm text-amber-200">
+                  {t('printerSetup.listFailed')} <button type="button" className="underline" onClick={() => void reloadPrinters()}>{t('printerSetup.retry')}</button>
+                </p>}
+                {printerChoices.length > 0 && <div className="space-y-2">
+                  <p className="text-xs font-medium text-gray-400">{t('printerSetup.yourPrinters')}</p>
+                  {printerChoices.map(({ printer, detail }) => <button key={printer.id} type="button"
+                    aria-label={printer.name + ' — ' + (detail || t('printerSetup.printerNumber', { id: printer.id }))}
+                    className={button + ' flex w-full items-center gap-3 text-left'} onClick={() => choose(printer)}>
+                    <LayeredPrinterIcon className="h-5 w-5 shrink-0 text-purple-300" />
+                    <span className="min-w-0 flex-1 truncate font-medium" title={printer.name}>{printer.name}</span>
+                    <span className="max-w-[45%] truncate text-xs text-gray-400" title={detail}>
+                      {detail || t('printerSetup.printerNumber', { id: printer.id })}
+                    </span>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-gray-400" />
+                  </button>)}
+                </div>}
+                {pluginReady && <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-medium text-gray-400">{t(discoveryReady ? 'printerSetup.discoveryTitle' : 'printerSetup.fromOrca')}</p>
+                    <div className="flex items-center gap-2">
+                      {newCandidates.length >= 2 && (
+                        <button
+                          type="button"
+                          className="rounded-lg border border-white/20 px-2.5 py-1 text-xs text-gray-200 hover:bg-white/10"
+                          onClick={toggleSelectAllCandidates}
+                        >
+                          {t(allNewSelected ? 'printerSetup.batch.clearSelection' : 'printerSetup.batch.selectAll', { count: newCandidates.length })}
+                        </button>
+                      )}
+                      <button type="button" disabled={loadingConnections} className="rounded p-1 text-gray-400 hover:text-white disabled:opacity-40" onClick={() => void scan()} aria-label={t('printerSetup.refresh')}><RefreshCw className="h-4 w-4" /></button>
+                    </div>
+                  </div>
+                  {loadingConnections && <p role="status" className="text-sm text-gray-400">{t(discoveryReady ? 'printerSetup.searchingPrinters' : 'printerSetup.loadingConnections')}</p>}
+                  {scanNotice && <p role="status" className="text-sm text-amber-100">{scanNotice}</p>}
+                  {newCandidates.length >= 2 ? (
+                    <>
+                      <div
+                        className="card-flow"
+                        style={{
+                          ['--card-flow-min' as string]: '15.5rem',
+                          ['--card-flow-max' as string]: '19rem',
+                          ['--card-flow-gap' as string]: '0.75rem',
+                        }}
+                      >
+                        {newCandidates.map((candidate) => {
+                          const checked = selectedCandidateRefs.has(candidate.connectionRef);
+                          return (
+                            <div
+                              key={candidate.connectionRef}
+                              className={`flex min-w-0 items-center gap-2.5 rounded-xl border p-2.5 transition-colors ${checked ? 'border-purple-400/70 bg-purple-500/15' : 'border-white/15 bg-white/5'}`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => toggleCandidateSelection(candidate.connectionRef)}
+                                aria-label={t('printerSetup.batch.selectCandidate', { name: candidate.label })}
+                                className="h-4 w-4 shrink-0 rounded border-white/30 bg-white/10 accent-purple-500"
+                              />
+                              <button
+                                type="button"
+                                className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-1 text-left hover:bg-white/5"
+                                onClick={() => chooseCandidate(candidate, true)}
+                              >
+                                <LayeredPrinterIcon className="h-5 w-5 shrink-0 text-purple-300" />
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate text-sm font-medium text-white" title={candidate.label}>{candidate.label}</span>
+                                  <span className="block truncate text-xs text-gray-400" title={candidateDetails(candidate)}>{candidateDetails(candidate)}</span>
+                                </span>
+                                <ChevronRight className="h-4 w-4 shrink-0 text-gray-400" />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      {selectedCandidateRefs.size > 0 && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-purple-400/30 bg-purple-500/10 px-3 py-2.5">
+                          <span className="text-xs text-purple-100">
+                            {t('printerSetup.batch.selectedCount', { count: selectedCandidateRefs.size })}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => openBatchReview()}
+                            className="rounded-lg bg-purple-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-purple-500"
+                          >
+                            {t('printerSetup.batch.reviewSelected', { count: selectedCandidateRefs.size })}
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    newCandidates.map((candidate) => <button key={candidate.connectionRef} type="button"
+                      className={button + ' flex w-full items-center gap-3 text-left'} onClick={() => chooseCandidate(candidate, true)}>
+                      <LayeredPrinterIcon className="h-5 w-5 shrink-0 text-purple-300" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate" title={candidate.label}>{candidate.label}</span>
+                        <span className="block truncate text-xs text-gray-400" title={candidateDetails(candidate)}>{candidateDetails(candidate)}</span>
+                      </span>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-gray-400" />
+                    </button>)
+                  )}
+                  {candidates !== null && newCandidates.length === 0 && !scanNotice && !loadingConnections && <p className="text-sm text-gray-400">
+                    {t(discoveryReady ? 'printerSetup.noDiscoveredPrinters' : 'printerSetup.noNewConnections')}
+                  </p>}
+                  {candidates !== null && !loadingConnections && (scanNotice || newCandidates.length === 0) && searchActions}
+                </div>}
+                {!loadingPrinters && !printersFailed && printers.length === 0 && !pluginReady && <p className="text-sm text-gray-400">{t('printerSetup.emptyPrinters')}</p>}
+              </fieldset>
+            )
+          ) : step === 'connection' ? (
+            <fieldset disabled={busy} className="min-w-0 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-base font-semibold text-white">{t('printerSetup.stepper.connection')}</h3>
+                  <p className="mt-0.5 text-xs text-purple-200">{displayPrinterName}</p>
+                </div>
+                {targetId > 0 && <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-xs text-gray-300">{t('printerSetup.keepExisting', { name: selected?.name ?? name })}</span>}
+              </div>
+
+              {permissionState.status !== 'idle' && !(permissionState.status === 'granted' && probe?.ok) && (
+                <PermissionStateCard
+                  state={permissionState}
+                  busy={busy}
+                  onContinue={() => void inspect(lastProbeCandidate)}
+                  onManualFallback={continueManually}
+                />
+              )}
+
+              {probe?.ok && (
+                <div role="status" className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-3 text-sm text-emerald-200">
+                  {t(probe.provider === 'happy_hare' ? 'printerSetup.detectedHappyHare' : 'printerSetup.probeConnected', { count: probe.gateCount ?? 0 })}
+                  {probe.provider === 'happy_hare' && <p className="mt-1 text-xs text-gray-300">{t('printerSetup.inventoryNext')}</p>}
+                  <p className="mt-1 text-xs text-gray-400">{t('printerSetup.readOnly')}</p>
+                </div>
+              )}
+
+              {octoKlipper && !connectionChosen && (
+                <p className="rounded-lg bg-sky-500/10 p-3 text-sm text-sky-100">{t('printerSetup.octoKlipperHint')}</p>
+              )}
+
+              {(!existingSystem || existingSystem.provider === 'manual') && !probe && (
+                <div className="space-y-2">
+                  <Dropdown label={t('printerSetup.connectionType')} value={connectionChosen ? connectionAdapter.id : ''} clearable={false}
+                    options={setupAdapters.map((item) => ({ value: item.id, label: t(item.onboarding!.connectionLabelKey) }))}
+                    onChange={(value) => {
+                      customized.current = true;
+                      const keepFeed = String(value) === connectionAdapter.id;
+                      if (!keepFeed) changeProvider(String(value));
+                      setConnectionChosen(true);
+                      if (!keepFeed && existingSystem && value !== existingSystem.provider) { setEditTopology(true); setTopologyBase(existingSystem); }
+                      if (!keepFeed || !connectionChosen) setMode(routeFor(feedAdapterFor(keepFeed ? provider : String(value))));
+                    }} />
+                  {selectedModel && !otherConnection && (
+                    <button type="button" className="text-xs text-gray-400 underline" onClick={() => setOtherConnection(true)}>
+                      {t('printerSetup.otherConnection')}
+                    </button>
+                  )}
+                  {connectionChosen && connectionAdapter.onboarding && (
+                    <p className="text-xs text-gray-400">{t(connectionAdapter.onboarding.connectionHintKey)}</p>
+                  )}
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-medium text-white">{t('printerSetup.route')}</p>
+                  {connectionChosen && connectionAdapter.onboarding && routeFor(adapter) !== 'manual' && !(routeFor(adapter) === 'edge' && !edgeAvailable) && (
+                    <span className="rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-200">
+                      {t('printerSetup.recommendedRoute')}: {t('printerSetup.routes.' + routeFor(adapter))}
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2" role="group" aria-label={t('printerSetup.route')}>
+                  {(['manual', ...methods] as const).map((route) => (
+                    <button key={route} type="button"
+                      disabled={route === 'edge' && !edgeAvailable}
+                      aria-pressed={mode === route}
+                      className={button + (mode === route ? ' border-purple-400 bg-purple-500/20 font-medium' : '')}
+                      onClick={() => {
+                        customized.current = true; setMode(route); setProbe(null);
+                        if (route !== 'orca') { setConnectionRef(undefined); setPermissionState(INITIAL_PERMISSION_STATE); }
+                        setError(null);
+                      }}>
+                      {t('printerSetup.routes.' + route)}
+                    </button>
+                  ))}
+                </div>
+                {mode === 'manual' && <p className="text-xs text-purple-100/80">{t('printerSetup.manualHint')}</p>}
+                {mode === 'edge' && <p className="text-xs text-purple-100/80">{t('printerSetup.edgeHint')}</p>}
+                {mode === 'edge' && edgeNodes && !hasEdgeNode && (
+                  <p className="rounded-lg bg-amber-500/10 p-2.5 text-xs text-amber-100">
+                    {t('printerSetup.edgeNeedsInstall')}{' '}
+                    <a className="underline" href="/download/edge#edge-install" target="_blank" rel="noreferrer">{t('printerSetup.edgeInstallLink')}</a>
+                  </p>
+                )}
+                {mode === 'native' && <p className="text-xs text-purple-100/80">{t('printerSetup.nativeHint')}</p>}
+              </div>
+
+              {mode === 'orca' && adapter.onboarding?.orcaProbe && !probe?.ok && (
+                <div className="space-y-2.5 rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
+                  {!pluginReady ? (
+                    <p className="text-sm text-amber-200">{t('printerSetup.pluginUnavailable')}</p>
+                  ) : (
+                    <>
+                      <p className="text-xs text-gray-300">{t('printerSetup.orcaHint')}</p>
+                      {!hideSetupCandidates && loadingConnections && <p role="status" className="text-xs text-gray-400">{t(discoveryReady ? 'printerSetup.searchingPrinters' : 'printerSetup.loadingConnections')}</p>}
+                      {!hideSetupCandidates && scanNotice && <p role="status" className="text-xs text-amber-100">{scanNotice}</p>}
+                      {visibleSetupCandidates.map((candidate) => (
+                        <button key={candidate.connectionRef} type="button"
+                          aria-pressed={connectionRef === candidate.connectionRef}
+                          className={button + ' w-full break-words text-left' + (connectionRef === candidate.connectionRef ? ' border-purple-400 bg-purple-500/20' : '')}
+                          onClick={() => chooseCandidate(candidate)}>
+                          <span className="block">{candidate.label}</span>
+                          <span className="block text-xs text-gray-400">{candidateDetails(candidate)}</span>
+                        </button>
+                      ))}
+                      {!hideSetupCandidates && candidates !== null && visibleSetupCandidates.length === 0 && !scanNotice && !loadingConnections && (
+                        <p className="text-xs text-gray-400">{t('printerSetup.noConnections')}</p>
+                      )}
+                      <div className="flex flex-wrap gap-2">
+                        <button type="button" className={button} disabled={busy} onClick={() => void inspect()}>{t('printerSetup.enterAddress')}</button>
+                        <button type="button" disabled={loadingConnections} className={button} onClick={() => void scan()} aria-label={t('printerSetup.refresh')}><RefreshCw className="h-4 w-4" /></button>
+                      </div>
+                      {!hideSetupCandidates && scanNotice && searchActions}
+                    </>
+                  )}
+                </div>
+              )}
+
+              {pluginReady && !probe?.ok && !(mode === 'orca' && adapter.onboarding?.orcaProbe) && visibleSetupCandidates.length > 0 && (
+                <div className="space-y-2">
+                  {visibleSetupCandidates.map((candidate) => (
+                    <button key={candidate.connectionRef} type="button"
+                      aria-pressed={connectionRef === candidate.connectionRef}
+                      className={button + ' w-full text-left' + (connectionRef === candidate.connectionRef ? ' border-purple-400 bg-purple-500/20' : '')}
+                      onClick={() => chooseCandidate(candidate)}>
+                      <span className="block truncate">{candidate.label}</span>
+                      <span className="block truncate text-xs text-gray-400">{candidateDetails(candidate)}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </fieldset>
+          ) : step === 'feed' ? (
+            <fieldset disabled={busy} className="min-w-0 space-y-4">
+              <div>
+                <h3 className="text-base font-semibold text-white">{t('printerSetup.stepper.feed')}</h3>
+                <p className="mt-0.5 text-xs text-purple-200">{displayPrinterName}</p>
+              </div>
+              {probe?.ok && probe.provider === 'happy_hare' ? (
+                <div role="status" className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-4 text-sm text-emerald-200">
+                  {t('printerSetup.detectedHappyHare', { count: probe.gateCount ?? 0 })}
+                  <p className="mt-1 text-xs text-gray-300">{t('printerSetup.inventoryNext')}</p>
+                </div>
+              ) : existingSystem && !editTopology && provider === existingSystem.provider ? (
+                <div className="space-y-3 rounded-xl border border-white/10 bg-white/[0.03] p-4">
+                  <p className="text-sm text-gray-200">{previewFeedLabel}</p>
+                  <button type="button" className={button} onClick={() => {
+                    setTopology(topologyFromSystem(topologies, existingSystem)); setEditTopology(true); setTopologyBase(existingSystem);
+                  }}>{t('printerSetup.feed.edit')}</button>
+                </div>
+              ) : (
+                <div className="space-y-3 rounded-xl border border-white/10 bg-white/[0.03] p-4">
+                  <TopologyEditor choices={topologies} value={topology} onChange={changeTopology}
+                    heldExtras={existingSystem?.slots.filter((slot) => slot.displayed !== false).map((slot) => slot.provider_index)} />
                   {adapter.onboarding?.connectionProvider && <p className="text-xs text-gray-400">{t(adapter.onboarding.connectionHintKey)}</p>}
                   <p className="text-xs text-gray-400">{t('printerSetup.feed.manualHint')}</p>
                 </div>
-              </details>}
+              )}
             </fieldset>
-          </>}
+          ) : (
+            <div className="space-y-4">
+              {pending && <p role="status" className="rounded-lg bg-amber-500/10 p-3 text-sm text-amber-200">{t('printerSetup.resume')}</p>}
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-purple-300">{t('printerSetup.batch.eyebrow')}</p>
+                <h3 className="mt-0.5 text-lg font-semibold text-white">{t('printerSetup.batch.reviewTitle')}</h3>
+                <p className="mt-0.5 text-sm text-gray-400">{t('printerSetup.batch.reviewSubtitle')}</p>
+              </div>
+              <article className="space-y-4 rounded-xl border border-white/15 bg-white/5 p-4">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-purple-400/25 bg-purple-500/15 text-purple-200">
+                    <LayeredPrinterIcon className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h4 className="truncate text-base font-semibold text-white" title={displayPrinterName}>{displayPrinterName}</h4>
+                    {(selectedModel?.name ?? modelDetail?.name) && (
+                      <p className="truncate text-xs text-gray-400">{selectedModel?.name ?? modelDetail?.name}</p>
+                    )}
+                  </div>
+                </div>
+                <ul className="space-y-2 text-sm">
+                  <li className="flex items-start gap-2">
+                    {probe?.ok || mode !== 'manual' ? (
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                    ) : (
+                      <Clock className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" />
+                    )}
+                    <span className="text-gray-200">
+                      {t('printerSetup.preview.routeLine', {
+                        value: probe?.ok
+                          ? t('printerSetup.batch.connectionVerified')
+                          : mode === 'manual'
+                            ? t('printerSetup.batch.connectLater')
+                            : t(`printerSetup.routes.${mode}`),
+                      })}
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <Box className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" />
+                    <span className="text-gray-200">{t('printerSetup.preview.feedLine', { value: previewFeedLabel })}</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-purple-300" />
+                    <span className="text-gray-300">
+                      {targetId > 0
+                        ? t('printerSetup.preview.mappingExisting', { name: displayPrinterName })
+                        : t('printerSetup.batch.mappingNewCard', { name: displayPrinterName })}
+                    </span>
+                  </li>
+                </ul>
+                {!pending && (
+                  <div className="flex flex-wrap gap-2 border-t border-white/10 pt-3">
+                    <button type="button" disabled={busy} onClick={() => setStep('connection')} className={button}>
+                      {t('printerSetup.stepper.connection')}
+                    </button>
+                    <button type="button" disabled={busy} onClick={() => setStep('feed')} className={button}>
+                      {t('printerSetup.stepper.feed')}
+                    </button>
+                    {!targetId && !physicalPrinter && (
+                      <button
+                        type="button"
+                        disabled={busy || !name.trim()}
+                        onClick={() => { queueCurrentAndAddAnother(); setAddingManual(true); setStep('choose'); }}
+                        className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-purple-400/40 bg-purple-500/10 px-3 py-2 text-xs font-medium text-purple-100 hover:bg-purple-500/20 disabled:opacity-40"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        {t('printerSetup.preview.queueAnother')}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </article>
+            </div>
+          )}
           {busy && <p role="status" className="flex items-center gap-2 text-sm text-purple-200"><Loader2 className="h-4 w-4 animate-spin" />{t('printerSetup.working')}</p>}
           {error && <p role="alert" className="rounded-lg bg-rose-500/10 p-3 text-sm text-rose-300">{error}</p>}
         </div>
         <div className="flex shrink-0 flex-wrap justify-end gap-3 border-t border-white/10 px-6 py-4">
-          {!current && step === 'choose' && <button type="button" disabled={busy} className={button + ' mr-auto flex items-center justify-center gap-2 border-purple-400/50 bg-purple-500/10'} onClick={() => choose()}>
+          {!current && step === 'choose' && !addingManual && <button type="button" disabled={busy} className={button + ' mr-auto flex items-center justify-center gap-2 border-purple-400/50 bg-purple-500/10'} onClick={() => choose()}>
             <Plus className="h-4 w-4" />{t('printerSetup.newDevice')}
           </button>}
-          {!current && step === 'setup' && !physicalPrinter && !pending && <button type="button" disabled={busy} className={button + ' mr-auto flex items-center gap-1'} onClick={back}>
-            <ArrowLeft className="h-4 w-4" />{t('printerSetup.back')}
-          </button>}
-          {(current || step === 'choose' || physicalPrinter || pending) && <button type="button" disabled={busy} className={button} onClick={close}>{t(current ? 'presetSlots.newSystem.done' : 'common.cancel')}</button>}
-          {!current && step === 'setup' && <button type="submit" disabled={busy || (!pending && !valid)} className={button + ' bg-purple-600'}>
-            {t(submitLabel)}
-          </button>}
+          {!current && ((step === 'choose' && addingManual) || step === 'feed' || step === 'review' || (step === 'connection' && !physicalPrinter) || (step === 'batch-review' && !batchAllSaved)) && !pending && (
+            <button type="button" disabled={busy || Boolean(batchProbingRef)} className={button + ' mr-auto flex items-center gap-1'} onClick={back}>
+              <ArrowLeft className="h-4 w-4" />{t('printerSetup.back')}
+            </button>
+          )}
+          {(current || (step === 'choose' && !addingManual) || (physicalPrinter && step === 'connection') || pending || (step === 'batch-review' && batchAllSaved)) && (
+            <button type="button" disabled={busy} className={button + (step === 'batch-review' && batchAllSaved ? ' bg-purple-600' : '')} onClick={close}>
+              {t(current || (step === 'batch-review' && batchAllSaved) ? 'presetSlots.newSystem.done' : 'common.cancel')}
+            </button>
+          )}
+          {!current && ((step === 'choose' && addingManual) || step === 'connection' || step === 'feed') && (
+            <button
+              type="submit"
+              disabled={busy || (step === 'choose' ? !canAdvanceFromChoose : step === 'connection' ? !canAdvanceFromConnection : !canAdvanceFromFeed)}
+              className={primaryButton + ' flex items-center gap-1.5'}
+            >
+              {t('printerSetup.stepper.next')}<ArrowRight className="h-4 w-4" />
+            </button>
+          )}
+          {!current && step === 'review' && (
+            <button type="submit" disabled={busy || (!pending && !valid)} className={primaryButton + ' flex items-center gap-1.5'}>
+              <Check className="h-4 w-4" />{t(submitLabel)}
+            </button>
+          )}
+          {!current && step === 'batch-review' && !batchAllSaved && (
+            <button type="submit" disabled={busy || Boolean(batchProbingRef) || batchUnsavedCount === 0} className={primaryButton + ' flex items-center gap-1.5'}>
+              <Check className="h-4 w-4" />{t('printerSetup.batch.saveAll', { count: batchUnsavedCount })}
+            </button>
+          )}
         </div>
       </form>
     </div>

@@ -1,0 +1,258 @@
+{
+  "version": 3,
+  "colorSpace": "sRGB",
+  "compositing": "linear black-white lighting approximation + deterministic geometry-mapped materials",
+  "spool": {
+    "width": 512,
+    "height": 512,
+    "finish": "matte",
+    "stepPercent": 5,
+    "frames": [
+      {
+        "fill": 0.0,
+        "black": "assets/spool/f000-black.webp",
+        "white": "assets/spool/f000-white.webp"
+      },
+      {
+        "fill": 0.05,
+        "black": "assets/spool/f005-black.webp",
+        "white": "assets/spool/f005-white.webp"
+      },
+      {
+        "fill": 0.1,
+        "black": "assets/spool/f010-black.webp",
+        "white": "assets/spool/f010-white.webp"
+      },
+      {
+        "fill": 0.15,
+        "black": "assets/spool/f015-black.webp",
+        "white": "assets/spool/f015-white.webp"
+      },
+      {
+        "fill": 0.2,
+        "black": "assets/spool/f020-black.webp",
+        "white": "assets/spool/f020-white.webp"
+      },
+      {
+        "fill": 0.25,
+        "black": "assets/spool/f025-black.webp",
+        "white": "assets/spool/f025-white.webp"
+      },
+      {
+        "fill": 0.3,
+        "black": "assets/spool/f030-black.webp",
+        "white": "assets/spool/f030-white.webp"
+      },
+      {
+        "fill": 0.35,
+        "black": "assets/spool/f035-black.webp",
+        "white": "assets/spool/f035-white.webp"
+      },
+      {
+        "fill": 0.4,
+        "black": "assets/spool/f040-black.webp",
+        "white": "assets/spool/f040-white.webp"
+      },
+      {
+        "fill": 0.45,
+        "black": "assets/spool/f045-black.webp",
+        "white": "assets/spool/f045-white.webp"
+      },
+      {
+        "fill": 0.5,
+        "black": "assets/spool/f050-black.webp",
+        "white": "assets/spool/f050-white.webp"
+      },
+      {
+        "fill": 0.55,
+        "black": "assets/spool/f055-black.webp",
+        "white": "assets/spool/f055-white.webp"
+      },
+      {
+        "fill": 0.6,
+        "black": "assets/spool/f060-black.webp",
+        "white": "assets/spool/f060-white.webp"
+      },
+      {
+        "fill": 0.65,
+        "black": "assets/spool/f065-black.webp",
+        "white": "assets/spool/f065-white.webp"
+      },
+      {
+        "fill": 0.7,
+        "black": "assets/spool/f070-black.webp",
+        "white": "assets/spool/f070-white.webp"
+      },
+      {
+        "fill": 0.75,
+        "black": "assets/spool/f075-black.webp",
+        "white": "assets/spool/f075-white.webp"
+      },
+      {
+        "fill": 0.8,
+        "black": "assets/spool/f080-black.webp",
+        "white": "assets/spool/f080-white.webp"
+      },
+      {
+        "fill": 0.85,
+        "black": "assets/spool/f085-black.webp",
+        "white": "assets/spool/f085-white.webp"
+      },
+      {
+        "fill": 0.9,
+        "black": "assets/spool/f090-black.webp",
+        "white": "assets/spool/f090-white.webp"
+      },
+      {
+        "fill": 0.95,
+        "black": "assets/spool/f095-black.webp",
+        "white": "assets/spool/f095-white.webp"
+      },
+      {
+        "fill": 1.0,
+        "black": "assets/spool/f100-black.webp",
+        "white": "assets/spool/f100-white.webp"
+      }
+    ]
+  },
+  "rod": {
+    "width": 768,
+    "height": 256,
+    "variants": {
+      "matte": {
+        "black": "assets/rod/rod-matte-black.webp",
+        "white": "assets/rod/rod-matte-white.webp"
+      },
+      "satin": {
+        "black": "assets/rod/rod-satin-black.webp",
+        "white": "assets/rod/rod-satin-white.webp"
+      },
+      "glossy": {
+        "black": "assets/rod/rod-glossy-black.webp",
+        "white": "assets/rod/rod-glossy-white.webp"
+      },
+      "silk": {
+        "black": "assets/rod/rod-silk-black.webp",
+        "white": "assets/rod/rod-silk-white.webp"
+      }
+    },
+    "maps": {
+      "angle": "assets/rod/rod-angle.png",
+      "position": "assets/rod/rod-position.png",
+      "normal": "assets/rod/rod-normal.png",
+      "thickness": "assets/rod/rod-thickness.png",
+      "axial16": "assets/rod/rod-axial16.png",
+      "angle16": "assets/rod/rod-angle16.png",
+      "surfaceIds": "assets/rod/rod-surface-ids.png"
+    },
+    "mapEncoding": "surfaceIds: R body, G near cap, B far cap. sRGB-encoded semantic values; decode sRGB before use. normal=2*value-1; position RGB=localXYZ normalized; angle/thickness=R. Packed axial16/angle16: (Rbyte*256+Gbyte)/65535 without sRGB decoding; nearest-neighbour sample.",
+    "supportedColorTypes": [
+      "single",
+      "two",
+      "three",
+      "four",
+      "gradient",
+      "transition",
+      "thermochromic"
+    ],
+    "supportedEffects": [
+      "carbon",
+      "carbonaceous",
+      "glass",
+      "metallic",
+      "wood",
+      "microspheres",
+      "particles",
+      "glitter",
+      "fibers",
+      "stone",
+      "luminescent",
+      "pearlescent",
+      "color_shift",
+      "fluorescent",
+      "uv_reactive",
+      "photochromic"
+    ],
+    "supportedFinishes": [
+      "matte",
+      "satin",
+      "glossy",
+      "silk"
+    ],
+    "transparency": true,
+    "fallbackProvenance": {
+      "upstreamRef": "main",
+      "baselineAuditCommit": "c93b9e87de325f9a60403b69529eb8732647e2e7",
+      "sourceFiles": [
+        {
+          "name": "FilamentPreview.tsx",
+          "sha256": "254bf9ca81c5887fadb0bc9e34f692671fd41144db6f97a40e2e5ee4e0b60d44"
+        },
+        {
+          "name": "SpoolIcon.tsx",
+          "sha256": "b0058b49293622feadd121129ab944fa4cbd953ce2e5bbe45298f736a15ffd24"
+        },
+        {
+          "name": "GateMapGrid.tsx",
+          "sha256": "4a9bd140a3b0008a9ec31a5a1acbedbd73cd4af4dd7c5314838ebda53ab2d38e"
+        },
+        {
+          "name": "color.ts",
+          "sha256": "aac09ef44989276b803b43358ba7cbac7f3bf4dc3e2c47dcbd07ed75df784bcc"
+        },
+        {
+          "name": "filamentFeatures.ts",
+          "sha256": "a93168aae416c49f5f4500c7e57cc7956e70f219a2ab38161f943ffc805927a0"
+        },
+        {
+          "name": "api.ts",
+          "sha256": "b82ff98d367f06fe88a44e46b422b3d34f9013c2465d899261ccd6414e937cf0"
+        }
+      ]
+    },
+    "supportedAdditives": [
+      "carbon_fiber",
+      "glass_fiber",
+      "aramid_fiber",
+      "basalt_fiber",
+      "natural_fiber",
+      "wood",
+      "bamboo",
+      "cork",
+      "metal_powder",
+      "mineral",
+      "ceramic",
+      "glass_beads",
+      "debinding_metal",
+      "carbon_nanotubes",
+      "carbon_black",
+      "graphene",
+      "phosphor",
+      "tungsten_fill",
+      "bismuth_fill",
+      "hollow_spheres",
+      "ptfe",
+      "active_foaming_agent",
+      "flame_retardant_additives",
+      "uv_stabilizers_hals",
+      "impact_modifiers",
+      "compatibilizers",
+      "chain_extenders",
+      "nucleating_agents",
+      "antioxidants_heat_stabilizers",
+      "antimicrobial_additives",
+      "laser_marking_additives"
+    ],
+    "decorativeEffects": [
+      "metallic",
+      "luminescent",
+      "glitter",
+      "pearlescent",
+      "color_shift",
+      "fluorescent",
+      "uv_reactive",
+      "photochromic",
+      "stone"
+    ]
+  }
+}

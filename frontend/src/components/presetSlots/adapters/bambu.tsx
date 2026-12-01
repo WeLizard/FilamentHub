@@ -277,21 +277,21 @@ function BambuSetup({
   return (
     <div className="mb-3 rounded-lg border border-white/10 bg-white/5 px-3 py-2">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <Activity className="h-3.5 w-3.5 shrink-0 text-gray-400" />
-        <span className="text-xs font-medium text-gray-200">{t('presetSlots.bambu.title')}</span>
+        <Activity className="h-3.5 w-3.5 shrink-0 text-purple-200/85" />
+        <span className="text-xs font-medium text-white">{t('presetSlots.bambu.title')}</span>
         {hasReceivedData ? (
-          <span className={`inline-flex items-center gap-1 text-[11px] ${freshData ? 'text-emerald-300' : 'text-gray-400'}`}>
+          <span className={`inline-flex items-center gap-1 text-[11px] ${freshData ? 'text-emerald-300' : 'text-purple-100/80'}`}>
             {freshData ? <Check className="h-3 w-3" /> : <Clock className="h-3 w-3" />}
             {freshData ? t('presetSlots.bambu.connected') : t('deviceLink.lastData', {
               time: formatLastSeen(lastObservationAt, t, i18n.language, now),
             })}
           </span>
         ) : statusQuery.isLoading ? (
-          <span className="inline-flex items-center gap-1 text-[11px] text-gray-400">
+          <span className="inline-flex items-center gap-1 text-[11px] text-purple-100/80">
             <Loader2 className="h-3 w-3 animate-spin" />{t('presetSlots.bambu.checking')}
           </span>
         ) : (
-          <span className="text-[11px] text-gray-400">
+          <span className="text-[11px] text-purple-100/80">
             {t(awaitingFirstData ? 'presetSlots.bambu.awaitingFirstData'
               : pairingStarted && pairingPending ? 'presetSlots.bambu.waiting'
                 : 'presetSlots.bambu.notConnected')}
@@ -299,19 +299,19 @@ function BambuSetup({
         )}
         {pluginEmbed && supported ? (
           <button type="button" onClick={() => void configure(recovery?.connector.id === connector?.id ? recovery : undefined)} disabled={issuing}
-            className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-gray-200 transition hover:bg-white/10 hover:text-white disabled:opacity-40">
+            className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white transition hover:bg-white/15 disabled:opacity-40">
             {issuing ? <Loader2 className="h-3 w-3 animate-spin" /> : <Settings2 className="h-3 w-3" />}
             {t(bridgeStatus?.paired || hasReceivedData
               ? 'presetSlots.bambu.changeConnection' : 'presetSlots.bambu.connect')}
           </button>
         ) : !hasReceivedData && (
-          <span className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-white/5 px-2.5 py-1 text-[11px] text-gray-400">
+          <span className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/10 px-2.5 py-1 text-[11px] text-purple-100/85">
             <LockKeyhole className="h-3 w-3" />
             {t(pluginEmbed ? 'presetSlots.bambu.updatePlugin' : 'presetSlots.bambu.openInPlugin')}
           </span>
         )}
       </div>
-      {!hasReceivedData && <p className="mt-1 text-[11px] leading-4 text-gray-400">
+      {!hasReceivedData && <p className="mt-1 text-[11px] leading-4 text-purple-100/80">
         {t(awaitingFirstData ? 'presetSlots.bambu.awaitingFirstDataDescription' : 'presetSlots.bambu.description')}
       </p>}
       {setupReport && <p role="status" className="mt-1 text-[11px] leading-4 text-amber-200">
@@ -350,7 +350,7 @@ function BambuSetup({
           />
         </div>
       )}
-      {!hasReceivedData && <p className="mt-1.5 flex items-start gap-1.5 text-[10px] leading-4 text-gray-500">
+      {!hasReceivedData && <p className="mt-1.5 flex items-start gap-1.5 text-[10px] leading-4 text-purple-100/70">
         <LockKeyhole className="mt-0.5 h-3 w-3 shrink-0" />
         {t('presetSlots.bambu.localOnly')}
       </p>}
@@ -361,8 +361,8 @@ function BambuSetup({
 function Fact({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-lg bg-black/15 px-2.5 py-1.5">
-      <p className="text-[10px] uppercase tracking-wide text-gray-500">{label}</p>
-      <p className="mt-0.5 truncate text-gray-200" title={value}>{value}</p>
+      <p className="text-[10px] uppercase tracking-wide text-purple-100/70">{label}</p>
+      <p className="mt-0.5 truncate text-white/95" title={value}>{value}</p>
     </div>
   );
 }

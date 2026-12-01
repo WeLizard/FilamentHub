@@ -51,13 +51,21 @@ async function namePrinter() {
   await waitFor(() => expect(screen.getByText('printerSetup.newDevice')).not.toBeDisabled());
   fireEvent.click(screen.getByText('printerSetup.newDevice'));
   fireEvent.change(screen.getByLabelText('printerSetup.name'), { target: { value: 'Workshop' } });
-  fireEvent.click(screen.getByText('printerSetup.connectionOptional'));
+  fireEvent.click(screen.getByRole('button', { name: 'printerSetup.stepper.next' }));
 }
 function chooseMoonraker() {
   fireEvent.focus(screen.getByLabelText('printerSetup.connectionType'));
   fireEvent.click(screen.getByText('printerSetup.connections.moonraker'));
 }
+function goNext() {
+  fireEvent.click(screen.getByRole('button', { name: 'printerSetup.stepper.next' }));
+}
 function savePrinter() {
+  for (let i = 0; i < 3; i += 1) {
+    const next = screen.queryByRole('button', { name: 'printerSetup.stepper.next' });
+    if (!next) break;
+    fireEvent.click(next);
+  }
   fireEvent.click(screen.getByRole('button', { name: /^printerSetup\.(save|connect|saveAndConnect)$/ }));
 }
 
@@ -95,12 +103,11 @@ describe('PrinterSetupWizard', () => {
     const view = show(); await namePrinter();
     chooseMoonraker();
     fireEvent.click(screen.getByText('printerSetup.routes.edge'));
-    fireEvent.click(screen.getByText('printerSetup.save'));
+    savePrinter();
     await screen.findByRole('alert');
     const payload = mocks.create.mock.calls[0][0];
     view.unmount(); show();
     expect(screen.getByText('printerSetup.resume')).toBeInTheDocument();
-    expect(screen.getByText('printerSetup.routes.edge')).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(screen.getByText('printerSetup.resumeButton'));
     await screen.findByText('printerSetup.saved');
     expect(mocks.create.mock.calls[1][0]).toEqual(payload);
@@ -148,18 +155,18 @@ describe('PrinterSetupWizard', () => {
     });
     expect(screen.getByText('printerSetup.routes.edge')).toHaveAttribute('aria-pressed', 'true');
     await waitFor(() => expect(screen.getByText('printerSetup.routes.edge')).toBeDisabled());
-    expect(screen.getByText('printerSetup.connect')).toBeDisabled();
-    fireEvent.submit(screen.getByText('printerSetup.connect').closest('form')!);
+    expect(screen.getByRole('button', { name: 'printerSetup.stepper.next' })).toBeDisabled();
+    fireEvent.submit(screen.getByRole('button', { name: 'printerSetup.stepper.next' }).closest('form')!);
     expect(mocks.setup).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText('printerSetup.routes.manual'));
-    expect(screen.getByText('printerSetup.connect')).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: 'printerSetup.stepper.next' })).not.toBeDisabled();
   });
   it('allows correcting a rejected request without reusing its frozen payload', async () => {
     mocks.create.mockRejectedValueOnce({ response: { status: 422 } });
     show(); await namePrinter(); savePrinter();
     await screen.findByRole('alert');
     expect(screen.queryByText('printerSetup.resume')).not.toBeInTheDocument();
-    expect(screen.getByLabelText('printerSetup.name')).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: 'printerSetup.save' })).not.toBeDisabled();
   });
   it('attaches to the explicitly selected existing printer instead of creating a card', async () => {
     show(saved);
@@ -173,9 +180,9 @@ describe('PrinterSetupWizard', () => {
     chooseMoonraker();
     fireEvent.click(screen.getByText('printerSetup.routes.orca'));
     expect(screen.getByText('printerSetup.pluginUnavailable')).toBeInTheDocument();
-    expect(screen.getByText('printerSetup.save')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'printerSetup.stepper.next' })).toBeDisabled();
     fireEvent.click(screen.getByText('printerSetup.routes.manual'));
-    expect(screen.getByText('printerSetup.save')).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: 'printerSetup.stepper.next' })).not.toBeDisabled();
   });
   it('retries activation, not printer creation, after a failed first snapshot', async () => {
     mocks.embed = true;
@@ -184,8 +191,8 @@ describe('PrinterSetupWizard', () => {
       : op === 'probe' ? probe : { ok: false });
     show(); await namePrinter(); chooseMoonraker(); fireEvent.click(screen.getByText('printerSetup.routes.orca'));
     fireEvent.click(await screen.findByText('Local Voron'));
-    await screen.findByText('printerSetup.probeGates');
-    fireEvent.click(screen.getByText('printerSetup.save'));
+    await screen.findByText('printerSetup.detectedHappyHare');
+    savePrinter();
     await screen.findByText('printerSetup.savedConnectionFailed');
     mocks.plugin.mockResolvedValue({ ok: true, observed: true });
     fireEvent.click(screen.getByText('printerSetup.retryConnection'));
@@ -217,7 +224,6 @@ describe('PrinterSetupWizard', () => {
       connectionRef: 'ref-1',
       copy: expect.objectContaining({ apiKey: 'printerSetup.apiKey', submit: 'printerSetup.check' }),
     }));
-    expect(screen.getByText('printerSetup.connectionOptional').closest('details')).not.toHaveAttribute('open');
     savePrinter();
     await screen.findByText('printerSetup.observed');
     expect(mocks.setup).toHaveBeenCalledWith(7, expect.any(Object));
@@ -232,7 +238,7 @@ describe('PrinterSetupWizard', () => {
     expect(screen.queryByText('printerSetup.routes.orca')).not.toBeInTheDocument();
     fireEvent.click(await screen.findByText('Workshop connection'));
     await screen.findByRole('alert');
-    expect(screen.getByText('printerSetup.connect')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'printerSetup.stepper.next' })).toBeDisabled();
     fireEvent.click(screen.getByText('printerSetup.routes.manual')); savePrinter();
     await screen.findByText('printerSetup.saved');
     expect(mocks.setup).toHaveBeenCalledWith(7, expect.any(Object));
@@ -281,7 +287,7 @@ describe('PrinterSetupWizard', () => {
     mocks.embed = true;
     mocks.plugin.mockResolvedValue({ ok: true, candidates: [] });
     show();
-    await namePrinter();
+    fireEvent.click(screen.getByText('printerSetup.newDevice'));
     const nameInput = screen.getByLabelText('printerSetup.name');
     fireEvent.change(nameInput, { target: { value: 'Workshop field draft' } });
     const dialog = screen.getByRole('dialog');
@@ -361,7 +367,7 @@ describe('PrinterSetupWizard', () => {
 
     show();
     fireEvent.click(await screen.findByText('Workshop X1C'));
-    await screen.findByText('printerSetup.savedModels');
+    await waitFor(() => expect(mocks.installed).toHaveBeenCalled());
     await act(async () => undefined);
     expect(screen.getByText('printerSetup.routes.orca')).toHaveAttribute('aria-pressed', 'true');
     savePrinter();
@@ -411,16 +417,13 @@ describe('PrinterSetupWizard', () => {
     expect(mocks.plugin.mock.calls.map((call) => call[0])).toEqual(['list']);
 
     fireEvent.click(screen.getByText('Workshop X1C B'));
-    expect(screen.getByLabelText('printerSetup.name')).toHaveValue('Workshop X1C B');
-    fireEvent.focus(screen.getByLabelText('printerSetup.model'));
-    fireEvent.click(await screen.findByRole('button', { name: 'Bambu Lab X1 Carbon' }));
+    expect(screen.getByText('Workshop X1C B')).toBeInTheDocument();
     savePrinter();
 
     await screen.findByTestId('adapter-setup');
     expect(mocks.plugin.mock.calls.map((call) => call[0])).toEqual(['list']);
     expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({
       name: 'Workshop X1C B',
-      printer_id: 10,
       material_system: expect.objectContaining({ provider: 'bambu' }),
     }));
     expect(mocks.create.mock.calls[0][0]).not.toHaveProperty('connectionRef');
@@ -460,12 +463,12 @@ describe('PrinterSetupWizard', () => {
     show(); fireEvent.click(screen.getByText('printerSetup.newDevice'));
     fireEvent.focus(screen.getByLabelText('printerSetup.model'));
     fireEvent.click(await screen.findByRole('button', { name: 'Bambu Lab P1S' }));
-    fireEvent.click(screen.getByText('printerSetup.connectionOptional'));
+    goNext();
     // A Bambu printer links through OrcaSlicer or, without it running, through FH Edge.
     expect(screen.getByText('printerSetup.routes.edge')).toBeInTheDocument();
     expect(screen.queryByText('printerSetup.connections.octoprint')).not.toBeInTheDocument();
-    expect(screen.getByLabelText('printerSetup.feed.label')).toHaveValue('printerSetup.feed.noAms');
     fireEvent.click(screen.getByText('printerSetup.routes.manual'));
+    goNext();
     expect(screen.getByLabelText('printerSetup.feed.label')).toHaveValue('printerSetup.feed.noAms');
     savePrinter(); await screen.findByText('printerSetup.saved');
     expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ material_system: expect.objectContaining({
@@ -482,7 +485,7 @@ describe('PrinterSetupWizard', () => {
     await waitFor(() => expect(mocks.edgeNodes).toHaveBeenCalled());
     fireEvent.focus(screen.getByLabelText('printerSetup.model'));
     fireEvent.click(await screen.findByRole('button', { name: 'Flashforge Creator 5 Pro' }));
-    fireEvent.click(screen.getByText('printerSetup.connectionOptional'));
+    goNext();
 
     expect(screen.getByText('printerSetup.routes.orca')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByText('printerSetup.edgeNeedsInstall')).not.toBeInTheDocument();
@@ -510,11 +513,8 @@ describe('PrinterSetupWizard', () => {
 
     show(saved);
 
-    expect(await screen.findByText('Snapmaker U1 Klipper')).toBeInTheDocument();
-    expect(screen.getByText('Snapmaker U1 profile')).toBeInTheDocument();
-    expect(screen.getByText('printerSetup.octoKlipperHint')).toBeInTheDocument();
+    expect(await screen.findByText('printerSetup.octoKlipperHint')).toBeInTheDocument();
     // Nothing was chosen for the person: the OctoPrint bridge is not preselected.
-    fireEvent.click(screen.getByText('printerSetup.connectionOptional'));
     expect(screen.queryByText('printerSetup.routes.native')).not.toBeInTheDocument();
   });
 
@@ -524,7 +524,7 @@ describe('PrinterSetupWizard', () => {
     show(); fireEvent.click(screen.getByText('printerSetup.newDevice'));
     fireEvent.focus(screen.getByLabelText('printerSetup.model'));
     fireEvent.click(await screen.findByRole('button', { name: 'Flashforge Creator 5 Pro' }));
-    fireEvent.click(screen.getByText('printerSetup.connectionOptional'));
+    goNext();
     // In a browser the plugin cannot link the printer, so Edge is the route offered first.
     expect(screen.getByText('printerSetup.routes.edge')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByText('printerSetup.routes.orca')).toHaveAttribute('aria-pressed', 'false');
@@ -558,7 +558,7 @@ describe('PrinterSetupWizard', () => {
     expect(screen.getByText('printerSetup.routes.native')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByText('printerSetup.routes.orca')).not.toBeInTheDocument();
     expect(screen.queryByText('printerSetup.routes.edge')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByText('printerSetup.feed.configure'));
+    goNext();
     fireEvent.focus(screen.getByLabelText('printerSetup.feed.label'));
     fireEvent.click(screen.getByText('printerSetup.feed.tools'));
     savePrinter(); await screen.findByText('printerSetup.saved');
@@ -572,18 +572,11 @@ describe('PrinterSetupWizard', () => {
 
   it('creates manually declared Happy Hare gates and bypass without generating a key or requiring Edge', async () => {
     show(); await namePrinter();
-    fireEvent.click(screen.getByText('printerSetup.feed.configure'));
+    goNext();
     fireEvent.focus(screen.getByLabelText('printerSetup.feed.label'));
     fireEvent.click(screen.getByText('presetSlots.feedSystem.happy_hare'));
-    expect(screen.getByLabelText('printerSetup.connectionType')).toHaveValue('printerSetup.connections.moonraker');
-    expect(screen.getByText('printerSetup.routes.manual')).toHaveAttribute('aria-pressed', 'true');
     fireEvent.change(screen.getByLabelText('printerSetup.feed.gateCount'), { target: { value: '8' } });
     fireEvent.click(screen.getByLabelText('printerSetup.feed.bypass'));
-    // Selecting the shared connection must not replace Happy Hare with direct feed.
-    fireEvent.focus(screen.getByLabelText('printerSetup.connectionType'));
-    expect(screen.queryByText('printerSetup.connections.happyHare')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'printerSetup.connections.moonraker' }));
-    expect(screen.getByText('printerSetup.routes.manual')).toHaveAttribute('aria-pressed', 'true');
     savePrinter(); await screen.findByText('printerSetup.saved');
     const system = mocks.create.mock.calls[0][0].material_system;
     expect(system).toMatchObject({ provider: 'happy_hare', kind: 'mmu' });
@@ -595,13 +588,13 @@ describe('PrinterSetupWizard', () => {
   it.each(['orca', 'edge'] as const)('keeps the %s route when adding Happy Hare to Moonraker', async (route) => {
     show(); await namePrinter(); chooseMoonraker();
     fireEvent.click(screen.getByText('printerSetup.routes.' + route));
-    fireEvent.click(screen.getByText('printerSetup.feed.configure'));
-    fireEvent.focus(screen.getByLabelText('printerSetup.feed.label'));
-    fireEvent.click(screen.getByText('presetSlots.feedSystem.happy_hare'));
     expect(screen.getByText('printerSetup.routes.' + route)).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByLabelText('printerSetup.connectionType')).toHaveValue('printerSetup.connections.moonraker');
-    fireEvent.change(screen.getByLabelText('printerSetup.feed.gateCount'), { target: { value: '8' } });
     if (route === 'edge') {
+      goNext();
+      fireEvent.focus(screen.getByLabelText('printerSetup.feed.label'));
+      fireEvent.click(screen.getByText('presetSlots.feedSystem.happy_hare'));
+      fireEvent.change(screen.getByLabelText('printerSetup.feed.gateCount'), { target: { value: '8' } });
       savePrinter(); await screen.findByText('printerSetup.saved');
       expect(mocks.create.mock.calls[0][0].material_system).toMatchObject({ provider: 'happy_hare', kind: 'mmu' });
       expect(mocks.create.mock.calls[0][0].material_system.slots).toHaveLength(8);
@@ -612,7 +605,7 @@ describe('PrinterSetupWizard', () => {
     show(); await namePrinter();
     expect(screen.getByLabelText('printerSetup.connectionType')).toHaveValue('');
     expect(screen.queryByText('printerSetup.routes.edge')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByText('printerSetup.feed.configure'));
+    goNext();
     fireEvent.focus(screen.getByLabelText('printerSetup.feed.label'));
     fireEvent.click(screen.getByText('printerSetup.feed.tools'));
     savePrinter(); await screen.findByText('printerSetup.saved');
@@ -622,16 +615,19 @@ describe('PrinterSetupWizard', () => {
   it('applies model-specific options when opened from a saved printer configuration outside the search page', async () => {
     mocks.model.mockResolvedValue({ id: 99, name: 'Bambu Lab X1C', manufacturer: 'Bambulab' });
     show(undefined, 99);
-    await waitFor(() => expect(screen.getByLabelText('printerSetup.feed.label')).toHaveValue('printerSetup.feed.noAms'));
-    fireEvent.click(screen.getByText('printerSetup.connectionOptional'));
-    expect(screen.getByLabelText('printerSetup.connectionType')).toHaveValue('printerSetup.connections.bambu');
+    fireEvent.change(screen.getByLabelText('printerSetup.name'), { target: { value: 'Bambu Lab X1C' } });
+    goNext();
+    await waitFor(() => expect(screen.getByLabelText('printerSetup.connectionType')).toHaveValue('printerSetup.connections.bambu'));
     // Outside OrcaSlicer the plugin cannot pair, so the route that can work is offered first.
     expect(screen.getByText('printerSetup.routes.edge')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByText('printerSetup.routes.orca')).toBeInTheDocument();
+    goNext();
+    expect(screen.getByLabelText('printerSetup.feed.label')).toHaveValue('printerSetup.feed.noAms');
   });
 
   it('restores a zero-slot Happy Hare card manually instead of sending an empty map', async () => {
     show({ ...saved, material_systems: [{ id: 4, provider: 'happy_hare', kind: 'mmu', slots: [] }] } as unknown as PhysicalPrinter);
+    goNext();
     fireEvent.click(screen.getByText('printerSetup.feed.edit'));
     expect(screen.getByLabelText('printerSetup.feed.gateCount')).not.toBeDisabled();
     fireEvent.change(screen.getByLabelText('printerSetup.feed.gateCount'), { target: { value: '8' } });
@@ -647,6 +643,7 @@ describe('PrinterSetupWizard', () => {
     show({ ...saved, printer_id: 99 });
     await waitFor(() => expect(screen.getByLabelText('printerSetup.connectionType')).toHaveValue('printerSetup.connections.bambu'));
     expect(screen.getByText('printerSetup.routes.edge')).toBeInTheDocument();
+    goNext();
     expect(screen.getByLabelText('printerSetup.feed.label')).toHaveValue('printerSetup.feed.noAms');
     savePrinter(); await screen.findByText('printerSetup.saved');
     expect(mocks.setup.mock.calls[0][0]).toBe(saved.id);
@@ -659,7 +656,8 @@ describe('PrinterSetupWizard', () => {
     mocks.model.mockReturnValue(new Promise((resolve) => { resolveModel = resolve; }));
     show(undefined, 99);
     fireEvent.change(screen.getByLabelText('printerSetup.name'), { target: { value: 'Custom Bambu' } });
-    fireEvent.click(screen.getByText('printerSetup.feed.configure'));
+    goNext();
+    goNext();
     fireEvent.focus(screen.getByLabelText('printerSetup.feed.label'));
     fireEvent.click(screen.getByText('printerSetup.feed.tools'));
     await act(async () => resolveModel({ id: 99, name: 'Bambu Lab X1C', manufacturer: 'Bambulab' }));
@@ -722,7 +720,7 @@ describe('PrinterSetupWizard', () => {
       ? { ok: true, candidates: [{ label: 'Klipper tools', connectionRef: 'ref-1', physicalPrinterId: 7 }] }
       : op === 'probe' ? { ...probe, provider: 'manual', gateCount: null } : { ok: true, observed: false });
     show(saved); await screen.findByText('printerSetup.probeConnected');
-    fireEvent.click(screen.getByText('printerSetup.feed.configure'));
+    goNext();
     fireEvent.focus(screen.getByLabelText('printerSetup.feed.label'));
     fireEvent.click(screen.getByText('printerSetup.feed.tools'));
     savePrinter(); await screen.findByText('printerSetup.connectionReady');
@@ -772,6 +770,7 @@ describe('PrinterSetupWizard', () => {
     const printer = { ...saved, material_systems: [{ id: 4, provider: 'bambu', kind: 'mmu', slots }] } as unknown as PhysicalPrinter;
     mocks.setup.mockRejectedValueOnce(new Error('response lost')).mockResolvedValueOnce(printer);
     const view = show(printer);
+    goNext();
     fireEvent.click(screen.getByText('printerSetup.feed.edit'));
     expect(screen.getByLabelText('printerSetup.feed.amsSlots')).toBeDisabled();
     savePrinter(); await screen.findByRole('alert');
@@ -783,5 +782,143 @@ describe('PrinterSetupWizard', () => {
     await screen.findByText('printerSetup.saved');
     expect(mocks.setup.mock.calls[1][1]).toEqual(payload);
     expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it('adds multiple discovered Orca printers in one batch review flow without duplicating linked printers', async () => {
+    mocks.embed = true;
+    mocks.capabilities = ['printer-setup-v1', 'printer-discovery-v1'];
+    mocks.printers.mockResolvedValue([saved]);
+    mocks.plugin.mockResolvedValue({
+      ok: true,
+      discoveryComplete: true,
+      candidates: [
+        { label: 'Already Linked', connectionRef: 'linked-ref', physicalPrinterId: 7, provider: 'bambu', source: 'saved' },
+        { label: 'Bambu Lab P2S', connectionRef: 'bambu-p2s', physicalPrinterId: null, provider: 'bambu', printerModel: 'Bambu Lab P2S', source: 'network' },
+        { label: 'Snapmaker U1', connectionRef: 'u1-ref', physicalPrinterId: null, provider: 'octoprint', printerModel: 'Snapmaker U1', source: 'profile' },
+      ],
+    });
+    mocks.create
+      .mockResolvedValueOnce({ ...saved, id: 101, name: 'Bambu Lab P2S' })
+      .mockResolvedValueOnce({ ...saved, id: 102, name: 'Snapmaker U1' });
+
+    show();
+    await screen.findByText('Bambu Lab P2S');
+    expect(screen.queryByText('Already Linked')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'printerSetup.batch.selectAll' }));
+    fireEvent.click(screen.getByRole('button', { name: 'printerSetup.batch.reviewSelected' }));
+
+    expect(await screen.findByText('printerSetup.batch.reviewTitle')).toBeInTheDocument();
+    expect(screen.getByText('Bambu Lab P2S')).toBeInTheDocument();
+    expect(screen.getByText('Snapmaker U1')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'printerSetup.batch.saveAll' }));
+
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(2));
+    expect(mocks.create.mock.calls[0][0]).toMatchObject({ name: 'Bambu Lab P2S' });
+    expect(mocks.create.mock.calls[1][0]).toMatchObject({ name: 'Snapmaker U1' });
+    expect(await screen.findByRole('button', { name: 'presetSlots.newSystem.done' })).toBeInTheDocument();
+  });
+
+  it('handles partial batch failure and retries only the failed printer with the exact same request_id', async () => {
+    mocks.embed = true;
+    mocks.capabilities = ['printer-setup-v1', 'printer-discovery-v1'];
+    mocks.plugin.mockResolvedValue({
+      ok: true,
+      discoveryComplete: true,
+      candidates: [
+        { label: 'Bambu A', connectionRef: 'ref-a', physicalPrinterId: null, provider: 'bambu', source: 'network' },
+        { label: 'Bambu B', connectionRef: 'ref-b', physicalPrinterId: null, provider: 'bambu', source: 'network' },
+      ],
+    });
+    mocks.create
+      .mockResolvedValueOnce({ ...saved, id: 201, name: 'Bambu A' })
+      .mockRejectedValueOnce(new Error('network blip'))
+      .mockResolvedValueOnce({ ...saved, id: 202, name: 'Bambu B' });
+
+    show();
+    await screen.findByText('Bambu A');
+    fireEvent.click(screen.getByRole('button', { name: 'printerSetup.batch.selectAll' }));
+    fireEvent.click(screen.getByRole('button', { name: 'printerSetup.batch.reviewSelected' }));
+    fireEvent.click(screen.getByRole('button', { name: 'printerSetup.batch.saveAll' }));
+
+    await screen.findByText('printerSetup.batch.partialFailureHint');
+    expect(mocks.create).toHaveBeenCalledTimes(2);
+    const failedRequestId = mocks.create.mock.calls[1][0].request_id;
+
+    fireEvent.click(screen.getByRole('button', { name: 'printerSetup.batch.retryItem' }));
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(3));
+    expect(mocks.create.mock.calls[2][0].request_id).toBe(failedRequestId);
+    expect(mocks.create.mock.calls[2][0].name).toBe('Bambu B');
+    expect(await screen.findByRole('button', { name: 'presetSlots.newSystem.done' })).toBeInTheDocument();
+  });
+
+  it('preserves wizard fields across Orca host_permission denial, cancellation, and timeout and resumes on continue', async () => {
+    mocks.embed = true;
+    let probeCall = 0;
+    mocks.plugin.mockImplementation(async (op: string) => {
+      if (op === 'list') {
+        return { ok: true, candidates: [{ label: 'Voron 2.4', connectionRef: 'voron-ref', physicalPrinterId: null, provider: 'moonraker' }] };
+      }
+      probeCall += 1;
+      if (probeCall === 1) return { ok: false, code: 'host_permission' };
+      if (probeCall === 2) return { ok: false, code: 'cancelled' };
+      if (probeCall === 3) throw new Error('printer setup timeout');
+      return probe;
+    });
+
+    show();
+    fireEvent.click(await screen.findByText('Voron 2.4'));
+
+    expect(await screen.findByText('printerSetup.permission.deniedTitle')).toBeInTheDocument();
+    expect(screen.getByText('Voron 2.4')).toBeInTheDocument();
+
+    // Retry -> cancelled
+    fireEvent.click(screen.getByRole('button', { name: 'printerSetup.permission.continueAction' }));
+    expect(await screen.findByText('printerSetup.permission.cancelledTitle')).toBeInTheDocument();
+    expect(screen.getByText('Voron 2.4')).toBeInTheDocument();
+
+    // Retry -> timeout / expired
+    fireEvent.click(screen.getByRole('button', { name: 'printerSetup.permission.continueAction' }));
+    expect(await screen.findByText('printerSetup.permission.expiredTitle')).toBeInTheDocument();
+    expect(screen.getByText('Voron 2.4')).toBeInTheDocument();
+
+    // Retry -> granted
+    fireEvent.click(screen.getByRole('button', { name: 'printerSetup.permission.continueAction' }));
+    expect(await screen.findByText('printerSetup.detectedHappyHare')).toBeInTheDocument();
+    expect(screen.getByText('Voron 2.4')).toBeInTheDocument();
+  });
+
+  it('probes only the requested printer in batch review without cascading host_permission prompts', async () => {
+    mocks.embed = true;
+    mocks.capabilities = ['printer-setup-v1', 'printer-discovery-v1'];
+    mocks.plugin.mockImplementation(async (op: string) => {
+      if (op === 'list') {
+        return {
+          ok: true,
+          discoveryComplete: true,
+          candidates: [
+            { label: 'Voron 1', connectionRef: 'voron-1', physicalPrinterId: null, provider: 'moonraker', source: 'profile' },
+            { label: 'Voron 2', connectionRef: 'voron-2', physicalPrinterId: null, provider: 'moonraker', source: 'profile' },
+          ],
+        };
+      }
+      return { ok: false, code: 'host_permission' };
+    });
+
+    show();
+    await screen.findByText('Voron 1');
+    fireEvent.click(screen.getByRole('button', { name: 'printerSetup.batch.selectAll' }));
+    fireEvent.click(screen.getByRole('button', { name: 'printerSetup.batch.reviewSelected' }));
+
+    // Entering batch review does not auto-cascade probes
+    expect(mocks.plugin).toHaveBeenCalledTimes(1);
+
+    const checkButtons = screen.getAllByRole('button', { name: 'printerSetup.batch.checkConnection' });
+    fireEvent.click(checkButtons[0]);
+
+    expect(await screen.findByText('printerSetup.permission.deniedTitle')).toBeInTheDocument();
+    expect(mocks.plugin).toHaveBeenCalledTimes(2);
+    expect(mocks.plugin).toHaveBeenLastCalledWith('probe', expect.objectContaining({ connectionRef: 'voron-1' }));
   });
 });

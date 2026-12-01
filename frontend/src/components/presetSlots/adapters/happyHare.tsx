@@ -44,7 +44,7 @@ function HostnameField({ printer }: { printer: AdapterViewContext['printer'] }) 
 
   return (
     <>
-      <span className="text-xs text-gray-400">{t('presetSlots.happyHare.hostname')}</span>
+      <span className="text-xs text-purple-100/80">{t('presetSlots.happyHare.hostname')}</span>
       {draft != null ? (
         <span className="flex items-center gap-1.5">
           <input
@@ -54,7 +54,7 @@ function HostnameField({ printer }: { printer: AdapterViewContext['printer'] }) 
             onKeyDown={(e) => { if (e.key === 'Enter') void save(); }}
             placeholder="voron"
             autoFocus
-            className="w-32 rounded border border-white/20 bg-black/30 px-2 py-0.5 text-xs text-white placeholder-gray-600 focus:border-purple-500 focus:outline-none"
+            className="w-32 rounded border border-white/20 bg-black/30 px-2 py-0.5 text-xs text-white placeholder-purple-200/50 focus:border-purple-400 focus:outline-none"
           />
           <button
             type="button"
@@ -335,7 +335,7 @@ function HappyHareSetup(context: AdapterViewContext) {
         <summary className="cursor-pointer text-xs text-gray-200">
           {t('presetSlots.happyHare.connectionTitle')}
         </summary>
-        <p className="my-2 text-xs text-gray-400">{t('presetSlots.happyHare.connectionGuide')}</p>
+        <p className="my-2 text-xs text-purple-100/85">{t('presetSlots.happyHare.connectionGuide')}</p>
         <a href="https://moggieuk.github.io/Happy-Hare-Doc/Feature-Spoolman/#filamenthub"
           target="_blank" rel="noopener noreferrer" className="text-xs text-sky-200 underline">
           {t('presetSlots.happyHare.documentation')}

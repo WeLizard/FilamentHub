@@ -76,6 +76,7 @@ import type {
 } from '../api/client';
 import type { Filament, Preset } from '../types/api';
 import { SpoolIcon } from '../components/icons/SpoolIcon';
+import { BlenderSpoolVisual } from '../components/materials/BlenderSpoolVisual';
 import { NozzleRequirementBadge } from '../components/NozzleRequirementBadge';
 import { translateApiError } from '../utils/translateApiError';
 import { getSpoolCurrentLocation, getSpoolLastLocation } from '../utils/spoolLocation';
@@ -2180,7 +2181,16 @@ export const SpoolCard: React.FC<SpoolCardProps> = ({
   if (viewMode === 'list') {
     return (
       <div className="glass-panel flex flex-wrap items-center gap-3 rounded-xl border border-white/15 px-3 py-2 shadow-lg sm:flex-nowrap">
-        <SpoolIcon pct={pct} color={iconColor} size={44} viewBox="8 12 78 72" />
+        <div className="flex h-[44px] w-[44px] flex-shrink-0 items-center justify-center overflow-visible">
+          <BlenderSpoolVisual
+            pct={pct}
+            color={iconColor}
+            remainingWeightG={spool.remaining_weight_g}
+            fullWeightG={spool.initial_weight_g}
+            showMetrics={false}
+            size={48}
+          />
+        </div>
 
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
@@ -2196,7 +2206,7 @@ export const SpoolCard: React.FC<SpoolCardProps> = ({
             )}
             <SpoolFolderChips folders={folders} onClick={onOpenFolders} max={2} className="hidden flex-nowrap sm:flex" />
           </div>
-          <p className="truncate text-xs text-gray-400">
+          <p className="truncate text-xs text-purple-100/80">
             {spool.filament
               ? `${spool.filament.brand_name ? `${spool.filament.brand_name} · ` : ''}${spool.filament.material_type}`
               : importedDetails}
@@ -2205,10 +2215,10 @@ export const SpoolCard: React.FC<SpoolCardProps> = ({
 
         <div className="w-32 flex-shrink-0">
           <div className="flex items-baseline gap-1 text-xs">
-            <span className={`font-medium ${pctToneClass}`}>{spool.remaining_weight_g.toFixed(0)} {t('common.unitGram')}</span>
-            <span className="text-gray-500">({pct.toFixed(0)}%)</span>
+            <span className={`font-semibold ${pctToneClass}`}>{spool.remaining_weight_g.toFixed(0)} {t('common.unitGram')}</span>
+            <span className="text-purple-100/75">({pct.toFixed(0)}%)</span>
           </div>
-          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-white/15">
             <div
               className="h-full rounded-full transition-all duration-500"
               style={{ width: `${pct}%`, backgroundColor: iconColor }}
@@ -2228,15 +2238,18 @@ export const SpoolCard: React.FC<SpoolCardProps> = ({
           )}
           <SpoolLabelButton spool={spool} compact busy={isBusy} />
           <SpoolTagsButton spool={spool} compact busy={isBusy} />
-          {spool.used_weight_g > 0 && (
+          {spool.used_weight_g > 0 ? (
             <button
               type="button"
               onClick={() => setShowUsage(true)}
               title={t('spoolUsage.open')}
-              className="rounded-lg p-1.5 text-gray-400 transition hover:bg-white/10 hover:text-white"
+              aria-label={t('spoolUsage.open')}
+              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-purple-100/80 transition hover:bg-white/10 hover:text-white"
             >
               <History className="h-4 w-4" />
             </button>
+          ) : (
+            <span className="inline-block h-7 w-7" aria-hidden="true" />
           )}
           {onOpenFolders && (
             <button
@@ -2306,17 +2319,22 @@ export const SpoolCard: React.FC<SpoolCardProps> = ({
     );
   }
 
+  const isUnknownRemaining = Boolean(spool.extra?.remaining_unknown)
+    || spool.remaining_weight_g == null
+    || !Number.isFinite(spool.remaining_weight_g);
+
   return (
-    <div className="glass-panel border border-white/15 rounded-2xl p-4 shadow-xl flex gap-4 items-stretch">
-      {/* Spool icon — the visual centrepiece */}
-      <div className="flex-shrink-0 self-stretch flex items-center justify-center w-[112px]">
-        <SpoolIcon
-          pct={pct}
+    <div className="glass-panel border border-white/15 rounded-2xl p-4 shadow-xl flex gap-3 items-stretch">
+      {/* Spool visual — Blender v3 baked artwork with SpoolIcon SVG fallback */}
+      <div className="flex-shrink-0 self-stretch flex items-center justify-center w-[116px] overflow-visible">
+        <BlenderSpoolVisual
+          pct={isUnknownRemaining ? null : pct}
           color={iconColor}
-          remainingWeightG={spool.remaining_weight_g}
+          remainingWeightG={isUnknownRemaining ? null : spool.remaining_weight_g}
+          fullWeightG={spool.initial_weight_g}
+          unknownRemaining={isUnknownRemaining}
           showMetrics
-          size={112}
-          viewBox="8 12 78 72"
+          size={144}
         />
       </div>
 
@@ -2328,93 +2346,97 @@ export const SpoolCard: React.FC<SpoolCardProps> = ({
             {displayName}
           </p>
           <div className="flex flex-shrink-0 items-center gap-1">
-            {onOpenFolders && (
-              <button
-                type="button"
-                onClick={onOpenFolders}
-                disabled={isBusy}
-                title={t('profilePage.spoolShelf.putInFolder')}
-                aria-label={t('profilePage.spoolShelf.putInFolder')}
-                className="rounded p-0.5 text-gray-400 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
-              >
-                <FolderPlus className="h-3.5 w-3.5" />
-              </button>
-            )}
-            {onOpenStockAlert && (
-              <button
-                type="button"
-                onClick={onOpenStockAlert}
-                disabled={isBusy}
-                title={t('profilePage.stockAlerts.spoolButton')}
-                aria-label={t('profilePage.stockAlerts.spoolButton')}
-                className="rounded p-0.5 text-gray-400 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
-              >
-                <SpoolAlertIcon state={alertState} className="h-3.5 w-3.5" />
-              </button>
-            )}
             <span className={`text-xs px-2 py-0.5 rounded-full border ${SPOOL_STATE_COLORS[spool.state] ?? ''}`}>
               {t(stateKey)}
             </span>
           </div>
         </div>
 
-        {/* Brand · material */}
-        {spool.filament && (
+        {/* Brand · material + right-aligned weight stats & prominent usage history button */}
+        <div className="flex min-h-[28px] flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
           <div className="flex items-center gap-1.5 min-w-0">
-            <p className="text-gray-400 text-xs truncate">
-              {spool.filament.brand_name && `${spool.filament.brand_name} · `}
-              {spool.filament.material_type}
-            </p>
-            <NozzleRequirementBadge requiredHrc={spool.filament.required_nozzle_hrc} size="tight" />
+            {spool.filament && (
+              <>
+                <p className="text-purple-100/85 font-medium truncate">
+                  {spool.filament.brand_name && `${spool.filament.brand_name} · `}
+                  {spool.filament.material_type}
+                </p>
+                <NozzleRequirementBadge requiredHrc={spool.filament.required_nozzle_hrc} size="tight" />
+              </>
+            )}
+            {!spool.filament && importedDetails && (
+              <p className="text-purple-100/85 font-medium truncate">{importedDetails}</p>
+            )}
           </div>
-        )}
-        {!spool.filament && importedDetails && (
-          <p className="text-gray-400 text-xs truncate">{importedDetails}</p>
-        )}
-        <SpoolFolderChips folders={folders} onClick={onOpenFolders} />
 
-        {/* Weight stats */}
-        <div className="flex items-center gap-3 text-xs mt-0.5">
-          <span className={`font-medium ${pctToneClass}`}>
-            {spool.remaining_weight_g.toFixed(0)} {t('common.unitGram')}
-            <span className="text-gray-400 font-normal ml-1">({pct.toFixed(0)}%)</span>
-          </span>
-          <span className="text-gray-500">
-            {t('profilePage.spoolUsed')}: {spool.used_weight_g.toFixed(0)} {t('common.unitGram')}
-            {' / '}
-            {spool.initial_weight_g.toFixed(0)} {t('common.unitGram')}
-          </span>
-          {spool.used_weight_g > 0 && (
-            <button
-              type="button"
-              onClick={() => setShowUsage(true)}
-              title={t('spoolUsage.open')}
-              className="rounded p-0.5 text-gray-500 transition hover:bg-white/10 hover:text-white"
-            >
-              <History className="h-3.5 w-3.5" />
-            </button>
-          )}
+          <div className="ml-auto flex items-center justify-end gap-2 text-right">
+            {isUnknownRemaining ? (
+              <div className="flex items-center gap-2">
+                <span className="font-medium text-purple-100/90">
+                  {t('profilePage.spoolRemaining')}: ?
+                </span>
+                {onEdit && (
+                  <button
+                    type="button"
+                    onClick={onEdit}
+                    disabled={isBusy}
+                    className="text-purple-200 underline decoration-purple-200/60 underline-offset-2 transition hover:text-white disabled:opacity-50"
+                  >
+                    {t('profilePage.spoolActions.edit')}
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5">
+                <span className={`font-semibold ${pctToneClass}`}>
+                  {spool.remaining_weight_g.toFixed(0)} {t('common.unitGram')}
+                  <span className="text-purple-100/85 font-normal ml-1">({pct.toFixed(0)}%)</span>
+                </span>
+                <span className="text-purple-100/75">
+                  {t('profilePage.spoolUsed')}: {spool.used_weight_g.toFixed(0)} {t('common.unitGram')}
+                  {' / '}
+                  {spool.initial_weight_g.toFixed(0)} {t('common.unitGram')}
+                </span>
+              </div>
+            )}
+            {spool.used_weight_g > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowUsage(true)}
+                title={t('spoolUsage.open')}
+                aria-label={t('spoolUsage.open')}
+                className="inline-flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg border border-purple-200/30 bg-white/10 text-purple-100 transition hover:border-purple-300/60 hover:bg-purple-500/25 hover:text-white"
+              >
+                <History className="h-4 w-4" />
+              </button>
+            )}
+          </div>
         </div>
+        <SpoolFolderChips folders={folders} onClick={onOpenFolders} />
         <SpoolUsageModal spool={spool} isOpen={showUsage} onClose={() => setShowUsage(false)} />
 
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-          <div
-            className="h-full rounded-full transition-all duration-500"
-            style={{ width: `${pct}%`, backgroundColor: iconColor }}
-          />
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/15">
+          {isUnknownRemaining ? (
+            <div className="h-full w-full rounded-full border border-dashed border-purple-200/40 bg-white/[0.06]" />
+          ) : (
+            <div
+              className="h-full rounded-full transition-all duration-500"
+              style={{ width: `${pct}%`, backgroundColor: iconColor }}
+            />
+          )}
         </div>
 
         {/* Price per spool */}
         {(spool.price != null || spool.filament?.price_per_kg != null) && (
-          <p className="text-gray-400 text-xs">
-            <span className="text-gray-500">{t('profilePage.spoolPrice')}: </span>
-            <span className="font-medium">
+          <p className="text-purple-100/80 text-xs">
+            <span className="text-purple-100/70">{t('profilePage.spoolPrice')}: </span>
+            <span className="font-medium text-white/95">
               {spool.price != null
                 ? `${spool.price.toLocaleString(i18n.language, { maximumFractionDigits: 20 })} ${purchaseCurrency}`
                 : `${((spool.filament!.price_per_kg! * spool.initial_weight_g) / 1000).toFixed(0)} ${catalogCurrency}`}
             </span>
             {spool.price == null && spool.filament?.price_per_kg != null && (
-              <span className="text-gray-600 ml-1">
+              <span className="text-purple-100/65 ml-1">
                 ({spool.filament.price_per_kg.toFixed(0)} {catalogCurrency}/{t('common.unitKilogram')}, {t('profilePage.spoolPriceRecommended')})
               </span>
             )}
@@ -2423,7 +2445,7 @@ export const SpoolCard: React.FC<SpoolCardProps> = ({
 
         {/* Lot / comment */}
         {(spool.lot_nr || spool.comment) && (
-          <p className="text-gray-500 text-xs truncate">
+          <p className="text-purple-100/75 text-xs truncate">
             {spool.lot_nr && <span className="mr-2">№ {spool.lot_nr}</span>}
             {spool.comment}
           </p>
@@ -2477,7 +2499,7 @@ export const SpoolCard: React.FC<SpoolCardProps> = ({
           </button>
         )}
 
-        <div className="grid grid-cols-4 gap-2 pt-1">
+        <div className="mt-auto grid grid-cols-4 gap-2 pt-1">
           <SpoolLabelButton spool={spool} busy={isBusy} />
           <SpoolTagsButton spool={spool} busy={isBusy} />
           <button
@@ -2498,16 +2520,42 @@ export const SpoolCard: React.FC<SpoolCardProps> = ({
             <Gauge className="h-3 w-3" />
             <span>{t('profilePage.spoolActions.use')}</span>
           </button>
-          <select
-            value={spool.state}
-            onChange={(e) => onStateChange?.(e.target.value as SpoolState)}
-            disabled={!onStateChange || isBusy}
-            className="col-span-3 w-full rounded-lg border border-white/20 bg-white/5 px-2 py-1 text-[11px] text-gray-200 focus:border-purple-500 focus:outline-none disabled:opacity-50"
-          >
-            {(['shelf', 'active', 'archived', 'empty'] as const).map(s => (
-              <option key={s} value={s}>{t(`profilePage.spoolState.${s}`)}</option>
-            ))}
-          </select>
+          <div className="col-span-3 flex items-center gap-1.5">
+            {onOpenFolders && (
+              <button
+                type="button"
+                onClick={onOpenFolders}
+                disabled={isBusy}
+                title={t('profilePage.spoolShelf.putInFolder')}
+                aria-label={t('profilePage.spoolShelf.putInFolder')}
+                className="inline-flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg border border-white/20 bg-white/5 text-purple-100/85 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
+              >
+                <FolderPlus className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {onOpenStockAlert && (
+              <button
+                type="button"
+                onClick={onOpenStockAlert}
+                disabled={isBusy}
+                title={t('profilePage.stockAlerts.spoolButton')}
+                aria-label={t('profilePage.stockAlerts.spoolButton')}
+                className="inline-flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg border border-white/20 bg-white/5 text-purple-100/85 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
+              >
+                <SpoolAlertIcon state={alertState} className="h-3.5 w-3.5" />
+              </button>
+            )}
+            <select
+              value={spool.state}
+              onChange={(e) => onStateChange?.(e.target.value as SpoolState)}
+              disabled={!onStateChange || isBusy}
+              className="min-w-0 flex-1 rounded-lg border border-white/20 bg-white/5 px-2 py-1 text-[11px] text-gray-200 focus:border-purple-500 focus:outline-none disabled:opacity-50"
+            >
+              {(['shelf', 'active', 'archived', 'empty'] as const).map(s => (
+                <option key={s} value={s}>{t(`profilePage.spoolState.${s}`)}</option>
+              ))}
+            </select>
+          </div>
           <button
             type="button"
             onClick={onDelete}

@@ -1,6 +1,7 @@
 import React, { useMemo, useId } from 'react';
 import { Sun, Thermometer } from 'lucide-react';
-import type { FilamentVisualSettings } from '../types/api';
+import type { FilamentAdditive, FilamentVisualSettings } from '../types/api';
+import { BlenderRodVisual } from './materials/BlenderRodVisual';
 import { sanitizeColor, adjustLightness, getLuminance, hexToHsl, hslToHex } from '../utils/color';
 
 type SizeKey = 'small' | 'medium' | 'large';
@@ -706,6 +707,7 @@ const createFillerDefinitions = (filler: string, colors: string[], idPrefix: str
 interface FilamentPreviewProps {
   colorHex?: string | null;
   visualSettings?: FilamentVisualSettings | null;
+  additives?: Array<Pick<FilamentAdditive, 'code' | 'content_percent' | 'content_basis'>> | null;
   size?: SizeKey;
   className?: string;
 }
@@ -713,6 +715,7 @@ interface FilamentPreviewProps {
 export const FilamentPreview: React.FC<FilamentPreviewProps> = ({
   colorHex = '#FFFFFF',
   visualSettings = null,
+  additives = null,
   size = 'medium',
   className = '',
 }) => {
@@ -933,6 +936,13 @@ export const FilamentPreview: React.FC<FilamentPreviewProps> = ({
       className={`relative flex items-center justify-center ${className}`}
       style={{ width: svgWidth + radius, height: svgHeight }}
     >
+      <BlenderRodVisual
+        colorHex={colorHex}
+        visualSettings={visualSettings}
+        additives={additives}
+        width={svgWidth}
+        height={svgHeight}
+      >
       <svg
         width={svgWidth}
         height={svgHeight}
@@ -1047,6 +1057,7 @@ export const FilamentPreview: React.FC<FilamentPreviewProps> = ({
           </g>
         </g>
       </svg>
+      </BlenderRodVisual>
       {effects.includes('photochromic') && colorType !== 'thermochromic' && (
         <div
           className="pointer-events-none absolute flex items-center justify-center"

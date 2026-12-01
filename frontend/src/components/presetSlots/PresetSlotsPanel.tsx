@@ -295,7 +295,7 @@ function MaterialSystemSection({ printer, system, presetsSeedMap, spools, spoolC
             <h2 className="truncate text-sm font-semibold text-white" title={printer.name}>
               {printer.name}
             </h2>
-            <p className="mt-0.5 text-[11px] text-gray-400">{systemLabel}</p>
+            <p className="mt-0.5 text-[11px] text-purple-100/80">{systemLabel}</p>
             {printerProfileName
               && !printer.name.includes(printerProfileName)
               && !printerProfileName.includes(printer.name) && (
@@ -319,8 +319,8 @@ function MaterialSystemSection({ printer, system, presetsSeedMap, spools, spoolC
                   : linkState === 'delayed' || linkState === 'executor' || linkState === 'action'
                     ? 'bg-amber-500/15 text-amber-300'
                     : linkState === 'inactive'
-                      ? 'bg-white/10 text-gray-400'
-                      : 'bg-white/5 text-gray-500',
+                      ? 'bg-white/10 text-purple-100/80'
+                      : 'bg-white/10 text-purple-100/80',
               ].join(' ')}
             >
               {linkState === 'active' ? (
@@ -340,7 +340,7 @@ function MaterialSystemSection({ printer, system, presetsSeedMap, spools, spoolC
             </span>
             {adapter.onboarding && visibleSlots.length > 0 ? (
               <button type="button" onClick={() => setSetupOpen(true)} title={t('printerSetup.feed.edit')}
-                className="rounded-full bg-white/5 px-2 py-0.5 text-[11px] text-gray-400 hover:text-white">
+                className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-purple-100/85 hover:bg-white/15 hover:text-white">
                 {t(adapter.slotCountSummaryKey ?? 'presetSlots.gates', { count: visibleSlots.length })}
               </button>
             ) : !adapter.topologyFromProvider && editingSlots ? (
@@ -366,7 +366,7 @@ function MaterialSystemSection({ printer, system, presetsSeedMap, spools, spoolC
                 </button>
               </span>
             ) : adapter.topologyFromProvider && visibleSlots.length > 0 ? (
-              <span className="rounded-full bg-white/5 px-2 py-0.5 text-[11px] text-gray-400">
+              <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-purple-100/85">
                 {t(adapter.slotCountSummaryKey ?? 'presetSlots.gates', {
                   count: visibleSlots.length,
                 })}
@@ -379,7 +379,7 @@ function MaterialSystemSection({ printer, system, presetsSeedMap, spools, spoolC
                   setEditingSlots(true);
                 }}
                 title={t('presetSlots.slotCount.change')}
-                className="rounded-full bg-white/5 px-2 py-0.5 text-[11px] text-gray-400 transition hover:bg-white/10 hover:text-white"
+                className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-purple-100/85 transition hover:bg-white/15 hover:text-white"
               >
                 {t(adapter.slotCountSummaryKey ?? 'presetSlots.gates', {
                   count: visibleSlots.length,
@@ -387,12 +387,12 @@ function MaterialSystemSection({ printer, system, presetsSeedMap, spools, spoolC
               </button>
             ) : null}
             {lastSeenAt && (
-              <span className="rounded-full bg-white/5 px-2 py-0.5 text-[11px] text-gray-500">
+              <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-purple-100/80">
                 {formatLastSeen(lastSeenAt, t, i18n.language, now)}
               </span>
             )}
             {connectionChannels.length > 0 && (
-              <span className="rounded-full bg-white/5 px-2 py-0.5 text-[11px] text-gray-400">
+              <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-purple-100/85">
                 {t('presetSlots.connectionSources', {
                   sources: connectionChannels
                     .map((channel) => t(`presetSlots.connectionChannel.${channel}`))
@@ -402,7 +402,7 @@ function MaterialSystemSection({ printer, system, presetsSeedMap, spools, spoolC
             )}
             {topologyAuthority && connectionChannels.length > 1 && (
               <span
-                className="rounded-full bg-white/5 px-2 py-0.5 text-[11px] text-gray-500"
+                className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-purple-100/80"
                 title={topologyAuthority.last_topology_at
                   ? t('presetSlots.topologyAuthorityWithAge', {
                     source: t(`presetSlots.connectionChannel.${connectorChannel(topologyAuthority)}`),
@@ -418,21 +418,21 @@ function MaterialSystemSection({ printer, system, presetsSeedMap, spools, spoolC
           </div>
 
           {!adapter.link ? null : (
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-gray-400 @min-[38rem]:justify-center">
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-purple-100/80 @min-[38rem]:justify-center">
               <span className="flex items-center gap-1">
                 {!printer.has_api_key ? (
                   <>
-                    <AlertTriangle className="h-3 w-3 text-amber-400" />
+                    <AlertTriangle className="h-3 w-3 text-amber-300" />
                     {t('presetSlots.link.notSet')}
                   </>
                 ) : !linkConfirmed ? (
                   <>
-                    <Clock className="h-3 w-3 text-gray-400" />
+                    <Clock className="h-3 w-3 text-purple-200/80" />
                     {t('presetSlots.link.waiting')}
                   </>
                 ) : (
                   <>
-                    <Check className="h-3 w-3 text-emerald-400" />
+                    <Check className="h-3 w-3 text-emerald-300" />
                     {t('presetSlots.link.label')}
                   </>
                 )}
@@ -442,7 +442,7 @@ function MaterialSystemSection({ printer, system, presetsSeedMap, spools, spoolC
                 type="button"
                 onClick={() => (printer.has_api_key ? setConfirmReissue(true) : void handleIssueKey())}
                 disabled={issuingKey}
-                className="flex items-center gap-1 rounded px-1 py-0.5 text-gray-400 transition hover:bg-white/10 hover:text-white disabled:opacity-40"
+                className="flex items-center gap-1 rounded px-1.5 py-0.5 text-purple-100/85 transition hover:bg-white/10 hover:text-white disabled:opacity-40"
               >
                 {issuingKey ? <Loader2 className="h-3 w-3 animate-spin" /> : <KeyRound className="h-3 w-3" />}
                 {t(printer.has_api_key ? 'presetSlots.link.reissue' : 'presetSlots.link.issue')}
@@ -458,14 +458,14 @@ function MaterialSystemSection({ printer, system, presetsSeedMap, spools, spoolC
             onClick={toggleCollapsed}
             aria-expanded={!collapsed}
             title={t(collapsed ? 'presetSlots.expandSystem' : 'presetSlots.collapseSystem')}
-            className="rounded-lg border border-white/10 bg-white/5 p-1.5 text-gray-400 transition hover:bg-white/10 hover:text-white"
+            className="rounded-lg border border-white/15 bg-white/5 p-1.5 text-purple-100/80 transition hover:bg-white/10 hover:text-white"
           >
             <ChevronDown className={`h-3.5 w-3.5 transition-transform ${collapsed ? '' : 'rotate-180'}`} />
           </button>
           {adapter.renderActions?.({ printer, system, gates, spools, linkConfirmed })}
           <button type="button" onClick={() => setSetupOpen(true)}
             aria-label={t('printerSetup.connectionSettings')}
-            className="rounded-lg border border-white/10 bg-white/5 p-1.5 text-gray-400 hover:text-white">
+            className="rounded-lg border border-white/15 bg-white/5 p-1.5 text-purple-100/80 hover:bg-white/10 hover:text-white">
             <Settings2 className="h-3.5 w-3.5" />
           </button>
           <button
@@ -473,7 +473,7 @@ function MaterialSystemSection({ printer, system, presetsSeedMap, spools, spoolC
             onClick={handleClearAll}
             disabled={clearing || gates.every((g) => !g.preset_id && !g.spool_id)}
             title={t('presetSlots.clearAll')}
-            className="rounded-lg border border-white/10 bg-white/5 p-1.5 text-gray-400 transition hover:bg-white/10 hover:text-red-300 disabled:opacity-40"
+            className="rounded-lg border border-white/15 bg-white/5 p-1.5 text-purple-100/80 transition hover:bg-white/10 hover:text-red-300 disabled:opacity-40"
           >
             {clearing ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -486,7 +486,7 @@ function MaterialSystemSection({ printer, system, presetsSeedMap, spools, spoolC
             onClick={() => setConfirmDelete(true)}
             disabled={deleting}
             title={t('presetSlots.deleteSystem')}
-            className="rounded-lg border border-white/10 bg-white/5 p-1.5 text-gray-400 transition hover:bg-white/10 hover:text-red-300 disabled:opacity-40"
+            className="rounded-lg border border-white/15 bg-white/5 p-1.5 text-purple-100/80 transition hover:bg-white/10 hover:text-red-300 disabled:opacity-40"
           >
             {deleting ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />

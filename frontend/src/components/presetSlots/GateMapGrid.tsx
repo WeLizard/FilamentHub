@@ -246,7 +246,7 @@ export function GateMapGrid({
               <span
                 className={[
                   'flex min-h-5 min-w-0 max-w-full items-center justify-start rounded-[5px] px-1.5 text-left text-[11px] font-bold @max-[3rem]:px-0',
-                  hasContent ? 'bg-purple-500/20 text-purple-300' : 'bg-white/8 text-gray-400',
+                  hasContent ? 'bg-purple-500/20 text-purple-200' : 'bg-white/10 text-purple-100/80',
                 ].join(' ')}
               >
                 {routeKind ? <span className="inline-flex min-w-0 max-w-full items-center gap-0.5">
@@ -326,7 +326,7 @@ export function GateMapGrid({
             )}
 
             {!hasContent && (isUnidentified || !displayMaterial) && (
-              <span className="text-[10px] leading-tight text-gray-400 @max-[5rem]:hidden">
+              <span className="text-[10px] leading-tight text-purple-100/75 @max-[5rem]:hidden">
                 {t(isUnidentified
                   ? 'presetSlots.assignment.unknownSpool'
                   : 'presetSlots.assignment.empty')}
