@@ -381,44 +381,42 @@ export function PrinterOnboardingPageWizard({
     }
   };
 
+  // A card that was created is tied to its draft at once. If a later printer
+  // of the same run fails, the retry then updates this card instead of
+  // creating a second one for the same printer.
+  const rememberCreatedPrinter = (draftId: string, printer: PhysicalPrinter) => {
+    setPersistedPrinters((prev) => ({ ...prev, [printer.id]: printer }));
+    setDrafts((prev) =>
+      prev.map((d) => (d.id === draftId ? { ...d, existingPrinterId: printer.id } : d)),
+    );
+  };
+
   const ensurePersistedForFeed = async () => {
     if (selectedDrafts.length === 0) return;
     setPreparingFeed(true);
+    let createdAny = false;
     try {
-      const createdMap: Record<number, PhysicalPrinter> = {};
-      const draftIdToPrinterId = new Map<string, number>();
-
       for (const draft of selectedDrafts) {
         if (draft.existingPrinterId) {
           if (!persistedPrinters[draft.existingPrinterId]) {
             const found =
               existingPrinters.find((p) => p.id === draft.existingPrinterId) ??
               (await physicalPrintersAPI.get(draft.existingPrinterId));
-            createdMap[found.id] = found;
+            setPersistedPrinters((prev) => ({ ...prev, [found.id]: found }));
           }
           continue;
         }
         const payload = buildCreatePayloadFromDraft(draft);
         const created = await physicalPrintersAPI.create(payload);
-        createdMap[created.id] = created;
-        draftIdToPrinterId.set(draft.id, created.id);
-      }
-
-      if (Object.keys(createdMap).length > 0) {
-        setPersistedPrinters((prev) => ({ ...prev, ...createdMap }));
-      }
-      if (draftIdToPrinterId.size > 0) {
-        setDrafts((prev) =>
-          prev.map((d) => {
-            const newId = draftIdToPrinterId.get(d.id);
-            return newId ? { ...d, existingPrinterId: newId } : d;
-          }),
-        );
-        await queryClient.invalidateQueries({ queryKey: ['physical-printers'] });
+        createdAny = true;
+        rememberCreatedPrinter(draft.id, created);
       }
     } catch {
       toast.error('Не удалось подготовить слоты принтера. Повторите попытку.');
     } finally {
+      if (createdAny) {
+        await queryClient.invalidateQueries({ queryKey: ['physical-printers'] });
+      }
       setPreparingFeed(false);
     }
   };
@@ -448,6 +446,7 @@ export function PrinterOnboardingPageWizard({
         } else {
           const payload = buildCreatePayloadFromDraft(draft);
           printer = await physicalPrintersAPI.create(payload);
+          rememberCreatedPrinter(draft.id, printer);
         }
         savedIds.push(printer.id);
 
