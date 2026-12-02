@@ -235,6 +235,8 @@ async def create_printer_profile(
     db.add(profile)
     await db.commit()
     await db.refresh(profile)
+    # The response reads the catalog model through the relationship.
+    await db.refresh(profile, attribute_names=["printer"])
 
     return PrinterProfileResponse.model_validate(profile)
 

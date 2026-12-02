@@ -77,6 +77,39 @@ async def test_patch_bound_profile_returns_committed_catalog_fields(
 
 
 @pytest.mark.asyncio
+async def test_create_profile_for_a_catalog_model_answers_with_that_model(
+    auth_client: AsyncClient,
+    db_session: AsyncSession,
+) -> None:
+    machine = Printer(
+        name="Catalog machine",
+        manufacturer="Catalog vendor",
+        model="Catalog",
+        slug="catalog-machine",
+        source="system",
+    )
+    db_session.add(machine)
+    await db_session.commit()
+    machine_id = machine.id
+    # A real request has no catalog Printer cached by fixture setup.
+    db_session.expunge_all()
+
+    response = await auth_client.post(
+        "/api/v1/printer-profiles/",
+        json={"name": "My configuration", "slug": "my-configuration", "printer_id": machine_id},
+    )
+
+    # It used to save the profile and then fail, so a retry made a duplicate.
+    assert response.status_code == 201
+    created = response.json()
+    assert (created["printer_id"], created["printer_name"]) == (machine_id, "Catalog machine")
+    stored = (
+        await db_session.execute(select(PrinterProfile).where(PrinterProfile.slug == "my-configuration"))
+    ).scalars().all()
+    assert len(stored) == 1
+
+
+@pytest.mark.asyncio
 async def test_patch_other_owners_profile_does_not_commit_changes(
     auth_client: AsyncClient,
     admin_user: User,
