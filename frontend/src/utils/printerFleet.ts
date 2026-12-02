@@ -18,8 +18,11 @@ import {
   type DeviceLinkState,
 } from './deviceLink';
 
-/** One place for each printer in the summary; "silent" is the link, not the power switch. */
-export type FleetGroup = 'printing' | 'idle' | 'silent' | 'manual';
+/**
+ * One place for each printer in the summary. "silent" is the link, not the
+ * power switch; "unset" is a printer that cannot count filament yet.
+ */
+export type FleetGroup = 'printing' | 'idle' | 'silent' | 'manual' | 'unset';
 
 export const FLEET_ATTENTION_KINDS = [
   'print_failed',
@@ -28,15 +31,14 @@ export const FLEET_ATTENTION_KINDS = [
   'usage_not_counted',
   'printing_without_spool',
   'low_filament',
-  'needs_setup',
 ] as const;
 /** Ordered from the most to the least urgent. */
 export type FleetAttentionKind = (typeof FLEET_ATTENTION_KINDS)[number];
 
 /** What a person may switch on and off in a row. */
-export const FLEET_DETAILS = ['slots', 'time', 'layers', 'temperatures', 'lastPrint'] as const;
+export const FLEET_DETAILS = ['time', 'layers', 'temperatures', 'lastPrint'] as const;
 export type FleetDetail = (typeof FLEET_DETAILS)[number];
-export const DEFAULT_FLEET_DETAILS: readonly FleetDetail[] = ['slots', 'time', 'lastPrint'];
+export const DEFAULT_FLEET_DETAILS: readonly FleetDetail[] = ['time'];
 
 export interface FleetAttention {
   kind: FleetAttentionKind;
@@ -76,6 +78,7 @@ export interface FleetSummary {
   idle: number;
   silent: number;
   manual: number;
+  unset: number;
   attention: number;
 }
 
@@ -83,12 +86,15 @@ const BUSY_STATES = new Set(['printing', 'preparing', 'paused']);
 // A print that vanished days ago is no longer "lost in the middle of a print".
 const LOST_PRINT_WINDOW_MS = 24 * 60 * 60 * 1000;
 const FALLBACK_LOW_THRESHOLD_G = 100;
-const GROUP_ORDER: FleetGroup[] = ['printing', 'idle', 'silent', 'manual'];
+const GROUP_ORDER: FleetGroup[] = ['printing', 'idle', 'silent', 'manual', 'unset'];
 
-/** Where the chosen view and the chosen row details are remembered; the plugin window keeps its own. */
-export function fleetPreferenceKey(pluginEmbedded: boolean, name: 'view' | 'details'): string {
-  return `${pluginEmbedded ? 'plugin' : 'profile'}.${name === 'view' ? 'printersView' : 'printersFleetDetails'}`;
+/** Where the chosen row details are remembered; the plugin window keeps its own. */
+export function fleetDetailsPreferenceKey(pluginEmbedded: boolean): string {
+  return `${pluginEmbedded ? 'plugin' : 'profile'}.printersDetails`;
 }
+
+/** Which printers the list is narrowed to; "all" shows every one. */
+export type FleetFocus = 'all' | 'attention' | Exclude<FleetGroup, 'manual'>;
 
 /** The printer cannot count filament yet: no feed is described, or nothing reports it. */
 export function printerNeedsSetup(printer: PhysicalPrinter): boolean {
@@ -163,11 +169,13 @@ export function fleetRow(printer: PhysicalPrinter, context: FleetContext): Fleet
   const busy = live != null && BUSY_STATES.has(live.state);
   const group: FleetGroup = busy
     ? 'printing'
-    : channels.length === 0 && live == null
-      ? 'manual'
-      : live != null || link === 'active'
-        ? 'idle'
-        : 'silent';
+    : printerNeedsSetup(printer)
+      ? 'unset'
+      : channels.length === 0 && live == null
+        ? 'manual'
+        : live != null || link === 'active'
+          ? 'idle'
+          : 'silent';
 
   const slots: FleetSlot[] = printer.material_systems
     .filter((system) => system.active !== false)
@@ -228,7 +236,6 @@ export function fleetRow(printer: PhysicalPrinter, context: FleetContext): Fleet
       });
     }
   }
-  if (printerNeedsSetup(printer)) attention.push({ kind: 'needs_setup' });
 
   return { printer, group, link, lastContactAt, live, slots, lastJob, attention };
 }
@@ -262,6 +269,7 @@ export function fleetSummary(rows: readonly FleetRow[]): FleetSummary {
     idle: 0,
     silent: 0,
     manual: 0,
+    unset: 0,
     attention: 0,
   };
   for (const row of rows) {

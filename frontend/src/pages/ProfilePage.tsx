@@ -363,6 +363,8 @@ export const ProfilePage: React.FC = () => {
   const [deletingPreset, setDeletingPreset] = useState<Preset | null>(null);
   const [selectedPrinterProfile, setSelectedPrinterProfile] = useState<PrinterProfile | null>(null);
   const [selectedPrintProfile, setSelectedPrintProfile] = useState<PrintProfile | null>(null);
+  // A one-off chore, so it waits in one line until asked for.
+  const [showUnattachedConfigurations, setShowUnattachedConfigurations] = useState(false);
   const [expandedPrinterProfileId, setExpandedPrinterProfileId] = useState<number | null>(null); // ID профиля принтера, для которого показываем профили печати
   const [isCreatePrinterProfileModalOpen, setIsCreatePrinterProfileModalOpen] = useState(false);
   const [isCreatePrintProfileModalOpen, setIsCreatePrintProfileModalOpen] = useState(false);
@@ -787,6 +789,10 @@ export const ProfilePage: React.FC = () => {
     }
     return grouped;
   }, [myPrinterProfiles, linkedPrinterProfileIds, t]);
+  const unattachedConfigurationCount = printersWithProfiles.reduce(
+    (sum, group) => sum + group.profiles.length,
+    0,
+  );
 
   const [printProfileQualityFilter, setPrintProfileQualityFilter] = useState<string | null>(null);
   const [printProfileNozzleFilter, setPrintProfileNozzleFilter] = useState<string | null>(null);
@@ -1559,40 +1565,45 @@ export const ProfilePage: React.FC = () => {
 
           <EdgeNodesPanel />
 
-          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between pt-6 border-t border-white/10">
-            <div>
-              <h2 className="text-2xl font-bold text-white">{t('profilePage.orcaProfilesHeading')}</h2>
-              <p className="text-sm text-gray-400">
-                {t('profilePage.orcaProfilesDescription')}
-              </p>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3">
+            <div className="min-w-0 flex-1 basis-56">
+              <h2 className="text-sm text-white">
+                {t('profilePage.orcaProfilesHeading')}
+                <span className="ml-2 font-mono tabular-nums text-white/45">{unattachedConfigurationCount}</span>
+              </h2>
+              <p className="text-xs text-white/45">{t('profilePage.orcaProfilesDescription')}</p>
             </div>
-            <div className="flex items-center gap-3">
-              <StatusBadge
-                label={t('profilePage.unattachedCount', {
-                  count: printersWithProfiles.reduce((sum, group) => sum + group.profiles.length, 0),
-                })}
-                variant="accent"
-              />
+            <div className="flex flex-wrap items-center gap-2">
               {/* Кнопка экспорта из OrcaSlicer */}
               <ExportPrinterProfilesButton />
               <button
                 type="button"
-                className="px-4 py-2 rounded-lg border border-white/20 text-sm text-white hover:bg-white/10 transition-all"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs text-white/65 transition-colors hover:bg-white/10 hover:text-white"
                 onClick={() => {
                   setEditingPrinterProfile(null);
                   setIsCreatePrinterProfileModalOpen(true);
                 }}
                 title={t('profilePage.createPrinterProfile')}
               >
-                <Plus className="w-4 h-4 inline mr-2" />
+                <Plus className="h-4 w-4" />
                 {t('profilePage.addProfile')}
               </button>
+              {unattachedConfigurationCount > 0 && (
+                <button
+                  type="button"
+                  aria-expanded={showUnattachedConfigurations}
+                  onClick={() => setShowUnattachedConfigurations((current) => !current)}
+                  className="h-8 rounded-lg border border-white/15 px-3 text-xs font-medium text-white transition-colors hover:bg-white/10"
+                >
+                  {t(showUnattachedConfigurations ? 'profilePage.hideUnattached' : 'profilePage.showUnattached')}
+                </button>
+              )}
             </div>
           </div>
 
           {isLoadingPrinterProfiles ? (
             <ProfileSectionLoader />
-          ) : printersWithProfiles.length > 0 ? (
+          ) : printersWithProfiles.length > 0 && showUnattachedConfigurations ? (
             <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
               {printersWithProfiles.map((printer) => {
                 
@@ -1854,18 +1865,7 @@ export const ProfilePage: React.FC = () => {
                 );
               })}
             </div>
-          ) : (
-            <EmptyState
-              icon={Printer3DIcon}
-              title={t('profilePage.noPrinters')}
-              description={t('profilePage.noPrintersDesc')}
-              actionLabel={t('profilePage.createPrinterProfile')}
-              onAction={() => {
-                setEditingPrinterProfile(null);
-                setIsCreatePrinterProfileModalOpen(true);
-              }}
-            />
-          )}
+          ) : null}
         </div>
       )}
 
@@ -5564,33 +5564,6 @@ const StatusBadge: React.FC<StatusBadgeProps> = ({ label, variant = 'default' })
   <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-medium uppercase tracking-wide ${STATUS_BADGE_STYLES[variant]}`}>
     {label}
   </span>
-);
-
-interface EmptyStateProps {
-  icon: React.ComponentType<{ className?: string }>;
-  title: string;
-  description: string;
-  actionLabel?: string;
-  onAction?: () => void;
-}
-
-const EmptyState: React.FC<EmptyStateProps> = ({ icon: Icon, title, description, actionLabel, onAction }) => (
-  <div className="bg-white/5 border border-white/10 rounded-2xl p-10 text-center flex flex-col items-center gap-4">
-    <Icon className="w-12 h-12 text-gray-400" />
-    <div>
-      <h3 className="text-xl font-semibold text-white">{title}</h3>
-      <p className="text-sm text-gray-300 mt-1 max-w-xl">{description}</p>
-    </div>
-    {actionLabel && onAction && (
-      <button
-        type="button"
-        onClick={onAction}
-        className="px-4 py-2 rounded-lg bg-white/10 hover:bg-white/15 border border-white/20 text-sm text-white transition-all"
-      >
-        {actionLabel}
-      </button>
-    )}
-  </div>
 );
 
 interface InfoRowProps {

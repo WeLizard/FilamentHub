@@ -169,6 +169,7 @@ describe('printer fleet', () => {
       idle: 3,
       silent: 0,
       manual: 1,
+      unset: 0,
       attention: 2,
     });
   });

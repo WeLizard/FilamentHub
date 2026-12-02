@@ -421,6 +421,8 @@
     "summaryRetry": "{{done}} of {{total}} done. The rest can be retried.",
     "setUp": "Set up connection and tracking · {{count}}",
     "done": "Done",
+    "review": "Review",
+    "collapse": "Collapse",
     "error": "The action failed"
   },
   "printerConnections": {
@@ -5260,6 +5262,8 @@
     "calculatorSubtitleLong": "Calculate the exact cost of a part with regional adjustments",
     "myPrinters": "My Printers",
     "myPrintersDescription": "Manage printers and their profiles. Sync with OrcaSlicer.",
+    "showUnattached": "Show",
+    "hideUnattached": "Hide",
     "orcaProfilesHeading": "Configurations without a printer",
     "unassignedConfigurations": "No model set",
     "noModelHint": "Set the model in the configuration's settings and it joins the catalog filter.",
@@ -9200,6 +9204,8 @@
     "ERR_COUNTRY_REQUIRED": "Select the country you represent."
   },
   "printerSettings": {
+    "backToPrinters": "Back to the printer list",
+    "otherPrinter": "Go to another printer",
     "openAdvanced": "Model, configurations, merging",
     "title": "Printer settings",
     "delete": "Delete printer",
@@ -9252,77 +9258,55 @@
   },
   "myPrinters": {
     "cards": {
-      "breadcrumbProfile": "Profile",
-      "breadcrumbPrinters": "Printers",
       "addedTitle": "Printers added",
       "addedHint": "Connection, feed, profiles and usage tracking are in each device's settings.",
       "hideNotice": "Hide the notice",
       "search": "Find a printer",
-      "filterAll": "All",
-      "filterNeedsSetup": "Need setup",
       "checkOrcaProfiles": "Check Orca profiles",
       "notFoundTitle": "No printers found",
       "notFoundHint": "Change the search or show all devices.",
-      "noConnection": "No connection",
-      "physicalPrinter": "Physical printer",
       "feed": {
-        "unknown": "Needs clarifying",
         "single": "1 spool",
-        "external": "external",
-        "bypass": "bypass",
         "slots_one": "{{count}} slot",
         "slots_other": "{{count}} slots",
         "tools_one": "{{count}} extruder",
         "tools_other": "{{count}} extruders",
         "channels_one": "{{count}} channel",
         "channels_other": "{{count}} channels"
-      },
-      "badge": {
-        "connected": "Connected",
-        "needsConnection": "Needs a connection",
-        "personal": "Personal"
-      },
-      "row": {
-        "connection": "Connection",
-        "feed": "Feed",
-        "profiles": "Profiles and nozzles",
-        "spools": "Spools"
-      },
-      "spoolsAssigned": "{{assigned}} of {{total}} assigned",
-      "configure": "Set up",
-      "feedAndSpools": "Feed and spools"
+      }
     },
     "fleet": {
+      "configure": "Set up",
+      "unsetHint": "Tracking starts once it is connected",
+      "title": "Printers",
+      "search": "Find",
+      "filterLabel": "Which printers to show",
+      "unset": "Not connected",
+      "connect": "Connect",
+      "noModel": "Model not set",
       "listLabel": "Printer fleet",
-      "view": {
-        "label": "Printer list view",
-        "cards": "Cards",
-        "fleet": "Fleet"
-      },
       "summary": {
+        "all": "All",
         "printing": "Printing",
         "idle": "Free",
         "silent": "No link",
-        "attention": "Need attention",
-        "manual": "Manual tracking, no connection: {{count}}"
+        "unset": "Not connected",
+        "attention": "Need attention"
       },
       "columns": {
         "printer": "Printer",
         "state": "State",
-        "slots": "Spools",
-        "lastPrint": "Last print",
-        "attention": "What needs attention"
+        "slots": "Spools in slots",
+        "lastPrint": "Last print"
       },
       "details": {
         "button": "What to show",
-        "slots": "Spools in slots",
         "time": "Time left",
         "layers": "Layers",
         "temperatures": "Temperatures",
         "lastPrint": "Last print"
       },
       "manual": "Manual tracking",
-      "timeLeft": "{{time}} left",
       "duration": {
         "ltMinute": "under a minute",
         "m": "{{minutes}} min",
@@ -9339,7 +9323,6 @@
         "emptyCount": "empty slots: {{count}}",
         "noneAssigned": "no spools assigned"
       },
-      "allGood": "All good",
       "emptyFocus": "No such printers right now",
       "showAll": "Show all",
       "loadingRest": "Loading the rest of the printers…",
@@ -9352,8 +9335,7 @@
         "trackingInterrupted": "Tracking of the last print was interrupted",
         "printingWithoutSpool": "Printing with no spool assigned — usage will not be deducted",
         "printingWithoutSpoolSlot": "Printing from slot {{slot}} with no spool — usage will not be deducted",
-        "lowFilament": "Slot {{slot}}: {{weight}} left",
-        "needsSetup": "Usage tracking is not set up"
+        "lowFilament": "Slot {{slot}}: {{weight}} left"
       }
     },
     "title": "My Printers",

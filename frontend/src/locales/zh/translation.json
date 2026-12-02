@@ -419,6 +419,8 @@
     "summaryRetry": "已完成 {{done}} / {{total}}。其余可以重试。",
     "setUp": "设置连接和用量记录 · {{count}}",
     "done": "完成",
+    "review": "查看",
+    "collapse": "收起",
     "error": "操作失败"
   },
   "printerConnections": {
@@ -5243,6 +5245,8 @@
     "calculatorSubtitleLong": "使用地区调整计算零件的确切成本",
     "myPrinters": "我的打印机",
     "myPrintersDescription": "管理打印机及其配置。与OrcaSlicer同步。",
+    "showUnattached": "显示",
+    "hideUnattached": "隐藏",
     "orcaProfilesHeading": "未关联打印机的配置",
     "unassignedConfigurations": "未指定型号",
     "noModelHint": "在配置设置中指定型号，它便会出现在目录筛选中。",
@@ -9174,6 +9178,8 @@
     "ERR_COUNTRY_REQUIRED": "请选择您代表的国家或地区。"
   },
   "printerSettings": {
+    "backToPrinters": "返回打印机列表",
+    "otherPrinter": "切换到其他打印机",
     "openAdvanced": "型号、配置与合并",
     "title": "打印机设置",
     "delete": "删除打印机",
@@ -9226,74 +9232,52 @@
   },
   "myPrinters": {
     "cards": {
-      "breadcrumbProfile": "个人资料",
-      "breadcrumbPrinters": "打印机",
       "addedTitle": "打印机已添加",
       "addedHint": "连接、供料、配置和用量记录都在每台设备的设置中。",
       "hideNotice": "隐藏通知",
       "search": "查找打印机",
-      "filterAll": "全部",
-      "filterNeedsSetup": "需要设置",
       "checkOrcaProfiles": "检查 Orca 配置",
       "notFoundTitle": "未找到打印机",
       "notFoundHint": "请修改搜索条件或显示全部设备。",
-      "noConnection": "未连接",
-      "physicalPrinter": "实体打印机",
       "feed": {
-        "unknown": "需要确认",
         "single": "1 个料盘",
-        "external": "外置",
-        "bypass": "旁路",
         "slots_other": "{{count}} 个槽位",
         "tools_other": "{{count}} 个挤出机",
         "channels_other": "{{count}} 个通道"
-      },
-      "badge": {
-        "connected": "已连接",
-        "needsConnection": "需要连接",
-        "personal": "个人"
-      },
-      "row": {
-        "connection": "连接",
-        "feed": "供料",
-        "profiles": "配置与喷嘴",
-        "spools": "料盘"
-      },
-      "spoolsAssigned": "已分配 {{assigned}} / {{total}}",
-      "configure": "设置",
-      "feedAndSpools": "供料与料盘"
+      }
     },
     "fleet": {
+      "configure": "设置",
+      "unsetHint": "连接后开始记录用量",
+      "title": "打印机",
+      "search": "查找",
+      "filterLabel": "显示哪些打印机",
+      "unset": "未连接",
+      "connect": "连接",
+      "noModel": "未指定型号",
       "listLabel": "打印机机群",
-      "view": {
-        "label": "打印机列表视图",
-        "cards": "卡片",
-        "fleet": "机群"
-      },
       "summary": {
+        "all": "全部",
         "printing": "打印中",
         "idle": "空闲",
         "silent": "无连接",
-        "attention": "需要关注",
-        "manual": "手动记录、未连接：{{count}}"
+        "unset": "未连接",
+        "attention": "需要关注"
       },
       "columns": {
         "printer": "打印机",
         "state": "状态",
-        "slots": "料盘",
-        "lastPrint": "上次打印",
-        "attention": "需要关注的事项"
+        "slots": "槽位中的料盘",
+        "lastPrint": "上次打印"
       },
       "details": {
         "button": "显示内容",
-        "slots": "槽位中的料盘",
         "time": "剩余时间",
         "layers": "层数",
         "temperatures": "温度",
         "lastPrint": "上次打印"
       },
       "manual": "手动记录",
-      "timeLeft": "剩余 {{time}}",
       "duration": {
         "ltMinute": "不到 1 分钟",
         "m": "{{minutes}} 分钟",
@@ -9310,7 +9294,6 @@
         "emptyCount": "空槽位：{{count}}",
         "noneAssigned": "未绑定料盘"
       },
-      "allGood": "一切正常",
       "emptyFocus": "目前没有这样的打印机",
       "showAll": "显示全部",
       "loadingRest": "正在加载其余打印机…",
@@ -9323,8 +9306,7 @@
         "trackingInterrupted": "上次打印的记录已中断",
         "printingWithoutSpool": "正在打印，但未绑定料盘 — 用量不会扣除",
         "printingWithoutSpoolSlot": "正在从未绑定料盘的槽位 {{slot}} 打印 — 用量不会扣除",
-        "lowFilament": "槽位 {{slot}}：剩余 {{weight}}",
-        "needsSetup": "尚未设置用量记录"
+        "lowFilament": "槽位 {{slot}}：剩余 {{weight}}"
       }
     },
     "title": "我的打印机",

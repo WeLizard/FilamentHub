@@ -350,7 +350,7 @@ describe('MyPrintersList Orca bundle action', () => {
       }]));
     renderList();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'myPrinters.loadMore' }));
+    // The list is counted and filtered as a whole, so nobody has to ask for the rest.
     expect(await screen.findByText('Page two')).toBeInTheDocument();
     expect(screen.getByText('Page one')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'myPrinters.loadMore' })).toBeNull();
@@ -386,7 +386,6 @@ describe('MyPrintersList Orca bundle action', () => {
       }]));
     renderList();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'myPrinters.loadMore' }));
     expect(await screen.findByText('myPrinters.loadMoreError')).toBeInTheDocument();
     expect(screen.getByText('Still visible')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'myPrinters.loadMore' }));
@@ -419,44 +418,40 @@ describe('MyPrintersList Orca bundle action', () => {
     expect(await screen.findByText('Candidate on later page · #72')).toBeInTheDocument();
   });
 
-  it('opens five or more printers as a fleet, loads it whole and keeps the person\'s own choice', async () => {
-    window.localStorage.clear();
+  it('shows every printer in one list and narrows it by what the printers are doing', async () => {
     mocks.isPluginEmbed.mockReturnValue(false);
-    const machine = (id: number) => ({
+    const machine = (id: number, fed: boolean) => ({
       id,
       name: `Machine ${id}`,
       printer_profile_ids: [],
-      material_systems: [],
+      material_systems: fed
+        ? [{ id: id * 10, name: 'Feed', kind: 'direct_feed', provider: 'manual', active: true, slots: [] }]
+        : [],
       connectors: [],
       contact_channels: [],
       reports_feed: false,
     });
-    const rest = { items: [4, 5, 6].map(machine), next_cursor: null, has_more: false, total: 6 };
     mocks.listPrinters
-      .mockResolvedValueOnce({ items: [1, 2, 3].map(machine), next_cursor: 'rest', has_more: true, total: 6 })
-      .mockResolvedValue(rest);
-    const view = renderList();
-
-    // Nobody clicked "load more": a fleet is counted whole or not at all.
-    expect(await screen.findByText('Machine 6')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'myPrinters.fleet.view.fleet' }))
-      .toHaveAttribute('aria-pressed', 'true');
-    expect(screen.queryByRole('button', { name: 'myPrinters.loadMore' })).toBeNull();
-    // None of the six describes its feed, so each asks for a hand.
-    expect(screen.getByRole('button', { name: /myPrinters\.fleet\.summary\.attention/ }))
-      .toHaveTextContent('6');
-    expect(screen.queryAllByRole('article')).toHaveLength(0);
-
-    fireEvent.click(screen.getByRole('button', { name: 'myPrinters.fleet.view.cards' }));
-    expect(screen.getAllByRole('article')).toHaveLength(6);
-    view.unmount();
-
-    // The next visit starts from the view the person picked, not from the count.
+      .mockResolvedValueOnce({
+        items: [machine(1, true), machine(2, false), machine(3, false)],
+        next_cursor: 'rest',
+        has_more: true,
+        total: 4,
+      })
+      .mockResolvedValue({ items: [machine(4, true)], next_cursor: null, has_more: false, total: 4 });
     renderList();
-    await screen.findByText('Machine 4');
-    expect(screen.getByRole('button', { name: 'myPrinters.fleet.view.cards' }))
-      .toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getAllByRole('article')).toHaveLength(3);
+
+    expect(await screen.findByText('Machine 4')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'myPrinters.loadMore' })).toBeNull();
+    // A printer with no feed described is "not connected", which is a state, not an alarm.
+    const unset = screen.getByRole('button', { name: /myPrinters\.fleet\.summary\.unset/ });
+    expect(unset).toHaveTextContent('2');
+    expect(screen.queryByRole('button', { name: /myPrinters\.fleet\.summary\.attention/ })).toBeNull();
+
+    fireEvent.click(unset);
+    expect(screen.queryByText('Machine 1')).toBeNull();
+    expect(screen.getByText('Machine 2')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'myPrinters.fleet.connect' })).toHaveLength(2);
   });
 
   it('keeps the model, configuration and merge settings reachable from a printer', async () => {
@@ -466,7 +461,7 @@ describe('MyPrintersList Orca bundle action', () => {
     // The settings screen replaced the old dialog as the way in; the dialog still
     // holds what the screen does not: the catalog model, attaching configurations,
     // moving a connection and merging two cards.
-    fireEvent.click((await screen.findAllByRole('button', { name: 'myPrinters.cards.configure' }))[0]);
+    fireEvent.click(await screen.findByRole('button', { name: /Printer One/ }));
     fireEvent.click(screen.getByRole('button', { name: 'workspace-advanced:Printer One' }));
 
     expect(screen.getByText('settings-modal:Printer One')).toBeInTheDocument();

@@ -50,11 +50,11 @@ const seen = (id: number, name: string) => ({
 });
 const mine = [{ id: 50, name: 'Garage A1' }] as unknown as PhysicalPrinter[];
 
-function show(onSetUp = vi.fn()) {
+function show(onSetUp = vi.fn(), defaultOpen = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <PrinterSuggestions confirmed={mine} userId={1} onSetUp={onSetUp} />
+      <PrinterSuggestions confirmed={mine} userId={1} onSetUp={onSetUp} defaultOpen={defaultOpen} />
     </QueryClientProvider>,
   );
   return onSetUp;
@@ -75,6 +75,8 @@ describe('printers found in OrcaSlicer', () => {
     api.merge.mockResolvedValue(undefined);
     const onSetUp = show();
 
+    // Next to existing printers the list waits in one line until asked for.
+    fireEvent.click(await screen.findByRole('button', { name: 'printerSuggestions.review' }));
     const choices = await screen.findAllByRole('combobox');
     // Nothing is attached to an existing printer unless the person says so.
     expect(choices.map((choice) => (choice as HTMLSelectElement).value)).toEqual(['new', 'new', 'new', 'new']);
@@ -105,7 +107,7 @@ describe('printers found in OrcaSlicer', () => {
     api.suggestions.mockResolvedValue([seen(1, 'Voron'), seen(3, 'A1')]);
     api.resolveSuggestions.mockResolvedValue([{ id: 1, status: 'confirmed' }]);
     api.previewMerge.mockResolvedValue({ allowed: false, reason: 'facts_conflict' });
-    show();
+    show(vi.fn(), true);
 
     const choices = await screen.findAllByRole('combobox');
     fireEvent.change(choices[1], { target: { value: 'same:50' } });

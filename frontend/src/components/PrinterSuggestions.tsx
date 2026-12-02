@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Check, EyeOff, GitMerge, Loader2 } from 'lucide-react';
+import { Check, EyeOff, GitMerge, Loader2, Plus } from 'lucide-react';
 
 import { physicalPrintersAPI, type PhysicalPrinter, type PrinterSuggestion } from '../api/client';
 import { apiErrorDetail } from '../utils/apiErrorDetail';
@@ -30,9 +30,12 @@ export function PrinterSuggestions({
   confirmed,
   userId,
   onSetUp,
+  defaultOpen = false,
 }: {
   confirmed: PhysicalPrinter[];
   userId: number | null | undefined;
+  /** Open from the start: for a person with no printers this list is the main thing. */
+  defaultOpen?: boolean;
   /** Show the printers that still need a connection and accounting. */
   onSetUp?: () => void;
 }) {
@@ -50,10 +53,37 @@ export function PrinterSuggestions({
   const [failures, setFailures] = useState<Record<number, string>>({});
   const [applied, setApplied] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [toggled, setToggled] = useState<boolean | null>(null);
 
   const settled = new Set(outcomes.map((outcome) => outcome.id));
   const items = (query.data ?? []).filter((suggestion) => !settled.has(suggestion.id));
   if (items.length === 0 && outcomes.length === 0) return null;
+
+  // Deciding about profiles is a one-off job: it waits in one line until asked for.
+  const open = outcomes.length > 0 || (toggled ?? defaultOpen);
+  if (!open) {
+    return (
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.06] text-white/65">
+          <Plus className="h-4 w-4" />
+        </span>
+        <div className="min-w-0 flex-1 basis-48">
+          <p className="text-sm text-white">{t('printerSuggestions.title', { count: items.length })}</p>
+          <p className="truncate text-xs text-white/45">
+            {items.map((suggestion) => suggestion.name).join(', ')}
+          </p>
+        </div>
+        <button
+          type="button"
+          aria-expanded={false}
+          onClick={() => setToggled(true)}
+          className="h-7 rounded-lg border border-white/15 px-2.5 text-xs font-medium text-white transition-colors hover:bg-white/10"
+        >
+          {t('printerSuggestions.review')}
+        </button>
+      </div>
+    );
+  }
 
   const picked = items.filter((suggestion) => !unchecked.has(suggestion.id));
   const confirmedName = new Map(confirmed.map((printer) => [printer.id, printer.name]));
@@ -128,16 +158,16 @@ export function PrinterSuggestions({
   };
 
   return (
-    <section className="rounded-2xl border border-cyan-400/20 bg-cyan-500/5 p-4">
+    <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="min-w-0 flex-1 basis-64">
-          <h4 className="font-semibold text-cyan-100">
+          <h4 className="text-sm font-medium text-white">
             {t('printerSuggestions.title', { count: items.length + outcomes.length })}
           </h4>
-          <p className="mt-0.5 text-xs text-gray-400">{t('printerSuggestions.hint')}</p>
+          <p className="mt-0.5 text-xs text-white/65">{t('printerSuggestions.hint')}</p>
         </div>
         {items.length > 1 && (
-          <label className="inline-flex shrink-0 cursor-pointer items-center gap-2 text-xs font-medium text-purple-100/85">
+          <label className="inline-flex shrink-0 cursor-pointer items-center gap-2 text-xs text-white/65">
             <input
               type="checkbox"
               checked={picked.length === items.length}
@@ -157,17 +187,17 @@ export function PrinterSuggestions({
       <ul className="mt-3 divide-y divide-white/10 border-y border-white/10">
         {outcomes.map((outcome) => (
           <li key={outcome.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/12 bg-white/[0.06] text-purple-200">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.06] text-white/65">
               <Printer3DIcon size={18} />
             </span>
             <span className="min-w-0 flex-1 basis-40 truncate text-sm font-medium text-white">
               {outcome.name}
             </span>
             <span
-              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+              className={`inline-flex h-6 items-center gap-1.5 rounded-md border px-2 text-xs ${
                 outcome.kind === 'hidden'
-                  ? 'border-white/15 bg-white/[0.06] text-purple-100/80'
-                  : 'border-emerald-400/35 bg-emerald-500/15 text-emerald-100'
+                  ? 'border-white/15 text-white/65'
+                  : 'border-emerald-400/30 text-emerald-200'
               }`}
             >
               {outcome.kind === 'hidden' ? (
@@ -217,14 +247,14 @@ export function PrinterSuggestions({
                   aria-label={t('printerSuggestions.select', { name: suggestion.name })}
                   className="h-4 w-4 shrink-0 cursor-pointer rounded border-white/30 bg-white/10 accent-purple-500"
                 />
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/12 bg-white/[0.06] text-purple-200">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.06] text-white/65">
                   <Printer3DIcon size={18} />
                 </span>
                 <div className="min-w-0 flex-1 basis-40">
                   <p className="truncate text-sm font-medium text-white" title={suggestion.name}>
                     {suggestion.name}
                   </p>
-                  <p className="text-xs text-gray-400">
+                  <p className="text-xs text-white/45">
                     {suggestion.catalog_printer_name ?? t('printerSuggestions.modelUnknown')}
                     {suggestion.profile_names.length > 0 && (
                       <>
@@ -263,7 +293,7 @@ export function PrinterSuggestions({
       </ul>
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-        <span className="text-xs text-purple-200/75">
+        <span className="text-xs text-white/65">
           {outcomes.length > 0
             ? t(
                 outcomes.length < applied ? 'printerSuggestions.summaryRetry' : 'printerSuggestions.summary',
@@ -281,7 +311,7 @@ export function PrinterSuggestions({
                     finish();
                     onSetUp();
                   }}
-                  className="rounded-xl border border-white/15 bg-white/[0.06] px-3.5 py-2 text-xs font-medium text-white transition hover:bg-white/15"
+                  className="h-8 rounded-lg border border-white/15 px-3 text-xs font-medium text-white transition-colors hover:bg-white/10"
                 >
                   {t('printerSuggestions.setUp', { count: added })}
                 </button>
@@ -289,18 +319,27 @@ export function PrinterSuggestions({
               <button
                 type="button"
                 onClick={finish}
-                className="rounded-xl px-3.5 py-2 text-xs font-medium text-purple-100 transition hover:bg-white/10"
+                className="h-8 rounded-lg px-3 text-xs text-white/65 transition-colors hover:bg-white/10 hover:text-white"
               >
                 {t('printerSuggestions.done')}
               </button>
             </>
+          )}
+          {outcomes.length === 0 && !defaultOpen && (
+            <button
+              type="button"
+              onClick={() => setToggled(false)}
+              className="h-8 rounded-lg px-3 text-xs text-white/65 transition-colors hover:bg-white/10 hover:text-white"
+            >
+              {t('printerSuggestions.collapse')}
+            </button>
           )}
           {items.length > 0 && (
             <button
               type="button"
               disabled={busy || picked.length === 0}
               onClick={() => void apply()}
-              className="inline-flex items-center gap-2 rounded-xl bg-purple-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-purple-500 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-8 items-center gap-2 rounded-lg bg-purple-600 px-3 text-xs font-medium text-white transition-colors hover:bg-purple-500 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               {t('printerSuggestions.apply', { count: picked.length })}

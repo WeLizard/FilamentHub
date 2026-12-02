@@ -413,38 +413,36 @@ export function PrinterSettingsWorkspace({
 
   return (
     <div className="space-y-4">
-      {/* Top Switcher Bar */}
-      {allPrinters.length > 1 && (
-        <div className="flex flex-wrap items-center gap-2.5 text-xs text-purple-200/80">
-          <span>Настраиваемый принтер</span>
-          <select
-            value={livePrinter.id}
-            onChange={(e) => {
-              const target = allPrinters.find(
-                (p) => p.id === Number(e.target.value),
-              );
-              if (target) onSelectPrinter(target);
-            }}
-            className="rounded-xl border border-white/15 bg-black/25 px-3 py-1.5 text-xs font-medium text-white focus:border-purple-400 focus:outline-none"
-          >
-            {allPrinters.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-
-      {/* Back Link */}
-      <div>
+      {/* The way back first; switching to another printer sits beside it. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-purple-200/85 transition hover:text-white"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-purple-100 transition hover:text-white"
         >
-          <ArrowLeft className="h-3.5 w-3.5" /> К принтерам
+          <ArrowLeft className="h-4 w-4" /> {t('printerSettings.backToPrinters')}
         </button>
+        {allPrinters.length > 1 && (
+          <label className="flex flex-wrap items-center gap-2.5 text-xs text-purple-200/80">
+            <span>{t('printerSettings.otherPrinter')}</span>
+            <select
+              value={livePrinter.id}
+              onChange={(e) => {
+                const target = allPrinters.find(
+                  (p) => p.id === Number(e.target.value),
+                );
+                if (target) onSelectPrinter(target);
+              }}
+              className="rounded-xl border border-white/15 bg-black/25 px-3 py-1.5 text-xs font-medium text-white focus:border-purple-400 focus:outline-none"
+            >
+              {allPrinters.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </div>
 
       {/* Header */}
