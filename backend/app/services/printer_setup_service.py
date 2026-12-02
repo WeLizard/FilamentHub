@@ -39,7 +39,46 @@ async def find_setup_printer(
             ids.add(identified)
     if len(ids) > 1:
         raise_error(409, ERR_PRINTER_IDENTITY_CONFLICT)
+    if not ids:
+        return await same_host_printer(
+            db, user_id,
+            source_instance_id=connection.source_instance_id,
+            host_token=connection.host_token,
+            provider=connection.provider,
+        )
     return next(iter(ids), None)
+
+
+async def same_host_printer(
+    db: AsyncSession, user_id: int, *, source_instance_id: str | None,
+    host_token: str | None, provider: str | None,
+) -> int | None:
+    """The one card already reached at this address by another connection type.
+
+    A machine that answers several protocols shows up in OrcaSlicer as several
+    connections. Without this they would each get a card. It is a last resort,
+    after the connection itself and the device's own identity have named no
+    card, and it holds only inside one installation: the same private address
+    in another network is another machine. Two connections of one type at one
+    address are two printers behind one host, so the same type never matches.
+    More than one card at the address answers nothing: the person decides.
+    """
+    if not host_token or not source_instance_id:
+        return None
+    rows = (await db.execute(select(
+        PrinterConnectionBinding.physical_printer_id, PrinterConnectionBinding.provider,
+    ).where(
+        PrinterConnectionBinding.user_id == user_id,
+        PrinterConnectionBinding.source_instance_id == source_instance_id,
+        PrinterConnectionBinding.host_token == host_token,
+        PrinterConnectionBinding.status == "bound",
+        PrinterConnectionBinding.provider.is_not(None),
+    ))).all()
+    # A card that already has a connection of this type at the address has
+    # its instance; this one is another printer behind the same host.
+    taken = {printer_id for printer_id, known in rows if known == provider}
+    ids = {printer_id for printer_id, known in rows if known != provider} - taken
+    return next(iter(ids)) if len(ids) == 1 else None
 
 
 async def attach_setup_connection(
@@ -78,6 +117,8 @@ async def attach_setup_connection(
     )
     binding.provider = connection.provider
     binding.endpoint_token = connection.endpoint_token
+    if connection.host_token:
+        binding.host_token = connection.host_token
     binding.assignment_confirmed = True
     binding.status = "bound"
     binding.last_seen_at = datetime.now(timezone.utc)

@@ -32,6 +32,10 @@ from app.services.printer_identity_service import (
 from app.services.printer_identity_service import (
     endpoint_token as make_endpoint_token,
 )
+from app.services.printer_identity_service import (
+    host_token as make_host_token,
+)
+from app.services.printer_setup_service import same_host_printer
 
 
 def _endpoint_fingerprint(value: str, provider: str | None) -> str:
@@ -347,6 +351,7 @@ async def reconcile_user_printers(
         token = make_endpoint_token(key, raw_endpoint, obs.host_type) or payload.get(
             "endpoint_token"
         )
+        observed_host_token = make_host_token(key, raw_endpoint) or payload.get("host_token")
         evidence = (
             PrinterIdentityEvidence.model_validate(payload["device_identity"])
             if payload.get("device_identity")
@@ -436,6 +441,16 @@ async def reconcile_user_printers(
             if binding
             else (identified if identified is not None else next(iter(local_ids), None))
         )
+        if physical_id is None and observed_host_token:
+            # The same address under another connection type in this
+            # installation: one machine reached two ways, not a second printer.
+            await db.flush()
+            physical_id = await same_host_printer(
+                db, user_id,
+                source_instance_id=obs.source_instance_id,
+                host_token=observed_host_token,
+                provider=normalize_endpoint(raw_endpoint, obs.host_type)["provider"],
+            )
         if physical_id is None:
             profile = profiles.get(obs.matched_printer_profile_id)
             endpoint = normalize_endpoint(raw_endpoint, obs.host_type)
@@ -485,6 +500,8 @@ async def reconcile_user_printers(
         binding.provider = normalize_endpoint(raw_endpoint, obs.host_type)["provider"]
         binding.status = "bound"
         binding.endpoint_token = token
+        if observed_host_token:
+            binding.host_token = observed_host_token
         binding.endpoint_ciphertext = encrypt_field(raw_endpoint) if raw_endpoint else None
         binding.endpoint_fingerprint = (
             _endpoint_fingerprint(raw_endpoint, obs.host_type) if raw_endpoint else None

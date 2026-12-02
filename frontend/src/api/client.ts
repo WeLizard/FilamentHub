@@ -5493,6 +5493,8 @@ export interface PrinterSetupConnection {
   origin: 'orca_profile' | 'local_manual';
   provider: string;
   endpoint_token: string;
+  /** The address alone, keyed by the plugin; tells one machine under several connection types. */
+  host_token?: string;
   device_identity?: { kind: string; token: string };
 }
 

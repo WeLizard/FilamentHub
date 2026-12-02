@@ -21,6 +21,8 @@ class PrinterIdentityEvidence(BaseModel):
 class PrinterConnectionObservationIn(BaseModel):
     connection_ref: str | None = Field(None, max_length=120)
     endpoint_token: str | None = Field(None, pattern=r"^[0-9a-f]{64}$")
+    # The address alone, keyed like the endpoint token; older plugins send none.
+    host_token: str | None = Field(None, pattern=r"^[0-9a-f]{64}$")
     device_identity: PrinterIdentityEvidence | None = None
     has_connection: bool | None = None
     preset_name: str | None = Field(None, max_length=200)

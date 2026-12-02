@@ -6155,6 +6155,10 @@ def probe_printer_setup(context, connection, origin):
             context["discovery_key"], connection["print_host"], "moonraker",
         ),
     }
+    host_token = _connection_host_token(context["discovery_key"], connection["print_host"])
+    if host_token and context.get("accepts_host_token") is True:
+        # An older site refuses evidence fields it does not know.
+        evidence["host_token"] = host_token
     if identity:
         evidence["device_identity"] = {
             "kind": "moonraker_instance",
@@ -7363,6 +7367,71 @@ def _connection_endpoint_token(key, host, provider):
     return _printer_evidence_token(key, "endpoint", canonical)
 
 
+def _connection_host_token(key, host):
+    """The address alone, whatever the connection type, port or path.
+
+    One machine is often reachable several ways at one address (a Centauri
+    Carbon as ElegooLink, Moonraker and OctoPrint profiles). The endpoint
+    token differs for each; this one is the same, so FilamentHub can tell
+    them to be one printer without ever receiving the address.
+    """
+    raw = str(host or "").strip()
+    if not raw:
+        return None
+    if "://" not in raw:
+        raw = "http://" + raw
+    try:
+        hostname = (urllib.parse.urlsplit(raw).hostname or "").lower().rstrip(".")
+    except ValueError:
+        return None
+    return _printer_evidence_token(key, "host", hostname) if hostname else None
+
+
+def _bridge_identities_by_host():
+    """The device identity of every linked SDCP or Elegoo printer, by its address token.
+
+    A printer linked by its own protocol is known to FilamentHub by its
+    mainboard or serial. Its other OrcaSlicer profiles (Moonraker, OctoPrint)
+    carry no identity of their own; with this they are reported as the same
+    device instead of becoming more printer cards.
+    """
+    identities = {}
+    for provider in PROFILE_LAN_PROVIDERS:
+        for binding in _load_profile_lan_bindings(provider):
+            if binding.get("host_token"):
+                identities[binding["host_token"]] = binding["device_identity"]
+    return identities
+
+
+def _remember_bridge_host_tokens(discovery_key):
+    """Give links made before the address token theirs, once their printer has answered.
+
+    The address itself is never stored: the token is computed from the address
+    the printer answered at in this session.
+    """
+    for provider in PROFILE_LAN_PROVIDERS:
+        with _PROFILE_LAN_KNOWN_HOSTS_LOCK:
+            known = {
+                device_id: host for (kind, host), device_id in _PROFILE_LAN_KNOWN_HOSTS.items()
+                if kind == provider
+            }
+        if not known:
+            continue
+        try:
+            with _PROFILE_LAN_CONFIG_LOCK:
+                bindings = _load_profile_lan_bindings(provider)
+                changed = False
+                for binding in bindings:
+                    token = _connection_host_token(discovery_key, known.get(binding["device_id"]))
+                    if token and binding.get("host_token") != token:
+                        binding["host_token"] = token
+                        changed = True
+                if changed:
+                    _save_profile_lan_bindings(provider, bindings)
+        except (OSError, ValueError) as exc:
+            fh_log("%s address token not saved: %s" % (provider, type(exc).__name__))
+
+
 def _observe_moonraker_identity(connection):
     # Read at every sync, for every printer OrcaSlicer knows: nobody waits for it.
     status, body, _ = _moonraker_json(
@@ -7408,17 +7477,30 @@ def _observations_for_sync(observations, share_endpoints=False, discovery_key=""
                 host: observe_identity(connection)
                 for host, connection in connections.items()
             }
+    bridge_identities = {}
+    if discovery_key:
+        try:
+            _remember_bridge_host_tokens(discovery_key)
+            bridge_identities = _bridge_identities_by_host()
+        except Exception as exc:
+            fh_log("linked printer identities unavailable: %s" % type(exc).__name__)
     for observation in observations or []:
         item = dict(observation)
         host = str(item.get("print_host") or "")
         item["has_connection"] = bool(host)
         item["endpoint_token"] = _connection_endpoint_token(discovery_key, host, item.get("host_type"))
+        host_token = _connection_host_token(discovery_key, host)
+        if host_token:
+            item["host_token"] = host_token
         identity = identities.get(host)
         if identity:
             item["device_identity"] = {
                 "kind": "moonraker_instance",
                 "token": _printer_evidence_token(discovery_key, "device", "moonraker_instance\0" + identity),
             }
+        elif host_token in bridge_identities:
+            # The address of a printer already linked by its own protocol.
+            item["device_identity"] = dict(bridge_identities[host_token])
         if not share_endpoints:
             item["print_host"] = ""
         prepared.append(item)
@@ -16498,6 +16580,10 @@ def _load_profile_lan_bindings(provider):
             **_bridge_binding_source_field(item),
             "device_id": item["device_id"],
             "device_identity": {"kind": kind, "token": identity["token"]},
+            **(
+                {"host_token": item["host_token"]}
+                if re.fullmatch(r"[0-9a-f]{64}", str(item.get("host_token") or "")) else {}
+            ),
         })
     return bindings
 
@@ -17035,6 +17121,11 @@ def configure_profile_lan_bridge(
         "device_id": device_id,
         "device_identity": {"kind": kind, "token": evidence},
     }
+    host_token = _connection_host_token(paired.get("printer_discovery_key"), connection["host"])
+    if host_token:
+        # Not the address: a keyed token, by which the printer's other
+        # OrcaSlicer profiles are known to be this same device.
+        binding["host_token"] = host_token
     if recovering:
         binding["bridge_source_instance_id"] = paired["source_instance_id"]
         # Confirm the proposed hardware before replacing any saved evidence.

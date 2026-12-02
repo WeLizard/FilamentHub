@@ -125,6 +125,9 @@ class PrinterSetupConnection(BaseModel):
     origin: Literal["orca_profile", "local_manual"]
     provider: str = Field(min_length=1, max_length=50, pattern=r"^[a-z][a-z0-9_]*$")
     endpoint_token: str = Field(pattern=r"^[0-9a-f]{64}$")
+    # The address alone; sent by clients that saw `accepts_host_token` in the
+    # setup context.
+    host_token: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     device_identity: PrinterIdentityEvidence | None = None
 
     model_config = {"extra": "forbid"}

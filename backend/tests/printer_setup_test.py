@@ -377,7 +377,12 @@ async def test_context_is_scoped_and_contains_no_local_secrets(auth_client):
     assert response.status_code == 200, response.text
     assert len(response.json()["discovery_key"]) == 64
     assert len(response.json()["bindings"]) == 1
-    assert set(response.json()["bindings"][0]) == {"connection_ref", "physical_printer_id", "status", "inventory_key_digest"}
+    # Keyed tokens and the connection type only: never an address or a credential.
+    assert set(response.json()["bindings"][0]) == {
+        "connection_ref", "physical_printer_id", "status", "inventory_key_digest",
+        "provider", "host_token",
+    }
+    assert response.json()["accepts_host_token"] is True
     other = await auth_client.get(path, params={"source_instance_id": "other-desktop-instance"})
     assert other.json()["bindings"] == []
     assert other.json()["discovery_key"] == response.json()["discovery_key"]
@@ -407,3 +412,32 @@ async def test_connection_setup_requires_ownership(auth_client, db_session, admi
     })
     assert response.status_code == 404
     assert await db_session.scalar(select(func.count()).select_from(PrinterConnectionBinding)) == 0
+
+
+async def test_setup_under_another_connection_type_resumes_the_card_at_that_address(auth_client):
+    source = "desktop-source-instance"
+    host = "cd" * 32
+
+    def connection(ref: str, provider: str, token: str) -> dict:
+        return {
+            "source_instance_id": source, "connection_ref": ref, "origin": "orca_profile",
+            "provider": provider, "endpoint_token": token * 32, "host_token": host,
+        }
+
+    first = await auth_client.post("/api/v1/physical-printers", json={
+        "name": "Centauri Carbon", "connection": connection("ref-elegoolink", "elegoolink", "a1"),
+    })
+    assert first.status_code == 201, first.text
+    # The same machine is offered again as a Moonraker connection of that address.
+    again = await auth_client.post("/api/v1/physical-printers", json={
+        "name": "Centauri Carbon", "connection": connection("ref-moonraker", "moonraker", "b2"),
+    })
+    assert again.status_code == 201, again.text
+    assert again.json()["id"] == first.json()["id"]
+    assert len((await auth_client.get("/api/v1/physical-printers")).json()) == 1
+    # A second connection of the same type at that address is another printer.
+    other = await auth_client.post("/api/v1/physical-printers", json={
+        "name": "Second instance", "connection": connection("ref-moonraker-2", "moonraker", "c3"),
+    })
+    assert other.status_code == 201, other.text
+    assert other.json()["id"] != first.json()["id"]

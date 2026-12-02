@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import json
 import struct
 from pathlib import Path
@@ -970,3 +971,53 @@ def test_a_long_job_is_charged_in_parts_so_a_lost_end_does_not_lose_all_of_it(co
     (part,) = counted.calls.events
     assert (part["event_type"], part["reasons"]) == ("checkpoint", ["periodic"])
     assert _lengths([part]) == [43.0]
+
+
+# --------------------------------------------------------------------------- #
+# One machine under several OrcaSlicer connection types
+# --------------------------------------------------------------------------- #
+def _host_token(host):
+    # The same formula the site uses: the address alone, keyed per account.
+    return hmac.new(bytes.fromhex(DISCOVERY_KEY), ("host\0" + host).encode(), hashlib.sha256).hexdigest()
+
+
+def test_the_other_profiles_of_a_linked_printer_are_reported_as_the_same_device(linked):
+    plugin = linked.plugin
+    host = linked.connection["host"]
+    (binding,) = plugin._load_profile_lan_bindings(linked.provider)
+    # The link keeps a keyed token of the address, never the address.
+    assert binding["host_token"] == _host_token(host)
+    assert host not in linked.stored.read_text(encoding="utf-8")
+
+    sent = plugin._observations_for_sync(
+        [
+            # The same Centauri Carbon also has a Moonraker profile in OrcaSlicer.
+            {"connection_ref": "ref-moonraker", "print_host": host + ":7125", "host_type": "moonraker"},
+            {"connection_ref": "ref-other", "print_host": "192.168.1.250", "host_type": "moonraker"},
+        ],
+        discovery_key=DISCOVERY_KEY,
+    )
+
+    assert sent[0]["host_token"] == _host_token(host)
+    assert sent[0]["device_identity"] == binding["device_identity"]
+    assert sent[0]["print_host"] == ""
+    # Another address is another machine: its own token and no borrowed identity.
+    assert sent[1]["host_token"] == _host_token("192.168.1.250")
+    assert "device_identity" not in sent[1]
+
+
+def test_a_link_made_before_the_address_token_gets_it_once_its_printer_answers(linked):
+    plugin = linked.plugin
+    host = linked.connection["host"]
+    (binding,) = plugin._load_profile_lan_bindings(linked.provider)
+    binding.pop("host_token")
+    plugin._save_profile_lan_bindings(linked.provider, [binding])
+    observations = [{"connection_ref": "ref", "print_host": host, "host_type": "octoprint"}]
+
+    # The printer has answered at this address in this session (the fixture read it).
+    sent = plugin._observations_for_sync(observations, discovery_key=DISCOVERY_KEY)
+
+    (saved,) = plugin._load_profile_lan_bindings(linked.provider)
+    assert saved["host_token"] == _host_token(host)
+    assert sent[0]["device_identity"] == binding["device_identity"]
+    assert host not in linked.stored.read_text(encoding="utf-8")

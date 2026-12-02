@@ -69,11 +69,15 @@ async def setup_context(
     return {
         "discovery_key": key,
         "source_instance_id": source_instance_id,
+        # A client that sees this may send `host_token` in its setup evidence.
+        "accepts_host_token": True,
         "bindings": [
             {
                 "connection_ref": binding.connection_ref,
                 "physical_printer_id": binding.physical_printer_id,
                 "status": binding.status,
+                "provider": binding.provider,
+                "host_token": binding.host_token,
                 "inventory_key_digest": device_inventory_digest(keys.get(binding.physical_printer_id)),
             }
             for binding in bindings

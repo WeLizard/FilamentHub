@@ -48,6 +48,9 @@ class PrinterConnectionBinding(Base):
     endpoint_ciphertext: Mapped[str | None] = mapped_column(Text, nullable=True)
     endpoint_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
     endpoint_token: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # The address alone (no connection type, port or path), keyed like the
+    # endpoint token: the same machine reached another way has the same one.
+    host_token: Mapped[str | None] = mapped_column(String(64), nullable=True)
     identity_kind: Mapped[str | None] = mapped_column(String(50), nullable=True)
     identity_token: Mapped[str | None] = mapped_column(String(64), nullable=True)
     assignment_confirmed: Mapped[bool] = mapped_column(
@@ -73,6 +76,7 @@ class PrinterConnectionBinding(Base):
             unique=True,
         ),
         Index("ix_pcb_physical_printer", "physical_printer_id"),
+        Index("ix_pcb_user_host_token", "user_id", "host_token"),
         Index("ix_pcb_user_endpoint_token", "user_id", "endpoint_token"),
     )
 

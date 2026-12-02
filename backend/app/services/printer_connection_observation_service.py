@@ -378,6 +378,7 @@ async def record_observations(
 
         sanitized = {
             "endpoint_token": obs.endpoint_token,
+            "host_token": obs.host_token,
             "device_identity": obs.device_identity.model_dump() if obs.device_identity else None,
             "has_connection": obs.has_connection,
             "connection_ref": obs.connection_ref,

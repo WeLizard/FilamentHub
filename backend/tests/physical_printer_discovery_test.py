@@ -18,7 +18,7 @@ from app.services.physical_printer_discovery_service import (
     reconcile_user_printers,
 )
 from app.services.printer_connection_observation_service import record_observations
-from app.services.printer_identity_service import discovery_key, endpoint_token
+from app.services.printer_identity_service import discovery_key, endpoint_token, host_token
 
 
 async def _make_profile(db: AsyncSession, user: User, suffix: str, setting_id: str) -> PrinterProfile:
@@ -226,13 +226,75 @@ async def test_four_ips_become_four_printers(db_session: AsyncSession, auth_user
 
 
 @pytest.mark.asyncio
-async def test_same_ip_different_endpoint_is_separate(db_session: AsyncSession, auth_user: User):
+async def test_one_address_under_several_connection_types_is_one_printer(
+    db_session: AsyncSession, auth_user: User,
+):
+    # A Centauri Carbon shows up in OrcaSlicer as ElegooLink, Moonraker and
+    # OctoPrint profiles of one address. That is one machine, not three.
     await _observe(db_session, auth_user, [
-        _obs(printer_settings_id="A", print_host="192.168.1.21", host_type="moonraker"),
-        _obs(printer_settings_id="B", print_host="192.168.1.21", host_type="octoprint"),
+        _obs(printer_settings_id="A", print_host="192.168.1.21", host_type="elegoolink"),
+        _obs(printer_settings_id="B", print_host="192.168.1.21", host_type="moonraker"),
+        _obs(printer_settings_id="C", print_host="192.168.1.21:5000", host_type="octoprint"),
     ])
     await reconcile_user_printers(db_session, auth_user.id)
-    assert await _count(db_session, UserPrinterDevice) == 2  # 7125 vs 5000
+    assert await _count(db_session, UserPrinterDevice) == 1
+    assert await _count(db_session, PrinterConnectionBinding) == 3
+
+
+@pytest.mark.asyncio
+async def test_two_connections_of_one_type_at_one_address_stay_two_printers(
+    db_session: AsyncSession, auth_user: User,
+):
+    # One host running two Klipper instances drives two printers.
+    await _observe(db_session, auth_user, [
+        _obs(printer_settings_id="A", print_host="192.168.1.21:7125", host_type="moonraker"),
+        _obs(printer_settings_id="B", print_host="192.168.1.21:7126", host_type="moonraker"),
+    ])
+    await reconcile_user_printers(db_session, auth_user.id)
+    assert await _count(db_session, UserPrinterDevice) == 2
+
+
+@pytest.mark.asyncio
+async def test_the_same_private_address_in_another_installation_is_another_printer(
+    db_session: AsyncSession, auth_user: User,
+):
+    await _observe(db_session, auth_user, [
+        _obs(printer_settings_id="A", print_host="192.168.1.21", host_type="elegoolink"),
+    ])
+    # Another computer, perhaps another network: 192.168.1.21 there proves nothing.
+    await record_observations(db_session, auth_user.id, "inst-2", [
+        _obs(printer_settings_id="B", print_host="192.168.1.21", host_type="moonraker"),
+    ])
+    await reconcile_user_printers(db_session, auth_user.id)
+    assert await _count(db_session, UserPrinterDevice) == 2
+
+
+@pytest.mark.asyncio
+async def test_address_tokens_alone_tell_one_machine_when_the_address_is_not_shared(
+    db_session: AsyncSession, auth_user: User,
+):
+    # By default the plugin keeps the LAN address and sends only keyed tokens.
+    key = await discovery_key(db_session, auth_user.id)
+    await _observe(db_session, auth_user, [
+        _obs(
+            connection_ref="ref-" + host_type, printer_settings_id=host_type, host_type=host_type,
+            has_connection=True,
+            endpoint_token=endpoint_token(key, "192.168.1.21", host_type),
+            host_token=host_token(key, "192.168.1.21"),
+        )
+        for host_type in ("elegoolink", "moonraker")
+    ])
+    await reconcile_user_printers(db_session, auth_user.id)
+    assert await _count(db_session, UserPrinterDevice) == 1
+    # A plugin from before the address token still gets a card of its own.
+    await _observe(db_session, auth_user, [
+        _obs(
+            connection_ref="ref-old", printer_settings_id="old", host_type="octoprint",
+            has_connection=True, endpoint_token=endpoint_token(key, "192.168.1.21", "octoprint"),
+        ),
+    ])
+    await reconcile_user_printers(db_session, auth_user.id)
+    assert await _count(db_session, UserPrinterDevice) == 2
 
 
 @pytest.mark.asyncio

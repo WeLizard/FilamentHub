@@ -69,6 +69,20 @@ def normalize_endpoint(print_host: str | None, host_type: str | None) -> dict:
     }
 
 
+def host_token(key: str, host: str | None) -> str | None:
+    """The address alone, whatever the connection type, port or path.
+
+    One machine is often reachable several ways at one address (a Centauri
+    Carbon as ElegooLink, Moonraker and OctoPrint profiles). The endpoint token
+    differs for each; this one is the same. It is evidence within one
+    installation only, and not proof: a host can serve two printers.
+    """
+    name = normalize_endpoint(host, None)["host"]
+    if not name:
+        return None
+    return hmac.new(bytes.fromhex(key), ("host\0" + name).encode(), hashlib.sha256).hexdigest()
+
+
 def endpoint_token(key: str, host: str | None, provider: str | None) -> str | None:
     canonical = normalize_endpoint(host, provider)["normalized"]
     if not canonical:
