@@ -380,3 +380,37 @@ def test_a_sync_does_not_ask_again_about_an_address_orcaslicer_just_refused(
     # unattended reads follow it.
     assert plugin._moonraker_json(connection, "/printer/objects/list")[0] == 200
     assert plugin._observe_moonraker_identity(connection) == "8a1f0c2e7b6d4c3a9e5f1d2c3b4a5968"
+
+
+def test_a_refused_printer_search_stops_at_once_and_is_not_repeated_on_its_own(
+    plugin_module, monkeypatch,
+):
+    plugin = plugin_module
+    opened = []
+
+    class _Refused:
+        def __init__(self, *_args):
+            opened.append(self)
+
+        def setsockopt(self, *_args):
+            pass
+
+        def bind(self, _address):
+            raise PermissionError("Local network access denied")
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(plugin, "_HOST_PERMISSION_QUIET", {})
+    monkeypatch.setattr(plugin, "ensure_worker_generation_active", lambda: None)
+    monkeypatch.setattr(plugin.socket, "socket", _Refused)
+    monkeypatch.setattr(
+        plugin.socket, "getaddrinfo",
+        lambda *_args: pytest.fail("the search went on after OrcaSlicer refused it"),
+    )
+
+    assert plugin.discover_lan_printers(0.1) == ([], False)
+    # One socket, one question: the dozen sockets after it were not tried.
+    assert len(opened) == 1
+    # The wizard opening again does not search; the Search button would.
+    assert plugin.lan_search_refused_lately() is True

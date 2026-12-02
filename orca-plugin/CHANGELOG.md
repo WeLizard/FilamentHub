@@ -10,6 +10,7 @@ Newest first. The numbered entry matching the plugin version is used for release
 - Bambu setup tells OrcaSlicer's refusal apart from a wrong access code and says which one happened.
 - Using one printer's card no longer makes the plugin ask OrcaSlicer about your other printers again, and a renewed sign-in no longer does either.
 - A sync no longer asks OrcaSlicer again about a Klipper printer it has just refused or not answered about yet; checking the printer yourself still asks at once.
+- The printer search stops at the first socket OrcaSlicer refuses instead of trying a dozen more, and is not repeated on its own for 15 minutes; pressing Search asks again.
 
 ## 0.3.2
 - The "Open site" button opens the domain selected in plugin settings right away. Switching between filamenthub.ru and filamenthub.club no longer needs an OrcaSlicer restart.

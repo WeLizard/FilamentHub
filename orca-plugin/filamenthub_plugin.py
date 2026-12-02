@@ -5696,11 +5696,28 @@ def _mdns_candidates(records):
     return candidates[:_DISCOVERY_LIMIT]
 
 
+# A search opens a dozen sockets, and OrcaSlicer may ask the person about each.
+# After it refuses one, a search nobody pressed a button for is not run again
+# this soon.
+_LAN_SEARCH_QUIET_KEY = "lan-search"
+
+
+def lan_search_refused_lately():
+    """Whether a search nobody asked for should be left out for now."""
+    return _host_permission_quiet(_LAN_SEARCH_QUIET_KEY)
+
+
 def discover_lan_printers(duration=4.0):
-    """One bounded local search; no subnet sweep, credentials or device commands."""
+    """One bounded local search; no subnet sweep, credentials or device commands.
+
+    A socket OrcaSlicer refuses ends the search: the sockets after it would
+    each bring one more question. Callers that search without the person
+    asking check ``lan_search_refused_lately`` first.
+    """
     sockets, records, found, flashforge = [], {}, {}, {}
     record_count = 0
     complete = True
+    refused = False
     deadline = time.monotonic() + min(5.0, max(0.1, duration))
     try:
         ensure_worker_generation_active()
@@ -5711,18 +5728,23 @@ def discover_lan_printers(duration=4.0):
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
                 sock.bind(("", 2021))
                 sock.setblocking(False)
-        except OSError:
+        except OSError as exc:
             complete = False
+            refused = _host_denied(exc)
             if sockets:
                 sockets.pop()[0].close()
+        interfaces = []
         try:
-            with external_operation():
-                interfaces = sorted({item[4][0] for item in socket.getaddrinfo(
-                    socket.gethostname(), None, socket.AF_INET, socket.SOCK_DGRAM,
-                ) if _discovery_address(item[4][0])})[:8]
-        except OSError:
-            interfaces = []
+            if not refused:
+                with external_operation():
+                    interfaces = sorted({item[4][0] for item in socket.getaddrinfo(
+                        socket.gethostname(), None, socket.AF_INET, socket.SOCK_DGRAM,
+                    ) if _discovery_address(item[4][0])})[:8]
+        except OSError as exc:
+            refused = _host_denied(exc)
         try:
+            if refused:
+                raise PermissionError("local search refused")
             with external_operation():
                 sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
                 sockets.append((sock, "flashforge"))
@@ -5737,13 +5759,20 @@ def discover_lan_printers(duration=4.0):
                 for address in _flashforge_broadcast_addresses(interfaces):
                     try:
                         sock.sendto(FLASHFORGE_DISCOVERY_MESSAGE, (address, FLASHFORGE_DISCOVERY_PORT))
-                    except OSError:
+                    except OSError as exc:
+                        if _host_denied(exc):
+                            refused = True
+                            break
                         continue
-        except OSError:
+        except OSError as exc:
             complete = False
+            refused = refused or _host_denied(exc)
             if sockets and sockets[-1][1] == "flashforge":
                 sockets.pop()[0].close()
         for interface in interfaces or ["0.0.0.0"]:
+            if refused:
+                complete = False
+                break
             sock = None
             try:
                 with external_operation():
@@ -5754,10 +5783,12 @@ def discover_lan_printers(duration=4.0):
                     sock.setblocking(False)
                     sock.sendto(_mdns_query([(name, 12) for name in _DISCOVERY_SERVICES]), ("224.0.0.251", 5353))
                 sockets.append((sock, "mdns"))
-            except OSError:
+            except OSError as exc:
                 complete = False
+                refused = _host_denied(exc)
                 if sock is not None:
                     sock.close()
+        _note_host_permission(_LAN_SEARCH_QUIET_KEY, refused)
         asked, packets = set(), 0
         while sockets and time.monotonic() < deadline and packets < 512:
             ensure_worker_generation_active()
@@ -12440,6 +12471,8 @@ def _flashforge_search_if_needed(connections):
         not item["serial"] or (item.get("route") == FLASHFORGE_ROUTE_PROBE and not item["seen"])
         for item in _flashforge_with_serials(connections)
     ):
+        if lan_search_refused_lately():
+            return
         try:
             discover_lan_printers(FLASHFORGE_DISCOVERY_SECONDS)
         except OSError as exc:
@@ -18846,7 +18879,8 @@ class FilamentHubCatalog(
             or now - cached.get("scanned", 0) < 5
         ):
             return cached
-        if scan_network:
+        # Opening the wizard is not the person pressing "Search".
+        if scan_network and (refresh or not lan_search_refused_lately()):
             network, complete = discover_lan_printers()
         else:
             network, complete = [], False
