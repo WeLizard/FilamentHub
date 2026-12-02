@@ -17,6 +17,7 @@ import type { AxiosError } from 'axios';
 import { feedbackAPI } from '../api/client';
 import { FeedbackImages } from './FeedbackImages';
 import { EmojiPicker } from './EmojiPicker';
+import { NeiriEmojiText } from './NeiriEmoji';
 import {
   FeedbackImageButton,
   FeedbackImageDropZone,
@@ -232,7 +233,7 @@ export function FeedbackThreadView({
                         : 'rounded-tr-md border border-purple-300/20 bg-purple-500/15 text-white'
                     }`}
                   >
-                    {threadMessage.message}
+                    <NeiriEmojiText text={threadMessage.message} />
                   </div>
                 )}
                 <FeedbackImages attachments={threadMessage.attachments} />

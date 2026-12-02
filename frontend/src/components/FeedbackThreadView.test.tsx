@@ -52,6 +52,32 @@ describe('feedback thread image reply', () => {
     mocks.replyWithImages.mockResolvedValue(feedback);
   });
 
+  it('renders known Neiri tokens and sends a selected Benchy as text', async () => {
+    mocks.get.mockResolvedValue({
+      ...feedback,
+      messages: [{
+        id: 1,
+        author_type: 'user',
+        created_at: feedback.created_at,
+        message: 'Printer :neiri:printer: :neiri:unknown:',
+        attachments: [],
+      }],
+    });
+    mount();
+    const printer = await screen.findByRole('img', { name: 'emojiPicker.neiriNames.printer' });
+    expect(printer).toHaveAttribute('src', '/brand/mascot/emoji/printer.png');
+    expect(screen.getByText(/:neiri:unknown:/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'emojiPicker.add' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'emojiPicker.neiriTab' }));
+    fireEvent.click(screen.getByRole('button', { name: 'emojiPicker.insertNeiri emojiPicker.neiriNames.benchy' }));
+    fireEvent.click(screen.getByRole('button', { name: 'feedbackThread.send' }));
+    await waitFor(() => expect(mocks.reply).toHaveBeenCalledWith(17, {
+      message: ':neiri:benchy:',
+      idempotency_key: expect.any(String),
+    }));
+  });
+
   it('sends an image-only reply with an idempotency key', async () => {
     const { container } = mount();
     await screen.findByRole('button', { name: /feedback.attachImages/ });

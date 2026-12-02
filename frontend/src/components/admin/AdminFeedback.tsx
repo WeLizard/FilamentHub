@@ -30,6 +30,7 @@ import { toast } from '../Toast';
 import { ConfirmDeleteModal } from '../ConfirmDeleteModal';
 import { EmojiPicker } from '../EmojiPicker';
 import { FeedbackImages } from '../FeedbackImages';
+import { NeiriEmojiText } from '../NeiriEmoji';
 import { translateApiError } from '../../utils/translateApiError';
 import { createIdempotencyKey } from '../../utils/idempotencyKey';
 import { formatMediumDateTime } from '../../utils/formatDate';
@@ -446,7 +447,7 @@ export function AdminFeedback() {
                 )}
                 <span className="shrink-0">· {feedback.user_id ? (feedback.user_username || t('adminFeedback.user')) : t('adminFeedback.anonymous')}</span>
                 {language && <span className="shrink-0 font-medium text-gray-400">· {language}</span>}
-                <span className="min-w-0 truncate">· {feedback.message}</span>
+                <span className="min-w-0 truncate">· <NeiriEmojiText text={feedback.message} /></span>
               </div>
             </button>
           );
@@ -567,7 +568,7 @@ export function AdminFeedback() {
                             : 'rounded-tl-sm border-cyan-400/20 bg-cyan-500/10'
                         }`}
                       >
-                        {threadMessage.message}
+                        <NeiriEmojiText text={threadMessage.message} />
                       </div>
                     )}
                     <FeedbackImages attachments={threadMessage.attachments} />

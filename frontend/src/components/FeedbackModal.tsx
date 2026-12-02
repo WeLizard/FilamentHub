@@ -13,6 +13,7 @@ import type { Feedback, FeedbackType } from '../types/api';
 import { useAuth } from '../contexts/AuthContext';
 import { ModalOverlay } from './ModalOverlay';
 import { EmojiPicker } from './EmojiPicker';
+import { NeiriEmojiText } from './NeiriEmoji';
 import {
   FeedbackImageButton,
   FeedbackImageDropZone,
@@ -117,7 +118,7 @@ function FeedbackHubList({
                         <span className={fromSupport ? 'text-cyan-200' : 'text-purple-200'}>
                           {fromSupport ? t('feedbackThread.support') : t('feedbackThread.you')}:
                         </span>{' '}
-                        {item.last_message || item.message}
+                        <NeiriEmojiText text={item.last_message || item.message} />
                       </span>
                       <span className="mt-2 block text-xs text-slate-500">#{item.id} · {formatMediumDateTime(item.updated_at)}</span>
                     </span>

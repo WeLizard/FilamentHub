@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { SmilePlus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { getNeiriEmojiToken, getNeiriEmojis } from './neiriEmojiCatalog';
 
 const EMOJIS = [
   '😀', '😄', '🙂', '😊', '😉', '🤔',
@@ -33,6 +34,7 @@ export function EmojiPicker({
 }: EmojiPickerProps) {
   const { t } = useTranslation();
   const [opened, setOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<'unicode' | 'neiri'>('unicode');
   const open = opened && !disabled;
   const rootRef = useRef<HTMLDivElement>(null);
   const panelId = useId();
@@ -96,23 +98,69 @@ export function EmojiPicker({
           id={panelId}
           role="dialog"
           aria-label={t('emojiPicker.title')}
-          className={`absolute left-0 z-30 grid w-max grid-cols-6 gap-1 rounded-xl border border-white/15 bg-gray-950/95 p-2 shadow-2xl shadow-black/50 backdrop-blur-md ${
+          className={`absolute left-0 z-30 w-max max-w-[calc(100vw-2rem)] rounded-xl border border-white/15 bg-gray-950/95 p-2 shadow-2xl shadow-black/50 backdrop-blur-md ${
             placement === 'top' ? 'bottom-full mb-2' : 'top-full mt-2'
           }`}
         >
-          {EMOJIS.map((emoji) => (
+          <div className="mb-2 flex gap-1 border-b border-white/10 pb-2" role="tablist" aria-label={t('emojiPicker.title')}>
             <button
-              key={emoji}
               type="button"
-              aria-label={t('emojiPicker.insert', { emoji })}
-              // Keep the caret in the message field while choosing.
+              role="tab"
+              aria-selected={activeTab === 'unicode'}
               onMouseDown={(event) => event.preventDefault()}
-              onClick={() => insert(emoji)}
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-xl transition hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-purple-500"
+              onClick={() => setActiveTab('unicode')}
+              className={`rounded-md px-2.5 py-1.5 text-xs transition focus:outline-none focus:ring-2 focus:ring-purple-500 ${activeTab === 'unicode' ? 'bg-purple-500/20 text-white' : 'text-gray-400 hover:bg-white/5 hover:text-white'}`}
             >
-              {emoji}
+              {t('emojiPicker.unicodeTab')}
             </button>
-          ))}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'neiri'}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => setActiveTab('neiri')}
+              className={`rounded-md px-2.5 py-1.5 text-xs transition focus:outline-none focus:ring-2 focus:ring-purple-500 ${activeTab === 'neiri' ? 'bg-purple-500/20 text-white' : 'text-gray-400 hover:bg-white/5 hover:text-white'}`}
+            >
+              {t('emojiPicker.neiriTab')}
+            </button>
+          </div>
+          {activeTab === 'unicode' ? (
+            <div className="grid grid-cols-6 gap-1">
+              {EMOJIS.map((emoji) => (
+                <button
+                  key={emoji}
+                  type="button"
+                  aria-label={t('emojiPicker.insert', { emoji })}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => insert(emoji)}
+                  className="flex h-9 w-9 items-center justify-center rounded-lg text-xl transition hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="grid max-h-72 grid-cols-5 gap-1 overflow-y-auto sm:grid-cols-6">
+              {getNeiriEmojis().map(({ id, file }) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-label={t('emojiPicker.insertNeiri', { name: t(`emojiPicker.neiriNames.${id}`) })}
+                  title={t('emojiPicker.neiriTokenName', { name: t(`emojiPicker.neiriNames.${id}`) })}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => insert(getNeiriEmojiToken(id))}
+                  className="flex h-10 w-10 items-center justify-center rounded-lg transition hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                >
+                  <img
+                    src={`/brand/mascot/emoji/${file}`}
+                    alt=""
+                    aria-hidden="true"
+                    className="h-8 w-8 object-contain [image-rendering:pixelated]"
+                  />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>
