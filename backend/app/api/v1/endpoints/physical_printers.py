@@ -54,6 +54,8 @@ from app.schemas.material_contract import (
     PhysicalPrinterResponse,
     PhysicalPrinterSuggestion,
     PhysicalPrinterUpdate,
+    PrinterSuggestionOutcome,
+    PrinterSuggestionsResolve,
     PrinterUsageSetupResponse,
 )
 from app.schemas.orca_sync import OrcaPrinterRecoveryPlanRequest
@@ -97,6 +99,7 @@ from app.services.printer_bridge_service import (
 )
 from app.services.printer_confirmation_service import (
     list_printer_suggestions,
+    resolve_printer_suggestions,
     set_printer_confirmation,
 )
 from app.services.printer_contact_events import (
@@ -364,6 +367,19 @@ async def list_suggestions(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> list[dict]:
     return await list_printer_suggestions(db, current_user.id)
+
+
+@router.post("/suggestions/resolve", response_model=list[PrinterSuggestionOutcome])
+async def resolve_suggestions(
+    payload: PrinterSuggestionsResolve,
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> list[dict]:
+    return await resolve_printer_suggestions(
+        db,
+        current_user.id,
+        [(item.id, item.action == "dismiss") for item in payload.items],
+    )
 
 
 @router.post("/{physical_printer_id}/confirm", status_code=status.HTTP_204_NO_CONTENT)

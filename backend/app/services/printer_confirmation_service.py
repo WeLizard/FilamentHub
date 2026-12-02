@@ -80,6 +80,45 @@ async def list_printer_suggestions(
     ]
 
 
+async def resolve_printer_suggestions(
+    db: AsyncSession, user_id: int, choices: list[tuple[int, bool]]
+) -> list[dict]:
+    """Confirm or dismiss several of the person's printers; one answer per printer.
+
+    A printer that is not theirs, or is gone, is answered "not_found" and does
+    not stop the rest. Repeating the call changes nothing: a confirmed printer
+    stays confirmed with its first date.
+    """
+    # The last choice for a printer wins; locks are taken in one order.
+    wanted = dict(choices)
+    printers = {
+        printer.id: printer
+        for printer in (
+            await db.execute(
+                select(UserPrinterDevice)
+                .where(UserPrinterDevice.user_id == user_id, UserPrinterDevice.id.in_(wanted))
+                .order_by(UserPrinterDevice.id)
+                .with_for_update()
+            )
+        ).scalars()
+    }
+    outcomes = []
+    for printer_id, dismiss in wanted.items():
+        printer = printers.get(printer_id)
+        if printer is None:
+            outcomes.append({"id": printer_id, "status": "not_found"})
+        elif dismiss:
+            if printer.dismissed_at is None:
+                printer.dismissed_at = datetime.now(timezone.utc)
+            outcomes.append({"id": printer_id, "status": "dismissed"})
+        else:
+            confirm_printer_if_needed(printer)
+            printer.dismissed_at = None
+            outcomes.append({"id": printer_id, "status": "confirmed"})
+    await db.commit()
+    return outcomes
+
+
 async def set_printer_confirmation(
     db: AsyncSession, user_id: int, physical_printer_id: int, *, dismiss: bool
 ) -> None:

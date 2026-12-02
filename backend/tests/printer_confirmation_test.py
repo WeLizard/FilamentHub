@@ -104,6 +104,51 @@ async def test_foreign_printer_cannot_be_confirmed_or_dismissed(
 
 
 @pytest.mark.asyncio
+async def test_several_suggestions_are_decided_at_once_and_each_gets_its_own_answer(
+    auth_client, db_session: AsyncSession, auth_user: User
+):
+    other = User(email="o2@example.com", username="other2", password_hash="x", active=True)
+    db_session.add(other)
+    await db_session.flush()
+    mine = [UserPrinterDevice(user_id=auth_user.id, name=f"Seen {number}") for number in range(3)]
+    foreign = UserPrinterDevice(user_id=other.id, name="Theirs")
+    db_session.add_all([*mine, foreign])
+    await db_session.commit()
+    keep, hide, later = (device.id for device in mine)
+    foreign_id = foreign.id
+    choices = {
+        "items": [
+            {"id": keep, "action": "confirm"},
+            {"id": hide, "action": "dismiss"},
+            {"id": foreign_id, "action": "confirm"},
+        ]
+    }
+
+    first = await auth_client.post(f"{BASE}/suggestions/resolve", json=choices)
+
+    # Someone else's printer is refused without stopping the person's own two.
+    assert first.status_code == 200
+    assert first.json() == [
+        {"id": keep, "status": "confirmed"},
+        {"id": hide, "status": "dismissed"},
+        {"id": foreign_id, "status": "not_found"},
+    ]
+    assert [item["id"] for item in (await auth_client.get(BASE)).json()] == [keep]
+    # The one nobody chose is still offered.
+    assert [item["id"] for item in (await auth_client.get(f"{BASE}/suggestions")).json()] == [later]
+    db_session.expire_all()
+    confirmed_at = (await db_session.get(UserPrinterDevice, keep)).confirmed_at
+    assert (await db_session.get(UserPrinterDevice, foreign_id)).confirmed_at is None
+
+    # A lost answer is retried: nothing is added twice and the first date stays.
+    again = await auth_client.post(f"{BASE}/suggestions/resolve", json=choices)
+    assert again.json() == first.json()
+    db_session.expire_all()
+    assert (await db_session.get(UserPrinterDevice, keep)).confirmed_at == confirmed_at
+    assert len(await _devices(db_session)) == 4
+
+
+@pytest.mark.asyncio
 async def test_suggestion_offers_confirmed_printers_of_the_same_model(
     auth_client, db_session: AsyncSession, auth_user: User
 ):

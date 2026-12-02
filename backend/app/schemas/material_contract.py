@@ -460,6 +460,22 @@ class PhysicalPrinterSuggestion(BaseModel):
     same_model_printer_ids: list[int]
 
 
+class PrinterSuggestionChoice(BaseModel):
+    id: int = Field(ge=1)
+    action: Literal["confirm", "dismiss"]
+
+
+class PrinterSuggestionsResolve(BaseModel):
+    """What a person decided about several printers seen in OrcaSlicer, in one go."""
+
+    items: list[PrinterSuggestionChoice] = Field(min_length=1, max_length=100)
+
+
+class PrinterSuggestionOutcome(BaseModel):
+    id: int
+    status: Literal["confirmed", "dismissed", "not_found"]
+
+
 class ContactChannelResponse(BaseModel):
     kind: Literal["native_spoolman", "connector"]
     source: str
