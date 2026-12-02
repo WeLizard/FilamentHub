@@ -395,11 +395,30 @@
   },
   "printerSuggestions": {
     "title_other": "在 Orca 中发现 {{count}} 台打印机",
-    "hint": "插件在你的 Orca 配置中发现了这些打印机。确认后才会出现在列表和核算中。",
-    "mine": "这是我的打印机",
-    "hide": "隐藏",
-    "sameAs": "与……相同",
-    "merge": "合并",
+    "hint": "插件在你的 OrcaSlicer 配置中发现了它们。勾选属于你的打印机，它们就会出现在列表和核算中。",
+    "selectAll": "全选",
+    "select": "选择 {{name}}",
+    "selected": "已选 {{count}} / {{total}}",
+    "apply": "添加所选 · {{count}}",
+    "modelUnknown": "未识别型号",
+    "profiles_other": "{{count}} 个配置",
+    "sameModel": "与“{{name}}”型号相同",
+    "action": {
+      "new": "新打印机",
+      "sameAs": "与“{{name}}”是同一台",
+      "hide": "隐藏 — 没有这台打印机"
+    },
+    "result": {
+      "added": "已添加",
+      "merged": "已合并",
+      "mergedInto": "已与“{{name}}”合并",
+      "hidden": "已隐藏",
+      "failed": "未保存"
+    },
+    "summary": "已完成 {{done}} / {{total}}。",
+    "summaryRetry": "已完成 {{done}} / {{total}}。其余可以重试。",
+    "setUp": "设置连接和用量记录 · {{count}}",
+    "done": "完成",
     "error": "操作失败"
   },
   "printerConnections": {

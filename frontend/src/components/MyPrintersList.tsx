@@ -518,7 +518,14 @@ export function MyPrintersList({
       )}
 
       <PrinterConnectionReview printers={list} userId={currentUserId} />
-      <PrinterSuggestions confirmed={list} userId={currentUserId} />
+      <PrinterSuggestions
+        confirmed={list}
+        userId={currentUserId}
+        onSetUp={() => {
+          setSearchQuery('');
+          setFilterMode('needs_setup');
+        }}
+      />
       {printersQuery.isPending ? (
         <p className="text-sm text-gray-400">{t('myPrinters.loading')}</p>
       ) : printersQuery.isError && !printersQuery.isFetchNextPageError ? (

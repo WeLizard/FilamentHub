@@ -5581,6 +5581,12 @@ export const physicalPrintersAPI = {
   suggestions: async (): Promise<PrinterSuggestion[]> => (
     await api.get<PrinterSuggestion[]>('/physical-printers/suggestions')
   ).data,
+  /** Decide about several suggestions at once; every printer gets its own answer. */
+  resolveSuggestions: async (
+    items: Array<{ id: number; action: 'confirm' | 'dismiss' }>,
+  ): Promise<Array<{ id: number; status: 'confirmed' | 'dismissed' | 'not_found' }>> => (
+    await api.post('/physical-printers/suggestions/resolve', { items })
+  ).data,
   confirm: async (id: number): Promise<void> => {
     await api.post(`/physical-printers/${id}/confirm`);
   },

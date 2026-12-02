@@ -396,11 +396,31 @@
   "printerSuggestions": {
     "title_one": "Found in Orca: {{count}} printer",
     "title_other": "Found in Orca: {{count}} printers",
-    "hint": "The plugin saw these printers in your Orca profiles. They join your list and calculations once you confirm them.",
-    "mine": "This is my printer",
-    "hide": "Hide",
-    "sameAs": "Same as…",
-    "merge": "Merge",
+    "hint": "The plugin saw them in your OrcaSlicer profiles. Tick the ones you own — they join your list and calculations.",
+    "selectAll": "Select all",
+    "select": "Select {{name}}",
+    "selected": "{{count}} of {{total}} selected",
+    "apply": "Add selected · {{count}}",
+    "modelUnknown": "Model not recognised",
+    "profiles_one": "{{count}} profile",
+    "profiles_other": "{{count}} profiles",
+    "sameModel": "same model as “{{name}}”",
+    "action": {
+      "new": "A new printer",
+      "sameAs": "The same as “{{name}}”",
+      "hide": "Hide — there is no such printer"
+    },
+    "result": {
+      "added": "Added",
+      "merged": "Merged",
+      "mergedInto": "Merged with “{{name}}”",
+      "hidden": "Hidden",
+      "failed": "Not saved"
+    },
+    "summary": "{{done}} of {{total}} done.",
+    "summaryRetry": "{{done}} of {{total}} done. The rest can be retried.",
+    "setUp": "Set up connection and tracking · {{count}}",
+    "done": "Done",
     "error": "The action failed"
   },
   "printerConnections": {
