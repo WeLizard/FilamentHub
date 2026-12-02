@@ -205,6 +205,19 @@ def _sdcp_machine_status(status):
     return codes[0]
 
 
+def sdcp_ended_job_state(status):
+    """How the last job of an idle printer ended: ``"finished"``, ``"failed"`` or None.
+
+    An idle printer keeps the last job's ``PrintInfo.Status`` without its
+    file name, so a reader that followed the job can still close it.
+    """
+    if not isinstance(status, dict) or _sdcp_machine_status(status) != _SDCP_MACHINE_IDLE:
+        return None
+    info = status.get("PrintInfo") if isinstance(status.get("PrintInfo"), dict) else {}
+    state = _SDCP_PRINT_STATES.get(_sdcp_integer(info.get("Status")))
+    return state if state in ("finished", "failed") else None
+
+
 def sdcp_printer(status):
     """Normalize an SDCP status into the provider-neutral bridge contract."""
     machine = _sdcp_machine_status(status)

@@ -1,5 +1,5 @@
 {
-  "about": "One job watched from 10 % to the end: a pause, a change of the feeding slot, five minutes of printing, a reading without an estimate, completion. Each step overrides fields of detail_printing.json; currentSlot belongs to matlStationInfo; null removes a field.",
+  "about": "One job watched from 10 % to the end: a pause, a change of the feeding slot, five minutes of printing, a reading without an estimate, completion; then a second job that is gone at the next reading, its end unseen. Each step overrides fields of detail_printing.json; currentSlot belongs to matlStationInfo; null removes a field.",
   "desired": {
     "slots": [
       {
@@ -128,6 +128,30 @@
         ],
         "currentSlot": 2
       }
+    },
+    {
+      "at": "2026-11-19T10:30:00+00:00",
+      "detail": {
+        "status": "printing",
+        "printProgress": 0.1,
+        "printDuration": 50
+      }
+    },
+    {
+      "at": "2026-11-19T10:31:00+00:00",
+      "detail": {
+        "status": "printing",
+        "printProgress": 0.2,
+        "printDuration": 110
+      }
+    },
+    {
+      "at": "2026-11-19T10:32:00+00:00",
+      "detail": {
+        "status": "ready",
+        "printProgress": 0.0,
+        "printDuration": 0
+      }
     }
   ],
   "expected": [
@@ -235,6 +259,33 @@
         "file_name": "bracket.3mf",
         "outcome": "completed",
         "duration_s": 1300.0
+      }
+    ],
+    [],
+    [],
+    [
+      {
+        "contract_version": 2,
+        "segment_sequence": 1,
+        "event_type": "checkpoint",
+        "reasons": [
+          "disconnect"
+        ],
+        "observed_at": "2026-11-19T10:32:00+00:00",
+        "started_at": "2026-11-19T10:30:00+00:00",
+        "items": [
+          {
+            "slot_index": 0,
+            "spool_id": 11,
+            "used_length_mm": 617.0,
+            "evidence": "route_proof",
+            "usage_route_proof": "proof-slot-1",
+            "consumption_kind": "estimated",
+            "estimate_source": "slicer_progress"
+          }
+        ],
+        "file_name": "bracket.3mf",
+        "duration_s": 110.0
       }
     ]
   ]

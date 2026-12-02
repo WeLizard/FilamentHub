@@ -12,6 +12,7 @@ from types import SimpleNamespace
 import pytest
 
 from .filamenthub_plugin_test_support import PLUGIN_ROOT, set_host_attr
+from .test_slicer_estimate_usage import _gcode, _keep_slice
 
 # The fixtures are shared with FH Edge, which is to read the same printers.
 FIXTURES = PLUGIN_ROOT.parent / "edge-agent" / "tests" / "fixtures"
@@ -836,3 +837,136 @@ def test_a_link_the_site_revoked_is_dropped(linked, monkeypatch):
         linked.provider, [linked.connection], 7, 9
     ) == {7: "unpaired"}
     assert linked.plugin._load_profile_lan_bindings(linked.provider) == []
+
+
+# --------------------------------------------------------------------------- #
+# Counting a job whose end the printer does not show
+# --------------------------------------------------------------------------- #
+@pytest.fixture
+def counted(plugin_module, monkeypatch, tmp_path):
+    """A linked Centauri Carbon printing a job sliced here, read layer by layer by hand."""
+    plugin = plugin_module
+    calls = SimpleNamespace(events=[], status=None, now=1_800_000_000.0)
+    monkeypatch.setattr(plugin, "SDCP_CONFIG_FILE", str(tmp_path / ".fh_sdcp.json"))
+    monkeypatch.setattr(plugin, "ELEGOO_MQTT_CONFIG_FILE", str(tmp_path / ".fh_elegoo_mqtt.json"))
+    monkeypatch.setattr(plugin, "_PROFILE_LAN_KNOWN_HOSTS", {})
+    monkeypatch.setattr(plugin, "plugin_source_instance_id", lambda: "desktop-source-instance")
+    monkeypatch.setattr(plugin, "USAGE_WATCH_SNAPSHOT_MIN_SECONDS", 0.0)
+    monkeypatch.setattr(plugin, "_SLICE_INDEX_FILE", str(tmp_path / "slices.json"))
+    monkeypatch.setattr(plugin, "_SLICE_CACHE_DIR", str(tmp_path / "slices"))
+    monkeypatch.setattr(plugin, "_SLICE_PROFILES", {})
+    monkeypatch.setattr(plugin.time, "time", lambda: calls.now)
+    # One millimetre a layer, 125 layers, one tool.
+    _keep_slice(plugin, tmp_path, "benchy_PLA.gcode", _gcode(layers=125, second=()))
+    canvas = _fixture("sdcp/canvas_response.json")["Data"]["Data"]
+
+    def reading():
+        return {
+            "device_id": MAINBOARD_ID, "status": calls.status, "canvas": canvas, "canvas_asked": True,
+        }
+
+    def at_layer(layer, seconds=200.0, ticks=None):
+        status = _status("sdcp/status_printing.json")
+        status["PrintInfo"]["CurrentLayer"] = layer
+        if ticks is not None:
+            status["PrintInfo"]["CurrentTicks"] = ticks
+        return read(status, seconds)
+
+    def idle(print_status, seconds=30.0):
+        status = _status("sdcp/status_idle.json")
+        status["PrintInfo"]["Status"] = print_status
+        return read(status, seconds)
+
+    def read(status, seconds):
+        calls.now += seconds
+        calls.status = status
+        return runtime.watch_once()
+
+    def post(path, _token, payload):
+        if path == "/printer-bridge/usage-batches":
+            calls.events.extend(payload["events"])
+            answer = {"accepted": True, "ack_sequence": payload["sequence"]}
+            return 200, json.dumps(answer).encode("utf-8"), None
+        return 200, b"{}", None
+
+    def pair(_path, _token, _payload):
+        return 200, json.dumps({
+            "bridge_token": "fhpb_" + "c" * 40, "physical_printer_id": 7,
+            "material_system_id": 9, "printer_discovery_key": DISCOVERY_KEY,
+        }).encode("utf-8")
+
+    calls.status = _status("sdcp/status_printing.json")
+    _printer, slots, _complete = plugin.profile_lan_observation("sdcp", reading())
+    (feeding,) = [slot["provider_index"] for slot in slots if slot.get("active_feed") is True]
+    desired = {"slots": [{"index": feeding, "spool": {"id": 11}}]}
+    monkeypatch.setattr(plugin, "read_profile_lan_status", lambda _kind, _conn: (reading(), None))
+    monkeypatch.setattr(
+        plugin, "http_get_bridge_json", lambda *_args: (200, json.dumps(desired).encode("utf-8"))
+    )
+    monkeypatch.setattr(plugin, "http_post_json", pair)
+    monkeypatch.setattr(plugin, "http_post_bridge_json", post)
+    monkeypatch.setattr(plugin, "revoke_fresh_bridge_token", lambda _token: None)
+    connection = _sdcp()
+    assert plugin.configure_profile_lan_bridge("sdcp", 7, 9, "FH-AAAAA-BBBBB", "", [connection])["ok"]
+    monkeypatch.setitem(plugin._PROFILE_LAN_CONNECTIONS, "items", {"sdcp": [connection]})
+    runtime = plugin.ProfileLanWatchRuntime("sdcp")
+    return SimpleNamespace(plugin=plugin, calls=calls, at_layer=at_layer, idle=idle, slot=feeding)
+
+
+def _lengths(events):
+    return [round(item["used_length_mm"], 1) for event in events for item in event["items"]]
+
+
+def test_a_job_that_drops_to_idle_is_closed_by_the_printers_word_on_how_it_ended(counted):
+    counted.at_layer(17)
+    counted.at_layer(40)
+    # The Centauri Carbon goes from printing straight to idle: no reading shows
+    # the job finished, only the idle printer's note of how its last job ended.
+    counted.idle(9)
+
+    (terminal,) = counted.calls.events
+    assert (terminal["event_type"], terminal["outcome"]) == ("terminal", "completed")
+    assert terminal["file_name"] == "benchy_PLA.gcode"
+    # Counted from the first reading (layer 17) to the end of all 125 layers.
+    assert _lengths([terminal]) == [108.0]
+    assert terminal["items"][0]["slot_index"] == counted.slot
+
+    # The idle printer goes on saying the same; the job is not closed twice.
+    counted.idle(9)
+    assert len(counted.calls.events) == 1
+
+
+def test_a_stopped_job_is_charged_what_it_printed_and_no_more(counted):
+    counted.at_layer(17)
+    counted.at_layer(40)
+    counted.idle(8)
+
+    (terminal,) = counted.calls.events
+    assert terminal["outcome"] == "failed" and _lengths([terminal]) == [23.0]
+
+
+@pytest.mark.parametrize(("ticks", "outcome", "charged"), [
+    # Twenty seconds were left at the last reading: the job had time to finish.
+    (6493, "completed", 108.0),
+    # More than an hour was left: it was stopped.
+    (1820.4, "failed", 23.0),
+])
+def test_without_the_printers_word_the_time_left_decides(counted, ticks, outcome, charged):
+    counted.at_layer(17)
+    counted.at_layer(40, ticks=ticks)
+    # A firmware that clears the last job's status once idle.
+    counted.idle(0)
+
+    (terminal,) = counted.calls.events
+    assert terminal["outcome"] == outcome and _lengths([terminal]) == [charged]
+
+
+def test_a_long_job_is_charged_in_parts_so_a_lost_end_does_not_lose_all_of_it(counted):
+    counted.at_layer(17)
+    counted.at_layer(40)
+    # Five minutes of printing since the first reading: a part is handed over.
+    counted.at_layer(60)
+
+    (part,) = counted.calls.events
+    assert (part["event_type"], part["reasons"]) == ("checkpoint", ["periodic"])
+    assert _lengths([part]) == [43.0]

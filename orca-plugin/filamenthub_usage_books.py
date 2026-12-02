@@ -8,8 +8,9 @@ number came from.
 
 A reading is a dictionary: ``state`` (``standby``, ``printing``, ``paused``,
 ``complete``, ``cancelled`` or ``error``), ``filament_used_mm``, and optionally
-``file_name``, ``duration_s`` (time spent printing) and ``estimate_source``
-(set when nothing measured the figure).
+``file_name``, ``duration_s`` (time spent printing), ``clock_s`` (any clock
+that runs while the job does, for a printer that reports no duration) and
+``estimate_source`` (set when nothing measured the figure).
 
 FH Edge keeps the same books (edge-agent ``usage.py``). The two are held to one
 shared print scenario so they cannot drift apart.
@@ -147,6 +148,8 @@ def capture_counter_usage(state, usage, route, observed_at, issue=None, job_pref
     route). The stretch in which the feed changed, and any stretch without a
     reading, is charged to nobody. The books start at the first
     reading, so the part of a job printed before that is not charged either.
+    A job that is gone at the next reading, its end unseen, still hands over
+    what was counted for it.
     """
     tracker = state.get("tracker")
     if not isinstance(usage, dict):
@@ -155,7 +158,9 @@ def capture_counter_usage(state, usage, route, observed_at, issue=None, job_pref
         return []
     status = usage["state"]
     counter = usage["filament_used_mm"]
-    printed_s = usage.get("duration_s") or 0.0
+    # Parts of a long job are told apart by the time printed; a printer that
+    # reports none is given the reader's clock instead.
+    printed_s = usage.get("duration_s") or usage.get("clock_s") or 0.0
     same_job = (
         isinstance(tracker, dict)
         and not (
@@ -182,10 +187,12 @@ def capture_counter_usage(state, usage, route, observed_at, issue=None, job_pref
             state, usage, route, observed_at, issue, job_prefix
         )
     if status == "standby":
+        events = flush_counter_usage(state, observed_at, "disconnect")
         state["tracker"] = None
-        return []
+        return events
     outcome = _COUNTER_USAGE_OUTCOMES.get(status)
     if not isinstance(tracker, dict) or tracker.get("terminal") or not same_job:
+        events = flush_counter_usage(state, observed_at, "disconnect")
         state["tracker"] = {
             "job_id": job_prefix + ":" + uuid.uuid4().hex,
             "file_name": usage.get("file_name"),
@@ -202,7 +209,7 @@ def capture_counter_usage(state, usage, route, observed_at, issue=None, job_pref
             # A job first seen finished has nothing left to charge.
             "terminal": outcome is not None,
         }
-        return []
+        return events
 
     previous = tracker.get("route")
     pending = tracker["pending_mm"]

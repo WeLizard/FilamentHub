@@ -2,6 +2,11 @@
 
 Newest first. The numbered entry matching the plugin version is used for release notes.
 
+## 0.3.3
+- Elegoo Centauri Carbon: a print is deducted even though the printer goes from printing straight to idle. The plugin closes the job by what the idle printer says of it, or by the time the job had left.
+- Anycubic, Elegoo and Prusa: a long print is deducted in parts every five minutes, so a lost end no longer loses the whole print.
+- Any printer: filament already counted for a job is kept when the job is gone at the next reading.
+
 ## 0.3.2
 - The "Open site" button opens the domain selected in plugin settings right away. Switching between filamenthub.ru and filamenthub.club no longer needs an OrcaSlicer restart.
 

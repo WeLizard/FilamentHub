@@ -207,8 +207,12 @@ def capture_usage_events(
         return suspended_events + capture_usage_events(state, snapshot, observed_at=observed_at)
 
     if raw_state == "standby":
+        # A job whose end no reading showed still used what was counted.
+        ended_events = capture_pending_usage_event(
+            state, observed_at=observed_at, reason="disconnect"
+        )
         state.usage_tracker = None
-        return []
+        return ended_events
 
     if raw_state not in ACTIVE_STATES and raw_state not in TERMINAL_OUTCOMES:
         return []
@@ -224,6 +228,9 @@ def capture_usage_events(
         return []
 
     if tracker.get("terminal_emitted") or not _same_job(tracker, usage):
+        ended_events = capture_pending_usage_event(
+            state, observed_at=observed_at, reason="disconnect"
+        )
         if raw_state in ACTIVE_STATES:
             state.usage_tracker = _new_tracker(state, usage, current_route, observed_at)
         elif raw_state in TERMINAL_OUTCOMES:
@@ -234,7 +241,7 @@ def capture_usage_events(
                 observed_at,
                 terminal_emitted=True,
             )
-        return []
+        return ended_events
 
     previous_counter = float(tracker["last_filament_used_mm"])
     delta = max(counter - previous_counter, 0.0)

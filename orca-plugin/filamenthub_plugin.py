@@ -7,7 +7,7 @@
 # name = "FilamentHub"
 # description = "Browse and sync community-rated filament profiles from FilamentHub, with spool inventory and print-cost tools."
 # author = "FilamentHub"
-# version = "0.3.2"
+# version = "0.3.3"
 #
 # # Informational metadata; runtime grants are declared with
 # # orca.request_permissions() during capability registration.
@@ -690,7 +690,7 @@ def push_native_notification(level_name, text, hyper_text=None, on_click=None):
 # --------------------------------------------------------------------------- #
 # Configuration
 # --------------------------------------------------------------------------- #
-PLUGIN_VERSION = "0.3.2"
+PLUGIN_VERSION = "0.3.3"
 PLUGIN_CAPABILITIES = (
     "printer-bundle-install",
     "printer-bundle-result-v1",
@@ -13392,12 +13392,19 @@ class _SlicerEstimateWatchRuntime(_UsageWatchRuntime):
         printer = snapshot["printer"]
         in_job = printer.get("state") in ("preparing", "printing", "paused")
         if books is not None and "consumption" in snapshot["capabilities"]:
-            if not self._count(binding, books, printer, snapshot["slots"], observed_at):
+            counted = slicer_estimate_ended_unseen(
+                books, printer, self._ended_job_state(binding), time.time()
+            )
+            if not self._count(binding, books, counted, snapshot["slots"], observed_at):
                 return False
             if not self._settle(binding, source_instance_id, path, books):
                 return in_job
         self._report(binding, key, snapshot, now)
         return in_job
+
+    def _ended_job_state(self, binding):
+        """How the printer says its last job ended, where it says so while idle."""
+        return None
 
     def _job_estimate(self, books, printer):
         """The slicer's figures for the job on the printer, kept in its books once found."""
@@ -13431,6 +13438,10 @@ class _SlicerEstimateWatchRuntime(_UsageWatchRuntime):
         tracker = books.get("tracker")
         estimate = self._job_estimate(books, printer)
         usage, mark = slicer_estimate_usage(printer, estimate, tracker)
+        if usage is not None:
+            # These printers report no time printed; the parts of a long job
+            # are told apart by this clock.
+            usage["clock_s"] = time.time()
         in_job = usage is not None and usage["state"] in ("printing", "paused")
         if not (in_job or (isinstance(tracker, dict) and not tracker.get("terminal"))):
             capture_counter_usage(books, usage, None, observed_at, job_prefix=self.job_prefix)
@@ -16110,6 +16121,7 @@ from filamenthub_sdcp import (
     SDCP_ROUTE_PROBE,
     sdcp_attributes,
     sdcp_canvas_supported,
+    sdcp_ended_job_state,
     sdcp_mainboard_id,
     sdcp_message,
     sdcp_printer,
@@ -17026,6 +17038,8 @@ class ProfileLanWatchRuntime(_SlicerEstimateWatchRuntime):
         self.label = "SDCP" if provider == SDCP_PROVIDER else "Elegoo MQTT"
         self.books_folder = provider + "_usage"
         self.job_prefix = provider
+        # What an idle SDCP printer said of its last job, by printer card.
+        self._ended_jobs = {}
 
     def _provider(self, binding):
         return self.provider
@@ -17046,10 +17060,17 @@ class ProfileLanWatchRuntime(_SlicerEstimateWatchRuntime):
     def _books_config(self):
         return _profile_lan_config_file(self.provider)
 
+    def _ended_job_state(self, binding):
+        return self._ended_jobs.pop(binding["physical_printer_id"], None)
+
     def _read(self, binding, connections, source_instance_id):
         reading, failure = read_profile_lan_printer(self.provider, binding, connections)
         if reading is None:
             return None, failure
+        if self.provider == SDCP_PROVIDER:
+            self._ended_jobs[binding["physical_printer_id"]] = sdcp_ended_job_state(
+                reading.get("status")
+            )
         return build_profile_lan_bridge_snapshot(
             self.provider, binding, source_instance_id, reading
         ), None
@@ -17692,6 +17713,56 @@ def slicer_estimate_usage(printer, estimate, tracker=None):
         return None, None
     usage["filament_used_mm"] = float(lengths[position])
     return usage, switches[position]
+
+
+# A job that could have ended since its last reading, give or take this much,
+# is taken to have finished when the printer shows none.
+SLICER_ESTIMATE_END_MARGIN_S = 60.0
+
+
+def slicer_estimate_ended_unseen(books, printer, ended_state, now):
+    """The printer state to count from, closing a job whose end no reading showed.
+
+    Some printers go from printing straight to idle, and a short job can end
+    between two readings. The job the books still follow is then closed with
+    what is known: the printer's own word on how its last job ended
+    (``ended_state``), else finished if the time it had left has passed or
+    every layer was counted, else stopped where it was last seen. While a
+    job runs, the time it has left is noted in ``books["seen"]`` for this.
+    """
+    printer = printer if isinstance(printer, dict) else {}
+    state = printer.get("state")
+    if state in ("preparing", "printing", "paused"):
+        books["seen"] = {"at": now, "remaining_s": printer.get("remaining_seconds")}
+        return printer
+    seen = books.pop("seen", None)
+    tracker = books.get("tracker")
+    if (
+        state != "idle"
+        or not isinstance(tracker, dict)
+        or tracker.get("terminal")
+        or tracker.get("status") not in ("printing", "paused")
+        or not tracker.get("file_name")
+    ):
+        return printer
+    kept = books.get("estimate")
+    kept = kept if isinstance(kept, dict) and kept.get("job") == tracker["file_name"] else None
+    if ended_state not in ("finished", "failed"):
+        ended_state = "failed"
+        seen = seen if isinstance(seen, dict) else {}
+        seen_at, remaining = seen.get("at"), seen.get("remaining_s")
+        total = kept.get("total_mm") if kept else None
+        if (
+            isinstance(seen_at, (int, float)) and isinstance(remaining, (int, float))
+            and now - seen_at + SLICER_ESTIMATE_END_MARGIN_S >= remaining >= 0
+        ) or (
+            isinstance(total, (int, float)) and tracker["counter_mm"] + 0.05 >= total
+        ):
+            ended_state = "finished"
+    ended = {"state": ended_state, "job_name": tracker["file_name"]}
+    if kept and kept.get("layers") is not None:
+        ended["total_layers"] = kept["layers"]
+    return ended
 
 
 def hurry_usage_watchers():
