@@ -343,9 +343,12 @@ async def printer_usage_setup(
     rows = await db.execute(
         select(PresetUsageEvent.device_id, func.max(PresetUsageEvent.created_at))
         .where(
-            PresetUsageEvent.user_id == current_user.id,
+            # By the printer, not by the spool's owner: in a shared printer the
+            # spool that was charged may be another workshop member's.
+            PresetUsageEvent.device_id.in_(
+                select(UserPrinterDevice.id).where(UserPrinterDevice.user_id == current_user.id)
+            ),
             PresetUsageEvent.event_type == PresetUsageEventType.printer_report,
-            PresetUsageEvent.device_id.is_not(None),
         )
         .group_by(PresetUsageEvent.device_id)
     )
