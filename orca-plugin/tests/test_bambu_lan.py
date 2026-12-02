@@ -2754,7 +2754,7 @@ def test_bambu_restart_after_inactivity_resumes_and_lan_auth_does_not_erase_cred
     assert uploads == [("/printer-bridge/snapshot", "fhpb_old")]
     # Setup provides the user-visible distinction as well as the runtime log.
     monkeypatch.setattr(plugin, "_resolved_bambu_address", lambda _host: None)
-    monkeypatch.setattr(plugin, "read_bambu_lan_snapshot", lambda _config: (_ for _ in ()).throw(PermissionError("secret")))
+    monkeypatch.setattr(plugin, "read_bambu_lan_snapshot", lambda _config: (_ for _ in ()).throw(plugin.BambuAuthRejected("secret")))
     results = []
     catalog = plugin.FilamentHubCatalog()
     monkeypatch.setattr(catalog, "_deliver_native_setup", lambda _kind, **data: results.append(data))

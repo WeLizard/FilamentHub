@@ -9809,6 +9809,7 @@
         "bambuUnreachable": "打印机在该地址没有响应。请核对打印机屏幕上的 IP 地址，并确认电脑在同一网络中。",
         "bambuTlsFailed": "该地址上响应的是其他设备。请核对打印机屏幕上的 IP 地址。",
         "bambuLanAuthRejected": "打印机拒绝了访问码。请填写打印机屏幕上的访问码（设置 > 网络）。",
+        "bambuHostPermission": "OrcaSlicer 尚未允许插件连接打印机。请在 OrcaSlicer 的提示中选择“是”，然后再次点击“连接”。",
         "bambuCertificateRejected": "该地址上响应的是另一台打印机。请检查地址或重新连接打印机。",
         "bambuSubscriptionRejected": "打印机接受了访问码，但不提供数据。请在打印机上开启“仅局域网”模式和开发者模式。",
         "bambuNoReport": "打印机接受了访问码，但没有发送数据。请检查序列号，然后开启“仅局域网”模式和开发者模式。",

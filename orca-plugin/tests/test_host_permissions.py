@@ -188,7 +188,7 @@ def test_loading_signin_and_diagnostics_never_query_the_computer_hostname(
     monkeypatch.setattr(module, "AUTH_FILE", str(tmp_path / "auth.json"))
     monkeypatch.setattr(module, "WORKSTATION_KEY_FILE", str(tmp_path / "key.json"))
     monkeypatch.setattr(module, "SYNC_LOG_FILE", str(tmp_path / "sync.log"))
-    monkeypatch.setattr(module, "wake_bambu_bridge_runtime", lambda: None)
+    monkeypatch.setattr(module, "wake_bambu_bridge_runtime", lambda **_kwargs: None)
     module.FilamentHubPlugin().register_capabilities()
     page = next(cls() for cls in registered if cls is module.FilamentHubPage)
     monkeypatch.setattr(page._catalog, "_auto_sync", lambda **_kwargs: True)

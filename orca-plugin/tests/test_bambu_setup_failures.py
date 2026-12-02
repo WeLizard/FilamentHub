@@ -27,7 +27,7 @@ def _read(plugin_module, monkeypatch, sock, serial="SERIAL-2"):
 
 
 def test_refused_access_code_is_marked_as_the_auth_step(plugin_module, monkeypatch):
-    with pytest.raises(PermissionError) as raised:
+    with pytest.raises(plugin_module.BambuAuthRejected) as raised:
         _read(plugin_module, monkeypatch, _bambu_snapshot_socket(plugin_module, connack_code=5))
 
     assert getattr(raised.value, "fh_bambu_stage", None) == "auth"
@@ -73,7 +73,9 @@ def _tagged(error, stage):
         (_tagged(TimeoutError(), "connect"), False, ("connect", "bambuUnreachable")),
         (_tagged(OSError("handshake"), "tls"), False, ("tls", "bambuTlsFailed")),
         (_tagged(ValueError("bad packet"), "auth"), False, ("auth", "bambuTlsFailed")),
-        (_tagged(PermissionError(), "auth"), False, ("auth", "bambuLanAuthRejected")),
+        ("access code refused", False, ("auth", "bambuLanAuthRejected")),
+        # OrcaSlicer has not allowed the address: the code was never tried.
+        (_tagged(PermissionError(), "connect"), False, ("connect", "bambuHostPermission")),
         (_tagged(ConnectionError(), "subscribe"), False, ("subscribe", "bambuSubscriptionRejected")),
         (_tagged(TimeoutError(), "report"), True, ("report", "bambuNoReport")),
         (_tagged(TimeoutError(), "report"), False, ("report", "bambuNoReportSerial")),
@@ -81,6 +83,8 @@ def _tagged(error, stage):
     ],
 )
 def test_each_step_gets_its_own_message(plugin_module, error, serial_given, expected):
+    if error == "access code refused":
+        error = _tagged(plugin_module.BambuAuthRejected(), "auth")
     assert plugin_module.bambu_setup_failure(error, serial_given) == expected
 
 
@@ -139,7 +143,8 @@ def test_failed_check_shows_the_step_message_and_reports_it(
 
 def test_refused_access_code_still_says_so(plugin_module, monkeypatch, setup_attempt_reports):
     results = _configure(
-        plugin_module, monkeypatch, read=_raise(_tagged(PermissionError(), "auth")), serial="SERIAL-42",
+        plugin_module, monkeypatch,
+        read=_raise(_tagged(plugin_module.BambuAuthRejected(), "auth")), serial="SERIAL-42",
     )
 
     assert results[0]["code"] == "bambuLanAuthRejected"

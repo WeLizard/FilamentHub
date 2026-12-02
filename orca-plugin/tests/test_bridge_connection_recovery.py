@@ -116,7 +116,7 @@ def test_klipper_recovery_requires_account_confirmed_local_route(plugin_module, 
     monkeypatch.setattr(plugin, "MOONRAKER_USAGE_CONFIG_FILE", path)
     monkeypatch.setattr(plugin, "_MOONRAKER_USAGE_CONNECTIONS", {})
     monkeypatch.setattr(plugin, "plugin_source_instance_id", lambda: shared)
-    monkeypatch.setattr(plugin, "_wake_usage_watch", lambda _runtime: None)
+    monkeypatch.setattr(plugin, "_wake_usage_watch", lambda _runtime, _key=None: None)
     monkeypatch.setattr(plugin.MOONRAKER_WATCH_RUNTIME, "relinked", lambda _ids: None)
     monkeypatch.setattr(plugin, "_plugin_material_server_inventory", lambda *_args, **_kwargs: ({
         "source_instance_id": shared,

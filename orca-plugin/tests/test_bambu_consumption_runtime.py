@@ -976,3 +976,60 @@ def test_job_seen_at_its_start_and_next_at_its_end_is_charged_in_full(plugin_mod
                      "2026-09-19T12:00:00+00:00", estimate)
     assert events[0]["outcome"] == "completed"
     assert events[0]["items"][0]["used_weight_g"] == pytest.approx(9)
+
+
+def test_a_printer_orcaslicer_refused_is_asked_again_rarely_and_at_once_when_the_person_acts(
+    plugin_module, monkeypatch,
+):
+    # Every connection attempt can put one more OrcaSlicer question on screen
+    # while the first is still unanswered.
+    assert [plugin_module.bambu_stream_retry_wait(denied, denied) for denied in (1, 2, 3, 9)] == [
+        90.0, 300.0, 1800.0, 1800.0,
+    ]
+    assert [plugin_module.bambu_stream_retry_wait(0, failures) for failures in (1, 2, 5, 9)] == [
+        5.0, 10.0, 60.0, 60.0,
+    ]
+
+    runtime = plugin_module.BambuBridgeRuntime()
+    config = {"host": "192.168.1.44", "serial": "LAB", "access_code": "code",
+              "bridge_token": "token"}
+    errors = [PermissionError("denied"), PermissionError("denied"), ConnectionError("closed")]
+    asked, waits, messages = [], [], []
+    third_wait = threading.Event()
+    connected_again = threading.Event()
+
+    def read(_config, *, timeout, on_report):
+        asked.append(timeout)
+        if errors:
+            raise errors.pop(0)
+        connected_again.set()
+        assert runtime._stop.wait(2)
+
+    def wait_for(denied, failures):
+        waits.append((denied, failures))
+        if len(waits) == 3:
+            third_wait.set()
+            return 3600.0
+        return 0.0
+
+    monkeypatch.setattr(plugin_module, "read_bambu_lan_snapshot", read)
+    monkeypatch.setattr(plugin_module, "bambu_stream_retry_wait", wait_for)
+    monkeypatch.setattr(plugin_module, "BAMBU_MQTT_TIMEOUT", 0.1)
+    monkeypatch.setattr(plugin_module, "fh_log", messages.append)
+    try:
+        with pytest.raises(TimeoutError, match="unavailable"):
+            runtime._stream_observation(config)
+        assert third_wait.wait(2)
+        # Two refusals in a row, then a printer that merely did not answer.
+        assert waits == [(1, 1), (2, 2), (0, 3)]
+        assert "bambu_lan_host_permission" in messages
+        # OrcaSlicer's refusal is not reported as a rejected access code.
+        assert "bambu_lan_auth_rejected" not in messages
+        assert len(asked) == 3 and not connected_again.is_set()
+
+        # The person acts on a printer: the hour-long wait ends now.
+        monkeypatch.setattr(runtime, "start", lambda: None)
+        runtime.wake(person_acted=True)
+        assert connected_again.wait(2)
+    finally:
+        runtime._stop.set()

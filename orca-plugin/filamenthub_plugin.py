@@ -8834,6 +8834,41 @@ class BambuCertificateRejected(ConnectionError):
     """The device at a printer's address is not the printer that was linked."""
 
 
+class BambuAuthRejected(PermissionError):
+    """The printer refused the access code.
+
+    OrcaSlicer refusing the plugin the printer's address is a PermissionError
+    too; only this one is about the code.
+    """
+
+
+def bambu_host_denied(exc):
+    """Whether OrcaSlicer, not the printer, refused this Bambu LAN operation."""
+    return isinstance(exc, PermissionError) and not isinstance(exc, BambuAuthRejected)
+
+
+# After OrcaSlicer refuses the printer's address the stream asks again this
+# much later, each time longer: every attempt can put one more question in
+# front of the person, and an unanswered one is still on screen.
+BAMBU_HOST_DENIED_WAITS = (90.0, 300.0, 1800.0)
+# A printer that does not answer is tried again after this long, doubling.
+BAMBU_STREAM_RETRY_SECONDS = 5.0
+BAMBU_STREAM_RETRY_MAX_SECONDS = 60.0
+
+
+def bambu_stream_retry_wait(denied, failures):
+    """Seconds before the stream connects again after its ``failures``-th failure in a row.
+
+    ``denied`` counts how many of them in a row were OrcaSlicer's refusals.
+    """
+    if denied:
+        return BAMBU_HOST_DENIED_WAITS[min(denied, len(BAMBU_HOST_DENIED_WAITS)) - 1]
+    return min(
+        BAMBU_STREAM_RETRY_SECONDS * (2 ** (max(failures, 1) - 1)),
+        BAMBU_STREAM_RETRY_MAX_SECONDS,
+    )
+
+
 def bambu_setup_failure(exc, serial_given):
     """Return (stage, message key) for a failed Bambu LAN check.
 
@@ -8844,8 +8879,12 @@ def bambu_setup_failure(exc, serial_given):
     stage = getattr(exc, "fh_bambu_stage", None) or "unknown"
     if isinstance(exc, BambuCertificateRejected):
         return "tls", "bambuCertificateRejected"
-    if isinstance(exc, PermissionError):
+    if isinstance(exc, BambuAuthRejected):
         return "auth", "bambuLanAuthRejected"
+    if isinstance(exc, PermissionError):
+        # OrcaSlicer has not allowed the address yet; the code was never tried.
+        # The site knows the steps by name, and this one stops the connection.
+        return "connect", "bambuHostPermission"
     if stage == "address":
         # getaddrinfo failures are OSError; a public or malformed address is
         # ValueError from _resolved_lan_address.
@@ -9123,7 +9162,7 @@ def read_bambu_lan_snapshot(config, timeout=BAMBU_MQTT_TIMEOUT, on_report=None):
             header, connack = _mqtt_read_packet(sock, deadline)
             if (header & 0xF0) != 0x20 or len(connack) < 2 or connack[1] != 0:
                 fh_log("bambu_lan_auth_rejected")
-                raise PermissionError("Bambu MQTT authentication rejected")
+                raise BambuAuthRejected("Bambu MQTT authentication rejected")
         _remember_bambu_certificate(config, sock)
 
         report_topic = (
@@ -9313,7 +9352,7 @@ def _publish_bambu_json(
             raise
         if (header & 0xF0) != 0x20 or len(connack) < 2 or connack[1] != 0:
             fh_log("bambu_lan_auth_rejected")
-            raise PermissionError("Bambu MQTT authentication rejected")
+            raise BambuAuthRejected("Bambu MQTT authentication rejected")
         _remember_bambu_certificate(config, sock)
         topic = ("device/%s/request" % serial).encode("utf-8")
         body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
@@ -10929,6 +10968,8 @@ class BambuBridgeRuntime:
             stream = {
                 "ready": threading.Event(), "lock": threading.Lock(),
                 "stop": threading.Event(),
+                # Set when the person acts on a printer: connect now.
+                "retry": threading.Event(),
                 "binding": (config.get("physical_printer_id"), config.get("material_system_id")),
             }
 
@@ -10944,9 +10985,11 @@ class BambuBridgeRuntime:
                     )
                     stream["serial"] = serial
                     stream["at"] = time.monotonic()
+                    stream["live"] = True
                     stream["ready"].set()
 
             def run():
+                failures = denied = 0
                 with bind_lifecycle_generation(_BambuStreamLifecycle(self, stream["stop"]), generation):
                     while not self._stop.is_set() and not stream["stop"].is_set():
                         try:
@@ -10963,10 +11006,29 @@ class BambuBridgeRuntime:
                         except Exception as exc:
                             if self._stop.is_set() or stream["stop"].is_set():
                                 break
+                            with stream["lock"]:
+                                was_live = stream.pop("live", False)
+                            if was_live:
+                                failures = denied = 0
+                            failures += 1
+                            denied = denied + 1 if bambu_host_denied(exc) else 0
                             fh_log("Bambu LAN stream reconnecting: %s" % type(exc).__name__)
-                            if isinstance(exc, PermissionError):
+                            if denied:
+                                fh_log("bambu_lan_host_permission")
+                            elif isinstance(exc, PermissionError):
                                 fh_log("bambu_lan_auth_rejected")
-                            self._stop.wait(5)
+                            deadline = time.monotonic() + bambu_stream_retry_wait(denied, failures)
+                            while (
+                                time.monotonic() < deadline
+                                and not self._stop.is_set()
+                                and not stream["stop"].is_set()
+                                and not stream["retry"].is_set()
+                            ):
+                                if self._stop.wait(min(1.0, max(0.0, deadline - time.monotonic()))):
+                                    break
+                            if stream["retry"].is_set():
+                                stream["retry"].clear()
+                                failures = denied = 0
 
             stream["thread"] = threading.Thread(target=run, name="filamenthub-bambu-lan", daemon=True)
             self._streams[key] = stream
@@ -11245,7 +11307,11 @@ class BambuBridgeRuntime:
         ):
             thread.join(wait_timeout)
 
-    def wake(self):
+    def wake(self, person_acted=False):
+        """Look now; after the person's own action also connect to waiting printers now."""
+        if person_acted:
+            for stream in list(self._streams.values()):
+                stream["retry"].set()
         self.start()
         self._wake.set()
 
@@ -11492,7 +11558,7 @@ class BambuBridgeRuntime:
                         min(BAMBU_RETRY_MAX_SECONDS, base_delay + spread),
                     )
                     fh_log("Bambu bridge poll failed: %s" % type(exc).__name__)
-                    if isinstance(exc, PermissionError):
+                    if isinstance(exc, BambuAuthRejected):
                         fh_log("bambu_lan_auth_rejected")
                     if not lan_read:
                         self._lan_unreachable.add(binding_key)
@@ -11522,8 +11588,12 @@ class BambuBridgeRuntime:
 BAMBU_BRIDGE_RUNTIME = BambuBridgeRuntime()
 
 
-def wake_bambu_bridge_runtime():
-    """Wake the observer only from the currently loaded worker generation."""
+def wake_bambu_bridge_runtime(person_acted=True):
+    """Wake the observer only from the currently loaded worker generation.
+
+    ``person_acted`` is False for a wake no one asked for, such as a renewed
+    sign-in token: a printer OrcaSlicer refused is then not asked about again.
+    """
     with _PLUGIN_RUNTIME_LOCK:
         expected_epoch = _PLUGIN_RUNTIME_EPOCH
     worker = globals().get("BACKGROUND_WORKER")
@@ -11542,7 +11612,7 @@ def wake_bambu_bridge_runtime():
             or _PLUGIN_RUNTIME_EPOCH != expected_epoch
         ):
             return False
-        BAMBU_BRIDGE_RUNTIME.wake()
+        BAMBU_BRIDGE_RUNTIME.wake(person_acted)
         return True
 
 
@@ -12852,7 +12922,7 @@ def handle_flashforge_message(catalog, msg):
                 result = {"ok": False, "code": "invalid"}
             catalog._deliver("flashforge-setup-result", requestId=request_id, result=result)
             if result.get("ok"):
-                _wake_usage_watch(FLASHFORGE_WATCH_RUNTIME)
+                _wake_usage_watch(FLASHFORGE_WATCH_RUNTIME, (ids[0], ids[1]))
     elif msg_type == "flashforge-assign":
         commit = msg.get("commit")
         if not _valid_immediate_material_commit(commit):
@@ -12888,7 +12958,7 @@ def handle_flashforge_message(catalog, msg):
                 result={"ok": code == "ok", "code": code},
             )
             if code == "ok":
-                _wake_usage_watch(FLASHFORGE_WATCH_RUNTIME)
+                _wake_usage_watch(FLASHFORGE_WATCH_RUNTIME, (ids[0], ids[1]))
 
     if BACKGROUND_WORKER.submit(job) is False:
         catalog._deliver(
@@ -13039,10 +13109,18 @@ class _UsageWatchRuntime(_BoundedDaemonRuntime):
         self._blocked_until = {}
         self._logged = {}
 
-    def wake(self):
-        """The person just used this printer's card: look now, and ask again if refused."""
+    def wake(self, key=None):
+        """The person just used a printer's card: look now, and ask again if refused.
+
+        ``key`` names that printer, ``(physical_printer_id, material_system_id)``;
+        the other printers OrcaSlicer refused stay unasked. Without it every
+        printer is asked again.
+        """
         with self._lock:
-            self._blocked_until.clear()
+            if key is None:
+                self._blocked_until.clear()
+            else:
+                self._blocked_until.pop(key, None)
         self.start()
         self._wake.set()
 
@@ -13309,8 +13387,11 @@ class FlashforgeWatchRuntime(_UsageWatchRuntime):
 FLASHFORGE_WATCH_RUNTIME = FlashforgeWatchRuntime()
 
 
-def _wake_usage_watch(runtime):
-    """Start or hurry a watcher, only from the currently loaded plugin."""
+def _wake_usage_watch(runtime, key=None):
+    """Start or hurry a watcher, only from the currently loaded plugin.
+
+    ``key`` is the printer the person acted on, see ``_UsageWatchRuntime.wake``.
+    """
     with _PLUGIN_RUNTIME_LOCK:
         expected_epoch = _PLUGIN_RUNTIME_EPOCH
     worker = globals().get("BACKGROUND_WORKER")
@@ -13324,7 +13405,7 @@ def _wake_usage_watch(runtime):
     with _PLUGIN_RUNTIME_LOCK:
         if not _PLUGIN_RUNTIME_ACTIVE or _PLUGIN_RUNTIME_EPOCH != expected_epoch:
             return False
-        runtime.wake()
+        runtime.wake(key)
         return True
 
 
@@ -13719,7 +13800,7 @@ def recover_moonraker_usage_link(code, provider, physical_printer_id, system_id,
         }
         _MOONRAKER_USAGE_REFUSED.discard((physical_printer_id, system_id))
     MOONRAKER_WATCH_RUNTIME.relinked((physical_printer_id, system_id))
-    _wake_usage_watch(MOONRAKER_WATCH_RUNTIME)
+    _wake_usage_watch(MOONRAKER_WATCH_RUNTIME, (physical_printer_id, system_id))
     return {"ok": True, "code": "ok"}
 
 
@@ -14527,7 +14608,7 @@ def handle_anycubic_message(catalog, msg):
                 fh_log("Anycubic setup: %s" % result.get("code"))
             catalog._deliver("anycubic-setup-result", requestId=request_id, result=result)
             if result.get("ok"):
-                _wake_usage_watch(ANYCUBIC_WATCH_RUNTIME)
+                _wake_usage_watch(ANYCUBIC_WATCH_RUNTIME, (ids[0], ids[1]))
     else:
         def job():
             try:
@@ -14545,7 +14626,7 @@ def handle_anycubic_message(catalog, msg):
                 result={"ok": code == "ok", "code": code},
             )
             if code == "ok":
-                _wake_usage_watch(ANYCUBIC_WATCH_RUNTIME)
+                _wake_usage_watch(ANYCUBIC_WATCH_RUNTIME, (ids[0], ids[1]))
 
     if BACKGROUND_WORKER.submit(job) is False:
         catalog._deliver(
@@ -15220,7 +15301,7 @@ def handle_prusalink_message(catalog, msg):
                 fh_log("PrusaLink setup: %s" % result.get("code"))
             catalog._deliver("prusalink-setup-result", requestId=request_id, result=result)
             if result.get("ok"):
-                _wake_usage_watch(PRUSALINK_WATCH_RUNTIME)
+                _wake_usage_watch(PRUSALINK_WATCH_RUNTIME, (ids[0], ids[1]))
     else:
         def job():
             try:
@@ -15238,7 +15319,7 @@ def handle_prusalink_message(catalog, msg):
                 result={"ok": code == "ok", "code": code},
             )
             if code == "ok":
-                _wake_usage_watch(PRUSALINK_WATCH_RUNTIME)
+                _wake_usage_watch(PRUSALINK_WATCH_RUNTIME, (ids[0], ids[1]))
 
     if BACKGROUND_WORKER.submit(job) is False:
         catalog._deliver(
@@ -15947,7 +16028,7 @@ def handle_creality_message(catalog, msg):
                 result = {"ok": False, "code": "invalid"}
             catalog._deliver("creality-setup-result", requestId=request_id, result=result)
             if result.get("ok"):
-                _wake_usage_watch(CREALITY_WATCH_RUNTIME)
+                _wake_usage_watch(CREALITY_WATCH_RUNTIME, (ids[0], ids[1]))
     else:
         def job():
             try:
@@ -15965,7 +16046,7 @@ def handle_creality_message(catalog, msg):
                 result={"ok": code == "ok", "code": code},
             )
             if code == "ok":
-                _wake_usage_watch(CREALITY_WATCH_RUNTIME)
+                _wake_usage_watch(CREALITY_WATCH_RUNTIME, (ids[0], ids[1]))
 
     if BACKGROUND_WORKER.submit(job) is False:
         catalog._deliver(
@@ -16962,7 +17043,7 @@ def handle_profile_lan_message(catalog, msg):
                 result = {"ok": False, "code": "invalid"}
             catalog._deliver(result_type, requestId=request_id, result=result)
             if result.get("ok"):
-                _wake_usage_watch(PROFILE_LAN_WATCH_RUNTIMES[provider])
+                _wake_usage_watch(PROFILE_LAN_WATCH_RUNTIMES[provider], (ids[0], ids[1]))
     else:
         def job():
             try:
@@ -16978,7 +17059,7 @@ def handle_profile_lan_message(catalog, msg):
                 result_type, requestId=request_id, result={"ok": code == "ok", "code": code}
             )
             if code == "ok":
-                _wake_usage_watch(PROFILE_LAN_WATCH_RUNTIMES[provider])
+                _wake_usage_watch(PROFILE_LAN_WATCH_RUNTIMES[provider], (ids[0], ids[1]))
 
     if BACKGROUND_WORKER.submit(job) is False:
         catalog._deliver(
@@ -20905,7 +20986,7 @@ class FilamentHubCatalog(
             if isinstance(access, str) and 0 < len(access) <= MAX_TOKEN_LENGTH:
                 save_auth(access)
                 self._announce_workstation_key()
-                wake_bambu_bridge_runtime()
+                wake_bambu_bridge_runtime(person_acted=False)
                 if plugin_setting("auto_sync") and not getattr(
                     self, "_session_sync_started", False
                 ):

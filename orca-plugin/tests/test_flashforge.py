@@ -697,3 +697,18 @@ def test_the_printer_search_asks_flashforge_printers_as_orcaslicer_does(plugin_m
         ("255.255.255.255", 48899), ("192.168.0.255", 48899), ("192.168.1.255", 48899),
     }
     assert plugin._FLASHFORGE_DISCOVERY["found"] == {"192.168.1.40": SERIAL}
+
+
+def test_using_one_printers_card_does_not_ask_orcaslicer_about_the_others_again(
+    plugin_module, monkeypatch,
+):
+    runtime = plugin_module.FlashforgeWatchRuntime()
+    monkeypatch.setattr(runtime, "start", lambda: None)
+    used, other = (7, 9), (8, 10)
+    runtime._block(used, 100.0)
+    runtime._block(other, 100.0)
+
+    runtime.wake(used)
+
+    assert not runtime._blocked(used, 101.0)
+    assert runtime._blocked(other, 101.0)

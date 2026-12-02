@@ -9831,6 +9831,7 @@
         "bambuUnreachable": "the printer did not answer at that address. Check the IP address on the printer screen and that this computer is on the same network.",
         "bambuTlsFailed": "another device answered at that address. Check the IP address on the printer screen.",
         "bambuLanAuthRejected": "the printer refused the access code. Enter the code from the printer screen (Settings > Network).",
+        "bambuHostPermission": "OrcaSlicer has not allowed the plugin to connect to the printer yet. Answer \"Yes\" to the OrcaSlicer question and press Connect again.",
         "bambuCertificateRejected": "a different printer answers at that address. Check the address or connect the printer again.",
         "bambuSubscriptionRejected": "the printer took the code but does not share its data. Turn on LAN Only Mode and Developer Mode on the printer.",
         "bambuNoReport": "the printer took the code but sent no data. Check the serial number, then turn on LAN Only Mode and Developer Mode.",
