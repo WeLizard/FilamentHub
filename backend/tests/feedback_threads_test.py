@@ -377,3 +377,40 @@ async def test_awaiting_reply_filter_and_attention_sort(
         answered: False,
         resolved: False,
     }
+
+
+async def test_own_list_shows_the_latest_reply_and_only_own_threads(
+    client: AsyncClient,
+    auth_user: User,
+    admin_user: User,
+) -> None:
+    feedback_id = await _create_feedback(client, auth_user)
+    foreign_id = await _create_feedback(client, admin_user)
+
+    async def own_list(user: User) -> list[dict]:
+        response = await client.get("/api/v1/feedback/my/list", headers=_headers(user))
+        assert response.status_code == 200, response.text
+        return response.json()["items"]
+
+    [before] = await own_list(auth_user)
+    assert before["id"] == feedback_id
+    assert before["last_message"] == "Are these physical gates?"
+    assert before["last_message_from_support"] is False
+
+    reply = await client.patch(
+        f"/api/v1/feedback/{feedback_id}",
+        headers=_headers(admin_user),
+        json={
+            "admin_response": "Yes, each slot is one gate. " + "x" * 400,
+            "reply_idempotency_key": "6c1b1a3e-3f6b-4f0e-9d53-0c2c3a0f2b11",
+        },
+    )
+    assert reply.status_code == 200, reply.text
+
+    [after] = await own_list(auth_user)
+    assert after["last_message"].startswith("Yes, each slot is one gate.")
+    assert len(after["last_message"]) == 300
+    assert after["last_message_from_support"] is True
+
+    assert [item["id"] for item in await own_list(admin_user)] == [foreign_id]
+

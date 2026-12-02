@@ -186,6 +186,9 @@ class FeedbackResponse(BaseModel):
     status: str
     admin_unread_count: int = 0
     awaiting_reply: bool = False
+    # The owner's own list: what was said last and by whom.
+    last_message: str | None = None
+    last_message_from_support: bool = False
     user_language: str | None = None
     admin_response: str | None
     admin_response_at: datetime | None

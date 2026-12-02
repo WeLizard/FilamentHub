@@ -1304,6 +1304,9 @@ export interface Feedback {
   status: FeedbackStatus;
   admin_unread_count?: number;
   awaiting_reply?: boolean;
+  /** Own list only: the latest message of the thread and whether support wrote it. */
+  last_message?: string | null;
+  last_message_from_support?: boolean;
   user_language?: string | null;
   admin_response: string | null;
   admin_response_at: string | null;

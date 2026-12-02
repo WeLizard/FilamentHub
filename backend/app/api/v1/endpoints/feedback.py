@@ -90,6 +90,15 @@ _latest_author_type = (
 _awaiting_reply_condition = and_(
     _latest_author_type == "user", Feedback.status.notin_(_CLOSED_STATUSES)
 )
+_LAST_MESSAGE_PREVIEW_LENGTH = 300
+_latest_message_preview = (
+    select(func.substr(FeedbackMessage.message, 1, _LAST_MESSAGE_PREVIEW_LENGTH))
+    .where(FeedbackMessage.feedback_id == Feedback.id)
+    .order_by(FeedbackMessage.created_at.desc(), FeedbackMessage.id.desc())
+    .limit(1)
+    .correlate(Feedback)
+    .scalar_subquery()
+)
 
 
 async def _load_feedback_thread(
@@ -1041,7 +1050,11 @@ async def list_my_feedback(
 ) -> FeedbackListResponse:
     """Получить список своей обратной связи."""
     query = (
-        select(Feedback)
+        select(
+            Feedback,
+            _latest_author_type.label("latest_author_type"),
+            _latest_message_preview.label("latest_message"),
+        )
         .options(selectinload(Feedback.user))
         .where(Feedback.user_id == current_user.id)
     )
@@ -1061,11 +1074,18 @@ async def list_my_feedback(
         query.order_by(Feedback.updated_at.desc(), Feedback.id.desc()).offset(offset).limit(size)
     )
 
-    result = await db.execute(query)
-    feedback_list = result.scalars().all()
+    rows = (await db.execute(query)).all()
 
     return FeedbackListResponse(
-        items=[_feedback_response(feedback) for feedback in feedback_list],
+        items=[
+            _feedback_response(feedback).model_copy(
+                update={
+                    "last_message": latest_message,
+                    "last_message_from_support": latest_author_type == "admin",
+                }
+            )
+            for feedback, latest_author_type, latest_message in rows
+        ],
         total=total,
         page=page,
         size=size,

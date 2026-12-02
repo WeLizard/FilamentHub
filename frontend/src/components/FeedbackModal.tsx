@@ -96,24 +96,45 @@ function FeedbackHubList({
       ) : (
         <>
           <ul className="space-y-2">
-            {items.map((item: Feedback) => (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  onClick={() => onSelect(item.id)}
-                  className="flex w-full flex-col gap-2 rounded-xl border border-white/10 bg-white/[0.04] p-4 text-left transition hover:border-purple-300/30 hover:bg-white/[0.07] sm:flex-row sm:items-start sm:justify-between"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block break-words font-medium text-white">{item.subject}</span>
-                    <span className="mt-1 block line-clamp-2 text-sm leading-5 text-slate-400">{item.message}</span>
-                    <span className="mt-2 block text-xs text-slate-500">#{item.id} · {formatMediumDateTime(item.updated_at)}</span>
-                  </span>
-                  <span className="inline-flex w-fit shrink-0 items-center rounded-full border border-white/10 bg-black/20 px-2.5 py-1 text-xs text-slate-300">
-                    {t(`feedbackThread.status.${item.status}`)}
-                  </span>
-                </button>
-              </li>
-            ))}
+            {items.map((item: Feedback) => {
+              const fromSupport = Boolean(item.last_message_from_support);
+              // A finished thread needs no nudge; an open one with an answer does.
+              const answered = fromSupport && item.status !== 'resolved' && item.status !== 'closed';
+              return (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    onClick={() => onSelect(item.id)}
+                    className={`flex w-full flex-col gap-2 rounded-xl border p-4 text-left transition hover:bg-white/[0.07] sm:flex-row sm:items-start sm:justify-between ${
+                      answered
+                        ? 'border-cyan-300/30 bg-cyan-400/[0.06] hover:border-cyan-300/50'
+                        : 'border-white/10 bg-white/[0.04] hover:border-purple-300/30'
+                    }`}
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block break-words font-medium text-white">{item.subject}</span>
+                      <span className="mt-1 block line-clamp-2 text-sm leading-5 text-slate-400">
+                        <span className={fromSupport ? 'text-cyan-200' : 'text-purple-200'}>
+                          {fromSupport ? t('feedbackThread.support') : t('feedbackThread.you')}:
+                        </span>{' '}
+                        {item.last_message || item.message}
+                      </span>
+                      <span className="mt-2 block text-xs text-slate-500">#{item.id} · {formatMediumDateTime(item.updated_at)}</span>
+                    </span>
+                    <span className="flex shrink-0 flex-wrap items-center gap-2">
+                      {answered && (
+                        <span className="inline-flex w-fit items-center rounded-full border border-cyan-300/30 bg-cyan-400/10 px-2.5 py-1 text-xs font-medium text-cyan-100">
+                          {t('feedbackHub.supportReplied')}
+                        </span>
+                      )}
+                      <span className="inline-flex w-fit items-center rounded-full border border-white/10 bg-black/20 px-2.5 py-1 text-xs text-slate-300">
+                        {t(`feedbackThread.status.${item.status}`)}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
           {query.data && query.data.pages > 1 && (
             <div className="mt-4 flex items-center justify-between gap-3 border-t border-white/10 pt-3">
