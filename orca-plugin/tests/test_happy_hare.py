@@ -70,7 +70,7 @@ def test_printer_endpoint_evidence_has_a_stable_cross_client_format(plugin_modul
 def test_device_probe_is_bounded_private_and_off_the_calling_thread(plugin_module, monkeypatch):
     caller = threading.get_ident()
     calls = []
-    def probe(connection, path, timeout=None):
+    def probe(connection, path, timeout=None, unattended=False):
         assert threading.get_ident() != caller
         assert timeout == 3
         assert path == "/server/database/item?namespace=moonraker&key=instance_id"

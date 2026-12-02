@@ -6174,10 +6174,40 @@ from filamenthub_moonraker import (
 
 
 HOST_PERMISSION_PENDING = "host_permission"
+# Work nobody asked for (a sync, a background read) leaves an address alone
+# this long after OrcaSlicer refused it: every further call can put one more
+# question in front of the person while the first is still unanswered.
+HOST_PERMISSION_QUIET_SECONDS = 900.0
+_HOST_PERMISSION_QUIET = {}
+_HOST_PERMISSION_QUIET_LOCK = threading.Lock()
 
 
-def _moonraker_json(connection, path, payload=None, timeout=None, raw_text=False):
-    """Call only the endpoint read from Orca's local machine preset."""
+def _host_permission_quiet(host):
+    """Whether unattended work should leave this address alone for now."""
+    with _HOST_PERMISSION_QUIET_LOCK:
+        return time.monotonic() < _HOST_PERMISSION_QUIET.get(host, 0.0)
+
+
+def _note_host_permission(host, refused):
+    """Remember that OrcaSlicer refused this address, or that it answered since."""
+    with _HOST_PERMISSION_QUIET_LOCK:
+        if refused:
+            _HOST_PERMISSION_QUIET[host] = time.monotonic() + HOST_PERMISSION_QUIET_SECONDS
+        else:
+            _HOST_PERMISSION_QUIET.pop(host, None)
+
+
+def _moonraker_json(
+    connection, path, payload=None, timeout=None, raw_text=False, unattended=False
+):
+    """Call only the endpoint read from Orca's local machine preset.
+
+    ``unattended`` marks a call no person is waiting for: it is skipped, as
+    still awaiting permission, while the address was refused a moment ago.
+    """
+    host_key = str(connection.get("print_host") or "").strip().lower()
+    if unattended and _host_permission_quiet(host_key):
+        return 0, {}, HOST_PERMISSION_PENDING
     base_url = _moonraker_base_url(connection.get("print_host"))
     headers = {
         "Accept": "application/json",
@@ -6210,7 +6240,11 @@ def _moonraker_json(connection, path, payload=None, timeout=None, raw_text=False
         body = exc.read(MAX_RESPONSE_BYTES)
     except (OSError, ValueError, urllib.error.URLError) as exc:
         # OrcaSlicer asking the person about this address is not a printer that is down.
-        return 0, {}, HOST_PERMISSION_PENDING if _host_denied(exc) else str(exc)
+        if _host_denied(exc):
+            _note_host_permission(host_key, True)
+            return 0, {}, HOST_PERMISSION_PENDING
+        return 0, {}, str(exc)
+    _note_host_permission(host_key, False)
     if raw_text:
         return status, body.decode("utf-8", errors="replace"), ""
     try:
@@ -7299,8 +7333,10 @@ def _connection_endpoint_token(key, host, provider):
 
 
 def _observe_moonraker_identity(connection):
+    # Read at every sync, for every printer OrcaSlicer knows: nobody waits for it.
     status, body, _ = _moonraker_json(
         connection, "/server/database/item?namespace=moonraker&key=instance_id", timeout=3,
+        unattended=True,
     )
     result = body.get("result") if status == 200 else None
     value = result.get("value") if isinstance(result, dict) else None

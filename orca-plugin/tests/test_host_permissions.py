@@ -332,3 +332,51 @@ def test_printer_address_awaiting_orcas_permission_is_not_reported_as_unreachabl
     monkeypatch.setattr(plugin.urllib.request, "urlopen", silent)
     with pytest.raises(ValueError, match="^unreachable$"):
         plugin.probe_printer_setup({"discovery_key": "a" * 64}, connection, "orca_profile")
+
+
+def test_a_sync_does_not_ask_again_about_an_address_orcaslicer_just_refused(
+    plugin_module, monkeypatch,
+):
+    plugin = plugin_module
+    connection = {"print_host": "voron.local", "api_key": ""}
+    asked = []
+    refused = True
+
+    class _Answer:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            return False
+
+        def getcode(self):
+            return 200
+
+        def read(self, _size=-1):
+            return b'{"result": {"value": "8a1f0c2e-7b6d-4c3a-9e5f-1d2c3b4a5968"}}'
+
+    def urlopen(request, _timeout):
+        asked.append(request.full_url)
+        if refused:
+            raise PermissionError("Printer network access denied")
+        return _Answer()
+
+    monkeypatch.setattr(plugin, "_urlopen_authorized", urlopen)
+    monkeypatch.setattr(plugin, "_HOST_PERMISSION_QUIET", {})
+
+    # Every sync reads the identity of every Klipper printer OrcaSlicer knows.
+    assert plugin._observe_moonraker_identity(connection) is None
+    assert plugin._observe_moonraker_identity(connection) is None
+    assert plugin._observe_moonraker_identity({"print_host": "VORON.local", "api_key": ""}) is None
+    # One question for the person, not one per sync.
+    assert len(asked) == 1
+
+    # The person presses the check in the wizard: that asks at once.
+    assert plugin._moonraker_json(connection, "/printer/objects/list")[2] == "host_permission"
+    assert len(asked) == 2
+
+    refused = False
+    # Allowed in the meantime: the person's next check gets through, and
+    # unattended reads follow it.
+    assert plugin._moonraker_json(connection, "/printer/objects/list")[0] == 200
+    assert plugin._observe_moonraker_identity(connection) == "8a1f0c2e7b6d4c3a9e5f1d2c3b4a5968"
