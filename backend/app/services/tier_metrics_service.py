@@ -10,8 +10,8 @@ from app.models.crm import CrmQuote
 from app.models.print_job import PrintJob
 from app.models.printer_connection_binding import PrinterConnectionBinding
 from app.models.user_printer_device import UserPrinterDevice
+from app.services.subscription_service import free_live_printers
 
-WORKSHOP_PRINTER_THRESHOLD = 4
 PAYMENT_LAUNCH_TARGET = 10
 QUOTE_WINDOW_MONTHS = 6
 
@@ -50,6 +50,18 @@ def _first_of_month(moment: datetime, months_back: int) -> datetime:
     return datetime(total // 12, total % 12 + 1, 1, tzinfo=timezone.utc)
 
 
+async def live_printer_count(db: AsyncSession, user_id: int) -> int:
+    """How many of one person's printers are live. A shared printer counts for its owner."""
+    return int(
+        await db.scalar(
+            select(func.count())
+            .select_from(UserPrinterDevice)
+            .where(UserPrinterDevice.user_id == user_id, live_printer_condition())
+        )
+        or 0
+    )
+
+
 async def live_printer_counts(db: AsyncSession) -> tuple[int, int]:
     """Live printers in total and users whose live printers exceed the threshold."""
     live_count = func.sum(case((live_printer_condition(), 1), else_=0))
@@ -64,7 +76,7 @@ async def live_printer_counts(db: AsyncSession) -> tuple[int, int]:
             select(
                 func.coalesce(func.sum(per_user.c.live), 0),
                 func.coalesce(
-                    func.sum(case((per_user.c.live > WORKSHOP_PRINTER_THRESHOLD, 1), else_=0)),
+                    func.sum(case((per_user.c.live > free_live_printers(), 1), else_=0)),
                     0,
                 ),
             )

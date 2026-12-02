@@ -1495,6 +1495,25 @@
     "close": "Close image"
   },
   "workshop": {
+    "limit": {
+      "live_one": "Live printers: {{count}}",
+      "live_other": "Live printers: {{count}}",
+      "meantFor_one": "The Basic plan is meant for {{count}}. Right now this limits nothing.",
+      "meantFor_other": "The Basic plan is meant for {{count}}. Right now this limits nothing.",
+      "observing": "observing",
+      "barLabel": "{{live}} live printers; the Basic plan is meant for {{free}}",
+      "basic_one": "{{count}} — Basic",
+      "basic_other": "{{count}} — Basic",
+      "beyond_one": "{{count}} more — Pro, once the plan launches",
+      "beyond_other": "{{count}} more — Pro, once the plan launches",
+      "whatCounts": "A live printer has a connection, a print in its history or your confirmation. Cards made from OrcaSlicer profiles and other members' shared printers are not counted.",
+      "noticeTitle_one": "Printer connected. You now have {{count}}",
+      "noticeTitle_other": "Printer connected. You now have {{count}}",
+      "noticeBody_one": "The free plan is meant for {{count}} live printer. The Pro plan for fleets has not launched yet, so nothing changes and nothing is blocked.",
+      "noticeBody_other": "The free plan is meant for {{count}} live printers. The Pro plan for fleets has not launched yet, so nothing changes and nothing is blocked.",
+      "want": "I want Pro",
+      "gotIt": "Got it"
+    },
     "title": "Workshop",
     "trial": "Trial",
     "limits": "up to 4 people · up to 4 shared printers",
@@ -7613,6 +7632,20 @@
     }
   },
   "adminStats": {
+    "printerLimit": {
+      "title": "Free plan boundary by printers",
+      "hint": {
+        "off": "Off: people see nothing; the count is kept only in these statistics.",
+        "observe": "Observing: a person sees their live printer count and gets one message. Nothing is blocked."
+      },
+      "mode": {
+        "off": "Off",
+        "observe": "Observing"
+      },
+      "freePrinters": "Live printers in Basic",
+      "save": "Save",
+      "error": "Could not save the boundary settings."
+    },
     "workshopInterest": {
       "title": "Pro waitlist",
       "total": "On the list",

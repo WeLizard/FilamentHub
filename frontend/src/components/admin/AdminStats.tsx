@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { adminAPI } from '../../api/client';
 import { Printer3DIcon } from '../icons/Printer3DIcon';
+import { AdminPrinterLimit } from './AdminPrinterLimit';
 
 /* ─── Compact stat card (inline, 1-row friendly) ─── */
 function Stat({ icon: Icon, label, value, sub, accent }: {
@@ -590,6 +591,8 @@ export function AdminStats() {
             accent={stats.notifications.unread > 0 ? 'text-orange-400' : 'text-purple-400'} />
         </Section>
       </div>
+
+      <AdminPrinterLimit />
 
       {workshopInterest && (
         <Section icon={Users} title={t('adminStats.workshopInterest.title')} cols="grid grid-cols-2 sm:grid-cols-4 gap-2">

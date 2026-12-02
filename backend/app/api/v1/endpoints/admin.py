@@ -122,6 +122,7 @@ from app.schemas.printer_request import (
     PrinterRequestResponse,
     PrinterRequestUpdate,
 )
+from app.schemas.subscription import PrinterLimitSettings
 from app.schemas.user import AccountDeletionStats, UserListResponse, UserResponse
 from app.services.account_auth_service import (
     revoke_all_account_auth,
@@ -189,9 +190,12 @@ from app.services.organization_access import (
 )
 from app.services.qr_service import backfill_brand_qr_codes
 from app.services.subscription_service import (
+    free_live_printers,
     get_or_create_subscription,
     paywall_enforced,
+    printer_limit_mode,
     set_paywall_enforced,
+    set_printer_limit,
     set_trial_days,
     trial_days,
 )
@@ -2307,6 +2311,28 @@ async def get_calculator_settings(
         "profile_defaults": (await get_calculator_profile_defaults(db)).model_dump(mode="json"),
         "counts": {"trialing": trialing or 0, "active": active or 0},
     }
+
+
+@router.get("/printer-limit", response_model=PrinterLimitSettings)
+async def get_printer_limit_settings(
+    _admin: Annotated[User, Depends(get_current_admin_user)],
+) -> PrinterLimitSettings:
+    """The free tier's printer boundary: its mode and its number."""
+    return PrinterLimitSettings(mode=printer_limit_mode(), free_printers=free_live_printers())
+
+
+@router.put("/printer-limit", response_model=PrinterLimitSettings)
+async def update_printer_limit_settings(
+    payload: PrinterLimitSettings,
+    admin: Annotated[User, Depends(get_current_admin_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> PrinterLimitSettings:
+    await set_printer_limit(db, payload.mode, payload.free_printers)
+    logger.info(
+        "Admin %s set the printer boundary: mode=%s free_printers=%s",
+        admin.id, payload.mode, payload.free_printers,
+    )
+    return PrinterLimitSettings(mode=printer_limit_mode(), free_printers=free_live_printers())
 
 
 @router.post("/calculator-settings", response_model=dict)

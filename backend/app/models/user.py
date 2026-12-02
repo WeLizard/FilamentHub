@@ -122,6 +122,11 @@ class User(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     email_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     terms_version_accepted: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # When the person was told, once, that their live printers exceed the
+    # free tier's number. Null: not told yet.
+    printer_limit_notice_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     personal_data_consent_version: Mapped[str | None] = mapped_column(
         String(32), nullable=True
     )

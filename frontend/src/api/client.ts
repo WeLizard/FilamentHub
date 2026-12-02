@@ -1001,7 +1001,34 @@ export const subscriptionAPI = {
   leaveWorkshopInterest: async (): Promise<void> => {
     await api.delete('/subscription/interest');
   },
+
+  /** Where the person stands against the free tier's number of live printers. */
+  printerLimit: async (signal?: AbortSignal): Promise<PrinterLimit> =>
+    (await api.get<PrinterLimit>('/subscription/printer-limit', { signal })).data,
+  markPrinterLimitNoticeSeen: async (): Promise<PrinterLimit> =>
+    (await api.post<PrinterLimit>('/subscription/printer-limit/notice-seen')).data,
+  adminPrinterLimit: async (signal?: AbortSignal): Promise<PrinterLimitSettings> =>
+    (await api.get<PrinterLimitSettings>('/admin/printer-limit', { signal })).data,
+  setAdminPrinterLimit: async (settings: PrinterLimitSettings): Promise<PrinterLimitSettings> =>
+    (await api.put<PrinterLimitSettings>('/admin/printer-limit', settings)).data,
 };
+
+/** "off": nothing is shown. "observe": shown, nothing is restricted. */
+export type PrinterLimitMode = 'off' | 'observe';
+
+export interface PrinterLimit {
+  mode: PrinterLimitMode;
+  free_printers: number;
+  live_printers: number;
+  over_limit: boolean;
+  /** The one-time message is still owed. */
+  notice_pending: boolean;
+}
+
+export interface PrinterLimitSettings {
+  mode: PrinterLimitMode;
+  free_printers: number;
+}
 
 // ── Family workshop (trial) ──────────────────────────────────────────────────
 

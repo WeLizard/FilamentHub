@@ -25,13 +25,25 @@ logger = logging.getLogger(__name__)
 
 SETTING_PAYWALL_ENFORCED = "paywall_enforced"
 SETTING_TRIAL_DAYS = "trial_days"
+SETTING_PRINTER_LIMIT_MODE = "printer_limit_mode"
+SETTING_FREE_LIVE_PRINTERS = "free_live_printers"
 DEFAULT_PAYWALL_ENFORCED = True
 DEFAULT_TRIAL_DAYS = 14
+# The boundary of the free tier by scale: how many live printers it is meant
+# for, and what crossing it does. "off": nothing is shown. "observe": the
+# person sees their count and is told once; nothing is restricted. Enforcing
+# it is a later, separate step and is not a mode this code accepts yet.
+PRINTER_LIMIT_MODES = ("off", "observe")
+DEFAULT_PRINTER_LIMIT_MODE = "off"
+DEFAULT_FREE_LIVE_PRINTERS = 4
+MAX_FREE_LIVE_PRINTERS = 1000
 
 # In-process cache of global settings (see module docstring).
 _settings_cache: dict[str, object] = {
     "paywall_enforced": DEFAULT_PAYWALL_ENFORCED,
     "trial_days": DEFAULT_TRIAL_DAYS,
+    "printer_limit_mode": DEFAULT_PRINTER_LIMIT_MODE,
+    "free_live_printers": DEFAULT_FREE_LIVE_PRINTERS,
 }
 
 
@@ -83,6 +95,16 @@ async def refresh_settings_cache(db: AsyncSession) -> None:
         else None if trial_exists
         else DEFAULT_TRIAL_DAYS
     )
+    _mode_exists, mode = await _read_setting(db, SETTING_PRINTER_LIMIT_MODE)
+    _settings_cache["printer_limit_mode"] = (
+        mode if mode in PRINTER_LIMIT_MODES else DEFAULT_PRINTER_LIMIT_MODE
+    )
+    _free_exists, free = await _read_setting(db, SETTING_FREE_LIVE_PRINTERS)
+    _settings_cache["free_live_printers"] = (
+        int(free)
+        if free is not None and free.isdigit() and 1 <= int(free) <= MAX_FREE_LIVE_PRINTERS
+        else DEFAULT_FREE_LIVE_PRINTERS
+    )
 
 
 def paywall_enforced() -> bool:
@@ -94,6 +116,24 @@ def trial_days() -> int | None:
     """Cached: trial length in days for new subscriptions (None = permanent)."""
     value = _settings_cache["trial_days"]
     return int(value) if isinstance(value, int) else None
+
+
+def printer_limit_mode() -> str:
+    """Cached: what crossing the free tier's printer boundary does ("off" or "observe")."""
+    return str(_settings_cache["printer_limit_mode"])
+
+
+def free_live_printers() -> int:
+    """Cached: how many live printers the free tier is meant for."""
+    return int(_settings_cache["free_live_printers"])  # type: ignore[call-overload]
+
+
+async def set_printer_limit(db: AsyncSession, mode: str, free_printers: int) -> None:
+    if mode not in PRINTER_LIMIT_MODES or not 1 <= free_printers <= MAX_FREE_LIVE_PRINTERS:
+        raise ValueError("invalid printer limit settings")
+    await _write_setting(db, SETTING_PRINTER_LIMIT_MODE, mode)
+    await _write_setting(db, SETTING_FREE_LIVE_PRINTERS, str(free_printers))
+    await refresh_settings_cache(db)
 
 
 async def set_paywall_enforced(db: AsyncSession, enabled: bool) -> None:

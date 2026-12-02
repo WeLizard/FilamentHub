@@ -1494,6 +1494,19 @@
     "close": "关闭图片"
   },
   "workshop": {
+    "limit": {
+      "live_other": "在线打印机：{{count}}",
+      "meantFor_other": "“基础版”面向 {{count}} 台。目前这不会限制任何功能。",
+      "observing": "观察中",
+      "barLabel": "在线打印机 {{live}} 台，“基础版”面向 {{free}} 台",
+      "basic_other": "{{count}} — 基础版",
+      "beyond_other": "另外 {{count}} 台 — Pro，待套餐上线后",
+      "whatCounts": "在线打印机是指有连接、有打印记录或经您确认的打印机。根据 OrcaSlicer 配置自动创建的卡片以及其他成员共享的打印机不计入。",
+      "noticeTitle_other": "打印机已连接。您现在有 {{count}} 台",
+      "noticeBody_other": "免费套餐面向 {{count}} 台在线打印机。面向机群的 Pro 套餐尚未上线，因此目前没有任何变化，也不会限制任何功能。",
+      "want": "我想要 Pro",
+      "gotIt": "知道了"
+    },
     "title": "工坊",
     "trial": "试用",
     "limits": "最多 4 人 · 最多 4 台共享打印机",
@@ -7595,6 +7608,20 @@
     }
   },
   "adminStats": {
+    "printerLimit": {
+      "title": "免费套餐的打印机数量界限",
+      "hint": {
+        "off": "关闭：用户看不到任何内容，仅在此统计中计数。",
+        "observe": "观察：用户可看到自己的在线打印机数量，并收到一次提示。不会限制任何功能。"
+      },
+      "mode": {
+        "off": "关闭",
+        "observe": "观察"
+      },
+      "freePrinters": "“基础版”的在线打印机数",
+      "save": "保存",
+      "error": "无法保存界限设置。"
+    },
     "workshopInterest": {
       "title": "Pro 等待名单",
       "total": "已加入",

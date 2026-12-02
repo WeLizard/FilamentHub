@@ -109,6 +109,7 @@ import { OrcaSettingsView } from '../components/OrcaSettingsView';
 import { CreatePrinterRequestModal } from '../components/CreatePrinterRequestModal';
 import { SettingsTab } from '../components/SettingsTab';
 import { WorkshopInterestCard } from '../components/WorkshopInterestCard';
+import { PrinterLimitCard, PrinterLimitNotice } from '../components/workshop/PrinterLimit';
 import { WorkshopPanel } from '../components/workshop/WorkshopPanel';
 import { WorkshopWishBox } from '../components/WorkshopWishBox';
 import { SpoolImportButton } from '../components/SpoolManagerImportButton';
@@ -1146,6 +1147,7 @@ export const ProfilePage: React.FC = () => {
       </div>}
 
       {/* Dashboard Tab */}
+      {user && <PrinterLimitNotice user={user} onUserUpdate={refreshUser} />}
       {userTab === 'dashboard' && (
         <div className="space-y-4 md:space-y-6">
           <SpoolSpendingStrip userId={user?.id} />
@@ -1865,6 +1867,7 @@ export const ProfilePage: React.FC = () => {
       {/* Workshop Tab */}
       {userTab === 'workshop' && user && (
         <div className="max-w-6xl mx-auto space-y-4">
+          <PrinterLimitCard />
           <WorkshopPanel />
           <WorkshopInterestCard user={user} onUserUpdate={refreshUser} />
           {user.role !== 'admin' && <WorkshopWishBox />}

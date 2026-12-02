@@ -46,9 +46,9 @@ from app.models.user_printer_device import UserPrinterDevice
 from app.models.user_spool import UserSpool
 from app.models.wiki_article import WikiArticle
 from app.schemas.calculator import PricingMethod
+from app.services.subscription_service import free_live_printers
 from app.services.tier_metrics_service import (
     PAYMENT_LAUNCH_TARGET,
-    WORKSHOP_PRINTER_THRESHOLD,
     live_printer_condition,
     live_printer_counts,
     regular_quote_users,
@@ -195,7 +195,7 @@ async def _workshop_interest_stats(db: AsyncSession, recent_since: datetime) -> 
                     live_per_user.c.user_id == interested_users.c.user_id,
                 )
             )
-            .where(live_per_user.c.live > WORKSHOP_PRINTER_THRESHOLD)
+            .where(live_per_user.c.live > free_live_printers())
         )
     ) or 0
     recent_30d = (
@@ -217,7 +217,7 @@ async def _workshop_interest_stats(db: AsyncSession, recent_since: datetime) -> 
     return {
         "total": total,
         "over_threshold": over_threshold,
-        "threshold": WORKSHOP_PRINTER_THRESHOLD,
+        "threshold": free_live_printers(),
         "recent_30d": recent_30d,
         "countries": [
             {"country": country or "UNKNOWN", "count": count}
@@ -324,7 +324,7 @@ async def _compute(db: AsyncSession) -> dict:
             "devices": total[UserPrinterDevice],
             "live_printers": live_printers,
             "workshop_users": workshop_users,
-            "workshop_printer_threshold": WORKSHOP_PRINTER_THRESHOLD,
+            "workshop_printer_threshold": free_live_printers(),
             "workshop_launch_target": PAYMENT_LAUNCH_TARGET,
             "workshop_interest": workshop_interest,
             "spools": total[UserSpool],
