@@ -5707,6 +5707,49 @@ def lan_search_refused_lately():
     return _host_permission_quiet(_LAN_SEARCH_QUIET_KEY)
 
 
+# OrcaSlicer asks about every socket address it has not been told of. The
+# search therefore uses a fixed set of addresses, and the plugin names all of
+# them in the one request it makes while loading.
+_LAN_SEARCH_BROADCASTS = ("255.255.255.255", "192.168.0.255", "192.168.1.255")
+_MDNS_ADDRESS = ("224.0.0.251", 5353)
+# Sockets listen on every network card. The address is spelled out: OrcaSlicer
+# cannot match an empty host against what it has already allowed, and asked
+# about ('', 2021) again on every start.
+_LAN_SEARCH_LISTEN_HOST = "0.0.0.0"
+# Set once OrcaSlicer has taken that request; an older host is searched as before.
+_LAN_SEARCH_DECLARED = False
+
+
+def _computer_name():
+    """The name this computer's addresses are looked up by in a declared search.
+
+    Windows lists them for the empty name, which names no address to ask
+    about. Elsewhere the lookup needs the computer's own name, so the name is
+    declared with the rest; it is read without a socket call.
+    """
+    try:
+        name = str(os.uname().nodename or "").strip()
+    except (AttributeError, OSError):
+        return ""
+    if len(name) > 253 or any(ch in name for ch in " \t\r\n/\\?#@:()[]'\""):
+        return ""
+    return name
+
+
+def lan_search_socket_targets():
+    """Every socket address the search touches, as OrcaSlicer names them."""
+    # OrcaSlicer allows a host with all its ports, so the one listening
+    # address also covers the other ports the search listens on.
+    targets = [str((_LAN_SEARCH_LISTEN_HOST, 2021))]
+    targets.extend(str((address, FLASHFORGE_DISCOVERY_PORT)) for address in _LAN_SEARCH_BROADCASTS)
+    targets.append(str(_MDNS_ADDRESS))
+    name = _computer_name()
+    if name:
+        # Its addresses tell which network cards to search through.
+        targets.append(name)
+    return targets
+
+
 def discover_lan_printers(duration=4.0):
     """One bounded local search; no subnet sweep, credentials or device commands.
 
@@ -5726,7 +5769,7 @@ def discover_lan_printers(duration=4.0):
                 sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
                 sockets.append((sock, "bambu"))
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-                sock.bind(("", 2021))
+                sock.bind((_LAN_SEARCH_LISTEN_HOST, 2021))
                 sock.setblocking(False)
         except OSError as exc:
             complete = False
@@ -5737,8 +5780,9 @@ def discover_lan_printers(duration=4.0):
         try:
             if not refused:
                 with external_operation():
+                    own_name = _computer_name() if _LAN_SEARCH_DECLARED else socket.gethostname()
                     interfaces = sorted({item[4][0] for item in socket.getaddrinfo(
-                        socket.gethostname(), None, socket.AF_INET, socket.SOCK_DGRAM,
+                        own_name, None, socket.AF_INET, socket.SOCK_DGRAM,
                     ) if _discovery_address(item[4][0])})[:8]
         except OSError as exc:
             refused = _host_denied(exc)
@@ -5751,12 +5795,17 @@ def discover_lan_printers(duration=4.0):
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
                 try:
-                    sock.bind(("", FLASHFORGE_DISCOVERY_LISTEN_PORT))
-                except OSError:
+                    sock.bind((_LAN_SEARCH_LISTEN_HOST, FLASHFORGE_DISCOVERY_LISTEN_PORT))
+                except OSError as exc:
+                    if _host_denied(exc):
+                        raise
                     # OrcaSlicer may be searching at this moment; any port receives the answer.
-                    sock.bind(("", 0))
+                    sock.bind((_LAN_SEARCH_LISTEN_HOST, 0))
                 sock.setblocking(False)
-                for address in _flashforge_broadcast_addresses(interfaces):
+                # Each network's own broadcast address would be one more question.
+                for address in _flashforge_broadcast_addresses(
+                    () if _LAN_SEARCH_DECLARED else interfaces
+                ):
                     try:
                         sock.sendto(FLASHFORGE_DISCOVERY_MESSAGE, (address, FLASHFORGE_DISCOVERY_PORT))
                     except OSError as exc:
@@ -5777,11 +5826,13 @@ def discover_lan_printers(duration=4.0):
             try:
                 with external_operation():
                     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-                    sock.bind((interface, 0))
+                    # The network card is chosen by an option, not by binding to
+                    # its address: that address would be one more question.
+                    sock.bind((_LAN_SEARCH_LISTEN_HOST, 0))
                     sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 1)
                     sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(interface))
                     sock.setblocking(False)
-                    sock.sendto(_mdns_query([(name, 12) for name in _DISCOVERY_SERVICES]), ("224.0.0.251", 5353))
+                    sock.sendto(_mdns_query([(name, 12) for name in _DISCOVERY_SERVICES]), _MDNS_ADDRESS)
                 sockets.append((sock, "mdns"))
             except OSError as exc:
                 complete = False
@@ -5831,7 +5882,7 @@ def discover_lan_printers(duration=4.0):
                                 follow.append(question)
                     if follow:
                         with external_operation():
-                            sock.sendto(_mdns_query(follow), ("224.0.0.251", 5353))
+                            sock.sendto(_mdns_query(follow), _MDNS_ADDRESS)
         for batch in records.values():
             for item in _mdns_candidates(batch):
                 if len(found) < _DISCOVERY_LIMIT:
@@ -6239,6 +6290,65 @@ def _note_host_permission(host, refused):
         )
 
 
+# OrcaSlicer remembers an allowed URL that has a path, a query or a port as
+# that one URL, and an allowed socket as that one address. Only a bare
+# ``scheme://host`` is remembered for the whole printer: every path, every port
+# and its direct connections. So a printer is asked about in that form, once,
+# before the first real call to it.
+#
+# A call made while the question is still on screen is refused and puts the
+# same question up again. The page repeats a step within a second or two, so
+# for this long after a refusal the address is not asked about again.
+PRINTER_ADDRESS_REPEAT_SECONDS = 5.0
+_PRINTER_ADDRESS_ASKED = {}
+_PRINTER_ADDRESS_LOCK = threading.Lock()
+# No handlers: it reports the address to OrcaSlicer and opens nothing.
+_PRINTER_ADDRESS_QUESTION = urllib.request.OpenerDirector()
+
+
+def printer_address_origin(address, scheme="http"):
+    """``scheme://host`` of a printer address or URL; "" when it has no plain host."""
+    text = str(address or "").strip()
+    if "://" not in text:
+        try:
+            bare_ipv6 = ipaddress.ip_address(text).version == 6
+        except ValueError:
+            bare_ipv6 = False
+        text = "%s://%s" % (scheme, "[%s]" % text if bare_ipv6 else text)
+    try:
+        parsed = urllib.parse.urlsplit(text)
+    except ValueError:
+        return ""
+    host = parsed.hostname or ""
+    if parsed.scheme not in {"http", "https"} or not host:
+        return ""
+    if any(ch in host for ch in " \t\r\n/\\?#@%"):
+        return ""
+    return "%s://%s" % (parsed.scheme, "[%s]" % host if ":" in host else host)
+
+
+def ask_for_printer_address(address, scheme="http"):
+    """Have OrcaSlicer ask about a printer's whole address, once.
+
+    Returns when the address is allowed. Raises PermissionError while the
+    person has not answered yet or has refused. Nothing is sent to the printer.
+    """
+    origin = printer_address_origin(address, scheme)
+    if not origin:
+        return
+    with _PRINTER_ADDRESS_LOCK:
+        if time.monotonic() < _PRINTER_ADDRESS_ASKED.get(origin, 0.0):
+            raise PermissionError("printer address is waiting for OrcaSlicer's answer")
+    try:
+        _PRINTER_ADDRESS_QUESTION.open(origin)
+    except PermissionError:
+        with _PRINTER_ADDRESS_LOCK:
+            _PRINTER_ADDRESS_ASKED[origin] = time.monotonic() + PRINTER_ADDRESS_REPEAT_SECONDS
+        raise
+    with _PRINTER_ADDRESS_LOCK:
+        _PRINTER_ADDRESS_ASKED.pop(origin, None)
+
+
 _UNATTENDED_READS = threading.local()
 
 
@@ -6290,6 +6400,13 @@ def _moonraker_json(
         headers=headers,
         method=method,
     )
+    try:
+        ask_for_printer_address(base_url)
+    except PermissionError:
+        # The read itself is not tried: it would bring a second question,
+        # about this one path.
+        _note_host_permission(host_key, True)
+        return 0, {}, HOST_PERMISSION_PENDING
     try:
         with _urlopen_authorized(
             request,
@@ -8991,6 +9108,8 @@ def _resolved_lan_address(
     host = host.strip().strip("[]")
     if not host or len(host) > 253 or any(ch in host for ch in "/\\?#@"):
         raise ValueError("invalid LAN address")
+    # One question for the printer instead of one per port and request.
+    ask_for_printer_address(host)
     with external_operation():
         addresses = socket.getaddrinfo(
             host,
@@ -9007,6 +9126,10 @@ def _resolved_lan_address(
             DEV_CONTOUR if address.is_loopback else address.is_private or address.is_link_local
         )
         if allowed and not (address.is_multicast or address.is_unspecified):
+            if sockaddr[0] != host:
+                # A printer given by name is reached at the address the name
+                # stands for, and OrcaSlicer counts that as another address.
+                ask_for_printer_address(sockaddr[0])
             return family, socktype, proto, sockaddr
     raise ValueError(error)
 
@@ -12522,7 +12645,7 @@ def _host_denied(exc):
 
 def _flashforge_broadcast_addresses(interfaces):
     """Where the search is sent: the addresses OrcaSlicer uses and this computer's /24."""
-    addresses = {"255.255.255.255", "192.168.0.255", "192.168.1.255"}
+    addresses = set(_LAN_SEARCH_BROADCASTS)
     for local in interfaces:
         if _discovery_address(local):
             addresses.add(local.rsplit(".", 1)[0] + ".255")
@@ -22627,34 +22750,43 @@ def _unsupported_permission_keyword(request, error, keyword):
 def declare_host_permissions():
     """Declare known service hosts and threads through Orca's native load prompt.
 
-    Modern hosts grant the service origins across paths and socket operations.
-    A legacy host without the network keyword still receives the thread request;
-    its ordinary audit prompts continue to govern network access. Printer
-    addresses, file paths and external programs remain action-specific.
+    Modern hosts grant the service origins across paths and socket operations,
+    and the fixed addresses of the local printer search, in that one prompt.
+    A host that lacks a keyword receives the smaller request; what was left out
+    is asked about on first use, as before. A printer's own address, file paths
+    and external programs remain action-specific.
     """
+    global _LAN_SEARCH_DECLARED
+    _LAN_SEARCH_DECLARED = False
     request = getattr(orca, "request_permissions", None)
     if not callable(request):
         return False
     # Page settings are applied later in on_load(), so production declares both
     # selectable origins. Development asks only for its explicit local/test site.
     network = [SITE_URL] if DEV_CONTOUR else list(PROD_SITE_URLS.values())
-    try:
-        result = request(network=network, threading=True)
-    except TypeError as exc:
-        if not _unsupported_permission_keyword(request, exc, "network"):
-            raise
+    attempts = (
+        {"network": network, "network_socket": lan_search_socket_targets(), "threading": True},
+        {"network": network, "threading": True},
+        {"threading": True},
+    )
+    for arguments in attempts:
         try:
-            result = request(threading=True)
-        except TypeError as legacy_exc:
-            if not _unsupported_permission_keyword(request, legacy_exc, "threading"):
+            result = request(**arguments)
+        except TypeError as exc:
+            # Only an older host's argument binder leads to the smaller request.
+            if not any(
+                _unsupported_permission_keyword(request, exc, keyword) for keyword in arguments
+            ):
                 raise
-            fh_log("host cannot take a threading permission request")
-            return False
-    # The official API records declarations and returns None; the host asks the
-    # user after registration. Also respect an explicit refusal from a host shim.
-    if result is False:
-        raise PermissionError("FilamentHub permission request denied")
-    return True
+            continue
+        # The official API records declarations and returns None; the host asks the
+        # user after registration. Also respect an explicit refusal from a host shim.
+        if result is False:
+            raise PermissionError("FilamentHub permission request denied")
+        _LAN_SEARCH_DECLARED = "network_socket" in arguments
+        return True
+    fh_log("host cannot take a threading permission request")
+    return False
 
 
 @orca.plugin

@@ -3,11 +3,26 @@
 import os
 import platform
 import socket
+import sys
 from contextlib import nullcontext
 
 import pytest
 
 from .filamenthub_plugin_test_support import _module_with_pages
+
+
+# An audit hook cannot be removed, so one is installed for the module and
+# hands what it sees to whoever is listening.
+_AUDIT_LISTENERS = []
+
+
+def _audit(event, args):
+    if _AUDIT_LISTENERS and event.split(".", 1)[0] in {"urllib", "socket", "http"}:
+        for listener in list(_AUDIT_LISTENERS):
+            listener((event, args[0] if args else None))
+
+
+sys.addaudithook(_audit)
 
 
 @pytest.fixture
@@ -56,7 +71,8 @@ def test_development_declares_only_its_actual_site(plugin_module, monkeypatch, s
     )
 
     assert plugin_module.declare_host_permissions() is True
-    assert calls == [{"network": [site], "threading": True}]
+    assert [call["network"] for call in calls] == [[site]]
+    assert calls[0]["threading"] is True
 
 
 def test_legacy_host_without_network_keyword_still_receives_threading(
@@ -426,3 +442,225 @@ def test_a_refused_printer_search_stops_at_once_and_is_not_repeated_on_its_own(
     assert len(opened) == 1
     # The wizard opening again does not search; the Search button would.
     assert plugin.lan_search_refused_lately() is True
+
+
+def test_a_host_that_takes_socket_addresses_is_told_the_whole_printer_search(
+    plugin_module, monkeypatch,
+):
+    plugin = plugin_module
+    calls = []
+    monkeypatch.setattr(plugin, "_LAN_SEARCH_DECLARED", False)
+    monkeypatch.setattr(plugin, "DEV_CONTOUR", True)
+    monkeypatch.setattr(plugin, "SITE_URL", "http://localhost:3000")
+    monkeypatch.setattr(
+        plugin.orca, "request_permissions",
+        lambda **kwargs: calls.append(kwargs), raising=False,
+    )
+
+    assert plugin.declare_host_permissions() is True
+    # One prompt while loading covers the search; nothing is left to ask later.
+    assert calls[0]["network_socket"] == plugin.lan_search_socket_targets()
+    assert "('0.0.0.0', 2021)" in calls[0]["network_socket"]
+    # OrcaSlicer cannot match an empty host to what it allowed before, and
+    # would ask about it again on every start.
+    assert not [target for target in calls[0]["network_socket"] if target.startswith("(''")]
+    assert plugin._LAN_SEARCH_DECLARED is True
+
+    # A host without that keyword gets the request it understands, and the
+    # search stays as it was there.
+    def older_host(*, network=(), threading=False):
+        calls.append("older")
+
+    monkeypatch.setattr(plugin.orca, "request_permissions", older_host, raising=False)
+    assert plugin.declare_host_permissions() is True
+    assert calls[-1] == "older"
+    assert plugin._LAN_SEARCH_DECLARED is False
+
+
+@pytest.mark.parametrize("address, origin", [
+    ("http://192.168.1.50:7125/prefix", "http://192.168.1.50"),
+    ("https://Voron.local:7130", "https://voron.local"),
+    ("192.168.1.60", "http://192.168.1.60"),
+    ("fe80::1", "http://[fe80::1]"),
+    ("ftp://192.168.1.60", ""),
+    ("", ""),
+])
+def test_a_printer_is_asked_about_as_one_whole_address(plugin_module, address, origin):
+    # Only this form is remembered by OrcaSlicer for every path and port.
+    assert plugin_module.printer_address_origin(address) == origin
+
+
+class _Question:
+    """OrcaSlicer's answer to the question about one address."""
+
+    def __init__(self):
+        self.asked = []
+        self.allowed = False
+
+    def open(self, origin):
+        self.asked.append(origin)
+        if not self.allowed:
+            raise PermissionError("Plugin attempted audited operation without permission")
+
+
+def test_a_klipper_printer_brings_one_question_not_one_per_request(
+    plugin_module, monkeypatch,
+):
+    plugin = plugin_module
+    question = _Question()
+    requested = []
+
+    class _Answer:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            return False
+
+        def getcode(self):
+            return 200
+
+        def read(self, _size=-1):
+            return b"{}"
+
+    def urlopen(request, _timeout):
+        requested.append(request.full_url)
+        return _Answer()
+
+    monkeypatch.setattr(plugin, "_PRINTER_ADDRESS_QUESTION", question)
+    monkeypatch.setattr(plugin, "_PRINTER_ADDRESS_ASKED", {})
+    monkeypatch.setattr(plugin, "_HOST_PERMISSION_QUIET", {})
+    monkeypatch.setattr(plugin, "_urlopen_authorized", urlopen)
+    monkeypatch.setattr(plugin, "fh_log", lambda _line: None)
+    connection = {"print_host": "http://192.168.1.50:7125", "api_key": ""}
+
+    # The wizard reads several things, and the page repeats a step a second later.
+    for path in ("/server/info", "/printer/objects/list", "/server/info"):
+        assert plugin._moonraker_json(connection, path)[2] == "host_permission"
+    # One question, about the printer, and no request that would add a
+    # question about its own path.
+    assert question.asked == ["http://192.168.1.50"]
+    assert requested == []
+
+    # Later the person presses the check again: that asks again.
+    plugin._PRINTER_ADDRESS_ASKED.clear()
+    assert plugin._moonraker_json(connection, "/server/info")[2] == "host_permission"
+    assert len(question.asked) == 2
+
+    question.allowed = True
+    plugin._PRINTER_ADDRESS_ASKED.clear()
+    assert plugin._moonraker_json(connection, "/server/info")[0] == 200
+    assert plugin._moonraker_json(connection, "/server/config")[0] == 200
+    assert requested == [
+        "http://192.168.1.50:7125/server/info", "http://192.168.1.50:7125/server/config",
+    ]
+
+
+def test_a_printer_reached_by_socket_is_asked_about_before_anything_is_looked_up(
+    plugin_module, monkeypatch,
+):
+    plugin = plugin_module
+    question = _Question()
+    looked_up = []
+
+    def getaddrinfo(host, port, **_kwargs):
+        looked_up.append(host)
+        return [(socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", ("192.168.1.60", port))]
+
+    monkeypatch.setattr(plugin, "_PRINTER_ADDRESS_QUESTION", question)
+    monkeypatch.setattr(plugin, "_PRINTER_ADDRESS_ASKED", {})
+    monkeypatch.setattr(plugin, "external_operation", nullcontext)
+    monkeypatch.setattr(plugin.socket, "getaddrinfo", getaddrinfo)
+
+    with pytest.raises(PermissionError):
+        plugin._resolved_lan_address("192.168.1.60", 8883)
+    # The lookup would have been a second question, about the same printer.
+    assert question.asked == ["http://192.168.1.60"]
+    assert looked_up == []
+
+    question.allowed = True
+    plugin._PRINTER_ADDRESS_ASKED.clear()
+    assert plugin._resolved_lan_address("192.168.1.60", 8883)[3] == ("192.168.1.60", 8883)
+    assert question.asked == ["http://192.168.1.60"] * 2
+    # A printer given by name is connected to at its address: that is asked too.
+    assert plugin._resolved_lan_address("printer.local", 8883)[3] == ("192.168.1.60", 8883)
+    assert question.asked[2:] == ["http://printer.local", "http://192.168.1.60"]
+
+
+def test_the_question_about_a_printer_sends_nothing_to_it(plugin_module, monkeypatch):
+    plugin = plugin_module
+    monkeypatch.setattr(plugin, "_PRINTER_ADDRESS_ASKED", {})
+    monkeypatch.setattr(
+        plugin.socket, "socket",
+        lambda *_args, **_kwargs: pytest.fail("asking about an address opened a socket"),
+    )
+    monkeypatch.setattr(
+        plugin.socket, "getaddrinfo",
+        lambda *_args, **_kwargs: pytest.fail("asking about an address looked it up"),
+    )
+    seen = []
+    _AUDIT_LISTENERS.append(seen.append)
+    try:
+        plugin.ask_for_printer_address("https://192.168.1.50:7130/prefix")
+    finally:
+        _AUDIT_LISTENERS.remove(seen.append)
+    # What OrcaSlicer's audit sees: the whole address, as a URL without a path.
+    assert seen == [("urllib.Request", "https://192.168.1.50")]
+
+
+def test_a_declared_printer_search_touches_only_the_addresses_it_declared(
+    plugin_module, monkeypatch,
+):
+    plugin = plugin_module
+    touched, cards = [], []
+
+    class _Socket:
+        def __init__(self, *_args):
+            pass
+
+        def setsockopt(self, _level, option, value):
+            if option == socket.IP_MULTICAST_IF:
+                cards.append(socket.inet_ntoa(value))
+
+        def setblocking(self, _flag):
+            pass
+
+        def bind(self, address):
+            touched.append(str(address))
+
+        def sendto(self, _data, address):
+            touched.append(str(address))
+
+        def close(self):
+            pass
+
+    def getaddrinfo(name, *_args):
+        touched.append(name)
+        return [(socket.AF_INET, socket.SOCK_DGRAM, 0, "", (address, 0))
+                for address in ("192.168.7.20", "172.18.0.1")]
+
+    monkeypatch.setattr(plugin, "_LAN_SEARCH_DECLARED", True)
+    monkeypatch.setattr(plugin, "_HOST_PERMISSION_QUIET", {})
+    monkeypatch.setattr(plugin, "ensure_worker_generation_active", lambda: None)
+    monkeypatch.setattr(plugin, "external_operation", nullcontext)
+    monkeypatch.setattr(plugin.socket, "socket", _Socket)
+    monkeypatch.setattr(plugin.socket, "getaddrinfo", getaddrinfo)
+    monkeypatch.setattr(
+        plugin.socket, "gethostname",
+        lambda: pytest.fail("the computer's name was asked for through a socket call"),
+    )
+    monkeypatch.setattr(plugin.select, "select", lambda *_args: ([], [], []))
+
+    assert plugin.discover_lan_printers(0.1) == ([], True)
+    # A host outside the declaration would be one more question each search;
+    # OrcaSlicer allows a declared host with all its ports. The computer's own
+    # addresses are looked up by the empty name, which names no host.
+    def host(target):
+        return target.split("'")[1] if target.startswith("(") else target
+
+    declared = {host(target) for target in plugin.lan_search_socket_targets()} | {""}
+    assert {host(target) for target in touched} <= declared
+    assert not [target for target in touched if target.startswith("(''")]
+    assert "('192.168.7.255', 48899)" not in touched
+    # Both network cards are still searched.
+    assert cards == ["172.18.0.1", "192.168.7.20"]

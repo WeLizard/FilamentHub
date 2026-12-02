@@ -6,6 +6,9 @@ Newest first. The numbered entry matching the plugin version is used for release
 - Elegoo Centauri Carbon: a print is deducted even though the printer goes from printing straight to idle. The plugin closes the job by what the idle printer says of it, or by the time the job had left.
 - Anycubic, Elegoo and Prusa: a long print is deducted in parts every five minutes, so a lost end no longer loses the whole print.
 - Any printer: filament already counted for a job is kept when the job is gone at the next reading.
+- One OrcaSlicer permission question per printer. The plugin asks about the printer's address as a whole before it first connects, so OrcaSlicer no longer asks again for each request and each port: a Klipper printer used to bring five or more questions, one per Moonraker path. Nothing is sent to the printer until you allow it.
+- The printer search no longer asks about each socket. Its addresses are fixed and named in the one request the plugin makes when it is turned on; OrcaSlicer shows them there together with the FilamentHub site. Network broadcasts go to the same three addresses OrcaSlicer's own search uses.
+- A step the page repeats within a few seconds no longer puts the same OrcaSlicer question on screen twice.
 - Fewer repeated OrcaSlicer permission questions for a Bambu printer: after OrcaSlicer refuses the printer's address, or while its question is still unanswered, the plugin waits a minute and a half, then five minutes, then half an hour before it connects again, instead of every five seconds. Acting on the printer in FilamentHub connects at once.
 - Bambu setup tells OrcaSlicer's refusal apart from a wrong access code and says which one happened.
 - Using one printer's card no longer makes the plugin ask OrcaSlicer about your other printers again, and a renewed sign-in no longer does either.

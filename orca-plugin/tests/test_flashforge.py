@@ -691,7 +691,9 @@ def test_the_printer_search_asks_flashforge_printers_as_orcaslicer_does(plugin_m
 
     plugin.discover_lan_printers(0.3)
 
-    listener = next(item for item in opened if item.bound == ("", plugin.FLASHFORGE_DISCOVERY_LISTEN_PORT))
+    listener = next(
+        item for item in opened if item.bound == ("0.0.0.0", plugin.FLASHFORGE_DISCOVERY_LISTEN_PORT)
+    )
     assert {data for data, _address in listener.sent} == {plugin.FLASHFORGE_DISCOVERY_MESSAGE}
     assert {address for _data, address in listener.sent} == {
         ("255.255.255.255", 48899), ("192.168.0.255", 48899), ("192.168.1.255", 48899),
