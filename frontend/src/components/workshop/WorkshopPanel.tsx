@@ -415,9 +415,10 @@ export function WorkshopPanel() {
 
   return (
     <div className="space-y-4">
+      {heading}
+      <div className="grid items-start gap-4 lg:grid-cols-2">
       <section className={SECTION}>
-        {heading}
-        <div className="mt-5">
+        <div>
           <SectionHeading
             icon={<Users className="h-5 w-5" />}
             title={t('workshop.members.title')}
@@ -538,17 +539,19 @@ export function WorkshopPanel() {
         {myPrinters.length === 0 ? (
           <p className="text-sm text-gray-400">{t('workshop.printers.noneOwn')}</p>
         ) : (
-          <ul className="divide-y divide-white/10">
+          <>
+          <p className="mb-3 text-xs leading-5 text-gray-400">{t('workshop.printers.hint')}</p>
+          <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {myPrinters.map((printer) => (
-              <li key={printer.id} className="flex items-center gap-3 py-2.5">
-                <Printer3DIcon className="shrink-0 text-gray-300" size={22} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm text-gray-100">{printer.name}</span>
-                  <span className="block text-xs text-gray-500">
-                    {printer.shared
-                      ? t('workshop.printers.sharedNote')
-                      : t('workshop.printers.privateNote')}
-                  </span>
+              <li
+                key={printer.id}
+                className={`flex min-w-0 items-center gap-2.5 rounded-xl border px-3 py-2 ${
+                  printer.shared ? 'border-cyan-400/30 bg-cyan-400/[0.06]' : 'border-white/10'
+                }`}
+              >
+                <Printer3DIcon className="shrink-0 text-gray-300" size={18} />
+                <span className="min-w-0 flex-1 truncate text-sm text-gray-100" title={printer.name}>
+                  {printer.name}
                 </span>
                 <ShareSwitch
                   checked={printer.shared}
@@ -565,15 +568,24 @@ export function WorkshopPanel() {
               </li>
             ))}
           </ul>
+          </>
         )}
-        {shared.length > 0 && (
-          <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
+      </section>
+      </div>
+
+      {shared.length > 0 && (
+        <section className={SECTION}>
+          <SectionHeading
+            icon={<Printer3DIcon size={20} />}
+            title={t('workshop.printers.inUse')}
+          />
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
             {shared.map((printer) => (
               <SharedPrinterCard key={printer.id} printer={printer} owners={owners} />
             ))}
           </div>
-        )}
-      </section>
+        </section>
+      )}
 
       <section className={SECTION}>
         <div className="flex items-start gap-3">
@@ -599,7 +611,7 @@ export function WorkshopPanel() {
             {owner.spools.length === 0 ? (
               <p className="mt-1 text-sm text-gray-500">{t('workshop.shelf.empty')}</p>
             ) : (
-              <ul className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+              <ul className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2 xl:grid-cols-3">
                 {owner.spools.map((spool) => (
                   <li key={spool.id} className="min-w-0 rounded-xl border border-white/10 px-3 py-2">
                     <SpoolLine spool={spool} />

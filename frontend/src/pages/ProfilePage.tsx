@@ -1875,8 +1875,10 @@ export const ProfilePage: React.FC = () => {
         <div className="max-w-6xl mx-auto space-y-4">
           <PrinterLimitCard />
           <WorkshopPanel />
-          <WorkshopInterestCard user={user} onUserUpdate={refreshUser} />
-          {user.role !== 'admin' && <WorkshopWishBox />}
+          <div className="grid items-start gap-4 lg:grid-cols-2">
+            <WorkshopInterestCard user={user} onUserUpdate={refreshUser} />
+            {user.role !== 'admin' && <WorkshopWishBox />}
+          </div>
         </div>
       )}
 

@@ -1570,6 +1570,8 @@
       "revoke": "Revoke"
     },
     "printers": {
+      "hint": "Members see the printers you switch on: their slots and the spools in them. The address and keys stay with you.",
+      "inUse": "Shared printers in use",
       "title": "Shared printers",
       "noneOwn": "You have no printers yet. Add one under My filaments, then you can share it.",
       "share": "Share: {{name}}",
