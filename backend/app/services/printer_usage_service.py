@@ -44,6 +44,7 @@ from app.services.spool_usage_service import (
     resolve_assigned_preset_id,
 )
 from app.services.stock_alert_service import announce_spool_out_by_estimate
+from app.services.workshop_scope import held_spool_filter
 
 DEFAULT_DENSITY_G_CM3 = 1.24
 DEFAULT_DIAMETER_MM = 1.75
@@ -424,7 +425,9 @@ async def process_printer_usage_event(
         (
             await db.execute(
                 select(UserSpool)
-                .where(UserSpool.id.in_(spool_ids), UserSpool.user_id == connector.user_id)
+                # In a shared printer the spool may be another member's: it
+                # is charged while it sits in one of this owner's slots.
+                .where(UserSpool.id.in_(spool_ids), held_spool_filter(connector.user_id))
                 .order_by(UserSpool.id)
                 .options(selectinload(UserSpool.filament).selectinload(Filament.brand))
                 .execution_options(populate_existing=True)

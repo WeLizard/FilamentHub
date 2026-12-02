@@ -1125,6 +1125,9 @@ export const workshopAPI = {
         },
       )
     ).data,
+  /** Other members' spools that sit in the person's own printers. */
+  heldSpools: async (signal?: AbortSignal): Promise<UserSpool[]> =>
+    (await api.get<UserSpool[]>('/workshop/held-spools', { signal })).data,
   shelf: async (signal?: AbortSignal): Promise<WorkshopShelf> =>
     (await api.get<WorkshopShelf>('/workshop/shelf', { signal })).data,
 };

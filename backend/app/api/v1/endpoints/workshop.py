@@ -130,20 +130,27 @@ async def assign_slot(
 ) -> WorkshopPrinterResponse:
     """Put a spool into a slot of a shared printer, or take it out.
 
-    The change is made as the printer's owner: the printer, its slots and the
-    spool all belong to that one account, so nothing crosses accounts.
+    The change is made as the printer's owner, whose slot it is. The spool
+    may be the owner's or that of any member who opened their shelf; the
+    assignment service checks that against the printer.
     """
     await workshop_service.get_shared_printer(db, current_user, printer_id)
     owner, shares_spools = await workshop_service.shared_printer_owner(
         db, current_user, printer_id, lock=True
     )
-    if (
-        owner.id != current_user.id
-        and not shares_spools
-        and "spool_id" in payload.model_fields_set
-        and payload.spool_id is not None
-    ):
-        raise_error(404, ERR_SPOOL_NOT_ACCESSIBLE, {"spool_id": payload.spool_id})
+    if "spool_id" in payload.model_fields_set and payload.spool_id is not None:
+        spool_owner_id = await workshop_service.spool_owner_id(db, payload.spool_id)
+        if spool_owner_id == owner.id and owner.id != current_user.id and not shares_spools:
+            # The owner's shelf is closed to the members.
+            raise_error(404, ERR_SPOOL_NOT_ACCESSIBLE, {"spool_id": payload.spool_id})
+        if spool_owner_id is not None and spool_owner_id != owner.id:
+            # Presets stay personal: another member's spool comes without one.
+            payload = MaterialSlotAssignmentUpdate(
+                expected_revision=payload.expected_revision,
+                expected_spool_id=payload.expected_spool_id,
+                spool_id=payload.spool_id,
+                preset_id=None,
+            )
     await update_material_slot_assignment(
         db,
         owner,
@@ -152,6 +159,12 @@ async def assign_slot(
         payload=payload,
     )
     return await workshop_service.get_shared_printer(db, current_user, printer_id)
+
+
+@router.get("/held-spools", response_model=list[SpoolResponse])
+async def list_held_spools(current_user: CurrentUser, db: Db) -> list[SpoolResponse]:
+    """Other members' spools sitting in the person's own printers."""
+    return await workshop_service.held_spools(db, current_user)
 
 
 @router.get("/shelf", response_model=WorkshopShelfResponse)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -36,6 +36,7 @@ from app.services.spool_service import (
     shelf_spool_if_unassigned,
 )
 from app.services.stock_alert_service import refresh_stock_alerts
+from app.services.workshop_scope import printer_scope
 
 
 async def require_accessible_preset(
@@ -57,11 +58,13 @@ async def require_accessible_spool(
     spool_id: int,
     *,
     require_usable: bool = False,
+    owner_ids: set[int] | None = None,
 ) -> UserSpool:
+    """The person's own spool, or one of ``owner_ids`` for a shared printer."""
     spool = await db.scalar(
         select(UserSpool).where(
             UserSpool.id == spool_id,
-            UserSpool.user_id == user_id,
+            UserSpool.user_id.in_({user_id} | (owner_ids or set())),
         )
     )
     if (
@@ -225,10 +228,20 @@ async def update_material_slot_assignment(
         for spool_id in {payload.expected_spool_id, requested_spool_id}
         if spool_id is not None
     )
+    # A printer shared with a workshop also takes the spools of members who
+    # opened their shelf; any other printer takes its owner's alone.
+    printer = await db.scalar(
+        select(UserPrinterDevice).where(
+            UserPrinterDevice.id == physical_printer_id, UserPrinterDevice.user_id == user.id
+        )
+    )
+    spool_owner_ids, slot_owner_ids = (
+        await printer_scope(db, printer) if printer is not None else ({user.id}, {user.id})
+    )
     for spool_id in lock_ids:
         await db.execute(
             select(UserSpool.id)
-            .where(UserSpool.id == spool_id, UserSpool.user_id == user.id)
+            .where(UserSpool.id == spool_id, UserSpool.user_id.in_(slot_owner_ids))
             .with_for_update()
         )
     await lock_material_slots_for_spools(
@@ -236,6 +249,7 @@ async def update_material_slot_assignment(
         set(lock_ids),
         user_id=user.id,
         additional_material_slot_ids={material_slot_id},
+        slot_owner_ids=slot_owner_ids,
     )
 
     slot = await _require_material_slot(
@@ -284,7 +298,7 @@ async def update_material_slot_assignment(
     next_spool = None
     if next_spool_id is not None:
         next_spool = await require_accessible_spool(
-            db, user.id, next_spool_id, require_usable=True
+            db, user.id, next_spool_id, require_usable=True, owner_ids=spool_owner_ids
         )
 
     # Legacy HH slots keep the existing Spoolman-compatible writer as their
@@ -349,8 +363,11 @@ async def update_material_slot_assignment(
         raise_error(409, ERR_SPOOL_LOCATION_CONFLICT)
 
     if old_spool_id is not None and old_spool_id != next_spool_id:
-        old_spool = await require_accessible_spool(db, user.id, old_spool_id)
-        await shelf_spool_if_unassigned(db, old_spool)
+        # The slot itself named this spool: it goes back to its shelf whoever
+        # owns it, even if its owner has left the workshop since.
+        old_spool = await db.get(UserSpool, old_spool_id)
+        if old_spool is not None:
+            await shelf_spool_if_unassigned(db, old_spool)
     if next_spool is not None:
         next_spool.state = UserSpoolState.active
         await refresh_stock_alerts(db, next_spool)
@@ -420,7 +437,14 @@ async def clear_material_system_assignments(
     ):
         await db.execute(
             select(UserSpool.id)
-            .where(UserSpool.id == spool_id, UserSpool.user_id == user.id)
+            .where(
+                UserSpool.id == spool_id,
+                # A spool sitting in these slots may be another member's.
+                or_(
+                    UserSpool.user_id == user.id,
+                    UserSpool.id.in_(current_assignment_spool_ids | current_legacy_spool_ids),
+                ),
+            )
             .with_for_update()
         )
     slots = list(
@@ -521,12 +545,10 @@ async def clear_material_system_assignments(
 
     await db.flush()
     if spool_ids:
+        # Taken from the slots themselves, so another member's spool goes
+        # back to its own shelf too.
         spools = (
-            await db.execute(
-                select(UserSpool).where(
-                    UserSpool.id.in_(spool_ids), UserSpool.user_id == user.id
-                )
-            )
+            await db.execute(select(UserSpool).where(UserSpool.id.in_(spool_ids)))
         ).scalars()
         for spool in spools:
             await shelf_spool_if_unassigned(db, spool)

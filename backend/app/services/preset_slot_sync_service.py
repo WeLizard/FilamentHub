@@ -81,6 +81,7 @@ from app.services.spool_service import (
     shelf_spool_if_unassigned,
 )
 from app.services.stock_alert_service import refresh_stock_alerts
+from app.services.workshop_scope import printer_scope
 
 logger = logging.getLogger(__name__)
 
@@ -1241,6 +1242,7 @@ async def handle_manual_assignment(
             )
             old_spool = old_spool_result.scalars().first()
 
+    spool_owner_ids, slot_owner_ids = await printer_scope(db, resolved_device)
     new_spool: UserSpool | None = None
     if payload.spool_id is not None:
         new_spool = await require_accessible_spool(
@@ -1248,6 +1250,7 @@ async def handle_manual_assignment(
             user.id,
             payload.spool_id,
             require_usable=True,
+            owner_ids=spool_owner_ids,
         )
     involved_spool_ids = {
         spool_id for spool_id in {old_spool_id, payload.spool_id} if spool_id is not None
@@ -1272,6 +1275,7 @@ async def handle_manual_assignment(
         involved_spool_ids,
         user_id=user.id,
         additional_material_slot_ids=target_material_slot_ids,
+        slot_owner_ids=slot_owner_ids,
     )
 
     now = datetime.now(timezone.utc)

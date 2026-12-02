@@ -49,6 +49,7 @@ from app.services.spool_material_service import set_spool_filament_with_qr_guard
 from app.services.spool_shelf_filters import collection_ids_by_spool, shelf_filters
 from app.services.spool_usage_service import record_spool_usage
 from app.services.stock_alert_service import refresh_stock_alerts
+from app.services.workshop_scope import printer_scope, workshop_peer_ids
 
 
 def _read_projected_location(extra: dict) -> tuple[str, int]:
@@ -97,6 +98,7 @@ async def lock_material_slots_for_spools(
     *,
     user_id: int,
     additional_material_slot_ids: set[int] | None = None,
+    slot_owner_ids: set[int] | None = None,
 ) -> dict[int, MaterialSlot]:
     """Lock one tenant's stable routes involved in a spool move, in ID order.
 
@@ -104,12 +106,16 @@ async def lock_material_slots_for_spools(
     safe after that because every desired-assignment writer follows the same
     spool-first order.  The optional IDs cover the destination route before a
     legacy gate row is claimed.
+
+    The tenant is ``user_id`` alone unless ``slot_owner_ids`` names the
+    workshop members whose shared printers a spool may be coming from.
     """
+    owner_ids = {user_id} | (slot_owner_ids or set())
     material_slot_ids = set(additional_material_slot_ids or ())
     if spool_ids:
         legacy_ids = await db.scalars(
             select(PresetGateState.material_slot_id).where(
-                PresetGateState.user_id == user_id,
+                PresetGateState.user_id.in_(owner_ids),
                 PresetGateState.spool_id.in_(spool_ids),
                 PresetGateState.material_slot_id.is_not(None),
             )
@@ -117,7 +123,7 @@ async def lock_material_slots_for_spools(
         material_slot_ids.update(legacy_ids.all())
         assignment_ids = await db.scalars(
             select(MaterialSlotAssignment.material_slot_id).where(
-                MaterialSlotAssignment.user_id == user_id,
+                MaterialSlotAssignment.user_id.in_(owner_ids),
                 MaterialSlotAssignment.spool_id.in_(spool_ids),
             )
         )
@@ -130,7 +136,7 @@ async def lock_material_slots_for_spools(
                 select(MaterialSlot)
                 .where(
                     MaterialSlot.id.in_(material_slot_ids),
-                    MaterialSlot.user_id == user_id,
+                    MaterialSlot.user_id.in_(owner_ids),
                 )
                 .order_by(MaterialSlot.id)
                 .with_for_update()
@@ -212,11 +218,13 @@ async def assign_spool_to_gate(
     target_material_slot_ids = await material_slot_ids_for_gate(
         db, device_id=device.id, gate_index=gate_index
     )
+    _spool_owner_ids, slot_owner_ids = await printer_scope(db, device)
     await lock_material_slots_for_spools(
         db,
         involved_spool_ids,
         user_id=user_id,
         additional_material_slot_ids=target_material_slot_ids,
+        slot_owner_ids=slot_owner_ids,
     )
 
     await clear_spool_gate_assignments(
@@ -269,11 +277,10 @@ async def assign_spool_to_gate(
     await ensure_material_topology(db, device, gate_indices={gate_index})
 
     if displaced_spool_id is not None and displaced_spool_id != spool.id:
+        # The gate itself named this spool; in a shared printer it may be
+        # another member's.
         displaced_result = await db.execute(
-            select(UserSpool).where(
-                UserSpool.id == displaced_spool_id,
-                UserSpool.user_id == user_id,
-            )
+            select(UserSpool).where(UserSpool.id == displaced_spool_id)
         )
         displaced_spool = displaced_result.scalars().first()
         if displaced_spool is not None:
@@ -315,10 +322,12 @@ async def clear_spool_gate_assignments(
 ) -> int:
     """Clear current slot bindings for a physical spool without committing."""
     await lock_spool_row(db, spool.id)
+    # A shared spool may sit in a printer of another workshop member.
     locked_material_slots = await lock_material_slots_for_spools(
         db,
         {spool.id},
         user_id=spool.user_id,
+        slot_owner_ids=await workshop_peer_ids(db, spool.user_id),
     )
 
     assignment_result = await db.execute(

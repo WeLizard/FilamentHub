@@ -41,9 +41,13 @@ function spoolName(spool: UserSpool, fallback: string): string {
   return parts.filter(Boolean).join(' · ') || fallback;
 }
 
-function SpoolLine({ spool }: { spool: UserSpool }) {
+/** Names of the other members by account, to say whose a spool is. */
+type OwnerNames = Record<number, string>;
+
+function SpoolLine({ spool, owners }: { spool: UserSpool; owners?: OwnerNames }) {
   const { t } = useTranslation();
   const color = spoolColor(spool);
+  const owner = owners?.[spool.user_id];
   return (
     <span className="flex min-w-0 items-center gap-2">
       <span
@@ -57,6 +61,11 @@ function SpoolLine({ spool }: { spool: UserSpool }) {
       <span className="shrink-0 text-xs text-gray-400">
         {t('workshop.grams', { count: Math.round(spool.remaining_weight_g) })}
       </span>
+      {owner && (
+        <span className="max-w-[9rem] shrink-0 truncate rounded-full border border-white/15 px-2 py-0.5 text-xs text-gray-300">
+          {owner}
+        </span>
+      )}
     </span>
   );
 }
@@ -107,6 +116,7 @@ function SectionHeading({ icon, title, count }: { icon: ReactNode; title: string
 
 interface SlotPickerProps {
   printer: WorkshopPrinter;
+  owners: OwnerNames;
   slot: WorkshopSlot;
   onClose: () => void;
   onAssign: (spool: UserSpool | null) => void;
@@ -114,7 +124,7 @@ interface SlotPickerProps {
   error: string | null;
 }
 
-function SlotPicker({ printer, slot, onClose, onAssign, busy, error }: SlotPickerProps) {
+function SlotPicker({ printer, owners, slot, onClose, onAssign, busy, error }: SlotPickerProps) {
   const { t } = useTranslation();
   const choices = useQuery({
     queryKey: ['workshop', 'printer-spools', printer.id],
@@ -127,7 +137,7 @@ function SlotPicker({ printer, slot, onClose, onAssign, busy, error }: SlotPicke
           <div className="min-w-0 flex-1">
             <h3 className="text-lg font-bold text-white">{t('workshop.picker.title')}</h3>
             <p className="mt-0.5 truncate text-xs text-gray-400">
-              {t('workshop.picker.subtitle', { printer: printer.name, owner: printer.owner_name })}
+              {printer.name}
             </p>
           </div>
           <button
@@ -147,11 +157,7 @@ function SlotPicker({ printer, slot, onClose, onAssign, busy, error }: SlotPicke
             </p>
           )}
           {choices.data?.length === 0 && (
-            <p className="py-4 text-sm text-gray-400">
-              {printer.owner_shares_spools
-                ? t('workshop.picker.empty', { owner: printer.owner_name })
-                : t('workshop.picker.notShared', { owner: printer.owner_name })}
-            </p>
+            <p className="py-4 text-sm text-gray-400">{t('workshop.picker.empty')}</p>
           )}
           {choices.data?.map((spool) => (
             <button
@@ -161,7 +167,7 @@ function SlotPicker({ printer, slot, onClose, onAssign, busy, error }: SlotPicke
               onClick={() => onAssign(spool)}
               className="flex w-full items-center rounded-xl border border-white/10 px-3 py-2.5 text-left transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <SpoolLine spool={spool} />
+              <SpoolLine spool={spool} owners={owners} />
             </button>
           ))}
         </div>
@@ -170,9 +176,7 @@ function SlotPicker({ printer, slot, onClose, onAssign, busy, error }: SlotPicke
             {error}
           </p>
         )}
-        <p className="mt-3 text-xs text-gray-500">
-          {t('workshop.picker.ownerOnly', { owner: printer.owner_name })}
-        </p>
+        <p className="mt-3 text-xs text-gray-500">{t('workshop.picker.note')}</p>
         {slot.spool_id !== null && (
           <button
             type="button"
@@ -188,7 +192,7 @@ function SlotPicker({ printer, slot, onClose, onAssign, busy, error }: SlotPicke
   );
 }
 
-function SharedPrinterCard({ printer }: { printer: WorkshopPrinter }) {
+function SharedPrinterCard({ printer, owners }: { printer: WorkshopPrinter; owners: OwnerNames }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [picking, setPicking] = useState<WorkshopSlot | null>(null);
@@ -218,7 +222,9 @@ function SharedPrinterCard({ printer }: { printer: WorkshopPrinter }) {
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold text-white">{printer.name}</p>
           <p className="truncate text-xs text-gray-400">
-            {t('workshop.printers.owner', { owner: printer.owner_name })}
+            {printer.is_mine
+              ? t('workshop.printers.mine')
+              : t('workshop.printers.owner', { owner: printer.owner_name })}
           </p>
         </div>
       </div>
@@ -239,7 +245,7 @@ function SharedPrinterCard({ printer }: { printer: WorkshopPrinter }) {
               </span>
               <span className="min-w-0 flex-1">
                 {slot.spool ? (
-                  <SpoolLine spool={slot.spool} />
+                  <SpoolLine spool={slot.spool} owners={owners} />
                 ) : (
                   <span className="text-sm text-gray-500">{t('workshop.printers.empty')}</span>
                 )}
@@ -261,6 +267,7 @@ function SharedPrinterCard({ printer }: { printer: WorkshopPrinter }) {
       {picking && (
         <SlotPicker
           printer={printer}
+          owners={owners}
           slot={picking}
           busy={assign.isPending}
           error={error}
@@ -389,7 +396,11 @@ export function WorkshopPanel() {
     { value: 'admin', label: t('workshop.roles.admin') },
     { value: 'member', label: t('workshop.roles.member') },
   ];
-  const others = (printers.data ?? []).filter((printer) => !printer.is_mine);
+  const shared = printers.data ?? [];
+  // Whose a spool is matters only when it is not the viewer's own.
+  const owners: OwnerNames = Object.fromEntries(
+    workshop.members.filter((member) => !member.is_me).map((member) => [member.user_id, member.name]),
+  );
   const seats = workshop.members.length + workshop.invites.length;
   const submitInvite = (event: FormEvent) => {
     event.preventDefault();
@@ -555,10 +566,10 @@ export function WorkshopPanel() {
             ))}
           </ul>
         )}
-        {others.length > 0 && (
+        {shared.length > 0 && (
           <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
-            {others.map((printer) => (
-              <SharedPrinterCard key={printer.id} printer={printer} />
+            {shared.map((printer) => (
+              <SharedPrinterCard key={printer.id} printer={printer} owners={owners} />
             ))}
           </div>
         )}

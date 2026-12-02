@@ -13,6 +13,7 @@ from app.services.legal_acceptance_service import (
     CURRENT_PERSONAL_DATA_CONSENT_VERSION,
     CURRENT_TERMS_VERSION,
 )
+from app.services.workshop_scope import held_spool_filter
 
 pytestmark = pytest.mark.asyncio
 
@@ -93,7 +94,7 @@ async def test_a_member_reaches_the_shared_printer_and_nothing_else(
     shared_id, shared_slot = await _printer(client, admin_user, "Shared printer")
     private_id, private_slot = await _printer(client, admin_user, "Private printer")
     owner_spool = await _spool(db_session, admin_user)
-    member_spool = await _spool(db_session, auth_user)
+    outsider_spool = await _spool(db_session, outsider)
 
     assert (await client.post("/api/v1/workshop", headers=_as(admin_user))).status_code == 201
     await _join(client, admin_user, auth_user)
@@ -131,11 +132,11 @@ async def test_a_member_reaches_the_shared_printer_and_nothing_else(
     own = await client.get(f"/api/v1/physical-printers/{shared_id}", headers=_as(admin_user))
     assert own.json()["material_systems"][0]["slots"][0]["assignment"]["spool_id"] == owner_spool
 
-    # A spool from another account does not go into this printer.
+    # A spool from an account outside the workshop does not go into this printer.
     slot = placed.json()["material_systems"][0]["slots"][0]
     foreign = await client.patch(
         f"/api/v1/workshop/printers/{shared_id}/material-slots/{shared_slot}",
-        headers=_as(auth_user), json=_put(slot, member_spool),
+        headers=_as(auth_user), json=_put(slot, outsider_spool),
     )
     assert foreign.status_code == 404
 
@@ -295,3 +296,138 @@ async def test_the_trial_keeps_its_limits_and_always_has_an_administrator(
         f"/api/v1/workshop/members/{me['id']}", headers=_as(admin_user), json={"role": "member"}
     )
     assert demoted.status_code == 409
+
+
+async def _shared_workshop(
+    client: AsyncClient, admin_user: User, auth_user: User, printer_id: int
+) -> None:
+    await client.post("/api/v1/workshop", headers=_as(admin_user))
+    await _join(client, admin_user, auth_user)
+    shared = await client.put(
+        f"/api/v1/workshop/printers/{printer_id}", headers=_as(admin_user), json={"shared": True}
+    )
+    assert shared.status_code == 200
+
+
+async def _held_by(db: AsyncSession, user_id: int) -> set[int]:
+    rows = await db.execute(select(UserSpool.id).where(held_spool_filter(user_id)))
+    return set(rows.scalars().all())
+
+
+async def _state(db: AsyncSession, spool_id: int) -> UserSpoolState:
+    # Column reads go to the database; nothing cached in the session is trusted.
+    return (await db.execute(select(UserSpool.state).where(UserSpool.id == spool_id))).scalar_one()
+
+
+async def test_a_members_spool_goes_into_the_shared_printer_and_stays_the_members(
+    client: AsyncClient, db_session: AsyncSession, admin_user: User, auth_user: User,
+):
+    owner_id, member_id = admin_user.id, auth_user.id
+    printer_id, slot_id = await _printer(client, admin_user, "Shared printer")
+    private_id, private_slot = await _printer(client, admin_user, "Private printer")
+    member_spool = await _spool(db_session, auth_user)
+    await _shared_workshop(client, admin_user, auth_user, printer_id)
+
+    # Both the member and the printer's owner are offered the member's spool.
+    for viewer in (auth_user, admin_user):
+        offered = await client.get(
+            f"/api/v1/workshop/printers/{printer_id}/spools", headers=_as(viewer)
+        )
+        assert member_spool in [item["id"] for item in offered.json()]
+
+    (card,) = (await client.get("/api/v1/workshop/printers", headers=_as(auth_user))).json()
+    slot = card["material_systems"][0]["slots"][0]
+    placed = await client.patch(
+        f"/api/v1/workshop/printers/{printer_id}/material-slots/{slot_id}",
+        headers=_as(auth_user), json={**_put(slot, member_spool), "preset_id": None},
+    )
+    assert placed.status_code == 200, placed.text
+    slot = placed.json()["material_systems"][0]["slots"][0]
+    assert (slot["spool_id"], slot["spool"]["user_id"]) == (member_spool, member_id)
+
+    # The spool is still the member's: in use, and reachable to the printer's
+    # owner only because it sits in that owner's slot.
+    assert await _state(db_session, member_spool) == UserSpoolState.active
+    assert await _held_by(db_session, owner_id) == {member_spool}
+    # The owner is shown what sits in their slot, without the member's price.
+    (held,) = (await client.get("/api/v1/workshop/held-spools", headers=_as(admin_user))).json()
+    assert (held["id"], held["price"], held["comment"]) == (member_spool, None, None)
+    assert (await client.get("/api/v1/workshop/held-spools", headers=_as(auth_user))).json() == []
+    own = await client.get(f"/api/v1/physical-printers/{printer_id}", headers=_as(admin_user))
+    assert own.json()["material_systems"][0]["slots"][0]["assignment"]["spool_id"] == member_spool
+    # The owner's shelf does not list it, and the owner cannot edit it.
+    assert (await client.get("/api/v1/spools", headers=_as(admin_user))).json() == []
+    assert (
+        await client.get(f"/api/v1/spools/{member_spool}", headers=_as(admin_user))
+    ).status_code == 404
+
+    # A printer that is not shared takes only its owner's spools.
+    own_private = await client.get(
+        f"/api/v1/physical-printers/{private_id}", headers=_as(admin_user)
+    )
+    private = own_private.json()["material_systems"][0]["slots"][0]
+    refused = await client.patch(
+        f"/api/v1/physical-printers/{private_id}/material-slots/{private_slot}",
+        headers=_as(admin_user),
+        json={
+            "expected_revision": private["assignment_revision"],
+            "expected_spool_id": None,
+            "spool_id": member_spool,
+        },
+    )
+    assert refused.status_code == 404
+
+    # The owner takes it out of the slot: it is back on the member's shelf.
+    cleared = await client.patch(
+        f"/api/v1/workshop/printers/{printer_id}/material-slots/{slot_id}",
+        headers=_as(admin_user), json={**_put(slot, None), "preset_id": None},
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert await _state(db_session, member_spool) == UserSpoolState.shelf
+    assert await _held_by(db_session, owner_id) == set()
+
+
+@pytest.mark.parametrize("ending", ["shelf closed", "printer unshared", "member removed"])
+async def test_a_members_spool_leaves_the_slot_when_the_sharing_ends(
+    client: AsyncClient, db_session: AsyncSession, admin_user: User, auth_user: User, ending: str,
+):
+    owner_id = admin_user.id
+    printer_id, slot_id = await _printer(client, admin_user, "Shared printer")
+    member_spool = await _spool(db_session, auth_user)
+    await _shared_workshop(client, admin_user, auth_user, printer_id)
+    (card,) = (await client.get("/api/v1/workshop/printers", headers=_as(auth_user))).json()
+    placed = await client.patch(
+        f"/api/v1/workshop/printers/{printer_id}/material-slots/{slot_id}",
+        headers=_as(auth_user),
+        json={**_put(card["material_systems"][0]["slots"][0], member_spool), "preset_id": None},
+    )
+    assert placed.status_code == 200, placed.text
+
+    if ending == "shelf closed":
+        done = await client.patch(
+            "/api/v1/workshop/me", headers=_as(auth_user), json={"share_spools": False}
+        )
+    elif ending == "printer unshared":
+        done = await client.put(
+            f"/api/v1/workshop/printers/{printer_id}",
+            headers=_as(admin_user), json={"shared": False},
+        )
+    else:
+        overview = (await client.get("/api/v1/workshop", headers=_as(admin_user))).json()
+        member = next(item for item in overview["workshop"]["members"] if not item["is_me"])
+        done = await client.delete(
+            f"/api/v1/workshop/members/{member['id']}", headers=_as(admin_user)
+        )
+    assert done.status_code == 200, done.text
+
+    # No account is left holding another's spool.
+    assert await _held_by(db_session, owner_id) == set()
+    assert await _state(db_session, member_spool) == UserSpoolState.shelf
+    own = await client.get(f"/api/v1/physical-printers/{printer_id}", headers=_as(admin_user))
+    assert own.json()["material_systems"][0]["slots"][0]["assignment"] is None
+    if ending == "shelf closed":
+        # A closed shelf offers nothing, its owner's spools included.
+        offered = await client.get(
+            f"/api/v1/workshop/printers/{printer_id}/spools", headers=_as(auth_user)
+        )
+        assert member_spool not in [item["id"] for item in offered.json()]

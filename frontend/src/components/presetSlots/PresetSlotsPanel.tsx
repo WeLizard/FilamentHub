@@ -2,7 +2,14 @@ import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Cpu, Clock, Eraser, KeyRound, Layers, Trash2, Loader2, Wifi, WifiOff, AlertTriangle, Check, ChevronDown, Plus, Settings2 } from 'lucide-react';
-import { devicesAPI, physicalPrintersAPI, presetsAPI, printerProfilesAPI, spoolsAPI } from '../../api/client';
+import {
+  devicesAPI,
+  physicalPrintersAPI,
+  presetsAPI,
+  printerProfilesAPI,
+  spoolsAPI,
+  workshopAPI,
+} from '../../api/client';
 import type {
   GateState,
   MaterialSlot,
@@ -651,7 +658,7 @@ export function PresetSlotsPanel({
   });
 
   const shouldFetchSpools = externalSpools == null;
-  const { data: fetchedSpools = [] } = useQuery({
+  const { data: fetchedSpools = [], isSuccess: ownSpoolsLoaded } = useQuery({
     queryKey: ['spools'],
     queryFn: ({ signal }) => spoolsAPI.list(signal),
     staleTime: 60_000,
@@ -659,6 +666,25 @@ export function PresetSlotsPanel({
   });
 
   const spools = externalSpools ?? fetchedSpools;
+  // A printer shared with a workshop may hold another member's spool. It is
+  // asked for only when a slot names a spool that is not on the person's shelf.
+  const ownSpoolIds = new Set(spools.map((spool) => spool.id));
+  const holdsForeignSpool = physicalPrinters.some((printer) =>
+    printer.material_systems.some((system) =>
+      system.slots.some(
+        (slot) => slot.assignment?.spool_id != null && !ownSpoolIds.has(slot.assignment.spool_id),
+      ),
+    ),
+  );
+  const { data: heldSpools = [] } = useQuery({
+    queryKey: ['workshop', 'held-spools'],
+    queryFn: ({ signal }) => workshopAPI.heldSpools(signal),
+    staleTime: 60_000,
+    // Until the person's own shelf has loaded every slot looks foreign.
+    enabled: holdsForeignSpool && (!shouldFetchSpools || ownSpoolsLoaded),
+  });
+  // Shown in the slots; the choice lists below stay the person's own shelf.
+  const slotSpools = heldSpools.length > 0 ? [...spools, ...heldSpools] : spools;
 
   const { data: ownedProfiles } = useQuery({
     queryKey: ['printer-profiles', 'all-owned', user?.id],
@@ -789,7 +815,7 @@ export function PresetSlotsPanel({
                   printer={printer}
                   system={system}
                   presetsSeedMap={presetsMap}
-                  spools={spools}
+                  spools={slotSpools}
                   spoolCompatBaseUrl={spoolCompatBaseUrl}
                   printerProfileName={printer.printer_profile_ids
                     .map((profileId) => printerProfileNameById.get(profileId))

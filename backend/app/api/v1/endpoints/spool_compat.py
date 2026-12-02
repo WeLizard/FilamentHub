@@ -95,6 +95,7 @@ from app.services.stock_alert_service import (
     refresh_stock_alerts,
 )
 from app.services.tag_scan_relay import claim_broadcast, remember_reader
+from app.services.workshop_scope import held_spool_filter
 
 from . import (
     spool_compat_catalog,
@@ -865,13 +866,21 @@ async def _get_user_spool(
     *,
     for_update: bool = False,
     nowait: bool = False,
+    held: bool = False,
 ) -> UserSpool | None:
+    """The person's own spool; with ``held``, also one sitting in their printer.
+
+    A shared printer may hold another workshop member's spool. The printer
+    has to read it and report what it used, so those two calls pass ``held``;
+    everything else stays with the owner.
+    """
     db.info.pop("spool_compat_projection", None)
+    owned = held_spool_filter(user_id) if held else UserSpool.user_id == user_id
     if for_update:
         try:
             locked_id = await db.scalar(
                 select(UserSpool.id)
-                .where(UserSpool.id == spool_id, UserSpool.user_id == user_id)
+                .where(UserSpool.id == spool_id, owned)
                 .with_for_update(nowait=nowait)
             )
         except DBAPIError as exc:
@@ -888,7 +897,7 @@ async def _get_user_spool(
             joinedload(UserSpool.filament).joinedload(Filament.brand),
             joinedload(UserSpool.filament).selectinload(Filament.presets),
         )
-        .where(UserSpool.id == spool_id, UserSpool.user_id == user_id)
+        .where(UserSpool.id == spool_id, owned)
     )
     query = query.execution_options(populate_existing=True)
     result = await db.execute(query)
@@ -1297,7 +1306,7 @@ async def _get_spool_impl(
     user: User,
     spool_id: int,
 ) -> JSONResponse:
-    spool = await _get_user_spool(db, user.id, spool_id)
+    spool = await _get_user_spool(db, user.id, spool_id, held=True)
     if spool is None:
         return _err(status.HTTP_404_NOT_FOUND, f"No spool with ID {spool_id} found.")
 
@@ -1862,7 +1871,7 @@ async def patch_spool(
         await shelf_spool_if_unassigned(db, spool)
 
     await db.commit()
-    updated = await _get_user_spool(db, user.id, spool.id)
+    updated = await _get_user_spool(db, user.id, spool.id, held=True)
     if updated is None:
         return _err(status.HTTP_500_INTERNAL_SERVER_ERROR, "Failed to update spool.")
     location_map, gate_meta_map = await _build_location_map(db, user.id)
@@ -1884,7 +1893,7 @@ async def _use_spool_impl(
     if user is None:
         return _err(status.HTTP_401_UNAUTHORIZED, "Invalid API key.")
 
-    spool = await _get_user_spool(db, user.id, spool_id, for_update=True)
+    spool = await _get_user_spool(db, user.id, spool_id, for_update=True, held=True)
     if spool is None:
         return _err(status.HTTP_404_NOT_FOUND, f"No spool with ID {spool_id} found.")
 
@@ -1948,7 +1957,7 @@ async def _use_spool_impl(
             reason=replay_reason or "unknown",
         )
         await db.commit()
-        updated = await _get_user_spool(db, user.id, spool.id)
+        updated = await _get_user_spool(db, user.id, spool.id, held=True)
         if updated is None:
             return _err(status.HTTP_500_INTERNAL_SERVER_ERROR, "Failed to use spool.")
         location_map, gate_meta_map = await _build_location_map(db, user.id)
@@ -2050,7 +2059,7 @@ async def _use_spool_impl(
         await announce_spool_out_by_estimate(db, spool)
 
     await db.commit()
-    updated = await _get_user_spool(db, user.id, spool.id)
+    updated = await _get_user_spool(db, user.id, spool.id, held=True)
     if updated is None:
         return _err(status.HTTP_500_INTERNAL_SERVER_ERROR, "Failed to use spool.")
     location_map, gate_meta_map = await _build_location_map(db, user.id)
@@ -2171,7 +2180,7 @@ async def measure_spool(
         clear_spool_location_projection(spool)
 
     await db.commit()
-    updated = await _get_user_spool(db, user.id, spool.id)
+    updated = await _get_user_spool(db, user.id, spool.id, held=True)
     if updated is None:
         return _err(status.HTTP_500_INTERNAL_SERVER_ERROR, "Failed to update spool measurement.")
     location_map, gate_meta_map = await _build_location_map(db, user.id)

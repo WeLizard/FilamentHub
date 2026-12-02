@@ -4,13 +4,18 @@ Ownership never moves. A printer, its keys and addresses, a spool and a preset
 stay with the account that added them; membership opens only what the owner
 shared. Every read and write on someone else's printer goes through
 ``shared_printer_owner``: there is no other way in.
+
+A shared printer takes the spools of every member who opened their shelf
+(``workshop_scope.printer_scope``). When that stops being true for a spool —
+its owner leaves or closes the shelf, or the printer stops being shared — the
+spool is taken out of the slot here, so no account is left holding another's.
 """
 
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -28,7 +33,9 @@ from app.core.errors import (
     ERR_WORKSHOP_TRIAL_UNAVAILABLE,
     raise_error,
 )
+from app.models.material_slot_assignment import MaterialSlotAssignment
 from app.models.material_system import MaterialSlot, MaterialSystem
+from app.models.preset_gate_state import PresetGateState
 from app.models.user import User, UserRole
 from app.models.user_printer_device import UserPrinterDevice
 from app.models.user_spool import UserSpool
@@ -56,8 +63,9 @@ from app.schemas.workshop import (
     WorkshopShelfResponse,
     WorkshopSlotResponse,
 )
-from app.services.spool_service import build_spool_responses
+from app.services.spool_service import build_spool_responses, release_spool_location
 from app.services.spool_shelf_filters import AVAILABLE_STATES
+from app.services.workshop_scope import held_spool_filter, printer_scope
 
 INVITE_LIFETIME = timedelta(days=7)
 # A member's shelf as the others see it carries at most this many spools.
@@ -161,6 +169,52 @@ def _record(
             physical_printer_id=physical_printer_id,
         )
     )
+
+
+async def _release_foreign_spools(
+    db: AsyncSession,
+    *,
+    involving_user_id: int | None = None,
+    of_spool_owner_id: int | None = None,
+    in_printer_id: int | None = None,
+) -> None:
+    """Take spools out of slots that belong to another account.
+
+    ``involving_user_id``: the person is on either side, as the spool's owner
+    or the slot's. ``of_spool_owner_id``: only that person's spools, wherever
+    they sit. ``in_printer_id``: only that printer's slots. Each spool goes
+    back to its owner's shelf; nothing else about it changes.
+    """
+
+    def narrowed(holder_user_id, printer_column):
+        conditions = [holder_user_id != UserSpool.user_id]
+        if involving_user_id is not None:
+            conditions.append(
+                or_(holder_user_id == involving_user_id, UserSpool.user_id == involving_user_id)
+            )
+        if of_spool_owner_id is not None:
+            conditions.append(UserSpool.user_id == of_spool_owner_id)
+        if in_printer_id is not None:
+            conditions.append(printer_column == in_printer_id)
+        return and_(*conditions)
+
+    assigned = await db.execute(
+        select(UserSpool)
+        .join(MaterialSlotAssignment, MaterialSlotAssignment.spool_id == UserSpool.id)
+        .join(MaterialSlot, MaterialSlot.id == MaterialSlotAssignment.material_slot_id)
+        .join(MaterialSystem, MaterialSystem.id == MaterialSlot.material_system_id)
+        .where(narrowed(MaterialSlotAssignment.user_id, MaterialSystem.physical_printer_id))
+    )
+    legacy = await db.execute(
+        select(UserSpool)
+        .join(PresetGateState, PresetGateState.spool_id == UserSpool.id)
+        .where(narrowed(PresetGateState.user_id, PresetGateState.device_id))
+    )
+    spools = {spool.id: spool for spool in [*assigned.scalars(), *legacy.scalars()]}
+    for spool_id in sorted(spools):
+        await release_spool_location(db, spools[spool_id])
+    if spools:
+        await db.flush()
 
 
 # --------------------------------------------------------------------------- #
@@ -403,6 +457,9 @@ async def remove_member(db: AsyncSession, user: User, member_id: int) -> None:
         and not await _other_admins(db, workshop_id, target.id)
     ):
         raise_error(409, ERR_WORKSHOP_LAST_ADMIN)
+    # Spools sitting in another account's slots go back to their shelves, in
+    # both directions, before the printers stop being shared.
+    await _release_foreign_spools(db, involving_user_id=target.user_id)
     # The printers of the one who goes stop being shared; nothing is deleted.
     await db.execute(
         update(UserPrinterDevice)
@@ -428,6 +485,9 @@ async def remove_member(db: AsyncSession, user: User, member_id: int) -> None:
 async def set_share_spools(db: AsyncSession, user: User, share: bool) -> None:
     member = await _require_membership(db, user)
     if member.share_spools != share:
+        if not share:
+            # A closed shelf takes its spools back out of the others' printers.
+            await _release_foreign_spools(db, of_spool_owner_id=user.id)
         member.share_spools = share
         _record(
             db, member.workshop_id, "shelf_shared" if share else "shelf_hidden", user,
@@ -465,6 +525,8 @@ async def set_printer_shared(db: AsyncSession, user: User, printer_id: int, shar
             return
         if not mine and member.role != WORKSHOP_ROLE_ADMIN:
             raise_error(403, ERR_WORKSHOP_ADMIN_REQUIRED)
+        # The other members' spools leave with the sharing.
+        await _release_foreign_spools(db, in_printer_id=printer.id)
         printer.workshop_id = None
         action = "printer_unshared"
     _record(
@@ -634,13 +696,45 @@ async def _available_spools(
 async def printer_spool_choices(
     db: AsyncSession, user: User, printer_id: int
 ) -> list[SpoolResponse]:
-    """The spools that may go into a shared printer: its owner's, if the owner shares them."""
-    owner, shares = await shared_printer_owner(db, user, printer_id)
-    if not shares:
-        return []
-    spools, _truncated = await _available_spools(db, owner.id, SHELF_SPOOLS_PER_MEMBER)
-    usable = [item for item in spools if item.remaining_weight_g > 0]
-    return usable if owner.id == user.id else [_scrubbed(item) for item in usable]
+    """The spools that may go into a shared printer.
+
+    Its owner's and those of every member who opened their shelf; a member
+    who closed theirs offers none, their own included. The person's own come
+    first and in full, the others' without prices and notes.
+    """
+    owner, _shares = await shared_printer_owner(db, user, printer_id)
+    printer = await db.get(UserPrinterDevice, printer_id)
+    spool_owner_ids, _slot_owner_ids = await printer_scope(db, printer)
+    if owner.id != user.id:
+        # The printer's owner always may use their own spools in it; whether
+        # the members may is the owner's shelf switch.
+        owner_member = await get_membership(db, owner.id)
+        if owner_member is None or not owner_member.share_spools:
+            spool_owner_ids.discard(owner.id)
+    choices: list[SpoolResponse] = []
+    for owner_id in sorted(spool_owner_ids, key=lambda item: (item != user.id, item)):
+        spools, _truncated = await _available_spools(db, owner_id, SHELF_SPOOLS_PER_MEMBER)
+        usable = [item for item in spools if item.remaining_weight_g > 0]
+        choices.extend(usable if owner_id == user.id else [_scrubbed(item) for item in usable])
+    return choices
+
+
+async def held_spools(db: AsyncSession, user: User) -> list[SpoolResponse]:
+    """Other members' spools that sit in the person's own printers right now.
+
+    The printer's owner sees what is in their slots, without the prices and
+    notes of the spool's owner.
+    """
+    rows = await db.execute(
+        select(UserSpool)
+        .where(held_spool_filter(user.id), UserSpool.user_id != user.id)
+        .order_by(UserSpool.id)
+    )
+    return [_scrubbed(item) for item in await build_spool_responses(db, list(rows.scalars()))]
+
+
+async def spool_owner_id(db: AsyncSession, spool_id: int) -> int | None:
+    return await db.scalar(select(UserSpool.user_id).where(UserSpool.id == spool_id))
 
 
 async def shared_shelf(db: AsyncSession, user: User) -> WorkshopShelfResponse:
