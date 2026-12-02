@@ -9431,6 +9431,50 @@
     "error": "Не удалось добавить принтер"
   },
   "myPrinters": {
+    "cards": {
+      "breadcrumbProfile": "Профиль",
+      "breadcrumbPrinters": "Принтеры",
+      "addedTitle": "Принтеры добавлены",
+      "addedHint": "Подключение, подача, профили и учёт доступны в настройках каждого устройства.",
+      "hideNotice": "Скрыть уведомление",
+      "search": "Найти принтер",
+      "filterAll": "Все",
+      "filterNeedsSetup": "Требуют настройки",
+      "checkOrcaProfiles": "Проверить профили Orca",
+      "notFoundTitle": "Принтеры не найдены",
+      "notFoundHint": "Измените запрос или откройте все устройства.",
+      "noConnection": "Без подключения",
+      "physicalPrinter": "Физический принтер",
+      "feed": {
+        "unknown": "Нужно уточнить",
+        "single": "1 катушка",
+        "external": "внешняя",
+        "bypass": "обход",
+        "slots_one": "{{count}} слот",
+        "slots_few": "{{count}} слота",
+        "slots_many": "{{count}} слотов",
+        "tools_one": "{{count}} экструдер",
+        "tools_few": "{{count}} экструдера",
+        "tools_many": "{{count}} экструдеров",
+        "channels_one": "{{count}} канал",
+        "channels_few": "{{count}} канала",
+        "channels_many": "{{count}} каналов"
+      },
+      "badge": {
+        "connected": "На связи",
+        "needsConnection": "Требует подключения",
+        "personal": "Личный"
+      },
+      "row": {
+        "connection": "Подключение",
+        "feed": "Подача",
+        "profiles": "Профили и сопла",
+        "spools": "Катушки"
+      },
+      "spoolsAssigned": "{{assigned}} из {{total}} назначено",
+      "configure": "Настроить",
+      "feedAndSpools": "Подача и катушки"
+    },
     "fleet": {
       "listLabel": "Парк принтеров",
       "view": {

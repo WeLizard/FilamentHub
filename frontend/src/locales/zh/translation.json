@@ -9201,6 +9201,44 @@
     "error": "无法添加打印机"
   },
   "myPrinters": {
+    "cards": {
+      "breadcrumbProfile": "个人资料",
+      "breadcrumbPrinters": "打印机",
+      "addedTitle": "打印机已添加",
+      "addedHint": "连接、供料、配置和用量记录都在每台设备的设置中。",
+      "hideNotice": "隐藏通知",
+      "search": "查找打印机",
+      "filterAll": "全部",
+      "filterNeedsSetup": "需要设置",
+      "checkOrcaProfiles": "检查 Orca 配置",
+      "notFoundTitle": "未找到打印机",
+      "notFoundHint": "请修改搜索条件或显示全部设备。",
+      "noConnection": "未连接",
+      "physicalPrinter": "实体打印机",
+      "feed": {
+        "unknown": "需要确认",
+        "single": "1 个料盘",
+        "external": "外置",
+        "bypass": "旁路",
+        "slots_other": "{{count}} 个槽位",
+        "tools_other": "{{count}} 个挤出机",
+        "channels_other": "{{count}} 个通道"
+      },
+      "badge": {
+        "connected": "已连接",
+        "needsConnection": "需要连接",
+        "personal": "个人"
+      },
+      "row": {
+        "connection": "连接",
+        "feed": "供料",
+        "profiles": "配置与喷嘴",
+        "spools": "料盘"
+      },
+      "spoolsAssigned": "已分配 {{assigned}} / {{total}}",
+      "configure": "设置",
+      "feedAndSpools": "供料与料盘"
+    },
     "fleet": {
       "listLabel": "打印机机群",
       "view": {

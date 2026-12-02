@@ -9226,6 +9226,47 @@
     "error": "Could not add the printer"
   },
   "myPrinters": {
+    "cards": {
+      "breadcrumbProfile": "Profile",
+      "breadcrumbPrinters": "Printers",
+      "addedTitle": "Printers added",
+      "addedHint": "Connection, feed, profiles and usage tracking are in each device's settings.",
+      "hideNotice": "Hide the notice",
+      "search": "Find a printer",
+      "filterAll": "All",
+      "filterNeedsSetup": "Need setup",
+      "checkOrcaProfiles": "Check Orca profiles",
+      "notFoundTitle": "No printers found",
+      "notFoundHint": "Change the search or show all devices.",
+      "noConnection": "No connection",
+      "physicalPrinter": "Physical printer",
+      "feed": {
+        "unknown": "Needs clarifying",
+        "single": "1 spool",
+        "external": "external",
+        "bypass": "bypass",
+        "slots_one": "{{count}} slot",
+        "slots_other": "{{count}} slots",
+        "tools_one": "{{count}} extruder",
+        "tools_other": "{{count}} extruders",
+        "channels_one": "{{count}} channel",
+        "channels_other": "{{count}} channels"
+      },
+      "badge": {
+        "connected": "Connected",
+        "needsConnection": "Needs a connection",
+        "personal": "Personal"
+      },
+      "row": {
+        "connection": "Connection",
+        "feed": "Feed",
+        "profiles": "Profiles and nozzles",
+        "spools": "Spools"
+      },
+      "spoolsAssigned": "{{assigned}} of {{total}} assigned",
+      "configure": "Set up",
+      "feedAndSpools": "Feed and spools"
+    },
     "fleet": {
       "listLabel": "Printer fleet",
       "view": {
