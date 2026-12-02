@@ -361,8 +361,10 @@ def test_a_sync_does_not_ask_again_about_an_address_orcaslicer_just_refused(
             raise PermissionError("Printer network access denied")
         return _Answer()
 
+    logged = []
     monkeypatch.setattr(plugin, "_urlopen_authorized", urlopen)
     monkeypatch.setattr(plugin, "_HOST_PERMISSION_QUIET", {})
+    monkeypatch.setattr(plugin, "fh_log", logged.append)
 
     # Every sync reads the identity of every Klipper printer OrcaSlicer knows.
     assert plugin._observe_moonraker_identity(connection) is None
@@ -370,6 +372,16 @@ def test_a_sync_does_not_ask_again_about_an_address_orcaslicer_just_refused(
     assert plugin._observe_moonraker_identity({"print_host": "VORON.local", "api_key": ""}) is None
     # One question for the person, not one per sync.
     assert len(asked) == 1
+
+    # The same sync goes on to read Happy Hare and the usage link from that
+    # printer; those reads leave the refused address alone as well.
+    with plugin.unattended_printer_reads():
+        assert plugin._moonraker_json(connection, "/printer/objects/list")[2] == "host_permission"
+        assert plugin._moonraker_json(connection, "/server/config")[2] == "host_permission"
+    assert len(asked) == 1
+    # The log says once that the address is waiting, without naming it.
+    waiting = [line for line in logged if "waiting for OrcaSlicer's answer" in line]
+    assert waiting == ["host_permission: a printer address is waiting for OrcaSlicer's answer"]
 
     # The person presses the check in the wizard: that asks at once.
     assert plugin._moonraker_json(connection, "/printer/objects/list")[2] == "host_permission"

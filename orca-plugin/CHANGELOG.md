@@ -10,6 +10,8 @@ Newest first. The numbered entry matching the plugin version is used for release
 - Bambu setup tells OrcaSlicer's refusal apart from a wrong access code and says which one happened.
 - Using one printer's card no longer makes the plugin ask OrcaSlicer about your other printers again, and a renewed sign-in no longer does either.
 - A sync no longer asks OrcaSlicer again about a Klipper printer it has just refused or not answered about yet; checking the printer yourself still asks at once.
+- The same holds for the Happy Hare and usage-link reads a sync makes right after: a refused Klipper address is left alone for 15 minutes instead of being asked about again on every sync.
+- The plugin log says when a printer address or the printer search is waiting for OrcaSlicer's answer, and when a background reader stops reading a printer for that reason. The address itself is not written.
 - The printer search stops at the first socket OrcaSlicer refuses instead of trying a dozen more, and is not repeated on its own for 15 minutes; pressing Search asks again.
 - One printer, one card: a machine that OrcaSlicer knows under several connection types (an Elegoo Centauri Carbon as ElegooLink, Moonraker and OctoPrint profiles) is reported as one device instead of becoming several printers. The address itself still stays on your computer. Requires the matching website update.
 - The package keeps its translations and printer adapters in separate files next to the main module, so Orca Cloud's automatic review can read the plugin's code.

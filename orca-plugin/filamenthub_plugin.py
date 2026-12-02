@@ -6226,10 +6226,36 @@ def _host_permission_quiet(host):
 def _note_host_permission(host, refused):
     """Remember that OrcaSlicer refused this address, or that it answered since."""
     with _HOST_PERMISSION_QUIET_LOCK:
+        newly_refused = refused and time.monotonic() >= _HOST_PERMISSION_QUIET.get(host, 0.0)
         if refused:
             _HOST_PERMISSION_QUIET[host] = time.monotonic() + HOST_PERMISSION_QUIET_SECONDS
         else:
             _HOST_PERMISSION_QUIET.pop(host, None)
+    if newly_refused:
+        # The address itself stays out of the log: logs travel with problem reports.
+        fh_log(
+            "host_permission: %s is waiting for OrcaSlicer's answer"
+            % ("the printer search" if host == _LAN_SEARCH_QUIET_KEY else "a printer address")
+        )
+
+
+_UNATTENDED_READS = threading.local()
+
+
+@contextmanager
+def unattended_printer_reads():
+    """Mark every printer read inside as work no person is waiting for.
+
+    A sync reads several things from one Klipper printer. Each of them would
+    put its own question in front of the person about an address OrcaSlicer
+    has just refused, so inside this block a refused address is left alone.
+    """
+    previous = getattr(_UNATTENDED_READS, "active", False)
+    _UNATTENDED_READS.active = True
+    try:
+        yield
+    finally:
+        _UNATTENDED_READS.active = previous
 
 
 def _moonraker_json(
@@ -6241,6 +6267,7 @@ def _moonraker_json(
     still awaiting permission, while the address was refused a moment ago.
     """
     host_key = str(connection.get("print_host") or "").strip().lower()
+    unattended = unattended or getattr(_UNATTENDED_READS, "active", False)
     if unattended and _host_permission_quiet(host_key):
         return 0, {}, HOST_PERMISSION_PENDING
     base_url = _moonraker_base_url(connection.get("print_host"))
@@ -6823,6 +6850,11 @@ def sync_happy_hare_topologies(token, local_connections):
     inventory, inventory_error = _happy_hare_server_inventory(token)
     if inventory_error or inventory is None:
         return 0, len(local_connections)
+    with unattended_printer_reads():
+        return _sync_happy_hare_topologies(token, local_connections, inventory)
+
+
+def _sync_happy_hare_topologies(token, local_connections, inventory):
     try:
         link_moonraker_usage(token, inventory, local_connections)
     except PluginLifecycleStopped:
@@ -13311,6 +13343,7 @@ class _UsageWatchRuntime(_BoundedDaemonRuntime):
     def _block(self, key, now):
         with self._lock:
             self._blocked_until[key] = now + USAGE_WATCH_PERMISSION_BACKOFF_SECONDS
+        self._log("read", "permission")
 
     def _open_books(self, path, observed_at):
         """A private copy of one link's books, or None when they cannot be read."""
