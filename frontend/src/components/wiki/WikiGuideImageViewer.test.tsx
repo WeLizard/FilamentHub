@@ -64,7 +64,7 @@ describe('WikiGuideImageViewer', () => {
         return 1;
       });
     render(<WikiGuideImageViewer image={image} onClose={vi.fn()} />);
-    const scrollArea = screen.getByTestId('wiki-image-scroll-area');
+    const scrollArea = screen.getByTestId('zoomable-image-scroll-area');
 
     fireEvent.wheel(scrollArea, { deltaY: -100, clientX: 200, clientY: 150 });
     expect(screen.getByText(/100%/)).toBeInTheDocument();
@@ -118,7 +118,7 @@ describe('WikiGuideImageViewer', () => {
         return 1;
       });
     render(<WikiGuideImageViewer image={image} onClose={vi.fn()} />);
-    const scrollArea = screen.getByTestId('wiki-image-scroll-area');
+    const scrollArea = screen.getByTestId('zoomable-image-scroll-area');
 
     fireEvent.pointerDown(scrollArea, {
       button: 0,
@@ -149,7 +149,7 @@ describe('WikiGuideImageViewer', () => {
     const onClose = vi.fn();
     render(<WikiGuideImageViewer image={image} onClose={onClose} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'wikiGuide.closeImage' }));
+    fireEvent.click(screen.getByRole('button', { name: 'imageViewer.close' }));
     expect(onClose).toHaveBeenCalledTimes(1);
 
     const overlayContent = screen.getByRole('dialog').parentElement;

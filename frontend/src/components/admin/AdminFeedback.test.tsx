@@ -110,8 +110,8 @@ describe('AdminFeedback emoji picker', () => {
     fireEvent.change(textarea, { target: { value: 'Hello world' } });
     textarea.setSelectionRange(6, 11);
 
-    fireEvent.click(screen.getByRole('button', { name: 'adminFeedback.addEmoji' }));
-    fireEvent.click(screen.getByRole('button', { name: 'adminFeedback.insertEmoji:👍' }));
+    fireEvent.click(screen.getByRole('button', { name: 'emojiPicker.add' }));
+    fireEvent.click(screen.getByRole('button', { name: 'emojiPicker.insert:👍' }));
 
     expect(textarea).toHaveValue('Hello 👍');
   });
@@ -170,7 +170,7 @@ describe('AdminFeedback emoji picker', () => {
     const note = new File(['text'], 'notes.txt', { type: 'text/plain' });
     fireEvent.paste(textarea, { clipboardData: { files: [image, note] } });
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('adminFeedback.imageRejected');
+    expect(await screen.findByRole('alert')).toHaveTextContent('feedback.imageRejected');
     expect(screen.getByRole('button', { name: /adminFeedback.attachImages/ })).toHaveTextContent('1/4');
   });
 

@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ProtectedImageError, useProtectedImage } from './ProtectedImage';
 import type { FeedbackAttachment } from '../types/api';
-import { ModalOverlay } from './ModalOverlay';
+import { ZoomableImageDialog } from './ZoomableImageDialog';
 
 function FeedbackImageThumb({
   attachment,
@@ -11,10 +11,8 @@ function FeedbackImageThumb({
 }) {
   const { t } = useTranslation();
   const image = useProtectedImage(attachment.url);
-  const [opened, setOpened] = useState(false);
-  useEffect(() => {
-    if (image.status !== 'ready') setOpened(false);
-  }, [image.status, image.objectUrl]);
+  // Remembering which picture was opened closes the viewer when it reloads.
+  const [openedUrl, setOpenedUrl] = useState<string | null>(null);
   if (image.status === 'error') return <ProtectedImageError onRetry={image.retry} />;
   const objectUrl = image.objectUrl;
 
@@ -22,10 +20,10 @@ function FeedbackImageThumb({
     <>
       <button
         type="button"
-        onClick={() => setOpened(true)}
+        onClick={() => setOpenedUrl(image.objectUrl ?? null)}
         disabled={image.status !== 'ready'}
         aria-label={t('feedbackImages.open')}
-        className="block overflow-hidden rounded-lg border border-white/10 bg-black/20 transition hover:border-white/30 focus:outline-none focus:ring-2 focus:ring-purple-500"
+        className="block cursor-zoom-in overflow-hidden rounded-lg border border-white/10 bg-black/20 transition hover:border-white/30 focus:outline-none focus:ring-2 focus:ring-purple-500"
         style={{ aspectRatio: `${attachment.width} / ${attachment.height}` }}
       >
         {objectUrl ? (
@@ -34,12 +32,22 @@ function FeedbackImageThumb({
           <span className="block h-24 w-32 animate-pulse bg-white/5" />
         )}
       </button>
-      {opened && image.status === 'ready' && objectUrl && (
-        <ModalOverlay onClose={() => setOpened(false)} className="!bg-black/80">
-          <button type="button" onClick={() => setOpened(false)} aria-label={t('feedbackImages.close')} className="max-h-[85vh] max-w-[92vw] cursor-zoom-out">
-            <img src={objectUrl} alt="" className="max-h-[85vh] max-w-[92vw] rounded-lg object-contain shadow-2xl" />
-          </button>
-        </ModalOverlay>
+      {image.status === 'ready' && objectUrl && openedUrl === objectUrl && (
+        <ZoomableImageDialog
+          label={t('feedbackImages.viewer')}
+          title={t('feedbackImages.viewer')}
+          // Fit the whole screenshot at 100 % and never stretch a small one.
+          baseWidth={`min(100%, ${attachment.width}px, (96vh - 7rem) * ${(attachment.width / attachment.height).toFixed(4)})`}
+          onClose={() => setOpenedUrl(null)}
+        >
+          <img
+            src={objectUrl}
+            alt=""
+            draggable={false}
+            onDragStart={(event) => event.preventDefault()}
+            className="block h-auto w-full select-none rounded-lg"
+          />
+        </ZoomableImageDialog>
       )}
     </>
   );

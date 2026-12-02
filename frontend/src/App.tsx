@@ -6,6 +6,7 @@ import { Layout } from './components/Layout';
 import { CatalogPage } from './pages/CatalogPage';
 import { ToastContainer, toast } from './components/Toast';
 import { useCurrencyCatalogue } from './hooks/useCurrencyCatalogue';
+import { usePreventFileDropNavigation } from './hooks/usePreventFileDropNavigation';
 import { useTokenRefresh } from './hooks/useTokenRefresh';
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import {
@@ -86,6 +87,7 @@ function withEmbedToolbar(node: ReactNode) {
 
 function AppContent() {
   useCurrencyCatalogue();
+  usePreventFileDropNavigation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { t } = useTranslation();

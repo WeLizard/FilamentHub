@@ -58,7 +58,8 @@ describe('feedback thread image reply', () => {
     const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
     const image = new File(['png'], 'setup.png', { type: 'image/png' });
     fireEvent.change(input, { target: { files: [image] } });
-    fireEvent.click(await screen.findByRole('button', { name: /feedbackThread.send$/ }));
+    await screen.findByRole('img', { name: 'setup.png' });
+    fireEvent.click(screen.getByRole('button', { name: /feedbackThread.send$/ }));
 
     await waitFor(() => expect(mocks.replyWithImages).toHaveBeenCalledWith(17, {
       message: '',

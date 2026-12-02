@@ -16,7 +16,13 @@ import type { AxiosError } from 'axios';
 
 import { feedbackAPI } from '../api/client';
 import { FeedbackImages } from './FeedbackImages';
-import { FeedbackImagePicker } from './FeedbackImagePicker';
+import { EmojiPicker } from './EmojiPicker';
+import {
+  FeedbackImageButton,
+  FeedbackImageDropZone,
+  FeedbackImageList,
+  useFeedbackImages,
+} from './FeedbackImagePicker';
 import { toast } from './Toast';
 import type { FeedbackStatus } from '../types/api';
 import { createIdempotencyKey } from '../utils/idempotencyKey';
@@ -60,6 +66,7 @@ export function FeedbackThreadView({
   });
   const [idempotencyKey, setIdempotencyKey] = useState(createIdempotencyKey);
   const messagesRef = useRef<HTMLDivElement>(null);
+  const replyRef = useRef<HTMLTextAreaElement>(null);
   const inDialog = compact || Boolean(onClose);
   const dialogSize = compact ? 'min-h-0 flex-1' : 'max-h-[85dvh]';
 
@@ -107,6 +114,7 @@ export function FeedbackThreadView({
 
   const canSend = Boolean(message.trim() || images.length || pluginLog)
     && !replyMutation.isPending && !logCapture.isPending;
+  const imageIntake = useFeedbackImages(images, setImages, replyMutation.isPending);
 
   const latestMessageId = feedbackQuery.data?.messages.at(-1)?.id;
   useEffect(() => {
@@ -255,93 +263,104 @@ export function FeedbackThreadView({
             </div>
           </div>
         ) : (
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (canSend) {
-                replyMutation.mutate();
-              }
-            }}
-            className={compact ? "flex min-h-0 flex-col gap-2" : "space-y-3"}
-          >
-            <div className={compact ? "min-h-0 space-y-2 overflow-y-auto" : "space-y-3"}>
-              <label htmlFor={`feedback-thread-reply-${feedbackId}`} className="text-sm font-medium text-white">
-                {t('feedbackThread.replyLabel')}
-              </label>
-              <textarea
-                id={`feedback-thread-reply-${feedbackId}`}
-                value={message}
-                onChange={(event) => setMessage(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && canSend) {
-                    event.preventDefault();
-                    replyMutation.mutate();
-                  }
-                }}
-                rows={compact ? 2 : inDialog ? 3 : 4}
-                maxLength={10_000}
-                placeholder={t('feedbackThread.replyPlaceholder')}
-                disabled={replyMutation.isPending}
-                className="w-full resize-y rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:border-purple-300/40 focus:outline-none focus:ring-2 focus:ring-purple-400/25 disabled:opacity-60"
-              />
-              <FeedbackImagePicker files={images} onChange={setImages} disabled={replyMutation.isPending} compact={compact} />
-              {attachPluginLog && (
-                <div className="space-y-2 text-xs text-slate-400">
-                  <div className="flex flex-wrap items-center gap-3">
-                    {pluginLog ? (
-                      <>
-                        <span>{t('feedback.pluginLog.attached', {
-                          size: Math.max(1, Math.round(new Blob([pluginLog]).size / 1024)),
-                        })}</span>
-                        <button type="button" aria-expanded={logExpanded}
-                          onClick={() => setLogExpanded((expanded) => !expanded)}
-                          className="text-purple-200 hover:text-white">
-                          {t(logExpanded ? 'feedback.pluginLog.hide' : 'feedback.pluginLog.show')}
+          <FeedbackImageDropZone intake={imageIntake} className={compact ? 'flex min-h-0 flex-col' : ''}>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (canSend) {
+                  replyMutation.mutate();
+                }
+              }}
+              className={compact ? "flex min-h-0 flex-col gap-2" : "space-y-3"}
+            >
+              <div className={compact ? "min-h-0 space-y-2 overflow-y-auto" : "space-y-3"}>
+                <label htmlFor={`feedback-thread-reply-${feedbackId}`} className="text-sm font-medium text-white">
+                  {t('feedbackThread.replyLabel')}
+                </label>
+                <textarea
+                  ref={replyRef}
+                  id={`feedback-thread-reply-${feedbackId}`}
+                  value={message}
+                  onChange={(event) => setMessage(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && canSend) {
+                      event.preventDefault();
+                      replyMutation.mutate();
+                    }
+                  }}
+                  rows={compact ? 2 : inDialog ? 3 : 4}
+                  maxLength={10_000}
+                  placeholder={t('feedbackThread.replyPlaceholder')}
+                  disabled={replyMutation.isPending}
+                  className="w-full resize-y rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:border-purple-300/40 focus:outline-none focus:ring-2 focus:ring-purple-400/25 disabled:opacity-60"
+                />
+                <FeedbackImageList files={images} intake={imageIntake} />
+                {attachPluginLog && (
+                  <div className="space-y-2 text-xs text-slate-400">
+                    <div className="flex flex-wrap items-center gap-3">
+                      {pluginLog ? (
+                        <>
+                          <span>{t('feedback.pluginLog.attached', {
+                            size: Math.max(1, Math.round(new Blob([pluginLog]).size / 1024)),
+                          })}</span>
+                          <button type="button" aria-expanded={logExpanded}
+                            onClick={() => setLogExpanded((expanded) => !expanded)}
+                            className="text-purple-200 hover:text-white">
+                            {t(logExpanded ? 'feedback.pluginLog.hide' : 'feedback.pluginLog.show')}
+                          </button>
+                          <button type="button" disabled={replyMutation.isPending}
+                            onClick={() => { setPluginLog(null); setLogExpanded(false); }}
+                            className="text-slate-300 hover:text-white disabled:opacity-50">
+                            {t('feedback.pluginLog.remove')}
+                          </button>
+                        </>
+                      ) : (
+                        <button type="button"
+                          disabled={logCapture.isPending || replyMutation.isPending}
+                          onClick={() => logCapture.mutate()}
+                          className="inline-flex min-h-10 items-center rounded-lg border border-white/15 px-3 py-2 text-sm text-slate-200 hover:bg-white/10 disabled:opacity-50">
+                          {t(logCapture.isPending ? 'feedback.pluginLog.loading' : 'feedbackThread.attachPluginLog')}
                         </button>
-                        <button type="button" disabled={replyMutation.isPending}
-                          onClick={() => { setPluginLog(null); setLogExpanded(false); }}
-                          className="text-slate-300 hover:text-white disabled:opacity-50">
-                          {t('feedback.pluginLog.remove')}
-                        </button>
-                      </>
-                    ) : (
-                      <button type="button"
-                        disabled={logCapture.isPending || replyMutation.isPending}
-                        onClick={() => logCapture.mutate()}
-                        className="inline-flex min-h-10 items-center rounded-lg border border-white/15 px-3 py-2 text-sm text-slate-200 hover:bg-white/10 disabled:opacity-50">
-                        {t(logCapture.isPending ? 'feedback.pluginLog.loading' : 'feedbackThread.attachPluginLog')}
-                      </button>
+                      )}
+                    </div>
+                    {pluginLog && <p>{t('feedback.pluginLog.privacy')}</p>}
+                    {pluginLog && logExpanded && (
+                      <pre className="max-h-36 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-black/30 p-2">
+                        {pluginLog}
+                      </pre>
                     )}
                   </div>
-                  {pluginLog && <p>{t('feedback.pluginLog.privacy')}</p>}
-                  {pluginLog && logExpanded && (
-                    <pre className="max-h-36 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-black/30 p-2">
-                      {pluginLog}
-                    </pre>
-                  )}
-                </div>
-              )}
-            </div>
-            <div className="flex shrink-0 items-center justify-between gap-4">
-              <span className="text-xs text-slate-500">
-                {t('feedbackThread.characters', { count: message.length })}
-              </span>
-              <button
-                type="submit"
-                disabled={!canSend}
-                className="inline-flex items-center gap-2 rounded-xl bg-purple-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-purple-950/30 transition-colors hover:bg-purple-500 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {replyMutation.isPending ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Send className="h-4 w-4" />
                 )}
-                {replyMutation.isPending
-                  ? t('feedbackThread.sending')
-                  : t('feedbackThread.send')}
-              </button>
-            </div>
-          </form>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <FeedbackImageButton files={images} intake={imageIntake} compact />
+                <EmojiPicker
+                  textareaRef={replyRef}
+                  value={message}
+                  onChange={setMessage}
+                  maxLength={10_000}
+                  disabled={replyMutation.isPending}
+                />
+                <span className="ml-auto text-xs text-slate-500 max-sm:hidden">
+                  {t('feedbackThread.characters', { count: message.length })}
+                </span>
+                <button
+                  type="submit"
+                  disabled={!canSend}
+                  className="inline-flex items-center gap-2 rounded-xl bg-purple-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-purple-950/30 transition-colors hover:bg-purple-500 disabled:cursor-not-allowed disabled:opacity-50 max-sm:ml-auto"
+                >
+                  {replyMutation.isPending ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Send className="h-4 w-4" />
+                  )}
+                  {replyMutation.isPending
+                    ? t('feedbackThread.sending')
+                    : t('feedbackThread.send')}
+                </button>
+              </div>
+            </form>
+          </FeedbackImageDropZone>
         )}
       </footer>
     </section>

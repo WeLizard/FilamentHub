@@ -1,8 +1,7 @@
 /** Компонент для управления обратной связью от пользователей */
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useDropzone } from 'react-dropzone';
 import {
   ArrowLeft,
   Bug,
@@ -19,7 +18,6 @@ import {
   RefreshCw,
   Search,
   Send,
-  SmilePlus,
   Trash2,
   X,
 } from 'lucide-react';
@@ -30,23 +28,18 @@ import { downloadBlob } from '../../utils/download';
 import type { Feedback, FeedbackDetail, FeedbackStatus, FeedbackType } from '../../types/api';
 import { toast } from '../Toast';
 import { ConfirmDeleteModal } from '../ConfirmDeleteModal';
+import { EmojiPicker } from '../EmojiPicker';
 import { FeedbackImages } from '../FeedbackImages';
 import { translateApiError } from '../../utils/translateApiError';
 import { createIdempotencyKey } from '../../utils/idempotencyKey';
 import { formatMediumDateTime } from '../../utils/formatDate';
 import { useDebounce } from '../../hooks/useDebounce';
 import {
-  FEEDBACK_IMAGE_ACCEPT,
+  FeedbackImageDropZone,
   FeedbackImagePreview,
-  MAX_FEEDBACK_IMAGE_BYTES,
   MAX_FEEDBACK_IMAGES,
+  useFeedbackImages,
 } from '../FeedbackImagePicker';
-
-const RESPONSE_EMOJIS = [
-  '😀', '😄', '🙂', '😊', '😉', '🤔',
-  '👍', '👎', '👏', '🙏', '🎉', '✅',
-  '⚠️', '❤️', '🔥', '🚀', '🧵', '🛠️',
-] as const;
 
 const PAGE_SIZE = 30;
 const STATUS_STYLES: Record<FeedbackStatus, { dot: string; text: string }> = {
@@ -171,31 +164,16 @@ export function AdminFeedback() {
   const [selectedFeedback, setSelectedFeedback] = useState<Feedback | null>(null);
   const [adminResponse, setAdminResponse] = useState('');
   const [replyImages, setReplyImages] = useState<File[]>([]);
-  const [replyImageError, setReplyImageError] = useState<string | null>(null);
   const [replyIdempotencyKey, setReplyIdempotencyKey] = useState(createIdempotencyKey);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [isEmojiPickerOpen, setIsEmojiPickerOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const responseTextareaRef = useRef<HTMLTextAreaElement>(null);
-  const emojiPickerRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const messagesRef = useRef<HTMLDivElement>(null);
   const selectedIdRef = useRef<number | null>(null);
   selectedIdRef.current = selectedFeedback?.id ?? null;
   const debouncedSearch = useDebounce(searchQuery.trim(), 300);
-
-  useEffect(() => {
-    if (!isEmojiPickerOpen) return;
-
-    const closeOnOutsidePointer = (event: PointerEvent) => {
-      if (!emojiPickerRef.current?.contains(event.target as Node)) {
-        setIsEmojiPickerOpen(false);
-      }
-    };
-
-    document.addEventListener('pointerdown', closeOnOutsidePointer);
-    return () => document.removeEventListener('pointerdown', closeOnOutsidePointer);
-  }, [isEmojiPickerOpen]);
+  const imageIntake = useFeedbackImages(replyImages, setReplyImages);
 
   useEffect(() => {
     const focusSearch = (event: KeyboardEvent) => {
@@ -280,8 +258,7 @@ export function AdminFeedback() {
       setSelectedFeedback(updatedFeedback);
       setAdminResponse('');
       setReplyImages([]);
-      setReplyImageError(null);
-      setIsEmojiPickerOpen(false);
+      imageIntake.clearError();
       setReplyIdempotencyKey(createIdempotencyKey());
     },
     onError: (error: AxiosError<{ detail: unknown }>) => {
@@ -316,42 +293,20 @@ export function AdminFeedback() {
     },
   });
 
-  const addReplyImages = useCallback((files: File[]) => {
-    setReplyImages((current) => {
-      const next = [...current, ...files];
-      if (next.length > MAX_FEEDBACK_IMAGES) {
-        toast.warning(t('adminFeedback.imagesLimit', { count: MAX_FEEDBACK_IMAGES }));
-      }
-      return next.slice(0, MAX_FEEDBACK_IMAGES);
-    });
-  }, [t]);
-
-  const { getRootProps, getInputProps, isDragActive, open: openImagePicker } = useDropzone({
-    accept: FEEDBACK_IMAGE_ACCEPT,
-    maxSize: MAX_FEEDBACK_IMAGE_BYTES,
-    multiple: true,
-    noClick: true,
-    noKeyboard: true,
-    onDropAccepted: addReplyImages,
-    onDropRejected: () => setReplyImageError(t('adminFeedback.imageRejected')),
-  });
-
   const openFeedback = (feedback: Feedback) => {
     if (selectedFeedback?.id === feedback.id) return;
     setSelectedFeedback(feedback);
     setAdminResponse('');
     setReplyImages([]);
-    setReplyImageError(null);
+    imageIntake.clearError();
     setReplyIdempotencyKey(createIdempotencyKey());
-    setIsEmojiPickerOpen(false);
   };
 
   const closeFeedback = () => {
     setSelectedFeedback(null);
     setAdminResponse('');
     setReplyImages([]);
-    setReplyImageError(null);
-    setIsEmojiPickerOpen(false);
+    imageIntake.clearError();
   };
 
   const canSend = Boolean(adminResponse.trim() || replyImages.length) && !replyMutation.isPending;
@@ -363,20 +318,6 @@ export function AdminFeedback() {
       response: adminResponse.trim(),
       images: replyImages,
       idempotencyKey: replyIdempotencyKey,
-    });
-  };
-
-  const insertEmoji = (emoji: string) => {
-    const textarea = responseTextareaRef.current;
-    const selectionStart = textarea?.selectionStart ?? adminResponse.length;
-    const selectionEnd = textarea?.selectionEnd ?? selectionStart;
-    const nextResponse = `${adminResponse.slice(0, selectionStart)}${emoji}${adminResponse.slice(selectionEnd)}`;
-    const nextCursorPosition = selectionStart + emoji.length;
-
-    setAdminResponse(nextResponse);
-    requestAnimationFrame(() => {
-      textarea?.focus();
-      textarea?.setSelectionRange(nextCursorPosition, nextCursorPosition);
     });
   };
 
@@ -406,12 +347,6 @@ export function AdminFeedback() {
   const handleRootKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     // Portaled dialogs bubble React events here but handle their own Escape.
     if (event.key !== 'Escape' || !event.currentTarget.contains(event.target as Node)) return;
-    if (isEmojiPickerOpen) {
-      event.preventDefault();
-      setIsEmojiPickerOpen(false);
-      responseTextareaRef.current?.focus();
-      return;
-    }
     if (event.target === searchInputRef.current) {
       searchInputRef.current?.blur();
       return;
@@ -650,19 +585,7 @@ export function AdminFeedback() {
 
         </div>
 
-        <div
-          {...getRootProps({
-            className: `relative border-t border-white/10 px-4 py-3 transition ${
-              isDragActive ? 'bg-purple-500/10 ring-2 ring-inset ring-purple-400/60' : ''
-            }`,
-          })}
-        >
-          <input {...getInputProps()} />
-          {isDragActive && (
-            <div className="pointer-events-none absolute inset-0 grid place-items-center text-sm font-medium text-purple-200">
-              {t('adminFeedback.dropImages')}
-            </div>
-          )}
+        <FeedbackImageDropZone intake={imageIntake} className="border-t border-white/10 px-4 py-3">
           <textarea
             ref={responseTextareaRef}
             value={adminResponse}
@@ -673,26 +596,16 @@ export function AdminFeedback() {
                 sendReply();
               }
             }}
-            onPaste={(event) => {
-              const files = Array.from(event.clipboardData.files);
-              if (!files.length) return;
-              event.preventDefault();
-              const images = files.filter(
-                (file) => file.type in FEEDBACK_IMAGE_ACCEPT && file.size <= MAX_FEEDBACK_IMAGE_BYTES,
-              );
-              if (images.length < files.length) setReplyImageError(t('adminFeedback.imageRejected'));
-              if (images.length) addReplyImages(images);
-            }}
             rows={3}
             placeholder={t('adminFeedback.modal_response_placeholder')}
             className="w-full resize-y rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white placeholder-gray-500 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-purple-500 custom-scrollbar"
           />
-          {replyImageError && (
+          {imageIntake.error && (
             <p role="alert" className="mt-2 flex items-start justify-between gap-2 rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-1.5 text-xs text-red-200">
-              <span>{replyImageError}</span>
+              <span>{imageIntake.error}</span>
               <button
                 type="button"
-                onClick={() => setReplyImageError(null)}
+                onClick={imageIntake.clearError}
                 aria-label={t('common.close')}
                 className="shrink-0 text-red-200/80 hover:text-white"
               >
@@ -715,8 +628,8 @@ export function AdminFeedback() {
           <div className="mt-2 flex items-center gap-2">
             <button
               type="button"
-              onClick={openImagePicker}
-              disabled={replyImages.length >= MAX_FEEDBACK_IMAGES}
+              onClick={imageIntake.open}
+              disabled={imageIntake.full}
               title={t('adminFeedback.attachHint')}
               className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-gray-300 transition hover:bg-white/10 hover:text-white disabled:opacity-40"
             >
@@ -724,40 +637,12 @@ export function AdminFeedback() {
               {t('adminFeedback.attachImages')}
               {replyImages.length > 0 && <span className="text-gray-500">{replyImages.length}/{MAX_FEEDBACK_IMAGES}</span>}
             </button>
-            <div ref={emojiPickerRef} className="relative">
-              <button
-                type="button"
-                aria-label={t('adminFeedback.addEmoji')}
-                aria-haspopup="dialog"
-                aria-expanded={isEmojiPickerOpen}
-                aria-controls="admin-feedback-emoji-picker"
-                onClick={() => setIsEmojiPickerOpen((isOpen) => !isOpen)}
-                className="grid h-8 w-8 place-items-center rounded-lg border border-white/10 text-gray-400 transition hover:bg-white/10 hover:text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
-              >
-                <SmilePlus className="h-4 w-4" />
-              </button>
-              {isEmojiPickerOpen && (
-                <div
-                  id="admin-feedback-emoji-picker"
-                  role="dialog"
-                  aria-label={t('adminFeedback.emojiPicker')}
-                  className="absolute bottom-full left-0 z-30 mb-2 grid w-56 grid-cols-6 gap-1 rounded-xl border border-white/15 bg-gray-950/95 p-2 shadow-2xl shadow-black/50 backdrop-blur-md"
-                >
-                  {RESPONSE_EMOJIS.map((emoji) => (
-                    <button
-                      key={emoji}
-                      type="button"
-                      aria-label={t('adminFeedback.insertEmoji', { emoji })}
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => insertEmoji(emoji)}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg text-lg transition hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-purple-500"
-                    >
-                      {emoji}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+            <EmojiPicker
+              textareaRef={responseTextareaRef}
+              value={adminResponse}
+              onChange={setAdminResponse}
+              buttonClassName="h-8 w-8"
+            />
             <span className="ml-auto hidden text-[11px] text-gray-500 sm:inline">{t('adminFeedback.sendHint')}</span>
             <button
               type="button"
@@ -773,7 +658,7 @@ export function AdminFeedback() {
               {replyMutation.isPending ? t('adminFeedback.sending') : t('adminFeedback.send')}
             </button>
           </div>
-        </div>
+        </FeedbackImageDropZone>
       </div>
     );
   };

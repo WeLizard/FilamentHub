@@ -1,6 +1,6 @@
 /** Модалка обратной связи для бетатестеров и пользователей */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import type { AxiosError } from 'axios';
@@ -12,7 +12,13 @@ import { formatMediumDateTime } from '../utils/formatDate';
 import type { Feedback, FeedbackType } from '../types/api';
 import { useAuth } from '../contexts/AuthContext';
 import { ModalOverlay } from './ModalOverlay';
-import { FeedbackImagePicker } from './FeedbackImagePicker';
+import { EmojiPicker } from './EmojiPicker';
+import {
+  FeedbackImageButton,
+  FeedbackImageDropZone,
+  FeedbackImageList,
+  useFeedbackImages,
+} from './FeedbackImagePicker';
 import { FeedbackThreadView } from './FeedbackThreadView';
 
 interface FeedbackModalProps {
@@ -218,6 +224,8 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
   const [includePluginLog, setIncludePluginLog] = useState(attachPluginLog && !showHub);
   const [pluginLogExpanded, setPluginLogExpanded] = useState(false);
   const [pluginLogRemoved, setPluginLogRemoved] = useState(false);
+  const messageRef = useRef<HTMLTextAreaElement>(null);
+  const imageIntake = useFeedbackImages(images, setImages, isSubmitting);
 
   useEffect(() => {
     if (!isOpen || !attachPluginLog || !includePluginLog || (showHub && hubView !== 'create')) return undefined;
@@ -454,24 +462,40 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
                 </div>
 
                 {/* Message */}
-                <div>
-                  <label htmlFor="feedback-message" className="block text-xs md:text-sm font-medium text-gray-300 mb-1.5 md:mb-2">
-                    {t('feedback.messageLabel')} *
-                  </label>
-                  <textarea
-                    id="feedback-message"
-                    value={message}
-                    onChange={(e) => setMessage(e.target.value)}
-                    required
-                    maxLength={10000}
-                    rows={5}
-                    placeholder={currentTypeInfo.messagePlaceholder}
-                    className="w-full px-3 md:px-4 py-2.5 md:py-2 bg-white/5 border border-white/10 rounded-lg text-sm md:text-base text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent resize-none custom-scrollbar md:font-mono"
-                    disabled={isSubmitting}
-                  />
-                </div>
+                <FeedbackImageDropZone intake={imageIntake} className="space-y-3 md:space-y-4">
+                  <div>
+                    <label htmlFor="feedback-message" className="block text-xs md:text-sm font-medium text-gray-300 mb-1.5 md:mb-2">
+                      {t('feedback.messageLabel')} *
+                    </label>
+                    <textarea
+                      ref={messageRef}
+                      id="feedback-message"
+                      value={message}
+                      onChange={(e) => setMessage(e.target.value)}
+                      required
+                      maxLength={10000}
+                      rows={5}
+                      placeholder={currentTypeInfo.messagePlaceholder}
+                      className="w-full px-3 md:px-4 py-2.5 md:py-2 bg-white/5 border border-white/10 rounded-lg text-sm md:text-base text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent resize-none custom-scrollbar md:font-mono"
+                      disabled={isSubmitting}
+                    />
+                  </div>
 
-                <FeedbackImagePicker files={images} onChange={setImages} disabled={isSubmitting} />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <FeedbackImageButton files={images} intake={imageIntake} />
+                    <EmojiPicker
+                      textareaRef={messageRef}
+                      value={message}
+                      onChange={setMessage}
+                      maxLength={10000}
+                      disabled={isSubmitting}
+                    />
+                    <span className="text-xs text-gray-500">
+                      {t('feedback.imageTypes')} {t('feedback.imagePasteHint')}
+                    </span>
+                  </div>
+                  <FeedbackImageList files={images} intake={imageIntake} />
+                </FeedbackImageDropZone>
 
                 {showHub && attachPluginLog && (
                   <div className="space-y-1 rounded-lg border border-white/10 bg-white/5 px-3 py-2">

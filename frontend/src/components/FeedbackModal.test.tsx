@@ -159,6 +159,7 @@ describe('plugin problem report', () => {
     const input = document.querySelector<HTMLInputElement>('input[type="file"]');
     expect(input).not.toBeNull();
     fireEvent.change(input!, { target: { files: [image] } });
+    await screen.findByRole('img', { name: 'screen.png' });
     fireEvent.click(screen.getByRole('button', { name: /feedback.send/ }));
 
     await waitFor(() => expect(mocks.createWithImages).toHaveBeenCalledWith({

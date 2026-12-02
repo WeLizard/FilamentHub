@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ClipboardEvent, type ReactNode } from 'react';
+import { useDropzone, type DropzoneState } from 'react-dropzone';
 import { ImagePlus, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -43,14 +44,27 @@ export function FeedbackImagePreview(props: {
   );
 }
 
-export function FeedbackImagePicker({ files, onChange, disabled = false, compact = false }: {
-  files: File[];
-  onChange: (files: File[]) => void;
-  disabled?: boolean;
-  compact?: boolean;
-}) {
+/** Everything a message form needs to take screenshots: file dialog, paste and drop. */
+export interface FeedbackImageIntake {
+  full: boolean;
+  disabled: boolean;
+  error: string | null;
+  clearError: () => void;
+  remove: (file: File) => void;
+  open: () => void;
+  onPaste: (event: ClipboardEvent<HTMLElement>) => void;
+  isDragActive: boolean;
+  getRootProps: DropzoneState['getRootProps'];
+  getInputProps: DropzoneState['getInputProps'];
+}
+
+/** One set of limits and messages for every place a feedback image can be attached. */
+export function useFeedbackImages(
+  files: File[],
+  onChange: (files: File[]) => void,
+  disabled = false,
+): FeedbackImageIntake {
   const { t } = useTranslation();
-  const inputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
 
   const addFiles = (selected: File[]) => {
@@ -74,61 +88,108 @@ export function FeedbackImagePicker({ files, onChange, disabled = false, compact
     if (nextFiles.length) onChange([...files, ...nextFiles]);
   };
 
-  return (
-    <div
-      className="space-y-2"
-      onPaste={(event) => {
-        const pastedImages = Array.from(event.clipboardData.items)
-          .filter((item) => item.kind === 'file' && item.type in FEEDBACK_IMAGE_ACCEPT)
+  const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
+    accept: FEEDBACK_IMAGE_ACCEPT,
+    maxSize: MAX_FEEDBACK_IMAGE_BYTES,
+    multiple: true,
+    noClick: true,
+    noKeyboard: true,
+    disabled,
+    // Rejected files go through the same check so the reason is always shown.
+    onDrop: (accepted, rejections) => addFiles([...accepted, ...rejections.map(({ file }) => file)]),
+  });
+
+  return {
+    full: files.length >= MAX_FEEDBACK_IMAGES,
+    disabled,
+    error,
+    clearError: () => setError(null),
+    remove: (file) => onChange(files.filter((item) => item !== file)),
+    open,
+    onPaste: (event) => {
+      if (disabled) return;
+      const clipboard = event.clipboardData;
+      // Text copied from an office document also carries a picture of itself.
+      if (clipboard.getData?.('text/plain')) return;
+      const pasted = clipboard.files?.length
+        ? Array.from(clipboard.files)
+        : Array.from(clipboard.items ?? [])
+          .filter((item) => item.kind === 'file')
           .map((item) => item.getAsFile())
           .filter((file): file is File => file !== null);
-        if (!pastedImages.length) return;
-        event.preventDefault();
-        addFiles(pastedImages);
-      }}
+      if (!pasted.length) return;
+      event.preventDefault();
+      addFiles(pasted);
+    },
+    isDragActive,
+    getRootProps,
+    getInputProps,
+  };
+}
+
+/** Wraps a message form so a screenshot can be dropped or pasted anywhere inside it. */
+export function FeedbackImageDropZone({ intake, className = '', children }: {
+  intake: FeedbackImageIntake;
+  className?: string;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div {...intake.getRootProps({ className: `relative ${className}`, onPaste: intake.onPaste })}>
+      <input {...intake.getInputProps()} />
+      {children}
+      {intake.isDragActive && (
+        <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center rounded-xl border-2 border-dashed border-purple-300/70 bg-gray-950/85 px-4 text-center text-sm font-medium text-purple-100">
+          {t('feedback.dropImages')}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Attach button; `compact` keeps only the icon for narrow message bars. */
+export function FeedbackImageButton({ files, intake, compact = false }: {
+  files: File[];
+  intake: FeedbackImageIntake;
+  compact?: boolean;
+}) {
+  const { t } = useTranslation();
+  const hint = `${t('feedback.imageTypes')} ${t('feedback.imagePasteHint')}`;
+  return (
+    <button
+      type="button"
+      onClick={intake.open}
+      title={compact ? `${t('feedback.attachImages')}. ${hint}` : undefined}
+      aria-label={compact ? t('feedback.attachImages') : undefined}
+      disabled={intake.disabled || intake.full}
+      className={`inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/15 py-2 text-sm text-gray-200 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50 ${
+        compact ? 'min-w-10 justify-center px-2.5' : 'px-3'
+      }`}
     >
-      <input
-        ref={inputRef}
-        type="file"
-        accept={Object.keys(FEEDBACK_IMAGE_ACCEPT).join(',')}
-        multiple
-        disabled={disabled || files.length >= MAX_FEEDBACK_IMAGES}
-        onChange={(event) => {
-          addFiles(Array.from(event.currentTarget.files ?? []));
-          event.currentTarget.value = '';
-        }}
-        className="sr-only"
-        tabIndex={-1}
-        aria-hidden="true"
-      />
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => inputRef.current?.click()}
-          title={compact ? `${t('feedback.imageTypes')} ${t('feedback.imagePasteHint')}` : undefined}
-          disabled={disabled || files.length >= MAX_FEEDBACK_IMAGES}
-          className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-sm text-gray-200 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <ImagePlus className="h-4 w-4" />
-          {t('feedback.attachImages')}
-          {files.length > 0 && <span className="text-gray-400">{files.length}/{MAX_FEEDBACK_IMAGES}</span>}
-        </button>
-        {!compact && (
-          <>
-            <span className="text-xs text-gray-500">{t('feedback.imageTypes')}</span>
-            <span className="text-xs text-gray-500">{t('feedback.imagePasteHint')}</span>
-          </>
-        )}
-      </div>
-      {error && <p role="alert" className="text-xs text-amber-200">{error}</p>}
+      <ImagePlus className="h-4 w-4" />
+      {!compact && t('feedback.attachImages')}
+      {files.length > 0 && <span className="text-gray-400">{files.length}/{MAX_FEEDBACK_IMAGES}</span>}
+    </button>
+  );
+}
+
+/** Chosen screenshots and the reason a file was not taken. */
+export function FeedbackImageList({ files, intake }: {
+  files: File[];
+  intake: FeedbackImageIntake;
+}) {
+  if (!intake.error && files.length === 0) return null;
+  return (
+    <div className="space-y-2">
+      {intake.error && <p role="alert" className="text-xs text-amber-200">{intake.error}</p>}
       {files.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {files.map((file, index) => (
             <FeedbackImagePreview
               key={`${file.name}-${file.lastModified}-${index}`}
               file={file}
-              disabled={disabled}
-              onRemove={() => onChange(files.filter((item) => item !== file))}
+              disabled={intake.disabled}
+              onRemove={() => intake.remove(file)}
             />
           ))}
         </div>

@@ -41,7 +41,7 @@ describe('protected images', () => {
       const open = screen.getByRole('button', { name: 'feedbackImages.open' });
       expect(open).toBeEnabled();
       fireEvent.click(open);
-      expect(screen.getByRole('button', { name: 'feedbackImages.close' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'imageViewer.close' })).toBeInTheDocument();
     } else expect(container.querySelector('p div')).toBeNull();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:image-1');
   });
@@ -52,14 +52,14 @@ describe('protected images', () => {
     const oldImage = container.querySelector('img')!;
     fireEvent.load(oldImage);
     fireEvent.click(screen.getByRole('button', { name: 'feedbackImages.open' }));
-    expect(screen.getByRole('button', { name: 'feedbackImages.close' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'imageViewer.close' })).toBeInTheDocument();
     rerender(<Surface kind="feedback" src="/api/v1/feedback/attachments/other.webp" />);
-    expect(screen.queryByRole('button', { name: 'feedbackImages.close' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'imageViewer.close' })).toBeNull();
     await waitFor(() => expect(container.querySelector('img')).toHaveAttribute('src', 'blob:image-2'));
     fireEvent.load(oldImage);
     expect(screen.getByRole('button', { name: 'feedbackImages.open' })).toBeDisabled();
     fireEvent.load(container.querySelector('img')!);
-    expect(screen.queryByRole('button', { name: 'feedbackImages.close' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'imageViewer.close' })).toBeNull();
   });
 
   it('aborts stale fetches, ignores late responses and releases images across URL, account and unmount', async () => {

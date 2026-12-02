@@ -1451,9 +1451,6 @@
     "modal_user_message": "User message:",
     "modal_your_response": "Your response ({{date}}):",
     "modal_response_placeholder": "Enter your response to the user...",
-    "addEmoji": "Add emoji",
-    "emojiPicker": "Emoji",
-    "insertEmoji": "Insert {{emoji}}",
     "modal_change_status": "Change status:",
     "statusReplyHint": "The status saves straight away and sends the person nothing. They can continue the conversation only while it is Open or In progress.",
     "statusSaved": "Status changed",
@@ -1482,10 +1479,7 @@
     "sourcePage": "Page",
     "attachImages": "Screenshot",
     "attachHint": "PNG, JPEG or WebP up to 8 MB; you can also paste with Ctrl+V or drag a file here",
-    "dropImages": "Drop to attach",
     "removeImage": "Remove {{name}}",
-    "imagesLimit": "You can attach up to {{count}} images",
-    "imageRejected": "Only images can be attached: PNG, JPG or WebP, up to 8 MB each. Other files were not added.",
     "sendHint": "Ctrl+Enter to send",
     "send": "Send",
     "sending": "Sending…",
@@ -1493,9 +1487,21 @@
     "hidePluginLog": "Hide",
     "pluginLogLoadError": "Could not load the log"
   },
+  "imageViewer": {
+    "hint": "mouse: wheel to move vertically, Shift + wheel horizontally, Alt + wheel to zoom, drag to pan; touch: pinch to zoom, drag with one finger to pan",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "resetZoom": "Reset zoom",
+    "close": "Close image"
+  },
+  "emojiPicker": {
+    "add": "Add emoji",
+    "title": "Emoji",
+    "insert": "Insert {{emoji}}"
+  },
   "feedbackImages": {
     "open": "Open image",
-    "close": "Close image"
+    "viewer": "Screenshot from the request"
   },
   "feedbackThread": {
     "attachPluginLog": "Attach plugin log",
@@ -2920,11 +2926,6 @@
     "finish": "Back to Wiki",
     "openImage": "Enlarge",
     "imageViewer": "Enlarged guide screenshot",
-    "imageViewerHint": "mouse: wheel to move vertically, Shift + wheel horizontally, Alt + wheel to zoom, drag to pan; touch: pinch to zoom, drag with one finger to pan",
-    "zoomIn": "Zoom in",
-    "zoomOut": "Zoom out",
-    "resetZoom": "Reset zoom",
-    "closeImage": "Close image",
     "accountNote": "You can read this guide without an account. Sign in before adding spools, profiles, or a printer so your progress is saved in FilamentHub."
   },
   "filamentDetailPage": {
@@ -8012,7 +8013,8 @@
   "feedback": {
     "attachImages": "Attach images",
     "imageTypes": "PNG, JPG or WebP, up to 8 MB each and 16 MB total. Up to 4 images.",
-    "imagePasteHint": "You can also paste an image.",
+    "imagePasteHint": "You can also paste an image or drag it here.",
+    "dropImages": "Drop to attach",
     "imagesLimit": "You can attach up to {{count}} images.",
     "imageRejected": "PNG, JPG and WebP images up to 8 MB each are accepted.",
     "imagesTotalLimit": "The combined image size must not exceed 16 MB.",
