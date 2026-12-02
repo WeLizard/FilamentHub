@@ -12,6 +12,40 @@ export type MaterialSlotObservationState = 'none' | 'unknown' | 'empty' | 'loade
 
 export const MATERIAL_SLOT_OBSERVATION_FRESH_MS = 5 * 60_000;
 
+/** The name a person sees on a slot; printers report the outer paths in English. */
+export function materialSlotLabel(
+  slot: Pick<MaterialSlot, 'kind' | 'label' | 'provider_index'>,
+  t: (key: string) => string,
+): string {
+  if (slot.kind === 'bypass') return t('presetSlots.route.bypass');
+  if (slot.kind === 'external' && (!slot.label || /^External spool(?: \d+)?$/.test(slot.label))) {
+    return t('presetSlots.route.external');
+  }
+  return slot.label ?? String(slot.provider_index);
+}
+
+type LabelledSlot = Pick<MaterialSlot, 'id' | 'kind' | 'label' | 'provider_index'>;
+
+/**
+ * The label for a tight place. Bambu names every slot "AMS 1 - 2"; among the
+ * slots of one feed system its running number says the same in one character.
+ */
+export function materialSlotShortLabel(
+  slot: LabelledSlot,
+  systemSlots: readonly LabelledSlot[],
+  provider: string | undefined,
+  t: (key: string) => string,
+): string {
+  const label = materialSlotLabel(slot, t);
+  if (provider !== 'bambu' || slot.kind !== 'slot' || !/^AMS\s+\d+\s*[·-]\s*\d+$/.test(label)) {
+    return label;
+  }
+  const regular = systemSlots
+    .filter((item) => item.kind === 'slot')
+    .sort((left, right) => left.provider_index - right.provider_index || left.id - right.id);
+  return String(regular.findIndex((item) => item.id === slot.id) + 1);
+}
+
 export function presentSlotTagObservation(slot: MaterialSlot | undefined, now: number) {
   const observation = slot?.observation;
   if (!slot?.active || slot.kind === 'external' || slot.kind === 'bypass' || slot.displayed === false

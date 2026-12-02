@@ -3,7 +3,12 @@ import { AlertTriangle, CheckCircle2, Radio } from 'lucide-react';
 import type { GateState, MaterialSlot, UserSpool } from '../../api/client';
 import type { Preset } from '../../types/api';
 import { isUnidentifiedHHFilament } from '../../utils/hhGateState';
-import { compareMaterialSlot, presentSlotTagObservation } from '../../utils/materialSlotComparison';
+import {
+  compareMaterialSlot,
+  materialSlotLabel,
+  materialSlotShortLabel,
+  presentSlotTagObservation,
+} from '../../utils/materialSlotComparison';
 import { formatLastSeen, useNow } from '../../utils/deviceLink';
 import { NozzleRequirementBadge } from '../NozzleRequirementBadge';
 
@@ -178,17 +183,10 @@ export function GateMapGrid({
         }}
       >
         {sortedSlots.map((slot, index) => {
-        const slotLabel = slot.kind === 'bypass'
-          ? t('presetSlots.route.bypass')
-          : slot.kind === 'external' && (!slot.label || /^External spool(?: \d+)?$/.test(slot.label))
-            ? t('presetSlots.route.external')
-            : slot.label ?? String(slot.provider_index);
+        const slotLabel = materialSlotLabel(slot, t);
         const routeKind = slot.kind === 'external' || slot.kind === 'bypass' ? slot.kind : null;
         const externalSlots = sortedSlots.filter((item) => item.kind === 'external');
-        const displaySlotLabel = provider === 'bambu' && slot.kind === 'slot'
-          && /^AMS\s+\d+\s*[·-]\s*\d+$/.test(slotLabel)
-          ? String(sortedSlots.filter((item) => item.kind === 'slot').findIndex((item) => item.id === slot.id) + 1)
-          : slotLabel;
+        const displaySlotLabel = materialSlotShortLabel(slot, sortedSlots, provider, t);
         const gate = gateMap.get(slot.provider_index) ?? null;
         const desiredSpoolId = slot.assignment?.spool_id ?? gate?.spool_id ?? null;
         const spool = desiredSpoolId != null ? spoolMap.get(desiredSpoolId) ?? null : null;

@@ -40,6 +40,10 @@ vi.mock('../api/client', () => ({
   printProfilesAPI: {
     listAllForConfigurations: (...args: unknown[]) => mocks.listPrintProfiles(...args),
   },
+  spoolsAPI: { list: vi.fn().mockResolvedValue([]) },
+  workshopAPI: { heldSpools: vi.fn().mockResolvedValue([]) },
+  printJobsAPI: { list: vi.fn().mockResolvedValue({ items: [], total: 0 }) },
+  stockAlertsAPI: { rules: vi.fn().mockResolvedValue({ default_threshold_g: 100, rules: [] }) },
 }));
 
 vi.mock('../utils/pluginBridge', () => ({
@@ -396,5 +400,45 @@ describe('MyPrintersList Orca bundle action', () => {
     await waitFor(() => expect(mocks.getPrinter).toHaveBeenCalledWith(72, expect.any(AbortSignal)));
     fireEvent.focus(screen.getByPlaceholderText('printerConnections.choose'));
     expect(await screen.findByText('Candidate on later page · #72')).toBeInTheDocument();
+  });
+
+  it('opens five or more printers as a fleet, loads it whole and keeps the person\'s own choice', async () => {
+    window.localStorage.clear();
+    mocks.isPluginEmbed.mockReturnValue(false);
+    const machine = (id: number) => ({
+      id,
+      name: `Machine ${id}`,
+      printer_profile_ids: [],
+      material_systems: [],
+      connectors: [],
+      contact_channels: [],
+      reports_feed: false,
+    });
+    const rest = { items: [4, 5, 6].map(machine), next_cursor: null, has_more: false, total: 6 };
+    mocks.listPrinters
+      .mockResolvedValueOnce({ items: [1, 2, 3].map(machine), next_cursor: 'rest', has_more: true, total: 6 })
+      .mockResolvedValue(rest);
+    const view = renderList();
+
+    // Nobody clicked "load more": a fleet is counted whole or not at all.
+    expect(await screen.findByText('Machine 6')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'myPrinters.fleet.view.fleet' }))
+      .toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('button', { name: 'myPrinters.loadMore' })).toBeNull();
+    // None of the six describes its feed, so each asks for a hand.
+    expect(screen.getByRole('button', { name: /myPrinters\.fleet\.summary\.attention/ }))
+      .toHaveTextContent('6');
+    expect(screen.queryAllByRole('article')).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'myPrinters.fleet.view.cards' }));
+    expect(screen.getAllByRole('article')).toHaveLength(6);
+    view.unmount();
+
+    // The next visit starts from the view the person picked, not from the count.
+    renderList();
+    await screen.findByText('Machine 4');
+    expect(screen.getByRole('button', { name: 'myPrinters.fleet.view.cards' }))
+      .toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getAllByRole('article')).toHaveLength(3);
   });
 });

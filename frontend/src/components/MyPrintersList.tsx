@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useInfiniteQuery, useQueries, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Activity, ArchiveRestore, Check, CheckCheck, ChevronDown, ChevronRight, Clock, Download, History, Import, Layers, Loader2, Plus, Search, SlidersHorizontal, X } from 'lucide-react';
 import {
@@ -23,6 +23,7 @@ import {
   subscribeToPluginCapabilities,
 } from '../utils/pluginBridge';
 import { downloadBlob, safeDownloadStem } from '../utils/download';
+import { apiErrorDetail } from '../utils/apiErrorDetail';
 import { translateApiError } from '../utils/translateApiError';
 import { LayeredPrinterIcon } from './icons/LayeredPrinterIcon';
 import { PrintJobHistoryModal } from './PrintJobHistoryModal';
@@ -38,12 +39,27 @@ import { PrinterConnectionReview } from './PrinterConnectionReview';
 import { PrinterSuggestions } from './PrinterSuggestions';
 import { usePrinterContactEvents } from '../hooks/usePrinterContactEvents';
 import { latestFreshStatusConnector, useNow } from '../utils/deviceLink';
+import { useStoredUiChoice } from '../hooks/useStoredUiChoice';
+import { useStoredUiFlags } from '../hooks/useStoredUiFlags';
+import { RECENT_PRINT_JOBS_KEY, usePrinterFleet } from '../hooks/usePrinterFleet';
+import {
+  DEFAULT_FLEET_DETAILS,
+  FLEET_DETAILS,
+  fleetPreferenceKey,
+  printerNeedsSetup,
+} from '../utils/printerFleet';
+import { PrinterFleetList } from './printerFleet/PrinterFleetList';
+import { ViewModeToggle } from './ViewModeToggle';
 import {
   mergePhysicalPrinterPages,
   physicalPrinterQueryKeys,
 } from '../utils/physicalPrinterQueries';
 
 const COLLAPSED_CONFIGURATION_LIMIT = 4;
+// 'auto' until the person picks a view themselves.
+const PRINTER_VIEWS = ['auto', 'grid', 'list'] as const;
+// Cards stop being readable at a glance beyond a handful of printers.
+const FLEET_VIEW_FROM = 5;
 
 function primaryNozzle(profile: PrinterProfile): number | null {
   const nozzle = profile.nozzle_diameters?.[0];
@@ -90,6 +106,7 @@ export function MyPrintersList({
   onOpenAddSpool,
 }: MyPrintersListProps) {
   const { t, i18n } = useTranslation();
+  const queryClient = useQueryClient();
   usePrinterContactEvents(currentUserId);
   const now = useNow();
   const pluginEmbed = isPluginEmbed();
@@ -230,7 +247,35 @@ export function MyPrintersList({
     return map;
   }, [bindings]);
 
-  const list = mergePhysicalPrinterPages(printersQuery.data);
+  const list = useMemo(
+    () => mergePhysicalPrinterPages(printersQuery.data),
+    [printersQuery.data],
+  );
+  const totalPrinters = printersQuery.data?.pages.at(-1)?.total ?? list.length;
+  const [storedView, setStoredView] = useStoredUiChoice(
+    fleetPreferenceKey(pluginEmbed, 'view'),
+    currentUserId,
+    PRINTER_VIEWS,
+    'auto',
+  );
+  const [fleetDetails, toggleFleetDetail] = useStoredUiFlags(
+    fleetPreferenceKey(pluginEmbed, 'details'),
+    currentUserId,
+    FLEET_DETAILS,
+    DEFAULT_FLEET_DETAILS,
+  );
+  const canShowFleet = totalPrinters > 1;
+  const fleetView =
+    canShowFleet &&
+    (storedView === 'auto' ? totalPrinters >= FLEET_VIEW_FROM : storedView === 'list');
+  const fleet = usePrinterFleet(list, currentUserId, now, fleetView);
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = printersQuery;
+  useEffect(() => {
+    // The fleet is counted as a whole, so its remaining pages load without a click.
+    if (fleetView && hasNextPage && !isFetchingNextPage && !isFetchNextPageError) {
+      void fetchNextPage();
+    }
+  }, [fleetView, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
   const handlePrinterBundle = async (printer: PhysicalPrinter) => {
     if (
       !hasRestorableBundle(printer) ||
@@ -250,11 +295,11 @@ export function MyPrintersList({
         `${safeDownloadStem(printer.name, `printer-${printer.id}`)}-orcaslicer.zip`,
       );
       toast.success(t('myPrinters.bundleDownloaded'));
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast.error(
         translateApiError(
           t,
-          error?.response?.data?.detail,
+          apiErrorDetail(error),
           t('myPrinters.bundleError'),
         ),
       );
@@ -318,24 +363,17 @@ export function MyPrintersList({
     );
   }
 
-  const needsSetupCount = list.filter(
-    (p) =>
-      p.material_systems.length === 0 ||
-      (!p.reports_feed && p.material_systems[0]?.provider !== 'manual'),
-  ).length;
+  const needsSetupCount = list.filter(printerNeedsSetup).length;
 
   const filteredList = list.filter((p) => {
-    if (filterMode === 'needs_setup') {
-      const needs =
-        p.material_systems.length === 0 ||
-        (!p.reports_feed && p.material_systems[0]?.provider !== 'manual');
-      if (!needs) return false;
-    }
+    if (filterMode === 'needs_setup' && !printerNeedsSetup(p)) return false;
     if (searchQuery.trim()) {
       return p.name.toLowerCase().includes(searchQuery.trim().toLowerCase());
     }
     return true;
   });
+
+  const filteredIds = new Set(filteredList.map((printer) => printer.id));
 
   return (
     <>
@@ -437,16 +475,28 @@ export function MyPrintersList({
             </div>
           </div>
 
-          {pluginEmbed && (
-            <button
-              type="button"
-              onClick={() => setShowAdd(true)}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-purple-100/85 transition hover:text-white"
-            >
-              <Import className="h-3.5 w-3.5 text-purple-300" />
-              Проверить профили Orca
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-3">
+            {pluginEmbed && (
+              <button
+                type="button"
+                onClick={() => setShowAdd(true)}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-purple-100/85 transition hover:text-white"
+              >
+                <Import className="h-3.5 w-3.5 text-purple-300" />
+                Проверить профили Orca
+              </button>
+            )}
+            {canShowFleet && (
+              <ViewModeToggle
+                value={fleetView ? 'list' : 'grid'}
+                onChange={setStoredView}
+                gridLabel={t('myPrinters.fleet.view.cards')}
+                listLabel={t('myPrinters.fleet.view.fleet')}
+                ariaLabel={t('myPrinters.fleet.view.label')}
+                showLabels
+              />
+            )}
+          </div>
         </div>
       )}
 
@@ -502,6 +552,17 @@ export function MyPrintersList({
             Показать все
           </button>
         </div>
+      ) : fleetView ? (
+        <PrinterFleetList
+          rows={fleet.rows.filter((row) => filteredIds.has(row.printer.id))}
+          summary={fleet.summary}
+          loadingRest={hasNextPage && !isFetchNextPageError}
+          shown={fleetDetails}
+          onToggleDetail={toggleFleetDetail}
+          now={now}
+          onOpenPrinter={(printer, tab) => setWorkspaceState({ printer, tab })}
+          onOpenHistory={setHistoryPrinter}
+        />
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {filteredList.map((printer) => {
@@ -862,7 +923,9 @@ export function MyPrintersList({
           })}
         </div>
       )}
-      {printersQuery.hasNextPage && !(printersQuery.isError && !printersQuery.isFetchNextPageError) && (
+      {printersQuery.hasNextPage &&
+        !(printersQuery.isError && !printersQuery.isFetchNextPageError) &&
+        (!fleetView || printersQuery.isFetchNextPageError) && (
         <div className="flex flex-col items-start gap-2">
           <button
             type="button"
@@ -904,7 +967,11 @@ export function MyPrintersList({
     {historyPrinter && (
       <PrintJobHistoryModal
         printer={historyPrinter}
-        onClose={() => setHistoryPrinter(null)}
+        onClose={() => {
+          setHistoryPrinter(null);
+          // A print may have been added or corrected in the history.
+          void queryClient.invalidateQueries({ queryKey: RECENT_PRINT_JOBS_KEY });
+        }}
       />
     )}
     </>

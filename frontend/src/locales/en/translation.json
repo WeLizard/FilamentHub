@@ -9226,6 +9226,70 @@
     "error": "Could not add the printer"
   },
   "myPrinters": {
+    "fleet": {
+      "listLabel": "Printer fleet",
+      "view": {
+        "label": "Printer list view",
+        "cards": "Cards",
+        "fleet": "Fleet"
+      },
+      "summary": {
+        "printing": "Printing",
+        "idle": "Free",
+        "silent": "No link",
+        "attention": "Need attention",
+        "manual": "Manual tracking, no connection: {{count}}"
+      },
+      "columns": {
+        "printer": "Printer",
+        "state": "State",
+        "slots": "Spools",
+        "lastPrint": "Last print",
+        "attention": "What needs attention"
+      },
+      "details": {
+        "button": "What to show",
+        "slots": "Spools in slots",
+        "time": "Time left",
+        "layers": "Layers",
+        "temperatures": "Temperatures",
+        "lastPrint": "Last print"
+      },
+      "manual": "Manual tracking",
+      "timeLeft": "{{time}} left",
+      "duration": {
+        "ltMinute": "under a minute",
+        "m": "{{minutes}} min",
+        "hm": "{{hours}} h {{minutes}} min"
+      },
+      "temps": {
+        "nozzle": "nozzle {{value}}°",
+        "bed": "bed {{value}}°",
+        "chamber": "chamber {{value}}°"
+      },
+      "slot": {
+        "empty": "no spool",
+        "unknown": "spool",
+        "emptyCount": "empty slots: {{count}}",
+        "noneAssigned": "no spools assigned"
+      },
+      "allGood": "All good",
+      "emptyFocus": "No such printers right now",
+      "showAll": "Show all",
+      "loadingRest": "Loading the rest of the printers…",
+      "attention": {
+        "printFailed": "The print stopped with an error",
+        "printFailedCode": "The print stopped with error {{code}}",
+        "linkAction": "The connection needs to be restored",
+        "lostWhilePrinting": "The link dropped during a print — its usage may not be deducted",
+        "usageNotCounted": "The last print was not deducted",
+        "trackingInterrupted": "Tracking of the last print was interrupted",
+        "printingWithoutSpool": "Printing with no spool assigned — usage will not be deducted",
+        "printingWithoutSpoolSlot": "Printing from slot {{slot}} with no spool — usage will not be deducted",
+        "lowFilament": "Slot {{slot}}: {{weight}} left",
+        "needsSetup": "Usage tracking is not set up"
+      }
+    },
     "title": "My Printers",
     "liveLayer": "layer {{current}} / {{total}}",
     "subtitle": "Your printers, connections and saved profiles.",

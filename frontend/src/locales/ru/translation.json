@@ -9431,6 +9431,70 @@
     "error": "Не удалось добавить принтер"
   },
   "myPrinters": {
+    "fleet": {
+      "listLabel": "Парк принтеров",
+      "view": {
+        "label": "Вид списка принтеров",
+        "cards": "Карточки",
+        "fleet": "Парк"
+      },
+      "summary": {
+        "printing": "Печатают",
+        "idle": "Свободны",
+        "silent": "Нет связи",
+        "attention": "Требуют внимания",
+        "manual": "Ручной учёт без подключения: {{count}}"
+      },
+      "columns": {
+        "printer": "Принтер",
+        "state": "Состояние",
+        "slots": "Катушки",
+        "lastPrint": "Последняя печать",
+        "attention": "Что требует внимания"
+      },
+      "details": {
+        "button": "Что показывать",
+        "slots": "Катушки в слотах",
+        "time": "Оставшееся время",
+        "layers": "Слои",
+        "temperatures": "Температуры",
+        "lastPrint": "Последняя печать"
+      },
+      "manual": "Ручной учёт",
+      "timeLeft": "осталось {{time}}",
+      "duration": {
+        "ltMinute": "меньше минуты",
+        "m": "{{minutes}} мин",
+        "hm": "{{hours}} ч {{minutes}} мин"
+      },
+      "temps": {
+        "nozzle": "сопло {{value}}°",
+        "bed": "стол {{value}}°",
+        "chamber": "камера {{value}}°"
+      },
+      "slot": {
+        "empty": "нет катушки",
+        "unknown": "катушка",
+        "emptyCount": "пустых слотов: {{count}}",
+        "noneAssigned": "катушки не привязаны"
+      },
+      "allGood": "Всё в порядке",
+      "emptyFocus": "Таких принтеров сейчас нет",
+      "showAll": "Показать все",
+      "loadingRest": "Загружаем остальные принтеры…",
+      "attention": {
+        "printFailed": "Печать остановилась с ошибкой",
+        "printFailedCode": "Печать остановилась с ошибкой {{code}}",
+        "linkAction": "Подключение нужно восстановить",
+        "lostWhilePrinting": "Связь пропала во время печати — расход может не списаться",
+        "usageNotCounted": "Последняя печать не списана",
+        "trackingInterrupted": "Учёт последней печати прерван",
+        "printingWithoutSpool": "Печатает, а катушка не привязана — расход не спишется",
+        "printingWithoutSpoolSlot": "Печатает из слота {{slot}} без катушки — расход не спишется",
+        "lowFilament": "Слот {{slot}}: осталось {{weight}}",
+        "needsSetup": "Учёт не настроен"
+      }
+    },
     "title": "Мои принтеры",
     "liveLayer": "слой {{current}} / {{total}}",
     "subtitle": "Ваши принтеры, подключения и сохранённые профили.",

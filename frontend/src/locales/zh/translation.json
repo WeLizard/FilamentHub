@@ -9201,6 +9201,70 @@
     "error": "无法添加打印机"
   },
   "myPrinters": {
+    "fleet": {
+      "listLabel": "打印机机群",
+      "view": {
+        "label": "打印机列表视图",
+        "cards": "卡片",
+        "fleet": "机群"
+      },
+      "summary": {
+        "printing": "打印中",
+        "idle": "空闲",
+        "silent": "无连接",
+        "attention": "需要关注",
+        "manual": "手动记录、未连接：{{count}}"
+      },
+      "columns": {
+        "printer": "打印机",
+        "state": "状态",
+        "slots": "料盘",
+        "lastPrint": "上次打印",
+        "attention": "需要关注的事项"
+      },
+      "details": {
+        "button": "显示内容",
+        "slots": "槽位中的料盘",
+        "time": "剩余时间",
+        "layers": "层数",
+        "temperatures": "温度",
+        "lastPrint": "上次打印"
+      },
+      "manual": "手动记录",
+      "timeLeft": "剩余 {{time}}",
+      "duration": {
+        "ltMinute": "不到 1 分钟",
+        "m": "{{minutes}} 分钟",
+        "hm": "{{hours}} 小时 {{minutes}} 分钟"
+      },
+      "temps": {
+        "nozzle": "喷嘴 {{value}}°",
+        "bed": "热床 {{value}}°",
+        "chamber": "腔体 {{value}}°"
+      },
+      "slot": {
+        "empty": "无料盘",
+        "unknown": "料盘",
+        "emptyCount": "空槽位：{{count}}",
+        "noneAssigned": "未绑定料盘"
+      },
+      "allGood": "一切正常",
+      "emptyFocus": "目前没有这样的打印机",
+      "showAll": "显示全部",
+      "loadingRest": "正在加载其余打印机…",
+      "attention": {
+        "printFailed": "打印因错误而停止",
+        "printFailedCode": "打印因错误 {{code}} 而停止",
+        "linkAction": "需要恢复连接",
+        "lostWhilePrinting": "打印过程中连接中断 — 用量可能不会扣除",
+        "usageNotCounted": "上次打印的用量未扣除",
+        "trackingInterrupted": "上次打印的记录已中断",
+        "printingWithoutSpool": "正在打印，但未绑定料盘 — 用量不会扣除",
+        "printingWithoutSpoolSlot": "正在从未绑定料盘的槽位 {{slot}} 打印 — 用量不会扣除",
+        "lowFilament": "槽位 {{slot}}：剩余 {{weight}}",
+        "needsSetup": "尚未设置用量记录"
+      }
+    },
     "title": "我的打印机",
     "liveLayer": "第 {{current}} / {{total}} 层",
     "subtitle": "您的打印机、连接和已保存的配置。",
