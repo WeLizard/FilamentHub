@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { AlertTriangle, Check, ChevronDown, History, Loader2, Settings2, SlidersHorizontal } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, History, Loader2, Pencil, SlidersHorizontal } from 'lucide-react';
 
 import type { PhysicalPrinter } from '../../api/client';
 import { normalizeColorHex } from '../../utils/colorHex';
@@ -23,7 +23,7 @@ import type { PrinterSettingsTab } from '../printerSetup/PrinterSettingsWorkspac
 import { spoolGroupName } from '../SpoolGroupList';
 
 // One grid for the heading and every row, so the columns line up.
-const COLUMNS = 'lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)_minmax(0,1.2fr)_minmax(0,19rem)]';
+const COLUMNS = 'lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.9fr)_minmax(0,1.3fr)_minmax(0,15rem)]';
 
 const FOCUS_ORDER: Array<Exclude<FleetFocus, 'all'>> = ['printing', 'idle', 'silent', 'unset', 'attention'];
 
@@ -364,7 +364,8 @@ export function PrinterFleetList({
             return (
               <li key={printer.id} className="px-4 py-3">
                 <div className={`flex flex-col gap-2 lg:grid lg:items-center lg:gap-4 ${COLUMNS}`}>
-                  <div className="flex min-w-0 items-center justify-between gap-2 lg:contents">
+                  <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 lg:contents">
+                    <div className="flex min-w-0 flex-1 basis-56 items-center gap-2 lg:basis-auto">
                     <button
                       type="button"
                       onClick={() => onOpenPrinter(printer, 'connection')}
@@ -384,15 +385,27 @@ export function PrinterFleetList({
                         {second && <span className="block truncate text-xs text-white/45">{second}</span>}
                       </span>
                     </button>
+                    {/* The way into the printer's settings sits right by its name. */}
+                    <button
+                      type="button"
+                      onClick={() => onOpenPrinter(printer, 'connection')}
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/15 text-white/65 transition-colors hover:bg-white/10 hover:text-white"
+                      title={t('myPrinters.fleet.configure')}
+                      aria-label={t('myPrinters.fleet.configureNamed', { name: printer.name })}
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    </div>
                     <div className="flex shrink-0 flex-wrap items-center justify-end gap-1 lg:order-last">
-                      <button
-                        type="button"
-                        onClick={() => onOpenPrinter(printer, 'connection')}
-                        className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-white/15 px-2.5 text-xs font-medium text-white transition-colors hover:bg-white/10"
-                      >
-                        <Settings2 className="h-3.5 w-3.5" />
-                        {t(row.group === 'unset' ? 'myPrinters.fleet.connect' : 'myPrinters.fleet.configure')}
-                      </button>
+                      {row.group === 'unset' && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenPrinter(printer, 'connection')}
+                          className="inline-flex h-7 items-center rounded-lg border border-white/15 px-2.5 text-xs font-medium text-white transition-colors hover:bg-white/10"
+                        >
+                          {t('myPrinters.fleet.connect')}
+                        </button>
+                      )}
                       {configurations > 0 && renderConfigurations && (
                         <button
                           type="button"

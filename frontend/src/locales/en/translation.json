@@ -9277,6 +9277,7 @@
     },
     "fleet": {
       "configure": "Set up",
+      "configureNamed": "Set up “{{name}}”",
       "unsetHint": "Tracking starts once it is connected",
       "title": "Printers",
       "search": "Find",

@@ -9487,6 +9487,7 @@
     },
     "fleet": {
       "configure": "Настроить",
+      "configureNamed": "Настроить «{{name}}»",
       "unsetHint": "Учёт начнётся после подключения",
       "title": "Принтеры",
       "search": "Найти",

@@ -9248,6 +9248,7 @@
     },
     "fleet": {
       "configure": "设置",
+      "configureNamed": "设置“{{name}}”",
       "unsetHint": "连接后开始记录用量",
       "title": "打印机",
       "search": "查找",
