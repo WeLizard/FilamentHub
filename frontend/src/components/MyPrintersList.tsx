@@ -314,6 +314,7 @@ export function MyPrintersList({
 
   if (workspaceState) {
     return (
+      <>
       <PrinterSettingsWorkspace
         printer={workspaceState.printer}
         allPrinters={list}
@@ -325,7 +326,22 @@ export function MyPrintersList({
         onBack={() => setWorkspaceState(null)}
         onEditConfiguration={onEditConfiguration}
         onOpenAddSpool={onOpenAddSpool}
+        onOpenAdvanced={() => setSettingsPrinter(workspaceState.printer)}
       />
+      {settingsPrinter && (
+        <PhysicalPrinterSettingsModal
+          isOpen
+          printer={settingsPrinter}
+          bindings={bindings ?? []}
+          onClose={() => setSettingsPrinter(null)}
+          onGone={() => setWorkspaceState(null)}
+          onEditConfiguration={(profile) => {
+            setSettingsPrinter(null);
+            onEditConfiguration?.(profile);
+          }}
+        />
+      )}
+      </>
     );
   }
 

@@ -27,6 +27,8 @@ interface PhysicalPrinterSettingsModalProps {
   printer: PhysicalPrinter;
   bindings?: PrinterConnectionBinding[];
   onEditConfiguration?: (profile: PrinterProfile) => void;
+  /** The card no longer exists: it was deleted or merged into another one. */
+  onGone?: () => void;
 }
 
 export const PhysicalPrinterSettingsModal: React.FC<PhysicalPrinterSettingsModalProps> = ({
@@ -35,6 +37,7 @@ export const PhysicalPrinterSettingsModal: React.FC<PhysicalPrinterSettingsModal
   printer,
   bindings = [],
   onEditConfiguration,
+  onGone,
 }) => {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
@@ -77,6 +80,7 @@ export const PhysicalPrinterSettingsModal: React.FC<PhysicalPrinterSettingsModal
         .map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
       setMergePreview(null);
       onClose();
+      onGone?.();
     },
     onError: (err: AxiosError<{ detail: unknown }>) => {
       setMergePreview(null);
@@ -259,6 +263,7 @@ export const PhysicalPrinterSettingsModal: React.FC<PhysicalPrinterSettingsModal
       queryClient.invalidateQueries({ queryKey: ['spools'] });
       setShowDelete(false);
       onClose();
+      onGone?.();
     },
     onError: (err: AxiosError<{ detail: unknown }>) => {
       setShowDelete(false);

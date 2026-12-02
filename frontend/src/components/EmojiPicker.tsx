@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { SmilePlus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { getNeiriEmojiToken, getNeiriEmojis } from './neiriEmojiCatalog';
@@ -20,6 +20,8 @@ interface EmojiPickerProps {
   /** Open below the button when there is no room above it. */
   placement?: 'top' | 'bottom';
   buttonClassName?: string;
+  alignment?: 'start' | 'end';
+  triggerIcon?: ReactNode;
 }
 
 /** Emoji button for a message field: inserts at the caret and keeps typing focus. */
@@ -31,6 +33,8 @@ export function EmojiPicker({
   maxLength,
   placement = 'top',
   buttonClassName = 'h-10 w-10',
+  alignment = 'start',
+  triggerIcon = <SmilePlus className="h-4 w-4" />,
 }: EmojiPickerProps) {
   const { t } = useTranslation();
   const [opened, setOpen] = useState(false);
@@ -91,14 +95,14 @@ export function EmojiPicker({
         onClick={() => setOpen((current) => !current)}
         className={`grid ${buttonClassName} place-items-center rounded-lg border border-white/15 text-gray-300 transition hover:bg-white/10 hover:text-white focus:outline-none focus:ring-2 focus:ring-purple-500 disabled:cursor-not-allowed disabled:opacity-50`}
       >
-        <SmilePlus className="h-4 w-4" />
+        {triggerIcon}
       </button>
       {open && (
         <div
           id={panelId}
           role="dialog"
           aria-label={t('emojiPicker.title')}
-          className={`absolute left-0 z-30 w-max max-w-[calc(100vw-2rem)] rounded-xl border border-white/15 bg-gray-950/95 p-2 shadow-2xl shadow-black/50 backdrop-blur-md ${
+          className={`absolute ${alignment === 'end' ? 'right-0' : 'left-0'} z-30 w-max max-w-[calc(100vw-2rem)] rounded-xl border border-white/15 bg-gray-950/95 p-2 shadow-2xl shadow-black/50 backdrop-blur-md ${
             placement === 'top' ? 'bottom-full mb-2' : 'top-full mt-2'
           }`}
         >

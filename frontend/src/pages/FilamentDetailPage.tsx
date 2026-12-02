@@ -651,7 +651,7 @@ export const FilamentDetailPage: React.FC = () => {
               )}
               {materialArticle && (
                 <Link
-                  to={`/wiki/${materialArticle.slug}`}
+                  to={`/wiki/articles/${materialArticle.slug}`}
                   title={materialArticle.title}
                   className="inline-flex items-center gap-1.5 rounded-full border border-purple-500/30 px-2 py-0.5 text-xs text-purple-300 transition-colors hover:bg-purple-500/20 hover:text-purple-200 md:px-3 md:py-1 md:text-base"
                 >

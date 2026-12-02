@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import {
   ArrowLeft,
   Check,
@@ -71,6 +72,8 @@ export interface PrinterSettingsWorkspaceProps {
   onBack: () => void;
   onEditConfiguration?: (profile: PrinterProfile) => void;
   onOpenAddSpool?: (request?: SlotSpoolRequest) => void;
+  /** The catalog model, attached Orca configurations, moving a connection, merging two cards. */
+  onOpenAdvanced?: () => void;
 }
 
 function printerToDraft(printer: PhysicalPrinter): WizardPrinterDraft {
@@ -207,7 +210,9 @@ export function PrinterSettingsWorkspace({
   onBack,
   onEditConfiguration,
   onOpenAddSpool,
+  onOpenAdvanced,
 }: PrinterSettingsWorkspaceProps) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<PrinterSettingsTab>(initialTab);
   const [nameInput, setNameInput] = useState(printer.name);
@@ -662,13 +667,24 @@ export function PrinterSettingsWorkspace({
                   <Info className="h-4 w-4 shrink-0 text-purple-300" />
                   При повторном импорте другие профили сопел можно привязать к этому же устройству.
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setConfirmDelete(true)}
-                  className="inline-flex items-center gap-1 text-rose-300 transition hover:text-rose-200"
-                >
-                  <Trash2 className="h-3.5 w-3.5" /> Удалить принтер
-                </button>
+                <span className="inline-flex flex-wrap items-center gap-x-4 gap-y-2">
+                  {onOpenAdvanced && (
+                    <button
+                      type="button"
+                      onClick={onOpenAdvanced}
+                      className="inline-flex items-center gap-1 text-purple-100 transition hover:text-white"
+                    >
+                      <SlidersHorizontal className="h-3.5 w-3.5" /> {t('printerSettings.openAdvanced')}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(true)}
+                    className="inline-flex items-center gap-1 text-rose-300 transition hover:text-rose-200"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" /> Удалить принтер
+                  </button>
+                </span>
               </div>
             </div>
           )}
@@ -747,6 +763,15 @@ export function PrinterSettingsWorkspace({
                 >
                   <FileText className="h-3.5 w-3.5" /> Все профили
                 </button>
+                {onOpenAdvanced && (
+                  <button
+                    type="button"
+                    onClick={onOpenAdvanced}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.07] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-white/15"
+                  >
+                    <Link2 className="h-3.5 w-3.5" /> {t('printerSettings.attachConfiguration')}
+                  </button>
+                )}
               </div>
 
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

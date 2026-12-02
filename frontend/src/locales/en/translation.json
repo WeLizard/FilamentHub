@@ -9178,6 +9178,7 @@
     "ERR_COUNTRY_REQUIRED": "Select the country you represent."
   },
   "printerSettings": {
+    "openAdvanced": "Model, configurations, merging",
     "title": "Printer settings",
     "delete": "Delete printer",
     "deleteTitle": "Delete this printer?",

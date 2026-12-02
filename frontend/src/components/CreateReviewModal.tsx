@@ -1,6 +1,6 @@
 /** Модальное окно для создания/редактирования отзыва */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X, Star, CheckCircle, XCircle, AlertCircle, Settings, Shield } from 'lucide-react';
 import { Printer3DIcon } from './icons/Printer3DIcon';
@@ -11,6 +11,7 @@ import { FilamentReview, Preset } from '../types/api';
 import { StarRating } from './StarRating';
 import { useAuth } from '../contexts/AuthContext';
 import { ModalOverlay } from './ModalOverlay';
+import { EmojiPicker } from './EmojiPicker';
 import type { AxiosError } from 'axios';
 
 interface CreateReviewModalProps {
@@ -34,6 +35,8 @@ export const CreateReviewModal: React.FC<CreateReviewModalProps> = ({
   const [rating, setRating] = useState<number>(review?.rating || 0);
   const [success, setSuccess] = useState<boolean>(review?.success ?? true);
   const [comment, setComment] = useState<string>(review?.comment || '');
+  const commentId = useId();
+  const commentRef = useRef<HTMLTextAreaElement>(null);
   const [printerModel, setPrinterModel] = useState<string>(review?.printer_model || '');
   const [selectedPresetId, setSelectedPresetId] = useState<number | null>(review?.preset_id || null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -270,17 +273,38 @@ export const CreateReviewModal: React.FC<CreateReviewModalProps> = ({
 
           {/* Комментарий */}
           <div>
-            <label className="block text-white font-semibold mb-2">
+            <label htmlFor={commentId} className="block text-white font-semibold mb-2">
               {t('createReview.comment')}
             </label>
-            <textarea
-              value={comment}
-              onChange={(e) => setComment(e.target.value)}
-              placeholder={t('createReview.commentPlaceholder')}
-              rows={6}
-              className="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-purple-500 transition-colors resize-none"
-              maxLength={2000}
-            />
+            <div className="rounded-xl border border-white/20 bg-white/10 transition-colors focus-within:border-purple-500">
+              <textarea
+                id={commentId}
+                ref={commentRef}
+                value={comment}
+                onChange={(e) => setComment(e.target.value)}
+                placeholder={t('createReview.commentPlaceholder')}
+                rows={6}
+                className="block w-full resize-none rounded-t-xl bg-transparent px-4 pt-3 text-white placeholder-gray-500 focus:outline-none"
+                maxLength={2000}
+              />
+              <div className="flex justify-end px-2 pb-2">
+                <EmojiPicker
+                  textareaRef={commentRef}
+                  value={comment}
+                  onChange={setComment}
+                  maxLength={2000}
+                  alignment="end"
+                  buttonClassName="h-9 w-9"
+                  triggerIcon={
+                    <img
+                      src="/brand/mascot/emoji/neiri-grin.png"
+                      alt=""
+                      className="h-7 w-7 [image-rendering:pixelated]"
+                    />
+                  }
+                />
+              </div>
+            </div>
             <div className="mt-1 text-sm text-gray-400 text-right">
               {comment.length} / 2000
             </div>

@@ -67,7 +67,24 @@ vi.mock('./Toast', () => ({
 }));
 
 vi.mock('./AddPhysicalPrinterModal', () => ({ AddPhysicalPrinterModal: () => null }));
-vi.mock('./PhysicalPrinterSettingsModal', () => ({ PhysicalPrinterSettingsModal: () => null }));
+vi.mock('./PhysicalPrinterSettingsModal', () => ({
+  PhysicalPrinterSettingsModal: ({ printer }: { printer: { name: string } }) => (
+    <div>settings-modal:{printer.name}</div>
+  ),
+}));
+vi.mock('./printerSetup/PrinterSettingsWorkspace', () => ({
+  PrinterSettingsWorkspace: ({
+    printer,
+    onOpenAdvanced,
+  }: {
+    printer: { name: string };
+    onOpenAdvanced?: () => void;
+  }) => (
+    <button type="button" onClick={onOpenAdvanced}>
+      workspace-advanced:{printer.name}
+    </button>
+  ),
+}));
 vi.mock('./PrinterRecoveryModal', () => ({
   PrinterRecoveryModal: ({ ownerUserId }: { ownerUserId: number }) => (
     <div>recovery-modal:{ownerUserId}</div>
@@ -440,5 +457,18 @@ describe('MyPrintersList Orca bundle action', () => {
     expect(screen.getByRole('button', { name: 'myPrinters.fleet.view.cards' }))
       .toHaveAttribute('aria-pressed', 'true');
     expect(screen.getAllByRole('article')).toHaveLength(3);
+  });
+
+  it('keeps the model, configuration and merge settings reachable from a printer', async () => {
+    mocks.isPluginEmbed.mockReturnValue(false);
+    renderList();
+
+    // The settings screen replaced the old dialog as the way in; the dialog still
+    // holds what the screen does not: the catalog model, attaching configurations,
+    // moving a connection and merging two cards.
+    fireEvent.click((await screen.findAllByRole('button', { name: 'myPrinters.cards.configure' }))[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'workspace-advanced:Printer One' }));
+
+    expect(screen.getByText('settings-modal:Printer One')).toBeInTheDocument();
   });
 });

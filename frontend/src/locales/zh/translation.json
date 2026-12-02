@@ -9153,6 +9153,7 @@
     "ERR_COUNTRY_REQUIRED": "请选择您代表的国家或地区。"
   },
   "printerSettings": {
+    "openAdvanced": "型号、配置与合并",
     "title": "打印机设置",
     "delete": "删除打印机",
     "deleteTitle": "确定删除此打印机？",

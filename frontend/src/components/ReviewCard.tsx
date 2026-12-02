@@ -6,6 +6,7 @@ import { CheckCircle, XCircle, Calendar, Edit, Trash2, Settings } from 'lucide-r
 import { Printer3DIcon } from './icons/Printer3DIcon';
 import { FilamentReview } from '../types/api';
 import { StarRating } from './StarRating';
+import { NeiriEmojiText } from './NeiriEmoji';
 import { formatDate as formatLocalDate } from '../utils/formatDate';
 
 interface ReviewCardProps {
@@ -104,7 +105,7 @@ export const ReviewCard: React.FC<ReviewCardProps> = ({
       {/* Комментарий */}
       {review.comment && (
         <div className="mt-4">
-          <p className="text-gray-300 whitespace-pre-wrap">{review.comment}</p>
+          <p className="text-gray-300 whitespace-pre-wrap"><NeiriEmojiText text={review.comment} /></p>
         </div>
       )}
     </div>
