@@ -330,3 +330,83 @@ async def test_identify_answers_with_the_spool_or_with_what_a_free_tag_describes
         assert answer.status_code == 200
         assert answer.json()["status"] == "unlinked" and answer.json()["format"] is None
 
+
+def _bambu_mifare_dump(
+    *,
+    variant_id: bytes = b"A00-G1",
+    material_id: bytes = b"GFA00",
+    filament_type: bytes = b"PLA",
+    detailed_type: bytes = b"PLA Basic",
+    rgba: tuple[int, int, int, int] = (0x00, 0xAE, 0x42, 0xFF),
+    weight_g: int = 1000,
+    diameter_mm: float = 1.75,
+    bed_temp: int = 55,
+    min_hotend: int = 190,
+    max_hotend: int = 230,
+) -> bytes:
+    import struct
+
+    blocks = bytearray(20 * 16)  # 5 sectors (blocks 0..19) = 320 bytes
+    blocks[16 : 16 + len(variant_id)] = variant_id
+    blocks[24 : 24 + len(material_id)] = material_id
+    blocks[32 : 32 + len(filament_type)] = filament_type
+    blocks[64 : 64 + len(detailed_type)] = detailed_type
+    blocks[80:84] = bytes(rgba)
+    struct.pack_into("<H", blocks, 84, weight_g)
+    struct.pack_into("<f", blocks, 88, diameter_mm)
+    struct.pack_into("<HHHHHH", blocks, 96, 55, 8, 1, bed_temp, max_hotend, min_hotend)
+    return bytes(blocks)
+
+
+def test_bambu_rfid_decoder_and_rejects() -> None:
+    dump = _bambu_mifare_dump()
+    found = identify_tag("mifare_classic_1k", dump, bytes.fromhex("A1B2C3D4"))
+    assert found is not None
+    tag_format, decoded = found
+    assert tag_format == "bambu_rfid"
+    assert decoded.as_response() == {
+        "material_class": "FFF",
+        "material": "PLA",
+        "name": "PLA Basic",
+        "vendor_name": "Bambu Lab",
+        "article_number": "A00-G1",
+        "color_hex": "00AE42",
+        "diameter": 1.75,
+        "weight": 1000.0,
+        "initial_weight": 1000.0,
+        "extruder_temp": 210,
+        "bed_temp": 55,
+    }
+    # Short dump or foreign MIFARE Classic card (no Bambu material/variant ID) must be refused.
+    assert decode_tag("bambu_rfid", dump[:64]) is None
+    assert decode_tag("bambu_rfid", b"\x00" * 320) is None
+    assert decode_tag("bambu_rfid", _bambu_mifare_dump(variant_id=b"", material_id=b"")) is None
+
+
+@pytest.mark.asyncio
+async def test_bambu_rfid_identify_matches_catalog_filament(
+    auth_client: AsyncClient, db_session: AsyncSession,
+) -> None:
+    brand = Brand(name="Bambu Lab", slug="bambu-lab-rfid-test", verified=True, active=True)
+    green = Filament(
+        brand=brand, name="PLA Basic Bambu Green", slug="bambu-pla-basic-green",
+        material_type="PLA", color_hex="#00AE42", diameter=1.75, active=True,
+    )
+    db_session.add_all([brand, green])
+    await db_session.commit()
+
+    data = base64.b64encode(_bambu_mifare_dump()).decode()
+    resp = await auth_client.post(
+        "/api/v1/spool-tags/identify",
+        json={"uid": "A1:B2:C3:D4", "chip": "mifare_classic_1k", "data": data},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["uid"] == "A1B2C3D4"
+    assert body["status"] == "unlinked"
+    assert body["format"] == "bambu_rfid"
+    assert body["filament_id"] == green.id
+    assert body["decoded"]["vendor_name"] == "Bambu Lab"
+    assert body["decoded"]["color_hex"] == "00AE42"
+
+

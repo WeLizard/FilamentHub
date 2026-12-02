@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 
-from . import openprinttag, openspool, tigertag
+from . import bambu, openprinttag, openspool, tigertag
 
 
 @dataclass(frozen=True)
@@ -43,18 +43,21 @@ class DecodedTag:
 
 
 _DECODERS = {
+    bambu.FORMAT: bambu.decode,
     openprinttag.FORMAT: openprinttag.decode,
     openspool.FORMAT: openspool.decode,
     tigertag.FORMAT: tigertag.decode,
 }
 
 # Formats each chip family carries, tried in this order when a reader reports
-# the chip but not the format: NTAG21x (Type 2) and NFC-V (Type 5).
+# the chip but not the format: NTAG21x (Type 2), NFC-V (Type 5) and MIFARE Classic.
 _FORMATS_BY_CHIP = {
     "ntag213": (tigertag.FORMAT, openspool.FORMAT),
     "ntag215": (tigertag.FORMAT, openspool.FORMAT),
     "ntag216": (tigertag.FORMAT, openspool.FORMAT),
     "iso15693": (openprinttag.FORMAT,),
+    "mifare_classic_1k": (bambu.FORMAT,),
+    "iso14443a": (bambu.FORMAT,),
 }
 
 

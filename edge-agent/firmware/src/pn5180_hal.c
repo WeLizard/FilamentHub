@@ -14,6 +14,7 @@ enum {
     CMD_WRITE_REGISTER = 0x00, CMD_AND_MASK = 0x02,
     CMD_OR_MASK = 0x01, CMD_READ_REGISTER = 0x04,
     CMD_SEND_DATA = 0x09, CMD_READ_DATA = 0x0a,
+    CMD_MIFARE_AUTHENTICATE = 0x0c,
     CMD_LOAD_RF = 0x11, CMD_RF_ON = 0x16, CMD_RF_OFF = 0x17,
     REG_SYSTEM = 0x00, REG_IRQ_STATUS = 0x02, REG_IRQ_CLEAR = 0x03,
     REG_CRC_RX = 0x12, REG_RX_STATUS = 0x13, REG_CRC_TX = 0x19,
@@ -237,6 +238,7 @@ static bool select_a(void *context, uint8_t uid[10], size_t *uid_len,
     if (!(sak[0] & 0x04)) {
         memcpy(uid, level1, 4);
         *uid_len = 4;
+        if (sak[0] == 0x08) *type = FH_TAG_MIFARE_CLASSIC_1K;
         return true;
     }
     if (level1[0] != 0x88) return false;
@@ -350,6 +352,22 @@ static bool read_block(void *context, const uint8_t uid[8], uint8_t block,
     return true;
 }
 
+static bool mifare_auth(void *context, const uint8_t uid[4], uint8_t block,
+                        const uint8_t key_a[6])
+{
+    /* PN5180 MIFARE_AUTHENTICATE (0x0C): 6-byte Key A, auth type 0x60,
+     * block address (0..63), 4-byte UID. Reply is 1 status byte (0x00 = OK). */
+    if (!context || !uid || !key_a || block >= 64) return false;
+    uint8_t request[13];
+    request[0] = CMD_MIFARE_AUTHENTICATE;
+    memcpy(request + 1, key_a, 6);
+    request[7] = 0x60;
+    request[8] = block;
+    memcpy(request + 9, uid, 4);
+    uint8_t status = 0xff;
+    return command(context, request, sizeof(request), &status, 1) && status == 0x00;
+}
+
 bool fh_pn5180_open(fh_pn5180 *reader, const fh_nfc_pins *pins)
 {
     if (!reader || !fh_nfc_pins_valid(pins)) return false;
@@ -414,5 +432,5 @@ void fh_pn5180_close(fh_pn5180 *reader)
 
 fh_tag_io fh_pn5180_tag_io(fh_pn5180 *reader)
 {
-    return (fh_tag_io){reader, select_any, get_version, read4, write_page, read_block};
+    return (fh_tag_io){reader, select_any, get_version, read4, write_page, read_block, mifare_auth};
 }

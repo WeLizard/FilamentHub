@@ -239,6 +239,18 @@ int main(void)
     assert(tag.writes == 0);
     tag.type = FH_TAG_ISO15693;
     assert(fh_tag_read(&io, &(fh_tag_info){0}));
+
+    /* Bambu Lab MIFARE Classic 1K HKDF-SHA256 key derivation vector (RFC 5869). */
+    const uint8_t bambu_uid[4] = {0xa1, 0xb2, 0xc3, 0xd4};
+    uint8_t derived[16][6];
+    fh_bambu_derive_keys(bambu_uid, derived);
+    const uint8_t expect_s0[6] = {0xdf, 0x8d, 0x05, 0x0c, 0xea, 0x16};
+    const uint8_t expect_s1[6] = {0x59, 0x58, 0xf9, 0xf7, 0xcb, 0x94};
+    const uint8_t expect_s15[6] = {0x54, 0x31, 0xfc, 0x0e, 0x1d, 0x3c};
+    assert(memcmp(derived[0], expect_s0, 6) == 0);
+    assert(memcmp(derived[1], expect_s1, 6) == 0);
+    assert(memcmp(derived[15], expect_s15, 6) == 0);
+
     puts("NTAG host tests passed");
     return 0;
 }

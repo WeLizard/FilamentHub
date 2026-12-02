@@ -88,6 +88,7 @@ static const char *type_name(fh_tag_type type)
     case FH_TAG_NTAG213: return "ntag213";
     case FH_TAG_NTAG215: return "ntag215";
     case FH_TAG_NTAG216: return "ntag216";
+    case FH_TAG_MIFARE_CLASSIC_1K: return "mifare_classic_1k";
     default: return "unknown";
     }
 }

@@ -17,6 +17,7 @@ typedef enum {
     FH_TAG_NTAG213,
     FH_TAG_NTAG215,
     FH_TAG_NTAG216,
+    FH_TAG_MIFARE_CLASSIC_1K,
 } fh_tag_type;
 
 typedef struct {
@@ -29,6 +30,9 @@ typedef struct {
     /* ISO 15693 READ SINGLE BLOCK of a 4-byte block; optional. */
     bool (*read_block)(void *context, const uint8_t uid[8], uint8_t block,
                        uint8_t bytes[4]);
+    /* MIFARE Classic 1K Key A authentication for a block (0..63); optional. */
+    bool (*mifare_auth)(void *context, const uint8_t uid[4], uint8_t block,
+                        const uint8_t key_a[6]);
 } fh_tag_io;
 
 typedef struct {
@@ -46,6 +50,7 @@ typedef struct {
 } fh_tag_info;
 
 bool fh_tag_read(const fh_tag_io *io, fh_tag_info *info);
+void fh_bambu_derive_keys(const uint8_t uid[4], uint8_t keys[16][6]);
 bool fh_tag_write_uri(const fh_tag_io *io, const char *origin,
                       const uint8_t *expected_uid, size_t expected_uid_len,
                       const char *uri);
