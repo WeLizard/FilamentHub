@@ -498,9 +498,11 @@ async def list_spools(
         query = query.where(UserSpool.filament_id == filament_id)
 
     result = await db.execute(query.order_by(UserSpool.created_at.desc()))
-    spools = list(result.scalars().all())
+    return await build_spool_responses(db, list(result.scalars().all()))
 
-    # Batch load filaments
+
+async def build_spool_responses(db: AsyncSession, spools: list[UserSpool]) -> list[SpoolResponse]:
+    """Spool rows as responses, their catalog filaments loaded in one query."""
     fil_ids = {s.filament_id for s in spools if s.filament_id}
     filaments: dict[int, Filament] = {}
     if fil_ids:

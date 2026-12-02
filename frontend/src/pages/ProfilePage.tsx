@@ -109,6 +109,7 @@ import { OrcaSettingsView } from '../components/OrcaSettingsView';
 import { CreatePrinterRequestModal } from '../components/CreatePrinterRequestModal';
 import { SettingsTab } from '../components/SettingsTab';
 import { WorkshopInterestCard } from '../components/WorkshopInterestCard';
+import { WorkshopPanel } from '../components/workshop/WorkshopPanel';
 import { WorkshopWishBox } from '../components/WorkshopWishBox';
 import { SpoolImportButton } from '../components/SpoolManagerImportButton';
 import { RevenueStrip } from '../components/RevenueStrip';
@@ -1864,6 +1865,7 @@ export const ProfilePage: React.FC = () => {
       {/* Workshop Tab */}
       {userTab === 'workshop' && user && (
         <div className="max-w-6xl mx-auto space-y-4">
+          <WorkshopPanel />
           <WorkshopInterestCard user={user} onUserUpdate={refreshUser} />
           {user.role !== 'admin' && <WorkshopWishBox />}
         </div>

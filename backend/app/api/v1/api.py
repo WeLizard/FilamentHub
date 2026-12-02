@@ -60,6 +60,7 @@ from app.api.v1.endpoints import (
     subscription,
     wiki,
     wiki_authoring,
+    workshop,
     workstation_keys,
 )
 
@@ -123,6 +124,7 @@ api_router.include_router(spool_collections.router)
 api_router.include_router(spools.router)
 api_router.include_router(stock_alerts.router)
 api_router.include_router(subscription.router)
+api_router.include_router(workshop.router)
 api_router.include_router(spool_tags.router)
 api_router.include_router(feedback.router)
 api_router.include_router(client_errors.router)

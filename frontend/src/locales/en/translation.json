@@ -1494,6 +1494,77 @@
     "resetZoom": "Reset zoom",
     "close": "Close image"
   },
+  "workshop": {
+    "title": "Workshop",
+    "trial": "Trial",
+    "limits": "up to 4 people · up to 4 shared printers",
+    "loading": "Loading…",
+    "error": "That didn't work. Try again.",
+    "create": "Create workshop",
+    "createHint": "A workshop brings up to four people together: shared printers and a shared spool shelf. Everyone keeps their own account, and printers and spools keep their owner.",
+    "outOf": "{{count}} of {{limit}}",
+    "grams": "{{count}} g",
+    "spoolUnnamed": "Spool #{{id}}",
+    "roles": {
+      "admin": "Administrator",
+      "member": "Member"
+    },
+    "invited": {
+      "by": "{{name}} invites you to a workshop: shared printers and a shared spool shelf.",
+      "anonymous": "You are invited to a workshop: shared printers and a shared spool shelf.",
+      "accept": "Accept",
+      "decline": "Decline"
+    },
+    "members": {
+      "title": "Members",
+      "you": "you",
+      "leave": "Leave workshop",
+      "remove": "Remove from workshop: {{name}}"
+    },
+    "invite": {
+      "email": "E-mail of the person to invite",
+      "send": "Invite",
+      "hint": "The invitation is valid for 7 days. The person signs in to their FilamentHub account with this e-mail and accepts it on the Workshop tab.",
+      "waitingUntil": "waiting until {{date}}",
+      "revoke": "Revoke"
+    },
+    "printers": {
+      "title": "Shared printers",
+      "noneOwn": "You have no printers yet. Add one under My filaments, then you can share it.",
+      "share": "Share: {{name}}",
+      "sharedNote": "shared · members see the slots and load spools; the address and keys stay with you",
+      "privateNote": "visible only to you",
+      "owner": "printer of {{owner}}",
+      "noSlots": "This printer has no feed slots yet.",
+      "slot": "Slot {{number}}",
+      "empty": "empty",
+      "put": "Load",
+      "change": "Change"
+    },
+    "picker": {
+      "title": "Spool for the slot",
+      "subtitle": "{{printer}} · spools of {{owner}}",
+      "empty": "{{owner}} has no spare spools.",
+      "notShared": "{{owner}} has not opened their spools to members.",
+      "ownerOnly": "For now a shared printer takes only its owner's spools ({{owner}}).",
+      "clear": "Remove spool"
+    },
+    "shelf": {
+      "title": "Shared shelf",
+      "note": "Members see each other's spools, marked with whose they are. Prices and notes stay with the owner.",
+      "share": "My spools are visible to members",
+      "of": "Spools of {{name}}: {{count}}",
+      "empty": "No spare spools.",
+      "truncated": "Not all spools are shown."
+    },
+    "confirm": {
+      "leaveTitle": "Leave the workshop?",
+      "leaveMessage": "Your printers stop being shared and you stop seeing the others'. Your data stays with you.",
+      "removeTitle": "Remove this member?",
+      "removeMessage": "The person loses access to the shared printers and shelf at once. Their printers stop being shared. Data stays with its owners.",
+      "remove": "Remove"
+    }
+  },
   "emojiPicker": {
     "add": "Add emoji",
     "title": "Emoji",
@@ -8642,6 +8713,16 @@
   "apiErrors": {
     "ERR_DEMO_READ_ONLY": "This is a demo: changes are not saved. Sign in to work with your own data.",
     "ERR_PLAN_INTEREST_UNAVAILABLE": "This action is unavailable: you already have active access or an unfinished subscription.",
+    "ERR_WORKSHOP_NOT_FOUND": "You are not in a workshop.",
+    "ERR_WORKSHOP_TRIAL_UNAVAILABLE": "The workshop is in trial and can't be created yet. You can join one by invitation.",
+    "ERR_WORKSHOP_ALREADY_MEMBER": "This person is already in a workshop. One workshop at a time.",
+    "ERR_WORKSHOP_ADMIN_REQUIRED": "Only a workshop administrator can do this.",
+    "ERR_WORKSHOP_MEMBER_LIMIT": "A workshop holds up to {{limit}} people, counting unanswered invitations.",
+    "ERR_WORKSHOP_PRINTER_LIMIT": "Up to {{limit}} printers can be shared.",
+    "ERR_WORKSHOP_INVITE_NOT_FOUND": "Invitation not found: it was revoked or has expired.",
+    "ERR_WORKSHOP_INVITE_EXISTS": "An invitation to this e-mail is already waiting.",
+    "ERR_WORKSHOP_LAST_ADMIN": "A workshop needs an administrator. Make another member an administrator first.",
+    "ERR_WORKSHOP_PRINTER_NOT_FOUND": "Printer not found, or it is no longer shared.",
     "ERR_CATALOG_CURATION_NOT_FOUND": "Catalog proposal not found.",
     "ERR_SPOOL_BATCH_KEY_CONFLICT": "This operation was already sent with different data. Reload the page and try again.",
     "ERR_SPOOL_BATCH_LIMIT": "You can add at most {{limit}} spools at once.",

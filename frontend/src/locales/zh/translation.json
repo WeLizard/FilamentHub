@@ -1493,6 +1493,77 @@
     "resetZoom": "重置缩放",
     "close": "关闭图片"
   },
+  "workshop": {
+    "title": "工坊",
+    "trial": "试用",
+    "limits": "最多 4 人 · 最多 4 台共享打印机",
+    "loading": "加载中…",
+    "error": "操作未成功，请重试。",
+    "create": "创建工坊",
+    "createHint": "工坊最多容纳四人：共享打印机和共享耗材架。每个人仍使用自己的账号，打印机和料盘的所有者不变。",
+    "outOf": "{{count}} / {{limit}}",
+    "grams": "{{count}} 克",
+    "spoolUnnamed": "料盘 #{{id}}",
+    "roles": {
+      "admin": "管理员",
+      "member": "成员"
+    },
+    "invited": {
+      "by": "{{name}} 邀请您加入工坊：共享打印机和共享耗材架。",
+      "anonymous": "您被邀请加入工坊：共享打印机和共享耗材架。",
+      "accept": "接受",
+      "decline": "拒绝"
+    },
+    "members": {
+      "title": "成员",
+      "you": "您",
+      "leave": "退出工坊",
+      "remove": "移出工坊：{{name}}"
+    },
+    "invite": {
+      "email": "受邀人的邮箱",
+      "send": "邀请",
+      "hint": "邀请 7 天内有效。对方用该邮箱登录自己的 FilamentHub 账号，在“工坊”标签页接受邀请。",
+      "waitingUntil": "等待答复至 {{date}}",
+      "revoke": "撤回"
+    },
+    "printers": {
+      "title": "共享打印机",
+      "noneOwn": "您还没有打印机。请先在“我的耗材”中添加打印机，然后即可共享。",
+      "share": "共享：{{name}}",
+      "sharedNote": "已共享 · 成员可查看料槽并装入料盘；地址和密钥仅保留在您这里",
+      "privateNote": "仅您可见",
+      "owner": "成员 {{owner}} 的打印机",
+      "noSlots": "这台打印机还没有供料槽。",
+      "slot": "料槽 {{number}}",
+      "empty": "空",
+      "put": "装入",
+      "change": "更换"
+    },
+    "picker": {
+      "title": "为料槽选择料盘",
+      "subtitle": "{{printer}} · 成员 {{owner}} 的料盘",
+      "empty": "成员 {{owner}} 没有可用的料盘。",
+      "notShared": "{{owner}} 未向成员开放自己的料盘。",
+      "ownerOnly": "目前共享打印机只能装入其所有者（{{owner}}）的料盘。",
+      "clear": "取下料盘"
+    },
+    "shelf": {
+      "title": "共享耗材架",
+      "note": "成员可以看到彼此的料盘，并标明归属。价格和备注仅所有者可见。",
+      "share": "我的料盘对成员可见",
+      "of": "成员 {{name}} 的料盘：{{count}}",
+      "empty": "没有可用的料盘。",
+      "truncated": "未显示全部料盘。"
+    },
+    "confirm": {
+      "leaveTitle": "退出工坊？",
+      "leaveMessage": "您的打印机将不再共享，您也将看不到其他人的打印机。您的数据仍归您所有。",
+      "removeTitle": "移除该成员？",
+      "removeMessage": "对方将立即失去对共享打印机和耗材架的访问权限，其打印机将不再共享。数据仍归各自所有者。",
+      "remove": "移除"
+    }
+  },
   "emojiPicker": {
     "add": "添加表情",
     "title": "表情",
@@ -8623,6 +8694,16 @@
   "apiErrors": {
     "ERR_DEMO_READ_ONLY": "这是演示：更改不会保存。登录后即可使用自己的数据。",
     "ERR_PLAN_INTEREST_UNAVAILABLE": "此操作不可用：您已有有效访问权限或尚未完成的订阅。",
+    "ERR_WORKSHOP_NOT_FOUND": "您不在任何工坊中。",
+    "ERR_WORKSHOP_TRIAL_UNAVAILABLE": "工坊处于试用阶段，暂时无法创建。您可以通过邀请加入。",
+    "ERR_WORKSHOP_ALREADY_MEMBER": "此人已在某个工坊中。同一时间只能加入一个工坊。",
+    "ERR_WORKSHOP_ADMIN_REQUIRED": "只有工坊管理员可以执行此操作。",
+    "ERR_WORKSHOP_MEMBER_LIMIT": "工坊最多 {{limit}} 人，未答复的邀请也计入。",
+    "ERR_WORKSHOP_PRINTER_LIMIT": "最多可共享 {{limit}} 台打印机。",
+    "ERR_WORKSHOP_INVITE_NOT_FOUND": "未找到邀请：已被撤回或已过期。",
+    "ERR_WORKSHOP_INVITE_EXISTS": "已向该邮箱发送过邀请。",
+    "ERR_WORKSHOP_LAST_ADMIN": "工坊必须保留一名管理员。请先将其他成员设为管理员。",
+    "ERR_WORKSHOP_PRINTER_NOT_FOUND": "未找到打印机，或它已不再共享。",
     "ERR_CATALOG_CURATION_NOT_FOUND": "未找到目录提案。",
     "ERR_SPOOL_BATCH_KEY_CONFLICT": "此操作已使用不同的数据提交过。请刷新页面后重试。",
     "ERR_SPOOL_BATCH_LIMIT": "一次最多可添加 {{limit}} 个线轴。",

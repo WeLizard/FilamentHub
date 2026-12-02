@@ -1003,6 +1003,132 @@ export const subscriptionAPI = {
   },
 };
 
+// ── Family workshop (trial) ──────────────────────────────────────────────────
+
+export type WorkshopRole = 'admin' | 'member';
+
+export interface WorkshopMember {
+  id: number;
+  user_id: number;
+  name: string;
+  role: WorkshopRole;
+  share_spools: boolean;
+  is_me: boolean;
+  joined_at: string;
+}
+
+export interface WorkshopInvite {
+  id: number;
+  email: string;
+  role: WorkshopRole;
+  expires_at: string;
+}
+
+export interface WorkshopPendingInvite {
+  id: number;
+  invited_by_name: string | null;
+  role: WorkshopRole;
+  expires_at: string;
+}
+
+export interface WorkshopOverview {
+  can_create: boolean;
+  workshop: {
+    id: number;
+    my_role: WorkshopRole;
+    my_share_spools: boolean;
+    members: WorkshopMember[];
+    invites: WorkshopInvite[];
+    shared_printer_count: number;
+    limits: { members: number; shared_printers: number };
+  } | null;
+  pending_invites: WorkshopPendingInvite[];
+  my_printers: { id: number; name: string; shared: boolean }[];
+}
+
+export interface WorkshopSlot {
+  id: number;
+  provider_index: number;
+  label: string | null;
+  kind: string;
+  assignment_revision: number;
+  preset_id: number | null;
+  spool_id: number | null;
+  spool: UserSpool | null;
+}
+
+/** A shared printer as a member sees it: no address, key or connection. */
+export interface WorkshopPrinter {
+  id: number;
+  name: string;
+  printer_id: number | null;
+  owner_user_id: number;
+  owner_name: string;
+  is_mine: boolean;
+  owner_shares_spools: boolean;
+  last_seen_at: string | null;
+  material_systems: {
+    id: number;
+    name: string;
+    kind: string;
+    provider: string;
+    slots: WorkshopSlot[];
+  }[];
+}
+
+export interface WorkshopShelf {
+  owners: { user_id: number; name: string; spools: UserSpool[]; truncated: boolean }[];
+}
+
+export const workshopAPI = {
+  overview: async (signal?: AbortSignal): Promise<WorkshopOverview> =>
+    (await api.get<WorkshopOverview>('/workshop', { signal })).data,
+  create: async (): Promise<WorkshopOverview> =>
+    (await api.post<WorkshopOverview>('/workshop')).data,
+  leave: async (): Promise<void> => {
+    await api.delete('/workshop');
+  },
+  setShareSpools: async (share: boolean): Promise<WorkshopOverview> =>
+    (await api.patch<WorkshopOverview>('/workshop/me', { share_spools: share })).data,
+  invite: async (email: string, role: WorkshopRole): Promise<WorkshopOverview> =>
+    (await api.post<WorkshopOverview>('/workshop/invites', { email, role })).data,
+  revokeInvite: async (inviteId: number): Promise<WorkshopOverview> =>
+    (await api.delete<WorkshopOverview>(`/workshop/invites/${inviteId}`)).data,
+  acceptInvite: async (inviteId: number): Promise<WorkshopOverview> =>
+    (await api.post<WorkshopOverview>(`/workshop/invites/${inviteId}/accept`)).data,
+  declineInvite: async (inviteId: number): Promise<WorkshopOverview> =>
+    (await api.post<WorkshopOverview>(`/workshop/invites/${inviteId}/decline`)).data,
+  setMemberRole: async (memberId: number, role: WorkshopRole): Promise<WorkshopOverview> =>
+    (await api.patch<WorkshopOverview>(`/workshop/members/${memberId}`, { role })).data,
+  removeMember: async (memberId: number): Promise<WorkshopOverview> =>
+    (await api.delete<WorkshopOverview>(`/workshop/members/${memberId}`)).data,
+  sharePrinter: async (printerId: number, shared: boolean): Promise<WorkshopOverview> =>
+    (await api.put<WorkshopOverview>(`/workshop/printers/${printerId}`, { shared })).data,
+  printers: async (signal?: AbortSignal): Promise<WorkshopPrinter[]> =>
+    (await api.get<WorkshopPrinter[]>('/workshop/printers', { signal })).data,
+  printerSpools: async (printerId: number, signal?: AbortSignal): Promise<UserSpool[]> =>
+    (await api.get<UserSpool[]>(`/workshop/printers/${printerId}/spools`, { signal })).data,
+  assignSlot: async (
+    printerId: number,
+    slot: WorkshopSlot,
+    spool: UserSpool | null,
+  ): Promise<WorkshopPrinter> =>
+    (
+      await api.patch<WorkshopPrinter>(
+        `/workshop/printers/${printerId}/material-slots/${slot.id}`,
+        {
+          expected_revision: slot.assignment_revision,
+          expected_spool_id: slot.spool_id,
+          spool_id: spool?.id ?? null,
+          // The spool brings its own preset; an emptied slot keeps none.
+          preset_id: spool?.preferred_preset_id ?? null,
+        },
+      )
+    ).data,
+  shelf: async (signal?: AbortSignal): Promise<WorkshopShelf> =>
+    (await api.get<WorkshopShelf>('/workshop/shelf', { signal })).data,
+};
+
 export const brandTeamAPI = {
   get: async (brandId: number): Promise<BrandTeamWorkspace> => {
     const response = await api.get<BrandTeamWorkspace>(`/brands/${brandId}/team`);

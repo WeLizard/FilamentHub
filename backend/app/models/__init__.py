@@ -160,9 +160,14 @@ from app.models.wiki_revision import (
     WikiRevisionStatus,
 )
 from app.models.wiki_space import WikiSpace
+from app.models.workshop import Workshop, WorkshopEvent, WorkshopInvite, WorkshopMember
 from app.models.workstation_key import WorkstationKey
 
 __all__ = [
+    "Workshop",
+    "WorkshopEvent",
+    "WorkshopInvite",
+    "WorkshopMember",
     "AccountEmailChangeConfirmation",
     "AdminActionConfirmation",
     "AuditEvent",
