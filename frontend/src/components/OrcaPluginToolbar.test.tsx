@@ -143,10 +143,10 @@ describe('OrcaPluginToolbar inventory navigation', () => {
 });
 
 describe('OrcaPluginToolbar embedded back navigation', () => {
-  it('replaces the nickname with a back control on a nested plugin page', () => {
+  it('shows the back control alongside the nickname on a nested plugin page', () => {
     renderToolbar('/profile?tab=settings&lng=ru#bridge-session=abc123');
 
-    expect(screen.queryByText('account')).not.toBeInTheDocument();
+    expect(screen.getByText('account')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'layout.plugin_back' })).toBeInTheDocument();
   });
 
@@ -186,6 +186,18 @@ describe('OrcaPluginToolbar embedded back navigation', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'layout.plugin_back' }));
 
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      '/embed?tab=spools&lng=ru#bridge-session=abc123',
+    );
+  });
+
+  it('shows the back escape even on non-plugin site routes like /about', () => {
+    renderToolbar('/about?lng=ru#bridge-session=abc123');
+
+    const backBtn = screen.getByRole('button', { name: 'layout.plugin_back' });
+    expect(backBtn).toBeInTheDocument();
+
+    fireEvent.click(backBtn);
     expect(screen.getByTestId('location')).toHaveTextContent(
       '/embed?tab=spools&lng=ru#bridge-session=abc123',
     );

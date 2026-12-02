@@ -341,6 +341,10 @@ export const ProfilePage: React.FC = () => {
   const [isAddSpoolOpen, setIsAddSpoolOpen] = useState(
     () => profileSearchParams.get('add_spool') === '1' && spoolIntakeFilamentId !== null,
   );
+  const [printerAddSpoolState, setPrinterAddSpoolState] = useState<{
+    open: boolean;
+    slotRequest: SlotSpoolRequest | null;
+  }>({ open: false, slotRequest: null });
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [isCreatePresetModalOpen, setIsCreatePresetModalOpen] = useState(false);
   const [resolvingImportId, setResolvingImportId] = useState<number | null>(null);
@@ -370,7 +374,7 @@ export const ProfilePage: React.FC = () => {
     userTab === 'dashboard' || userTab === 'printer-profiles' || userTab === 'spools'
   );
   const needsDashboardData = !showBrandCabinet && userTab === 'dashboard';
-  const needsSpoolData = !showBrandCabinet && (userTab === 'dashboard' || userTab === 'spools' || isAddSpoolOpen);
+  const needsSpoolData = !showBrandCabinet && (userTab === 'dashboard' || userTab === 'spools' || isAddSpoolOpen || printerAddSpoolState.open);
 
   useEffect(() => {
     const requestedTab = profileSearchParams.get('tab');
@@ -1501,6 +1505,9 @@ export const ProfilePage: React.FC = () => {
             printProfilesByConfiguration={printProfilesByConfiguration}
             currentUserId={user?.id ?? null}
             showNewcomerGuide={showFirstPrinterGuide}
+            onOpenAddSpool={(slotRequest) =>
+              setPrinterAddSpoolState({ open: true, slotRequest: slotRequest ?? null })
+            }
             onEditConfiguration={(profile) => {
               setEditingPrinterProfile(profile);
               setIsCreatePrinterProfileModalOpen(true);
@@ -1519,6 +1526,27 @@ export const ProfilePage: React.FC = () => {
             }}
             onDownloadPrintProfile={(profile) => void handleDownloadPrintProfile(profile)}
           />
+
+          {printerAddSpoolState.open && (
+            <ModalOverlay onClose={() => setPrinterAddSpoolState({ open: false, slotRequest: null })}>
+              <div className="w-full max-w-2xl">
+                <SpoolForm
+                  mode="create"
+                  shelfSpools={spoolsData}
+                  initialSlot={printerAddSpoolState.slotRequest}
+                  onSaved={() => {
+                    setPrinterAddSpoolState({ open: false, slotRequest: null });
+                    refetchSpools();
+                    void queryClient.invalidateQueries({ queryKey: ['spools'] });
+                    void queryClient.invalidateQueries({ queryKey: ['physical-printers'] });
+                    void queryClient.invalidateQueries({ queryKey: ['physical-printer-detail'] });
+                    void queryClient.invalidateQueries({ queryKey: ['achievement-overview'] });
+                  }}
+                  onCancel={() => setPrinterAddSpoolState({ open: false, slotRequest: null })}
+                />
+              </div>
+            </ModalOverlay>
+          )}
 
           <EdgeNodesPanel />
 
@@ -2793,6 +2821,7 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
   );
   const priceCurrency = currencySymbol(priceCurrencyCode);
 
+  const [resolvingDraftPreset, setResolvingDraftPreset] = useState<Preset | null>(null);
   const { data: userPresetData = { presets: [] as Preset[], filaments: [] as Filament[] } } = useQuery({
     queryKey: ['spool-form-user-preset-filaments', user?.id],
     queryFn: async () => {
@@ -2815,11 +2844,33 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
         allPresets.push(...nextPage.items);
       }
       const uniqueIds = new Set<number>();
+      const knownPresetIds = new Set<number>();
       allPresets.forEach((preset) => {
+        knownPresetIds.add(preset.id);
         if (preset.filament_id) {
           uniqueIds.add(preset.filament_id);
         }
       });
+      // Also include materials from catalog presets the user saved to their library
+      try {
+        const saved = await savedPresetsAPI.list();
+        const extraSavedIds = (saved?.items ?? [])
+          .map((item) => item.preset_id)
+          .filter((id) => !knownPresetIds.has(id))
+          .slice(0, 40);
+        if (extraSavedIds.length > 0) {
+          const savedPresetResults = await Promise.allSettled(
+            extraSavedIds.map((presetId) => presetsAPI.get(presetId)),
+          );
+          savedPresetResults.forEach((res) => {
+            if (res.status === 'fulfilled' && res.value?.filament_id) {
+              uniqueIds.add(res.value.filament_id);
+            }
+          });
+        }
+      } catch {
+        // Non-blocking: saved presets are optional enrichment for spool intake
+      }
       const filamentResults = await Promise.allSettled(
         Array.from(uniqueIds, (filamentId) => filamentsAPI.get(filamentId)),
       );
@@ -2832,6 +2883,10 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
     staleTime: 60_000,
   });
   const presetFilaments = userPresetData.filaments;
+  const unlinkedDraftPresets = useMemo(
+    () => userPresetData.presets.filter((preset) => preset.filament_id == null && !preset.active),
+    [userPresetData.presets],
+  );
 
   const printersQuery = useQuery<PhysicalPrinter[]>({
     queryKey: ['physical-printers'],
@@ -3681,9 +3736,19 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
     return `${head} · ${t('profilePage.spoolAddModal.previewTotal', { total: money(parsedPrice), shares })}`;
   })();
 
+  const isMaterialPickStep = mode === 'create' && useCatalogPicker && !selectedFilament && !basePresetId;
+  const parsedInitPreview = parseDecimalInput(initialWeight);
+  const parsedUsedPreview = parseDecimalInput(usedWeight) ?? 0;
+  const previewRemainingG = parsedInitPreview != null && parsedInitPreview > 0
+    ? Math.max(0, parsedInitPreview - Math.max(0, parsedUsedPreview))
+    : null;
+  const previewRemainingPct = parsedInitPreview != null && parsedInitPreview > 0 && previewRemainingG != null
+    ? Math.max(0, Math.min(100, Math.round((previewRemainingG / parsedInitPreview) * 100)))
+    : 100;
+
   return (
     <>
-    <form onSubmit={handleSubmit} className="glass-panel border border-white/20 rounded-2xl p-4 md:p-5 space-y-4 max-w-2xl mx-auto">
+    <form onSubmit={handleSubmit} className="rounded-2xl border border-white/15 bg-[#161923] p-5 md:p-6 space-y-4 max-w-2xl mx-auto shadow-2xl">
       {qrScanResult && (
         <QrScanResultModal
           result={qrScanResult}
@@ -3694,37 +3759,49 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
           onOpenOwnSpool={onOpenSpool}
         />
       )}
-      <h3 className="text-white font-semibold text-base">
-        {mode === 'edit' ? t('profilePage.spoolEditModal.title') : t('profilePage.spoolAddModal.title')}
-      </h3>
-
-      <div>
-        <div className="flex items-center justify-between gap-2 mb-1">
-          <span className={`${labelCls} mb-0`}>
-            {t(useCatalogPicker ? 'profilePage.spoolAddModal.catalogLabel' : 'profilePage.spoolAddModal.filamentLabel')}
-          </span>
-          {!slotTag && <div className="flex flex-wrap items-center justify-end gap-2">
-            {mode === 'create' && edgeStation.supported && (
-              <button
-                type="button"
-                onClick={readStationTag}
-                disabled={qrBusy || stationBusy}
-                className="inline-flex items-center gap-1.5 text-xs px-2 py-1 rounded-md border border-cyan-400/30 bg-cyan-400/10 text-cyan-100 hover:bg-cyan-400/20 transition-colors disabled:opacity-60"
-              >
-                {stationBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Nfc className="w-3.5 h-3.5" />}
-                <span>{t('edgeTags.readForNewSpool')}</span>
-              </button>
-            )}
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/10 pb-3.5">
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-purple-300">
+            {t('profilePage.tabs.spools')}
+          </p>
+          <h3 className="mt-0.5 text-xl font-bold text-white">
+            {mode === 'edit' ? t('profilePage.spoolEditModal.title') : t('profilePage.spoolAddModal.title')}
+          </h3>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {!slotTag && mode === 'create' && edgeStation.supported && (
+            <button
+              type="button"
+              onClick={readStationTag}
+              disabled={qrBusy || stationBusy}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/30 bg-cyan-400/10 px-2.5 py-1.5 text-xs font-medium text-cyan-100 hover:bg-cyan-400/20 transition-colors disabled:opacity-60"
+            >
+              {stationBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Nfc className="w-3.5 h-3.5" />}
+              <span>{t('edgeTags.readForNewSpool')}</span>
+            </button>
+          )}
+          {!slotTag && (
             <button
               type="button"
               onClick={() => setIsQrPanelOpen((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 text-xs px-2 py-1 rounded-md border border-white/20 text-gray-300 hover:bg-white/10 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-xs font-medium text-purple-100 hover:bg-white/10 transition-colors"
             >
               <QrCode className="w-3.5 h-3.5" />
               <span>{t('profilePage.spoolAddModal.scanQr')}</span>
             </button>
-          </div>}
+          )}
+          <button
+            type="button"
+            onClick={onCancel}
+            aria-label={t('common.close')}
+            className="rounded-xl border border-white/10 bg-white/[0.04] p-1.5 text-gray-400 transition hover:bg-white/10 hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
+      </div>
+
+      <div>
 
         {edgeStation.status === 'connecting' && (
           <p className="mb-2 text-xs text-gray-400">{t('edgeTags.connecting')}</p>
@@ -3846,6 +3923,9 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
             selected={(basePresetId ? selectedFilament : selectedMaterial) ?? undefined}
             shelfSpools={shelfSpools}
             presetMaterials={presetFilaments}
+            draftPresetsWithoutMaterial={unlinkedDraftPresets}
+            onResolveDraftPreset={setResolvingDraftPreset}
+            previewRemainingPct={previewRemainingPct}
             onSelect={selectCatalogMaterial}
              onCreate={() => {
                setIsAddingColor(false);
@@ -3971,6 +4051,8 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
         )}
       </div>
 
+      {!isMaterialPickStep && (
+      <>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         <div>
           <label className={labelCls}>{t('profilePage.spoolAddModal.initialWeight')}</label>
@@ -4002,7 +4084,14 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
           )}
         </div>
         <div>
-          <label className={labelCls}>{t('profilePage.spoolAddModal.usedWeight')}</label>
+          <div className="flex items-center justify-between gap-2">
+            <label className={labelCls}>{t('profilePage.spoolAddModal.usedWeight')}</label>
+            {previewRemainingG != null && (
+              <span className="mb-1 text-[11px] font-medium text-purple-200/80 tabular-nums">
+                {Math.round(previewRemainingG)} г · {previewRemainingPct}%
+              </span>
+            )}
+          </div>
           <input type="text" inputMode="decimal" pattern="[0-9]+([.,][0-9]+)?" value={usedWeight}
             onChange={e => {
               usedWeightEditedRef.current = true;
@@ -4071,28 +4160,29 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
           <input type="text" value={lotNr} onChange={e => setLotNr(e.target.value)}
             placeholder={t('profilePage.spoolAddModal.optional')} className={inputCls} />
         </div>
+        <div>
+          <label className={labelCls}>{t('profilePage.spoolAddModal.comment')}</label>
+          <input type="text" value={comment} onChange={e => setComment(e.target.value)}
+            placeholder={t('profilePage.spoolAddModal.optional')} className={inputCls} />
+        </div>
       </div>
-
-      <div>
-        <label className={labelCls}>{t('profilePage.spoolAddModal.comment')}</label>
-        <input type="text" value={comment} onChange={e => setComment(e.target.value)}
-          placeholder={t('profilePage.spoolAddModal.optional')} className={inputCls} />
-      </div>
+      </>
+      )}
 
       {errorText && (
         <p role="alert" className="text-xs text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2">{errorText}</p>
       )}
 
-      <div className="flex gap-2 pt-1">
-        <button type="submit" disabled={saving || ((useCatalogPicker || !!basePresetId) && !selectedFilament)}
-          className="flex-1 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white py-2 rounded-lg text-sm font-medium transition-all disabled:opacity-60">
-          {saving ? (
-            <Loader2 className="w-4 h-4 animate-spin mx-auto" />
-          ) : mode === 'edit' ? t('profilePage.spoolEditModal.submit') : t('profilePage.spoolAddModal.submit')}
-        </button>
+      <div className="flex items-center justify-end gap-2 border-t border-white/10 pt-3.5">
         <button type="button" onClick={onCancel}
-          className="px-4 py-2 rounded-lg border border-white/20 text-sm text-gray-300 hover:bg-white/10 transition-all">
+          className="px-4 py-2 rounded-xl border border-white/15 bg-white/[0.04] text-sm text-gray-200 hover:bg-white/10 transition-all">
           {t('profilePage.spoolAddModal.cancel')}
+        </button>
+        <button type="submit" disabled={saving || ((useCatalogPicker || !!basePresetId) && !selectedFilament)}
+          className="inline-flex items-center justify-center gap-1.5 bg-purple-600 hover:bg-purple-500 text-white px-5 py-2 rounded-xl text-sm font-semibold shadow-lg shadow-purple-600/20 transition-all disabled:opacity-50">
+          {saving ? (
+            <Loader2 className="w-4 h-4 animate-spin" />
+          ) : mode === 'edit' ? t('profilePage.spoolEditModal.submit') : t('profilePage.spoolAddModal.submit')}
         </button>
       </div>
     </form>
@@ -4108,6 +4198,29 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
             setIsAddingColor(false);
           }}
           onMaterialCreated={isAddingColor ? selectAddedColorMaterial : selectCatalogMaterial}
+        />
+      </Suspense>
+    )}
+    {resolvingDraftPreset && (
+      <Suspense fallback={null}>
+        <CreatePresetModal
+          isOpen
+          preset={resolvingDraftPreset}
+          onClose={async () => {
+            const draftId = resolvingDraftPreset.id;
+            setResolvingDraftPreset(null);
+            void queryClient.invalidateQueries({ queryKey: ['spool-form-user-preset-filaments', user?.id] });
+            void queryClient.invalidateQueries({ queryKey: ['user-presets'] });
+            try {
+              const refreshed = await presetsAPI.get(draftId);
+              if (refreshed?.filament_id) {
+                const filament = await filamentsAPI.get(refreshed.filament_id);
+                selectCatalogMaterial(filament);
+              }
+            } catch {
+              // Draft remained unresolved or closed without saving
+            }
+          }}
         />
       </Suspense>
     )}

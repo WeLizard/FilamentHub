@@ -1,4 +1,4 @@
-import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
+import { Navigate, Routes, Route, useNavigate, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { AuthProvider } from './contexts/AuthContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
@@ -7,7 +7,7 @@ import { CatalogPage } from './pages/CatalogPage';
 import { ToastContainer, toast } from './components/Toast';
 import { useCurrencyCatalogue } from './hooks/useCurrencyCatalogue';
 import { useTokenRefresh } from './hooks/useTokenRefresh';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import {
   isPluginEmbed,
   preserveDirectPluginBridgeBinding,
@@ -79,6 +79,10 @@ function PageLoader() {
 }
 
 const LEGAL_PATHS = ['/user-agreement', '/privacy-policy', '/personal-data-consent'];
+
+function withEmbedToolbar(node: ReactNode) {
+  return isPluginEmbed() ? <Layout>{node}</Layout> : node;
+}
 
 function AppContent() {
   useCurrencyCatalogue();
@@ -400,11 +404,15 @@ function AppContent() {
         <Route
           path="/admin"
           element={
-            <ProtectedRoute requiredRole="admin">
-              <Suspense fallback={<PageLoader />}>
-                <AdminPanel />
-              </Suspense>
-            </ProtectedRoute>
+            isPluginEmbed() ? (
+              <Navigate to="/embed" replace />
+            ) : (
+              <ProtectedRoute requiredRole="admin">
+                <Suspense fallback={<PageLoader />}>
+                  <AdminPanel />
+                </Suspense>
+              </ProtectedRoute>
+            )
           }
         />
         <Route
@@ -480,13 +488,13 @@ function AppContent() {
         <Route path="/about" element={<Layout><Suspense fallback={<PageLoader />}><AboutPage /></Suspense></Layout>} />
         <Route path="/for-brands" element={<Layout><Suspense fallback={<PageLoader />}><ForBrandsPage /></Suspense></Layout>} />
         <Route path="/features" element={<Layout><Suspense fallback={<PageLoader />}><FeaturesPage /></Suspense></Layout>} />
-        <Route path="/user-agreement" element={<Suspense fallback={<PageLoader />}><TermsPage /></Suspense>} />
-        <Route path="/privacy-policy" element={<Suspense fallback={<PageLoader />}><PrivacyPolicyPage /></Suspense>} />
-        <Route path="/personal-data-consent" element={<Suspense fallback={<PageLoader />}><ConsentPage /></Suspense>} />
-        <Route path="/reset-password" element={<Suspense fallback={<PageLoader />}><ResetPasswordPage /></Suspense>} />
-        <Route path="/verify-email" element={<Suspense fallback={<PageLoader />}><VerifyEmailPage /></Suspense>} />
-        <Route path="/confirm-email-change" element={<Suspense fallback={<PageLoader />}><ConfirmEmailChangePage /></Suspense>} />
-        <Route path="/brand-invite/:token" element={<Suspense fallback={<PageLoader />}><BrandInvitePage /></Suspense>} />
+        <Route path="/user-agreement" element={withEmbedToolbar(<Suspense fallback={<PageLoader />}><TermsPage /></Suspense>)} />
+        <Route path="/privacy-policy" element={withEmbedToolbar(<Suspense fallback={<PageLoader />}><PrivacyPolicyPage /></Suspense>)} />
+        <Route path="/personal-data-consent" element={withEmbedToolbar(<Suspense fallback={<PageLoader />}><ConsentPage /></Suspense>)} />
+        <Route path="/reset-password" element={withEmbedToolbar(<Suspense fallback={<PageLoader />}><ResetPasswordPage /></Suspense>)} />
+        <Route path="/verify-email" element={withEmbedToolbar(<Suspense fallback={<PageLoader />}><VerifyEmailPage /></Suspense>)} />
+        <Route path="/confirm-email-change" element={withEmbedToolbar(<Suspense fallback={<PageLoader />}><ConfirmEmailChangePage /></Suspense>)} />
+        <Route path="/brand-invite/:token" element={withEmbedToolbar(<Suspense fallback={<PageLoader />}><BrandInvitePage /></Suspense>)} />
         <Route path="/oauth/callback/:provider" element={<Suspense fallback={<PageLoader />}><OAuthCallbackPage /></Suspense>} />
         <Route path="/oauth/plugin-start/:provider" element={<Suspense fallback={<PageLoader />}><OAuthPluginStartPage /></Suspense>} />
         {DevUiKitPage && (
@@ -511,7 +519,7 @@ function AppContent() {
             </Layout>
           }
         />
-        <Route path="*" element={<Suspense fallback={<PageLoader />}><NotFoundPage /></Suspense>} />
+        <Route path="*" element={withEmbedToolbar(<Suspense fallback={<PageLoader />}><NotFoundPage /></Suspense>)} />
       </Routes>
     </>
   );

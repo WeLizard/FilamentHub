@@ -1,0 +1,544 @@
+import type {
+  MaterialSystemCreate,
+  PhysicalPrinter,
+  PrinterSetupConnection,
+  UserSpool,
+} from '../../api/client';
+import type { Preset, PrinterProfile } from '../../types/api';
+import type { PrinterSetupCandidate } from '../../utils/pluginBridge';
+import { feedAdapterFor } from '../presetSlots/adapters';
+
+export type OnboardingConnectionId =
+  | 'bambu'
+  | 'moonraker'
+  | 'octoprint'
+  | 'flashforge'
+  | 'creality'
+  | 'prusalink'
+  | 'anycubic'
+  | 'sdcp'
+  | 'elegoo_mqtt';
+
+export type OnboardingRouteId = 'orca' | 'edge' | 'native' | 'manual';
+
+export type OnboardingFeedKind =
+  | 'single'
+  | 'ams'
+  | 'happy_hare'
+  | 'cfs'
+  | 'ace'
+  | 'qidi_box'
+  | 'multi_tool'
+  | 'other_mmu';
+
+export type CandidateConnectionStatus =
+  | 'idle'
+  | 'checking'
+  | 'ready'
+  | 'permission'
+  | 'permission_denied'
+  | 'permission_timeout'
+  | 'permission_cancelled'
+  | 'address'
+  | 'manual'
+  | 'offline';
+
+export interface WizardSlotDraft {
+  slotKey: string;
+  providerIndex: number;
+  kind: 'slot' | 'external' | 'bypass' | 'tool';
+  label: string;
+  spoolId: number | null;
+  presetId: number | null;
+  detectedMaterial?: string | null;
+  detectedColorHex?: string | null;
+  materialSlotId?: number;
+  expectedRevision?: number;
+}
+
+export interface WizardPrinterDraft {
+  id: string;
+  connectionRef?: string;
+  existingPrinterId: number | null;
+  alreadyAdded: boolean;
+  selected: boolean;
+  hidden: boolean;
+  name: string;
+  modelName: string;
+  modelRecognized: boolean;
+  connection: OnboardingConnectionId;
+  route: OnboardingRouteId;
+  endpoint: string;
+  profiles: string[];
+  nozzles: string[];
+  printerProfileIds: number[];
+  connectionStatus: CandidateConnectionStatus;
+  probeId?: string;
+  printerHostname?: string;
+  feedConfigured: boolean;
+  feedSource: 'auto' | 'manual' | 'none';
+  feedKind: OnboardingFeedKind;
+  slotCount: number;
+  hasExternalSlot: boolean;
+  activeFeedPath: 'system' | 'external';
+  slots: WizardSlotDraft[];
+  accountingMode: 'plugin' | 'moonraker' | 'edge' | 'octoprint' | 'manual';
+  accountingVerified: boolean;
+  issuedApiKey?: string | null;
+  scope: 'personal' | 'workshop';
+}
+
+export interface ConnectionOptionMeta {
+  id: OnboardingConnectionId;
+  label: string;
+  routes: OnboardingRouteId[];
+  defaultRoute: OnboardingRouteId;
+  feeds: OnboardingFeedKind[];
+  defaultFeed: OnboardingFeedKind;
+  placeholder: string;
+}
+
+export const CONNECTION_OPTIONS: ConnectionOptionMeta[] = [
+  {
+    id: 'bambu',
+    label: 'Bambu Lab',
+    routes: ['orca', 'edge', 'manual'],
+    defaultRoute: 'orca',
+    feeds: ['ams', 'single'],
+    defaultFeed: 'ams',
+    placeholder: '192.168.1.42',
+  },
+  {
+    id: 'moonraker',
+    label: 'Klipper / Moonraker',
+    routes: ['orca', 'edge', 'manual'],
+    defaultRoute: 'orca',
+    feeds: ['single', 'happy_hare', 'multi_tool', 'other_mmu'],
+    defaultFeed: 'single',
+    placeholder: 'http://voron.local:7125',
+  },
+  {
+    id: 'octoprint',
+    label: 'OctoPrint',
+    routes: ['native', 'manual'],
+    defaultRoute: 'native',
+    feeds: ['single', 'multi_tool', 'other_mmu'],
+    defaultFeed: 'single',
+    placeholder: 'http://octopi.local',
+  },
+  {
+    id: 'creality',
+    label: 'Creality',
+    routes: ['orca', 'manual'],
+    defaultRoute: 'orca',
+    feeds: ['cfs', 'single'],
+    defaultFeed: 'cfs',
+    placeholder: '192.168.1.50',
+  },
+  {
+    id: 'anycubic',
+    label: 'Anycubic',
+    routes: ['orca', 'edge', 'manual'],
+    defaultRoute: 'orca',
+    feeds: ['ace', 'single'],
+    defaultFeed: 'ace',
+    placeholder: '192.168.1.51',
+  },
+  {
+    id: 'flashforge',
+    label: 'FlashForge',
+    routes: ['orca', 'edge', 'manual'],
+    defaultRoute: 'orca',
+    feeds: ['single', 'other_mmu'],
+    defaultFeed: 'single',
+    placeholder: '192.168.1.52',
+  },
+  {
+    id: 'prusalink',
+    label: 'PrusaLink',
+    routes: ['orca', 'manual'],
+    defaultRoute: 'orca',
+    feeds: ['single', 'other_mmu', 'multi_tool'],
+    defaultFeed: 'single',
+    placeholder: 'http://prusa.local',
+  },
+  {
+    id: 'sdcp',
+    label: 'Elegoo · SDCP',
+    routes: ['orca', 'edge', 'manual'],
+    defaultRoute: 'orca',
+    feeds: ['single', 'other_mmu'],
+    defaultFeed: 'single',
+    placeholder: '192.168.1.55',
+  },
+  {
+    id: 'elegoo_mqtt',
+    label: 'Elegoo · MQTT',
+    routes: ['orca', 'edge', 'manual'],
+    defaultRoute: 'orca',
+    feeds: ['single', 'other_mmu'],
+    defaultFeed: 'single',
+    placeholder: '192.168.1.56',
+  },
+];
+
+export interface KnownModelPreset {
+  name: string;
+  connection: OnboardingConnectionId;
+  defaultFeed: OnboardingFeedKind;
+  defaultSlots: number;
+  hasExternal: boolean;
+}
+
+export const KNOWN_MODELS: KnownModelPreset[] = [
+  { name: 'Bambu Lab P2S', connection: 'bambu', defaultFeed: 'ams', defaultSlots: 4, hasExternal: true },
+  { name: 'Bambu Lab P1S', connection: 'bambu', defaultFeed: 'ams', defaultSlots: 4, hasExternal: true },
+  { name: 'Bambu Lab X1C', connection: 'bambu', defaultFeed: 'ams', defaultSlots: 4, hasExternal: true },
+  { name: 'Bambu Lab A1', connection: 'bambu', defaultFeed: 'ams', defaultSlots: 4, hasExternal: true },
+  { name: 'Voron 2.4 350', connection: 'moonraker', defaultFeed: 'happy_hare', defaultSlots: 4, hasExternal: true },
+  { name: 'Snapmaker U1', connection: 'moonraker', defaultFeed: 'multi_tool', defaultSlots: 2, hasExternal: false },
+  { name: 'QIDI Plus4', connection: 'moonraker', defaultFeed: 'qidi_box', defaultSlots: 4, hasExternal: true },
+  { name: 'Original Prusa XL', connection: 'prusalink', defaultFeed: 'multi_tool', defaultSlots: 5, hasExternal: false },
+  { name: 'Original Prusa MK4S', connection: 'prusalink', defaultFeed: 'single', defaultSlots: 1, hasExternal: false },
+  { name: 'FlashForge AD5X', connection: 'flashforge', defaultFeed: 'other_mmu', defaultSlots: 4, hasExternal: false },
+  { name: 'Creality K2 Plus', connection: 'creality', defaultFeed: 'cfs', defaultSlots: 4, hasExternal: true },
+  { name: 'Anycubic Kobra S1', connection: 'anycubic', defaultFeed: 'ace', defaultSlots: 4, hasExternal: true },
+];
+
+export const FEED_KIND_META: Record<
+  OnboardingFeedKind,
+  {
+    title: string;
+    subtitle: string;
+    defaultSlots: number;
+    supportsCount: boolean;
+    supportsExternal: boolean;
+    countLabel: string;
+    externalLabel: string;
+  }
+> = {
+  single: {
+    title: 'Одна катушка',
+    subtitle: 'Прямая подача с держателя или сушилки без автосмены.',
+    defaultSlots: 1,
+    supportsCount: false,
+    supportsExternal: false,
+    countLabel: 'Количество слотов',
+    externalLabel: 'Внешняя катушка',
+  },
+  ams: {
+    title: 'Bambu AMS / AMS HT',
+    subtitle: 'Система автоматической смены пластика Bambu Lab.',
+    defaultSlots: 4,
+    supportsCount: true,
+    supportsExternal: true,
+    countLabel: 'Количество слотов AMS',
+    externalLabel: 'Отдельная внешняя катушка',
+  },
+  happy_hare: {
+    title: 'Happy Hare',
+    subtitle: 'MMU / ERCF / BoxTurtle под управлением Happy Hare в Klipper.',
+    defaultSlots: 4,
+    supportsCount: true,
+    supportsExternal: true,
+    countLabel: 'Количество гейтов',
+    externalLabel: 'Обход (Bypass) мимо MMU',
+  },
+  cfs: {
+    title: 'Creality CFS',
+    subtitle: 'Модуль смены филамента Creality.',
+    defaultSlots: 4,
+    supportsCount: true,
+    supportsExternal: true,
+    countLabel: 'Количество слотов CFS',
+    externalLabel: 'Внешняя катушка',
+  },
+  ace: {
+    title: 'Anycubic ACE Pro',
+    subtitle: 'Модуль подачи и сушки Anycubic ACE.',
+    defaultSlots: 4,
+    supportsCount: true,
+    supportsExternal: true,
+    countLabel: 'Количество слотов ACE',
+    externalLabel: 'Внешняя катушка',
+  },
+  qidi_box: {
+    title: 'QIDI Box',
+    subtitle: 'Многоцветный модуль QIDI (комплектация задаётся вручную).',
+    defaultSlots: 4,
+    supportsCount: true,
+    supportsExternal: true,
+    countLabel: 'Количество слотов',
+    externalLabel: 'Внешняя катушка',
+  },
+  multi_tool: {
+    title: 'Несколько экструдеров',
+    subtitle: 'IDEX или тулчейнджер — у каждой головы своя катушка.',
+    defaultSlots: 2,
+    supportsCount: true,
+    supportsExternal: false,
+    countLabel: 'Количество независимых голов',
+    externalLabel: 'Внешняя катушка',
+  },
+  other_mmu: {
+    title: 'Другая система смены',
+    subtitle: 'Любой другой модуль подачи с несколькими позициями.',
+    defaultSlots: 4,
+    supportsCount: true,
+    supportsExternal: true,
+    countLabel: 'Количество слотов',
+    externalLabel: 'Внешняя катушка / обход',
+  },
+};
+
+export function connectionMetaFor(id: OnboardingConnectionId): ConnectionOptionMeta {
+  return CONNECTION_OPTIONS.find((item) => item.id === id) ?? CONNECTION_OPTIONS[1];
+}
+
+export function routeTitle(route: OnboardingRouteId): string {
+  switch (route) {
+    case 'orca': return 'Через OrcaSlicer';
+    case 'edge': return 'Через FH Edge';
+    case 'native': return 'OctoPrint Bridge';
+    case 'manual': return 'Без подключения';
+  }
+}
+
+export function buildSlotsForFeed(
+  feedKind: OnboardingFeedKind,
+  slotCount: number,
+  hasExternal: boolean,
+  existingSlots: WizardSlotDraft[] = [],
+  includeDemoObservations = false,
+): WizardSlotDraft[] {
+  const prevByKey = new Map(existingSlots.map((s) => [s.slotKey, s]));
+  const result: WizardSlotDraft[] = [];
+
+  if (feedKind === 'single') {
+    const key = 'ext-0';
+    const prev = prevByKey.get(key);
+    result.push({
+      slotKey: key,
+      providerIndex: 0,
+      kind: 'external',
+      label: 'Катушка',
+      spoolId: prev?.spoolId ?? null,
+      presetId: prev?.presetId ?? null,
+    });
+    return result;
+  }
+
+  const count = Math.max(1, Math.min(32, Math.round(slotCount || 4)));
+  for (let i = 0; i < count; i += 1) {
+    const key = `slot-${i}`;
+    const prev = prevByKey.get(key);
+    const label =
+      feedKind === 'happy_hare'
+        ? String(i)
+        : feedKind === 'multi_tool'
+          ? `T${i}`
+          : String(i + 1);
+    const demoDetected =
+      includeDemoObservations && feedKind === 'ams' && i < 3
+        ? i === 0
+          ? { mat: 'PLA', hex: '#F8FAFC' }
+          : i === 1
+            ? { mat: 'PETG', hex: '#38BDF8' }
+            : { mat: 'PLA', hex: '#A855F7' }
+        : null;
+    result.push({
+      slotKey: key,
+      providerIndex: i,
+      kind: feedKind === 'multi_tool' ? 'tool' : 'slot',
+      label,
+      spoolId: prev?.spoolId ?? null,
+      presetId: prev?.presetId ?? null,
+      detectedMaterial: prev?.detectedMaterial ?? demoDetected?.mat ?? null,
+      detectedColorHex: prev?.detectedColorHex ?? demoDetected?.hex ?? null,
+    });
+  }
+
+  if (hasExternal) {
+    const isBypass = feedKind === 'happy_hare';
+    const providerIndex = isBypass ? 1023 : 255;
+    const key = isBypass ? 'bypass' : 'external';
+    const prev = prevByKey.get(key);
+    result.push({
+      slotKey: key,
+      providerIndex,
+      kind: isBypass ? 'bypass' : 'external',
+      label: isBypass ? 'Обход' : 'Внешняя',
+      spoolId: prev?.spoolId ?? null,
+      presetId: prev?.presetId ?? null,
+    });
+  }
+
+  return result;
+}
+
+export function formatFeedSummary(draft: Pick<WizardPrinterDraft, 'feedConfigured' | 'feedKind' | 'slotCount' | 'hasExternalSlot'>): string {
+  if (!draft.feedConfigured) return 'Система подачи ещё не определена';
+  if (draft.feedKind === 'single') return 'Одна катушка';
+  const meta = FEED_KIND_META[draft.feedKind];
+  const unit =
+    draft.feedKind === 'happy_hare'
+      ? `${draft.slotCount} гейта`
+      : draft.feedKind === 'multi_tool'
+        ? `${draft.slotCount} головы`
+        : `${draft.slotCount} слота`;
+  const ext = draft.hasExternalSlot
+    ? draft.feedKind === 'happy_hare'
+      ? ' + обход'
+      : ' + внешняя'
+    : '';
+  return `${meta.title} · ${unit}${ext}`;
+}
+
+export function candidateToDraft(
+  candidate: PrinterSetupCandidate,
+  existingPrinters: PhysicalPrinter[],
+): WizardPrinterDraft {
+  const matchedExisting =
+    (candidate.physicalPrinterId != null
+      ? existingPrinters.find((p) => p.id === candidate.physicalPrinterId)
+      : undefined) ??
+    existingPrinters.find(
+      (p) => p.name.trim().toLowerCase() === candidate.label.trim().toLowerCase(),
+    );
+
+  const rawProvider = (candidate.provider ?? 'moonraker') as OnboardingConnectionId;
+  const conn = CONNECTION_OPTIONS.some((c) => c.id === rawProvider) ? rawProvider : 'moonraker';
+  const modelRecognized = Boolean(candidate.printerModel);
+  const modelName = candidate.printerModel || '';
+  const preset = KNOWN_MODELS.find(
+    (m) => m.name.toLowerCase() === modelName.toLowerCase(),
+  );
+
+  const isBambu = conn === 'bambu';
+  const feedKind: OnboardingFeedKind = preset?.defaultFeed ?? (isBambu ? 'ams' : 'single');
+  const slotCount = preset?.defaultSlots ?? (isBambu ? 4 : 1);
+  const hasExternal = preset?.hasExternal ?? isBambu;
+  const nozzles = candidate.nozzles && candidate.nozzles.length > 0 ? candidate.nozzles : ['0.4'];
+  const count = candidate.profileCount ?? nozzles.length;
+  const profiles =
+    nozzles.length > 1
+      ? nozzles.map((noz) => `${candidate.label} ${noz} nozzle`)
+      : [`${candidate.label} ${nozzles[0]} nozzle`];
+
+  return {
+    id: `cand:${candidate.connectionRef}`,
+    connectionRef: candidate.connectionRef,
+    existingPrinterId: matchedExisting?.id ?? null,
+    alreadyAdded: Boolean(matchedExisting),
+    selected: !matchedExisting && modelRecognized,
+    hidden: false,
+    name: candidate.label,
+    modelName,
+    modelRecognized,
+    connection: conn,
+    route: 'orca',
+    endpoint: candidate.host ?? '',
+    profiles: profiles.slice(0, Math.max(1, count)),
+    nozzles,
+    printerProfileIds: matchedExisting?.printer_profile_ids ?? [],
+    connectionStatus: !candidate.host ? 'address' : 'idle',
+    feedConfigured: isBambu,
+    feedSource: isBambu ? 'auto' : 'none',
+    feedKind,
+    slotCount,
+    hasExternalSlot: hasExternal,
+    activeFeedPath: 'system',
+    slots: isBambu ? buildSlotsForFeed('ams', 4, true, [], true) : [],
+    accountingMode: isBambu ? 'plugin' : conn === 'moonraker' ? 'moonraker' : 'manual',
+    accountingVerified: isBambu,
+    scope: 'personal',
+  };
+}
+
+export function buildCreatePayloadFromDraft(draft: WizardPrinterDraft): {
+  name: string;
+  printer_profile_ids?: number[];
+  material_system: MaterialSystemCreate;
+  connection?: PrinterSetupConnection;
+} {
+  const provider =
+    draft.route === 'manual'
+      ? 'manual'
+      : draft.feedKind === 'happy_hare'
+        ? 'happy_hare'
+        : draft.connection === 'bambu'
+          ? 'bambu'
+          : draft.connection === 'octoprint'
+            ? 'octoprint'
+            : draft.connection === 'creality'
+              ? 'creality'
+              : draft.connection === 'anycubic'
+                ? 'anycubic'
+                : draft.connection === 'flashforge'
+                  ? 'flashforge'
+                  : draft.connection === 'prusalink'
+                    ? 'prusalink'
+                    : draft.connection === 'sdcp'
+                      ? 'sdcp'
+                      : draft.connection === 'elegoo_mqtt'
+                        ? 'elegoo_mqtt'
+                        : 'manual';
+
+  const systemKind =
+    !draft.feedConfigured || draft.feedKind === 'single'
+      ? 'direct_feed'
+      : draft.feedKind === 'ams'
+        ? 'ams'
+        : draft.feedKind === 'multi_tool'
+          ? 'multi_tool'
+          : 'mmu';
+
+  const sourceSlots =
+    draft.slots.length > 0
+      ? draft.slots
+      : buildSlotsForFeed(
+          draft.feedConfigured ? draft.feedKind : 'single',
+          draft.feedConfigured ? draft.slotCount : 1,
+          draft.feedConfigured ? draft.hasExternalSlot : false,
+        );
+
+  const slots = sourceSlots.map((s, idx) => ({
+    provider_index: s.providerIndex,
+    kind: s.kind,
+    label:
+      provider === 'bambu' && s.kind === 'slot'
+        ? `AMS 1 · ${idx + 1}`
+        : s.kind === 'external'
+          ? 'External spool'
+          : s.kind === 'bypass'
+            ? 'Bypass'
+            : s.label,
+  }));
+
+  const adapter = feedAdapterFor(provider);
+  const capabilities: MaterialSystemCreate['capabilities'] = [...adapter.capabilities];
+
+  return {
+    name: draft.name.trim() || 'Принтер',
+    ...(draft.printerProfileIds.length > 0
+      ? { printer_profile_ids: draft.printerProfileIds }
+      : {}),
+    material_system: {
+      name: draft.feedConfigured ? FEED_KIND_META[draft.feedKind].title : 'Прямая подача',
+      provider,
+      kind: systemKind,
+      capabilities,
+      slots,
+    },
+  };
+}
+
+export function pluralizeRu(count: number, one: string, few: string, many: string): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) return `${count} ${one}`;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${count} ${few}`;
+  return `${count} ${many}`;
+}
+
+export type { PhysicalPrinter, UserSpool, Preset, PrinterProfile };

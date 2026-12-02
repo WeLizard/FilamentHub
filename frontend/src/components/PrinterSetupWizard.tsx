@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, ArrowRight, Box, Check, CheckCircle2, ChevronRight, Clock, KeyRound, Loader2, Plus, RefreshCw, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Box, Check, CheckCircle2, ChevronRight, Clock, Cpu, FileText, Globe, HelpCircle, Info, KeyRound, Loader2, Plus, RefreshCw, Save, ShieldCheck, Wifi, X } from 'lucide-react';
 import type { AxiosError } from 'axios';
 import { devicesAPI, edgeNodesAPI, physicalPrintersAPI, printersAPI } from '../api/client';
 import type { MaterialSystem, PhysicalPrinter } from '../api/client';
@@ -40,14 +40,20 @@ import type { BatchPrinterItem, OrcaPermissionState } from './printerSetup/batch
 import { PermissionStateCard } from './printerSetup/PermissionStateCard';
 import { BatchPrinterReview } from './printerSetup/BatchPrinterReview';
 import { WizardStepper } from './printerSetup/WizardStepper';
+import { PrinterOnboardingPageWizard } from './printerSetup/PrinterOnboardingPageWizard';
+import type { SlotSpoolRequest } from './presetSlots/PresetSlotsPanel';
 
 export interface PrinterSetupWizardProps {
   onClose: () => void;
+  onCompleted?: (savedIds: number[]) => void;
+  onOpenPrinterSettings?: (printerId: number) => void;
+  onOpenAddSpool?: (request?: SlotSpoolRequest) => void;
   initialProfileIds?: number[];
   initialName?: string;
   initialPrinterId?: number | null;
   physicalPrinter?: PhysicalPrinter;
   printerProfiles?: Array<{ id: number; name: string }>;
+  variant?: 'modal' | 'page';
 }
 
 const control = 'w-full rounded-lg border border-white/20 bg-white/5 px-3 py-2 text-sm text-white';
@@ -67,10 +73,26 @@ function defaultRouteFor(adapter?: FeedAdapter, hasEdgeNode = false): PrinterSet
   return methods[0] ?? 'manual';
 }
 
-export function PrinterSetupWizard({
+export function PrinterSetupWizard(props: PrinterSetupWizardProps) {
+  if (props.variant === 'page') {
+    return (
+      <PrinterOnboardingPageWizard
+        onClose={props.onClose}
+        onCompleted={props.onCompleted}
+        onOpenPrinterSettings={props.onOpenPrinterSettings}
+        onOpenAddSpool={props.onOpenAddSpool}
+        physicalPrinter={props.physicalPrinter}
+      />
+    );
+  }
+  return <ModalPrinterSetupWizard {...props} />;
+}
+
+function ModalPrinterSetupWizard({
   onClose, initialName = '', initialPrinterId = null, initialProfileIds = [], physicalPrinter,
-  printerProfiles = [],
+  printerProfiles = [], variant = 'modal',
 }: PrinterSetupWizardProps) {
+  const isPageVariant = variant === 'page';
   const { t } = useTranslation();
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -311,7 +333,16 @@ export function PrinterSetupWizard({
     try {
       const result = await requestPrinterSetup('list');
       if (!alive.current) return;
-      setCandidates(result.candidates ?? []);
+      const found = result.candidates ?? [];
+      setCandidates(found);
+      if (isPageVariant && found.length >= 2) {
+        const recognized = found
+          .filter((item) => item.physicalPrinterId == null && Boolean(item.printerModel))
+          .map((item) => item.connectionRef);
+        if (recognized.length > 0) {
+          setSelectedCandidateRefs((prev) => (prev.size > 0 ? prev : new Set(recognized)));
+        }
+      }
       if (!result.ok) {
         setScanNotice(result.code === 'cancelled'
           ? t('printerSetup.searchCancelled')
@@ -814,13 +845,21 @@ export function PrinterSetupWizard({
     }
   };
 
-  return <ModalOverlay onClose={close} suspended={localDialogOpen} closeOnOverlayClick={!busy && !confirmKey} closeOnEscape={!busy && !confirmKey}>
-    <div role="dialog" aria-modal="true" aria-labelledby="printer-setup-title"
-      className={`flex max-h-[calc(100dvh-2rem)] w-full ${dialogWidthClass} flex-col overflow-hidden rounded-2xl border border-purple-200/20 bg-gradient-to-br from-[#200f36] via-[#2a1345] to-[#1a0d2e] text-white shadow-2xl`}>
-      <div className="flex items-center justify-between border-b border-purple-200/15 px-6 py-4">
-        <h2 id="printer-setup-title" className="text-lg font-semibold">{t(physicalPrinter ? 'printerSetup.connectionSettings' : 'printerSetup.title')}</h2>
-        <button type="button" disabled={busy} onClick={close} aria-label={t('common.close')} className="rounded-lg p-1 text-purple-200/70 hover:bg-white/10 hover:text-white"><X className="h-5 w-5" /></button>
-      </div>
+  const wizardCard = (
+    <div
+      role={isPageVariant ? 'region' : 'dialog'}
+      aria-modal={isPageVariant ? undefined : 'true'}
+      aria-labelledby="printer-setup-title"
+      className={isPageVariant
+        ? 'flex w-full flex-col overflow-hidden rounded-2xl border border-white/15 bg-white/[0.04] backdrop-blur-md text-white shadow-2xl'
+        : `flex max-h-[calc(100dvh-2rem)] w-full ${dialogWidthClass} flex-col overflow-hidden rounded-2xl border border-purple-200/20 bg-gradient-to-br from-[#200f36] via-[#2a1345] to-[#1a0d2e] text-white shadow-2xl`}
+    >
+      {!isPageVariant && (
+        <div className="flex items-center justify-between border-b border-purple-200/15 px-6 py-4">
+          <h2 id="printer-setup-title" className="text-lg font-semibold">{t(physicalPrinter ? 'printerSetup.connectionSettings' : 'printerSetup.title')}</h2>
+          <button type="button" disabled={busy} onClick={close} aria-label={t('common.close')} className="rounded-lg p-1 text-purple-200/70 hover:bg-white/10 hover:text-white"><X className="h-5 w-5" /></button>
+        </div>
+      )}
       <WizardStepper
         currentStep={current ? 'done' : step}
         onSelectStep={(targetStep) => {
@@ -837,7 +876,7 @@ export function PrinterSetupWizard({
         if (step === 'review' && (valid || pending || saved)) { void save(); return; }
         if (step === 'batch-review' && batchUnsavedCount > 0 && !batchProbingRef) void saveBatchAll();
       }}>
-        <div className="space-y-4 overflow-y-auto px-6 py-5">
+        <div className={isPageVariant ? 'space-y-5 px-6 py-6 sm:px-8 sm:py-7' : 'space-y-4 overflow-y-auto px-6 py-5'}>
           {current ? <>
             <h3 className="flex items-center gap-2 font-medium"><Check className="h-5 w-5 text-emerald-400" />{current.name}</h3>
             <p className="text-sm text-gray-300">{t(observed ? 'printerSetup.observed' : activated ? 'printerSetup.connectionReady' : 'printerSetup.saved')}</p>
@@ -967,50 +1006,134 @@ export function PrinterSetupWizard({
               </fieldset>
             ) : (
               <fieldset disabled={busy} className="min-w-0 space-y-4">
-                <div>
-                  <h3 className="font-medium">{t('printerSetup.target')}</h3>
-                  <p className="mt-1 text-sm text-gray-400">{t('printerSetup.description')}</p>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    {isPageVariant && (
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-purple-300">
+                        {t(pluginReady ? 'printerSetup.pageFlow.orcaEyebrow' : 'printerSetup.stepper.printers')}
+                      </p>
+                    )}
+                    <h3 className={isPageVariant ? 'mt-0.5 text-xl font-bold text-white' : 'font-medium'}>
+                      {t(isPageVariant && pluginReady ? 'printerSetup.pageFlow.foundTitle' : 'printerSetup.target')}
+                    </h3>
+                    <p className="mt-1 text-sm text-purple-100/80">
+                      {t(isPageVariant && pluginReady ? 'printerSetup.pageFlow.foundSubtitle' : 'printerSetup.description')}
+                    </p>
+                  </div>
+                  {isPageVariant && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => choose()}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/[0.07] px-4 py-2 text-sm font-medium text-white transition hover:border-purple-400/60 hover:bg-purple-500/20 disabled:opacity-40"
+                    >
+                      <Plus className="h-4 w-4" />
+                      {t('printerSetup.newDevice')}
+                    </button>
+                  )}
                 </div>
-                {loadingPrinters && <p role="status" className="text-sm text-gray-400">{t('printerSetup.loadingPrinters')}</p>}
+
+                {isPageVariant && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-xs">
+                    <div className="flex flex-wrap items-center gap-2.5 text-purple-100/85">
+                      <Wifi className={`h-4 w-4 shrink-0 ${pluginReady ? 'text-emerald-300' : 'text-purple-300/70'}`} />
+                      {pluginReady ? (
+                        <>
+                          <span className="font-semibold text-white">{t('printerSetup.pageFlow.orcaConnected')}</span>
+                          <span className="text-white/25" aria-hidden="true">|</span>
+                          <span className="text-purple-100/80">
+                            {t('printerSetup.pageFlow.orcaSummary', {
+                              profiles: newCandidates.reduce((sum, c) => sum + (c.profileCount ?? 1), 0),
+                              connections: newCandidates.length,
+                            })}
+                          </span>
+                        </>
+                      ) : (
+                        <span>{t('printerSetup.pluginUnavailable')}</span>
+                      )}
+                    </div>
+                    {pluginReady && (
+                      <button
+                        type="button"
+                        disabled={loadingConnections}
+                        onClick={() => void scan()}
+                        className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium text-purple-100/85 transition hover:bg-white/10 hover:text-white disabled:opacity-40"
+                      >
+                        <RefreshCw className={`h-3.5 w-3.5 ${loadingConnections ? 'animate-spin' : ''}`} />
+                        {t('printerSetup.pageFlow.refreshShort')}
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {loadingPrinters && <p role="status" className="text-sm text-purple-100/80">{t('printerSetup.loadingPrinters')}</p>}
                 {printersFailed && <p role="alert" className="text-sm text-amber-200">
                   {t('printerSetup.listFailed')} <button type="button" className="underline" onClick={() => void reloadPrinters()}>{t('printerSetup.retry')}</button>
                 </p>}
-                {printerChoices.length > 0 && <div className="space-y-2">
-                  <p className="text-xs font-medium text-gray-400">{t('printerSetup.yourPrinters')}</p>
-                  {printerChoices.map(({ printer, detail }) => <button key={printer.id} type="button"
-                    aria-label={printer.name + ' — ' + (detail || t('printerSetup.printerNumber', { id: printer.id }))}
-                    className={button + ' flex w-full items-center gap-3 text-left'} onClick={() => choose(printer)}>
-                    <LayeredPrinterIcon className="h-5 w-5 shrink-0 text-purple-300" />
-                    <span className="min-w-0 flex-1 truncate font-medium" title={printer.name}>{printer.name}</span>
-                    <span className="max-w-[45%] truncate text-xs text-gray-400" title={detail}>
-                      {detail || t('printerSetup.printerNumber', { id: printer.id })}
-                    </span>
-                    <ChevronRight className="h-4 w-4 shrink-0 text-gray-400" />
-                  </button>)}
+                {!isPageVariant && printerChoices.length > 0 && <div className="space-y-3">
+                  <p className="text-xs font-medium uppercase tracking-wide text-purple-200/75">{t('printerSetup.yourPrinters')}</p>
+                  <div className="space-y-2">
+                    {printerChoices.map(({ printer, detail }) => (
+                      <button key={printer.id} type="button"
+                        aria-label={printer.name + ' — ' + (detail || t('printerSetup.printerNumber', { id: printer.id }))}
+                        className={button + ' flex w-full items-center gap-3 text-left'}
+                        onClick={() => choose(printer)}>
+                        <LayeredPrinterIcon className="h-5 w-5 shrink-0 text-purple-300" />
+                        <span className="min-w-0 flex-1 truncate font-medium" title={printer.name}>{printer.name}</span>
+                        <span className="max-w-[45%] truncate text-xs text-purple-100/75" title={detail}>
+                          {detail || t('printerSetup.printerNumber', { id: printer.id })}
+                        </span>
+                        <ChevronRight className="h-4 w-4 shrink-0 text-purple-200/70" />
+                      </button>
+                    ))}
+                  </div>
                 </div>}
                 {pluginReady && <div className="space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-xs font-medium text-gray-400">{t(discoveryReady ? 'printerSetup.discoveryTitle' : 'printerSetup.fromOrca')}</p>
-                    <div className="flex items-center gap-2">
-                      {newCandidates.length >= 2 && (
-                        <button
-                          type="button"
-                          className="rounded-lg border border-white/20 px-2.5 py-1 text-xs text-gray-200 hover:bg-white/10"
-                          onClick={toggleSelectAllCandidates}
-                        >
-                          {t(allNewSelected ? 'printerSetup.batch.clearSelection' : 'printerSetup.batch.selectAll', { count: newCandidates.length })}
-                        </button>
-                      )}
-                      <button type="button" disabled={loadingConnections} className="rounded p-1 text-gray-400 hover:text-white disabled:opacity-40" onClick={() => void scan()} aria-label={t('printerSetup.refresh')}><RefreshCw className="h-4 w-4" /></button>
+                  {!isPageVariant && (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-medium text-gray-400">{t(discoveryReady ? 'printerSetup.discoveryTitle' : 'printerSetup.fromOrca')}</p>
+                      <div className="flex items-center gap-2">
+                        {newCandidates.length >= 2 && (
+                          <button
+                            type="button"
+                            className="rounded-lg border border-white/20 px-2.5 py-1 text-xs text-gray-200 hover:bg-white/10"
+                            onClick={toggleSelectAllCandidates}
+                          >
+                            {t(allNewSelected ? 'printerSetup.batch.clearSelection' : 'printerSetup.batch.selectAll', { count: newCandidates.length })}
+                          </button>
+                        )}
+                        <button type="button" disabled={loadingConnections} className="rounded p-1 text-gray-400 hover:text-white disabled:opacity-40" onClick={() => void scan()} aria-label={t('printerSetup.refresh')}><RefreshCw className="h-4 w-4" /></button>
+                      </div>
                     </div>
-                  </div>
+                  )}
+                  {isPageVariant && newCandidates.length >= 2 && (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={toggleSelectAllCandidates}
+                        className="inline-flex items-center gap-2 text-xs font-medium text-purple-100/85 transition hover:text-white"
+                      >
+                        <span
+                          className={`flex h-4 w-4 items-center justify-center rounded border ${
+                            allNewSelected ? 'border-purple-400 bg-purple-600 text-white' : 'border-white/30 bg-white/5'
+                          }`}
+                        >
+                          {allNewSelected && <Check className="h-3 w-3" />}
+                        </span>
+                        {t(allNewSelected ? 'printerSetup.batch.clearSelection' : 'printerSetup.batch.selectAll', { count: newCandidates.length })}
+                      </button>
+                      <span className="text-xs text-purple-200/75">
+                        {t('printerSetup.batch.selectedCount', { count: selectedCandidateRefs.size })}
+                      </span>
+                    </div>
+                  )}
                   {loadingConnections && <p role="status" className="text-sm text-gray-400">{t(discoveryReady ? 'printerSetup.searchingPrinters' : 'printerSetup.loadingConnections')}</p>}
                   {scanNotice && <p role="status" className="text-sm text-amber-100">{scanNotice}</p>}
                   {newCandidates.length >= 2 ? (
                     <>
                       <div
-                        className="card-flow"
-                        style={{
+                        className={isPageVariant ? 'grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4' : 'card-flow'}
+                        style={isPageVariant ? undefined : {
                           ['--card-flow-min' as string]: '15.5rem',
                           ['--card-flow-max' as string]: '19rem',
                           ['--card-flow-gap' as string]: '0.75rem',
@@ -1018,6 +1141,92 @@ export function PrinterSetupWizard({
                       >
                         {newCandidates.map((candidate) => {
                           const checked = selectedCandidateRefs.has(candidate.connectionRef);
+                          if (isPageVariant) {
+                            const hasModel = Boolean(candidate.printerModel);
+                            const adapterLabel = candidateAdapter(candidate)?.onboarding?.connectionLabelKey
+                              ? t(candidateAdapter(candidate)!.onboarding!.connectionLabelKey)
+                              : candidate.provider ?? '';
+                            return (
+                              <article
+                                key={candidate.connectionRef}
+                                className={`flex min-w-0 flex-col gap-3 rounded-2xl border p-4 transition-colors ${
+                                  checked
+                                    ? 'border-purple-400/75 bg-purple-500/15 shadow-lg shadow-purple-500/10'
+                                    : 'border-white/15 bg-white/[0.05] hover:border-white/25 hover:bg-white/[0.08]'
+                                }`}
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/[0.07] text-purple-200">
+                                    <LayeredPrinterIcon className="h-5 w-5" />
+                                  </div>
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() => toggleCandidateSelection(candidate.connectionRef)}
+                                    aria-label={t('printerSetup.batch.selectCandidate', { name: candidate.label })}
+                                    className="h-4 w-4 shrink-0 cursor-pointer rounded border-white/30 bg-white/10 accent-purple-500"
+                                  />
+                                </div>
+                                <div className="min-w-0">
+                                  <h4 className="truncate text-sm font-bold text-white" title={candidate.label}>{candidate.label}</h4>
+                                  <p className="mt-0.5 truncate text-xs text-purple-200/75" title={candidate.printerModel || undefined}>
+                                    {candidate.printerModel || t('printerSetup.pageFlow.modelUnknown')}
+                                  </p>
+                                </div>
+                                <span
+                                  className={`inline-flex w-fit items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                                    hasModel
+                                      ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200'
+                                      : 'border-amber-400/35 bg-amber-500/15 text-amber-200'
+                                  }`}
+                                >
+                                  {hasModel ? <Check className="h-3 w-3" /> : <HelpCircle className="h-3 w-3" />}
+                                  {hasModel ? t('printerSetup.pageFlow.modelDetected') : t('printerSetup.pageFlow.specifyModel')}
+                                </span>
+                                <div className="space-y-1.5 border-t border-white/10 pt-2.5 text-xs text-purple-100/80">
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <Cpu className="h-3.5 w-3.5 shrink-0 text-purple-300/70" />
+                                    <span className="truncate font-medium text-white/90" title={adapterLabel}>{adapterLabel}</span>
+                                  </div>
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <Globe className="h-3.5 w-3.5 shrink-0 text-purple-300/70" />
+                                    <span className="truncate text-purple-200/75" title={candidate.host || undefined}>
+                                      {candidate.host || t('printerSetup.pageFlow.addressRequired')}
+                                    </span>
+                                  </div>
+                                </div>
+                                <div className="flex items-start gap-1.5 text-xs text-purple-100/80">
+                                  <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-purple-300/70" />
+                                  <div className="min-w-0">
+                                    <p className="truncate font-medium text-white/90">
+                                      {(candidate.profileCount ?? 1) > 1
+                                        ? t('printerSetup.pageFlow.profilesMerged', { count: candidate.profileCount })
+                                        : t('printerSetup.pageFlow.profileSingle')}
+                                    </p>
+                                    {candidate.nozzles && candidate.nozzles.length > 0 && (
+                                      <p className="truncate text-[11px] text-purple-200/70">
+                                        {candidate.nozzles.length > 1
+                                          ? t('printerSetup.pageFlow.nozzlesList', { list: candidate.nozzles.join(' и ') })
+                                          : t('printerSetup.pageFlow.nozzleSingle', { value: candidate.nozzles[0] })}
+                                      </p>
+                                    )}
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => chooseCandidate(candidate, true)}
+                                  className={`mt-auto inline-flex w-fit items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium transition ${
+                                    hasModel
+                                      ? 'border border-white/15 bg-white/[0.07] text-white hover:border-purple-400/60 hover:bg-purple-600/30'
+                                      : 'bg-purple-600 text-white hover:bg-purple-500'
+                                  }`}
+                                >
+                                  <span>{t(hasModel ? 'printerSetup.pageFlow.editBinding' : 'printerSetup.pageFlow.clarify')}</span>
+                                  <ChevronRight className="h-3.5 w-3.5" />
+                                </button>
+                              </article>
+                            );
+                          }
                           return (
                             <div
                               key={candidate.connectionRef}
@@ -1046,17 +1255,24 @@ export function PrinterSetupWizard({
                           );
                         })}
                       </div>
+                      {isPageVariant && (
+                        <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-xs text-purple-100/80">
+                          <Info className="h-4 w-4 shrink-0 text-purple-300/80" />
+                          <span>{t('printerSetup.pageFlow.modelHint')}</span>
+                        </div>
+                      )}
                       {selectedCandidateRefs.size > 0 && (
-                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-purple-400/30 bg-purple-500/10 px-3 py-2.5">
-                          <span className="text-xs text-purple-100">
-                            {t('printerSetup.batch.selectedCount', { count: selectedCandidateRefs.size })}
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-4">
+                          <span className="text-xs text-purple-100/85">
+                            {t(isPageVariant ? 'printerSetup.pageFlow.toSave' : 'printerSetup.batch.selectedCount', { count: selectedCandidateRefs.size })}
                           </span>
                           <button
                             type="button"
                             onClick={() => openBatchReview()}
-                            className="rounded-lg bg-purple-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-purple-500"
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-purple-600 px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-purple-600/25 transition hover:bg-purple-500"
                           >
-                            {t('printerSetup.batch.reviewSelected', { count: selectedCandidateRefs.size })}
+                            {t(isPageVariant ? 'printerSetup.pageFlow.addSelected' : 'printerSetup.batch.reviewSelected', { count: selectedCandidateRefs.size })}
+                            <ArrowRight className="h-4 w-4" />
                           </button>
                         </div>
                       )}
@@ -1077,7 +1293,38 @@ export function PrinterSetupWizard({
                   </p>}
                   {candidates !== null && !loadingConnections && (scanNotice || newCandidates.length === 0) && searchActions}
                 </div>}
-                {!loadingPrinters && !printersFailed && printers.length === 0 && !pluginReady && <p className="text-sm text-gray-400">{t('printerSetup.emptyPrinters')}</p>}
+                {isPageVariant && printerChoices.length > 0 && (
+                  <details open={newCandidates.length === 0} className="rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3">
+                    <summary className="cursor-pointer select-none text-xs font-medium uppercase tracking-wide text-purple-200/80 hover:text-white">
+                      {t('printerSetup.yourPrinters')} ({printerChoices.length})
+                    </summary>
+                    <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      {printerChoices.map(({ printer, detail }) => {
+                        const sys = printer.material_systems[0];
+                        const activeSlots = sys ? sys.slots.filter((s) => s.active && s.displayed !== false).length : 0;
+                        return (
+                          <button
+                            key={printer.id}
+                            type="button"
+                            aria-label={printer.name + ' — ' + (detail || t('printerSetup.printerNumber', { id: printer.id }))}
+                            onClick={() => choose(printer)}
+                            className="flex items-center gap-3 rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-3 text-left transition hover:border-purple-400/50 hover:bg-white/[0.08]"
+                          >
+                            <LayeredPrinterIcon className="h-5 w-5 shrink-0 text-purple-300" />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-semibold text-white">{printer.name}</span>
+                              <span className="block truncate text-xs text-purple-200/75">
+                                {sys ? `${sys.name} · ${activeSlots}` : t('myPrinters.noFeedSystem')}
+                              </span>
+                            </span>
+                            <ChevronRight className="h-4 w-4 shrink-0 text-purple-200/70" />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </details>
+                )}
+                {!loadingPrinters && !printersFailed && printers.length === 0 && !pluginReady && <p className="text-sm text-purple-100/80">{t('printerSetup.emptyPrinters')}</p>}
               </fieldset>
             )
           ) : step === 'connection' ? (
@@ -1137,36 +1384,84 @@ export function PrinterSetupWizard({
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm font-medium text-white">{t('printerSetup.route')}</p>
-                  {connectionChosen && connectionAdapter.onboarding && routeFor(adapter) !== 'manual' && !(routeFor(adapter) === 'edge' && !edgeAvailable) && (
+                  {!isPageVariant && connectionChosen && connectionAdapter.onboarding && routeFor(adapter) !== 'manual' && !(routeFor(adapter) === 'edge' && !edgeAvailable) && (
                     <span className="rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-200">
                       {t('printerSetup.recommendedRoute')}: {t('printerSetup.routes.' + routeFor(adapter))}
                     </span>
                   )}
                 </div>
-                <div className="flex flex-wrap gap-2" role="group" aria-label={t('printerSetup.route')}>
-                  {(['manual', ...methods] as const).map((route) => (
-                    <button key={route} type="button"
-                      disabled={route === 'edge' && !edgeAvailable}
-                      aria-pressed={mode === route}
-                      className={button + (mode === route ? ' border-purple-400 bg-purple-500/20 font-medium' : '')}
-                      onClick={() => {
-                        customized.current = true; setMode(route); setProbe(null);
-                        if (route !== 'orca') { setConnectionRef(undefined); setPermissionState(INITIAL_PERMISSION_STATE); }
-                        setError(null);
-                      }}>
-                      {t('printerSetup.routes.' + route)}
-                    </button>
-                  ))}
+                <div className={isPageVariant ? 'grid grid-cols-1 gap-3 sm:grid-cols-3' : 'flex flex-wrap gap-2'} role="group" aria-label={t('printerSetup.route')}>
+                  {(['manual', ...methods] as const).map((route) => {
+                    const isSelected = mode === route;
+                    const isRecommended = connectionChosen && connectionAdapter.onboarding && routeFor(adapter) === route && route !== 'manual' && !(route === 'edge' && !edgeAvailable);
+                    if (isPageVariant) {
+                      const routeHintKey = route === 'manual'
+                        ? 'printerSetup.manualHint'
+                        : route === 'edge'
+                          ? 'printerSetup.edgeHint'
+                          : route === 'native'
+                            ? 'printerSetup.nativeHint'
+                            : 'printerSetup.orcaHint';
+                      return (
+                        <button
+                          key={route}
+                          type="button"
+                          disabled={route === 'edge' && !edgeAvailable}
+                          aria-pressed={isSelected}
+                          onClick={() => {
+                            customized.current = true; setMode(route); setProbe(null);
+                            if (route !== 'orca') { setConnectionRef(undefined); setPermissionState(INITIAL_PERMISSION_STATE); }
+                            setError(null);
+                          }}
+                          className={`flex flex-col gap-1.5 rounded-2xl border p-4 text-left transition disabled:opacity-40 ${
+                            isSelected
+                              ? 'border-purple-400 bg-purple-500/20 shadow-lg shadow-purple-500/10'
+                              : 'border-white/15 bg-white/[0.04] hover:border-white/25 hover:bg-white/[0.08]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-sm font-semibold text-white">{t('printerSetup.routes.' + route)}</span>
+                            <span
+                              className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                                isSelected ? 'border-purple-300 bg-purple-500' : 'border-white/30 bg-transparent'
+                              }`}
+                            >
+                              {isSelected && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
+                            </span>
+                          </div>
+                          {isRecommended && (
+                            <span className="w-fit rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-200">
+                              {t('printerSetup.recommendedRoute')}
+                            </span>
+                          )}
+                          <span className="text-xs leading-relaxed text-purple-100/75">{t(routeHintKey)}</span>
+                        </button>
+                      );
+                    }
+                    return (
+                      <button key={route} type="button"
+                        disabled={route === 'edge' && !edgeAvailable}
+                        aria-pressed={isSelected}
+                        className={button + (isSelected ? ' border-purple-400 bg-purple-500/20 font-medium' : '')}
+                        onClick={() => {
+                          customized.current = true; setMode(route); setProbe(null);
+                          if (route !== 'orca') { setConnectionRef(undefined); setPermissionState(INITIAL_PERMISSION_STATE); }
+                          setError(null);
+                        }}>
+                        {t('printerSetup.routes.' + route)}
+                      </button>
+                    );
+                  })}
                 </div>
-                {mode === 'manual' && <p className="text-xs text-purple-100/80">{t('printerSetup.manualHint')}</p>}
-                {mode === 'edge' && <p className="text-xs text-purple-100/80">{t('printerSetup.edgeHint')}</p>}
+                {!isPageVariant && mode === 'manual' && <p className="text-xs text-purple-100/80">{t('printerSetup.manualHint')}</p>}
+                {!isPageVariant && mode === 'edge' && <p className="text-xs text-purple-100/80">{t('printerSetup.edgeHint')}</p>}
                 {mode === 'edge' && edgeNodes && !hasEdgeNode && (
                   <p className="rounded-lg bg-amber-500/10 p-2.5 text-xs text-amber-100">
                     {t('printerSetup.edgeNeedsInstall')}{' '}
                     <a className="underline" href="/download/edge#edge-install" target="_blank" rel="noreferrer">{t('printerSetup.edgeInstallLink')}</a>
                   </p>
                 )}
-                {mode === 'native' && <p className="text-xs text-purple-100/80">{t('printerSetup.nativeHint')}</p>}
+                {!isPageVariant && mode === 'native' && <p className="text-xs text-purple-100/80">{t('printerSetup.nativeHint')}</p>}
               </div>
 
               {mode === 'orca' && adapter.onboarding?.orcaProbe && !probe?.ok && (
@@ -1318,8 +1613,8 @@ export function PrinterSetupWizard({
           {busy && <p role="status" className="flex items-center gap-2 text-sm text-purple-200"><Loader2 className="h-4 w-4 animate-spin" />{t('printerSetup.working')}</p>}
           {error && <p role="alert" className="rounded-lg bg-rose-500/10 p-3 text-sm text-rose-300">{error}</p>}
         </div>
-        <div className="flex shrink-0 flex-wrap justify-end gap-3 border-t border-white/10 px-6 py-4">
-          {!current && step === 'choose' && !addingManual && <button type="button" disabled={busy} className={button + ' mr-auto flex items-center justify-center gap-2 border-purple-400/50 bg-purple-500/10'} onClick={() => choose()}>
+        <div className="flex shrink-0 flex-wrap justify-end gap-3 border-t border-white/10 px-6 py-4 sm:px-8">
+          {!isPageVariant && !current && step === 'choose' && !addingManual && <button type="button" disabled={busy} className={button + ' mr-auto flex items-center justify-center gap-2 border-purple-400/50 bg-purple-500/10'} onClick={() => choose()}>
             <Plus className="h-4 w-4" />{t('printerSetup.newDevice')}
           </button>}
           {!current && ((step === 'choose' && addingManual) || step === 'feed' || step === 'review' || (step === 'connection' && !physicalPrinter) || (step === 'batch-review' && !batchAllSaved)) && !pending && (
@@ -1327,7 +1622,7 @@ export function PrinterSetupWizard({
               <ArrowLeft className="h-4 w-4" />{t('printerSetup.back')}
             </button>
           )}
-          {(current || (step === 'choose' && !addingManual) || (physicalPrinter && step === 'connection') || pending || (step === 'batch-review' && batchAllSaved)) && (
+          {(current || (!isPageVariant && step === 'choose' && !addingManual) || (!isPageVariant && physicalPrinter && step === 'connection') || pending || (step === 'batch-review' && batchAllSaved)) && (
             <button type="button" disabled={busy} className={button + (step === 'batch-review' && batchAllSaved ? ' bg-purple-600' : '')} onClick={close}>
               {t(current || (step === 'batch-review' && batchAllSaved) ? 'presetSlots.newSystem.done' : 'common.cancel')}
             </button>
@@ -1354,8 +1649,73 @@ export function PrinterSetupWizard({
         </div>
       </form>
     </div>
+  );
+
+  const confirmKeyModal = (
     <ConfirmModal isOpen={confirmKey} onClose={() => { if (!busy) setConfirmKey(false); }}
       onConfirm={() => void issueKey()} isLoading={busy} title={t('printerSetup.replaceKey')}
       message={t('printerSetup.replaceKeyConfirm')} confirmText={t('printerSetup.replaceKey')} />
+  );
+
+  if (isPageVariant) {
+    return (
+      <div className="space-y-4">
+        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-purple-200/75">
+          <span>{t('printerSetup.pageFlow.breadcrumbProfile')}</span>
+          <ChevronRight className="h-3 w-3 opacity-60" />
+          <button
+            type="button"
+            disabled={busy}
+            onClick={close}
+            className="transition hover:text-white disabled:opacity-40"
+          >
+            {t('printerSetup.pageFlow.breadcrumbPrinters')}
+          </button>
+          <ChevronRight className="h-3 w-3 opacity-60" />
+          <span className="text-purple-100">{t('printerSetup.pageFlow.breadcrumbSetup')}</span>
+        </nav>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 id="printer-setup-title" className="text-2xl font-bold tracking-tight text-white">
+              {t(physicalPrinter ? 'printerSetup.connectionSettings' : 'printerSetup.pageFlow.pageTitle')}
+            </h2>
+            <p className="mt-1 text-sm text-purple-100/75">
+              {t('printerSetup.pageFlow.pageSubtitle')}
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={close}
+            className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium text-purple-100/85 transition hover:bg-white/10 hover:text-white disabled:opacity-40"
+          >
+            <Save className="h-3.5 w-3.5" />
+            {t(current || (step === 'batch-review' && batchAllSaved) ? 'presetSlots.newSystem.done' : 'printerSetup.pageFlow.continueLater')}
+          </button>
+        </div>
+        {wizardCard}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-purple-200/70">
+          <span className="inline-flex items-center gap-1.5">
+            <ShieldCheck className="h-3.5 w-3.5 text-purple-300/80" />
+            {t('printerSetup.pageFlow.autoSaveNote')}
+          </span>
+          <a
+            href="/wiki/articles/printer-feed-guide"
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1.5 text-purple-200/80 transition hover:text-white"
+          >
+            <span>{t('printerSetup.pageFlow.howConnectionWorks')}</span>
+            <HelpCircle className="h-3.5 w-3.5" />
+          </a>
+        </div>
+        {confirmKeyModal}
+      </div>
+    );
+  }
+
+  return <ModalOverlay onClose={close} suspended={localDialogOpen} closeOnOverlayClick={!busy && !confirmKey} closeOnEscape={!busy && !confirmKey}>
+    {wizardCard}
+    {confirmKeyModal}
   </ModalOverlay>;
 }

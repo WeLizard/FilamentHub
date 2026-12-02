@@ -90,13 +90,17 @@ function SpoolIcon({
   );
 }
 
-function FeedRouteIcon({ kind }: { kind: 'external' | 'bypass' }) {
+function FeedRouteIcon({ kind }: { kind: 'external' | 'bypass' | 'tool' }) {
   return <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
     stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"
     aria-hidden="true" className="h-auto max-w-full">
     {kind === 'external' ? <>
       <circle cx="12" cy="9" r="6" /><circle cx="12" cy="9" r="2" />
       <path d="M7 13 5 21h14l-2-8M3 21h18" />
+    </> : kind === 'tool' ? <>
+      <rect x="6" y="3" width="12" height="9" rx="2" />
+      <path d="M9 12v3l3 5 3-5v-3" />
+      <path d="M9 7h6" />
     </> : <>
       <path d="M3 5h4a4 4 0 0 1 4 4v6a4 4 0 0 0 4 4h6M17 15l4 4-4 4M3 19h3" />
     </>}
@@ -253,6 +257,9 @@ export function GateMapGrid({
                   <FeedRouteIcon kind={routeKind} />
                   {routeKind === 'external' && externalSlots.length > 1
                     && <span>{externalSlots.findIndex((item) => item.id === slot.id) + 1}</span>}
+                </span> : slot.kind === 'tool' ? <span className="inline-flex min-w-0 max-w-full items-center gap-1">
+                  <FeedRouteIcon kind="tool" />
+                  <span className="truncate">{displaySlotLabel}</span>
                 </span> : <span className="line-clamp-2 whitespace-normal break-words leading-tight @max-[5rem]:line-clamp-1">
                   {displaySlotLabel}
                 </span>}

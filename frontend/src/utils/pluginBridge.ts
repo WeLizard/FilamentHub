@@ -43,6 +43,9 @@ function directBridgeSession(): string | null {
 }
 
 export function isDirectPluginHost(): boolean {
+  if (isOrcaDevMockEnabled()) {
+    return true;
+  }
   return typeof window !== 'undefined'
     && window.parent === window
     && typeof window.orca?.postMessage === 'function'
@@ -111,9 +114,119 @@ function ensureDirectPluginBridge(): boolean {
  * /embed и запоминаем на сессию, чтобы режим сохранялся при переходах внутри
  * iframe (например, на страницу материала).
  */
+let orcaDevMockSessionFlag = false;
+
+function isOrcaDevMockEnabled(): boolean {
+  if (!import.meta.env.DEV || typeof window === 'undefined') return false;
+  try {
+    const param = new URLSearchParams(window.location.search).get('orca_dev_mock');
+    if (param === '0') {
+      orcaDevMockSessionFlag = false;
+      return false;
+    }
+    if (param === '1') {
+      orcaDevMockSessionFlag = true;
+    }
+    return orcaDevMockSessionFlag;
+  } catch {
+    return orcaDevMockSessionFlag;
+  }
+}
+
+const DEV_MOCK_CAPABILITIES = new Set(['printer-setup-v1', 'printer-discovery-v1', 'bambu-local-v1']);
+const devMockProbedRefs = new Set<string>();
+
+function devMockPrinterSetup(
+  operation: 'list' | 'probe' | 'activate' | 'manual',
+  payload: { connectionRef?: string } = {},
+): Promise<PrinterSetupResult> {
+  if (operation === 'list') {
+    return Promise.resolve({
+      ok: true,
+      candidates: [
+        {
+          connectionRef: 'dev-bambu-p2s',
+          label: 'Bambu Lab P2S',
+          provider: 'bambu',
+          host: '192.168.1.42',
+          printerModel: 'Bambu Lab P2S',
+          profileCount: 2,
+          nozzles: ['0.4', '0.6'],
+          physicalPrinterId: null,
+          source: 'profile',
+        },
+        {
+          connectionRef: 'dev-voron-350',
+          label: 'Voron 2.4 350',
+          provider: 'moonraker',
+          host: 'http://voron.local:7125',
+          printerModel: 'Voron 2.4 350',
+          profileCount: 1,
+          nozzles: ['0.4'],
+          physicalPrinterId: null,
+          source: 'profile',
+        },
+        {
+          connectionRef: 'dev-snapmaker-u1',
+          label: 'Snapmaker U1',
+          provider: 'moonraker',
+          host: 'http://snapmaker.local:7125',
+          printerModel: 'Snapmaker U1',
+          profileCount: 1,
+          nozzles: ['0.4'],
+          physicalPrinterId: null,
+          source: 'profile',
+        },
+        {
+          connectionRef: 'dev-custom-klipper',
+          label: 'Custom Klipper',
+          provider: 'moonraker',
+          profileCount: 1,
+          nozzles: ['0.4'],
+          physicalPrinterId: null,
+          source: 'profile',
+        },
+      ],
+    });
+  }
+  if (operation === 'probe') {
+    const ref = payload.connectionRef ?? '';
+    if (ref === 'dev-voron-350' && !devMockProbedRefs.has(ref)) {
+      devMockProbedRefs.add(ref);
+      return Promise.resolve({ ok: false, code: 'host_permission', error: 'host_permission' });
+    }
+    if (ref === 'dev-bambu-p2s') {
+      return Promise.resolve({
+        ok: true,
+        printerHostname: 'bambu-p2s',
+        probeId: `dev-probe-${ref}`,
+      });
+    }
+    if (ref === 'dev-snapmaker-u1') {
+      return Promise.resolve({
+        ok: true,
+        provider: 'manual',
+        printerHostname: 'snapmaker',
+        probeId: `dev-probe-${ref}`,
+      });
+    }
+    return Promise.resolve({
+      ok: true,
+      provider: 'happy_hare',
+      gateCount: 4,
+      printerHostname: ref === 'dev-voron-350' ? 'voron' : ref,
+      probeId: `dev-probe-${ref}`,
+    });
+  }
+  return Promise.resolve({ ok: true });
+}
+
 export function isPluginEmbed(): boolean {
   if (typeof window === 'undefined') {
     return false;
+  }
+  if (isOrcaDevMockEnabled()) {
+    return true;
   }
   if (isDirectPluginHost()) {
     ensureDirectPluginBridge();
@@ -782,6 +895,10 @@ export function isPluginDeveloperMode(): boolean {
 export function subscribeToPluginCapabilities(
   onCapabilities: (capabilities: ReadonlySet<string>) => void,
 ): () => void {
+  if (isOrcaDevMockEnabled()) {
+    queueMicrotask(() => onCapabilities(DEV_MOCK_CAPABILITIES));
+    return () => {};
+  }
   const handler = (event: MessageEvent) => {
     if (!isTrustedPluginParentEvent(event)) {
       return;
@@ -1478,6 +1595,9 @@ export interface PrinterSetupCandidate {
   provider?: 'bambu' | 'moonraker' | 'octoprint' | 'flashforge' | 'creality' | 'prusalink'
     | ProfileLanProvider;
   printerModel?: string;
+  host?: string;
+  profileCount?: number;
+  nozzles?: string[];
   source?: 'network' | 'profile' | 'saved';
 }
 
@@ -1506,6 +1626,9 @@ export function requestPrinterSetup(
     copy?: Record<string, string>;
   } = {},
 ): Promise<PrinterSetupResult> {
+  if (isOrcaDevMockEnabled()) {
+    return devMockPrinterSetup(operation, payload);
+  }
   if (!isPluginEmbed() || !activePluginCapabilities.has('printer-setup-v1')) {
     return Promise.reject(new Error('printer setup unavailable'));
   }

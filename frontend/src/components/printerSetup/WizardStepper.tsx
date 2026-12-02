@@ -31,7 +31,7 @@ export function WizardStepper({ currentStep, onSelectStep }: WizardStepperProps)
   const activeOrder = stepOrder(currentStep);
 
   return (
-    <nav aria-label={t('printerSetup.stepper.ariaLabel')} className="border-b border-purple-200/15 bg-black/15 px-6 py-3.5">
+    <nav aria-label={t('printerSetup.stepper.ariaLabel')} className="border-b border-white/10 bg-white/[0.02] px-6 py-4 sm:px-8">
       <ol className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 text-xs sm:flex-nowrap">
         {STEPS.map((item, idx) => {
           const isCompleted = activeOrder > item.number;

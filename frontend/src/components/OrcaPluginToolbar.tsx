@@ -34,19 +34,12 @@ const TOOLBAR_HEIGHT_PROPERTY = '--orca-plugin-toolbar-height';
 const PLUGIN_HOME_PATH = '/embed';
 const PLUGIN_HOME_SEARCH = '?tab=spools';
 
-// Surfaces reached from the toolbar home. On these the nickname becomes a back
-// control; every other path (including a non-plugin root) keeps the account
-// chip so guests still see how to sign in.
-const NESTED_PLUGIN_ROUTES = [
-  (pathname: string) => pathname.startsWith(`${PLUGIN_HOME_PATH}/`),
-  (pathname: string) => pathname === '/profile' || pathname.startsWith('/profile/'),
-  (pathname: string) => pathname === '/wiki' || pathname.startsWith('/wiki/'),
-  (pathname: string) => pathname.startsWith('/filaments/'),
-  (pathname: string) => pathname.startsWith('/brands/'),
-];
-
+// Any route outside the plugin home (/embed) is treated as nested so the user
+// never gets trapped without a Back button if they follow a link into an
+// unexpected section of the site inside OrcaSlicer.
 function isNestedPluginRoute(pathname: string): boolean {
-  return NESTED_PLUGIN_ROUTES.some((matches) => matches(pathname));
+  const normalized = pathname.replace(/\/+$/, '') || '/';
+  return normalized !== PLUGIN_HOME_PATH;
 }
 
 interface InternalRoute {
@@ -135,9 +128,13 @@ export function OrcaPluginToolbar({
     // Keep the per-tab bridge binding in the URL. A hard reload on Profile or
     // Wiki must reopen the same direct plugin surface instead of site chrome.
     const nextParams = new URLSearchParams(route.search ?? '');
-    const hostLanguage = new URLSearchParams(location.search).get('lng');
+    const currentParams = new URLSearchParams(location.search);
+    const hostLanguage = currentParams.get('lng');
     if (hostLanguage && !nextParams.has('lng')) {
       nextParams.set('lng', hostLanguage);
+    }
+    if (import.meta.env.DEV && currentParams.get('orca_dev_mock') === '1' && !nextParams.has('orca_dev_mock')) {
+      nextParams.set('orca_dev_mock', '1');
     }
     const nextSearch = nextParams.toString();
     navigate(
@@ -206,16 +203,14 @@ export function OrcaPluginToolbar({
             </button>
           )}
 
-          {(!isNestedPluginPage || !authenticated) && (
-            <button
-              type="button"
-              onClick={authenticated ? undefined : onLogin}
-              disabled={authenticated}
-              className="inline-flex min-h-9 min-w-0 items-center rounded-md border border-white/15 px-3 py-1.5 text-sm font-semibold text-white disabled:cursor-default disabled:border-transparent"
-            >
-              <span className="truncate">{accountLabel || t('layout.nav_login')}</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={authenticated ? undefined : onLogin}
+            disabled={authenticated}
+            className="inline-flex min-h-9 min-w-0 items-center rounded-md border border-white/15 px-3 py-1.5 text-sm font-semibold text-white disabled:cursor-default disabled:border-transparent"
+          >
+            <span className="truncate">{accountLabel || t('layout.nav_login')}</span>
+          </button>
 
           {authenticated && (
             <button type="button" onClick={onLogout} className={buttonClass()}>

@@ -21203,7 +21203,7 @@ class FilamentHubCatalog(
         ):
             return
         request_id = request_id if isinstance(request_id, str) and len(request_id) <= 100 else ""
-        opened = open_in_system_browser(SITE_URL + path)
+        opened = open_site_path(path)
         self._deliver("oauth-browser-opened", opened=opened, requestId=request_id)
 
     def _open_site_path(self, path):
