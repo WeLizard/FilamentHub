@@ -79,7 +79,13 @@ import { SpoolIcon } from '../components/icons/SpoolIcon';
 import { BlenderSpoolVisual } from '../components/materials/BlenderSpoolVisual';
 import { NozzleRequirementBadge } from '../components/NozzleRequirementBadge';
 import { translateApiError } from '../utils/translateApiError';
-import { getSpoolCurrentLocation, getSpoolLastLocation } from '../utils/spoolLocation';
+import {
+  getSpoolCurrentLocation,
+  getSpoolLastLocation,
+  spoolSlotPlaces,
+  type SpoolSlotPlace,
+} from '../utils/spoolLocation';
+import { materialSlotShortLabel } from '../utils/materialSlotComparison';
 import { currencySymbol, normalizeCurrency, splitTotalPrice } from '../utils/currency';
 import { formatImportedPresetTemperature } from '../utils/presetImport';
 import { isPluginEmbed, notifyProfileChanged } from '../utils/pluginBridge';
@@ -2157,6 +2163,8 @@ interface SpoolCardProps {
   onOpenFolders?: () => void;
   alertState?: SpoolAlertState;
   onOpenStockAlert?: () => void;
+  /** The printer slot the spool is assigned to, when it is in one. */
+  place?: SpoolSlotPlace;
 }
 
 const SpoolAlertIcon: React.FC<{ state?: SpoolAlertState; className: string }> = ({ state, className }) => (
@@ -2179,6 +2187,7 @@ export const SpoolCard: React.FC<SpoolCardProps> = ({
   onOpenFolders,
   alertState,
   onOpenStockAlert,
+  place,
 }) => {
   const { t, i18n } = useTranslation();
   const { currency: userCurrency } = useUserCurrency();
@@ -2210,6 +2219,12 @@ export const SpoolCard: React.FC<SpoolCardProps> = ({
   const canResolveCompatImport = !spool.filament && typeof compatImportId === 'number' && compatImportId > 0;
 
   const currentLocation = getSpoolCurrentLocation(spool.extra);
+  const placeLabel = place && !currentLocation
+    ? t(place.slot.kind === 'slot' ? 'profilePage.spoolInSlot' : 'profilePage.spoolInRoute', {
+        printer: place.printer,
+        slot: materialSlotShortLabel(place.slot, place.system.slots, place.system.provider, t),
+      })
+    : null;
 
   if (viewMode === 'list') {
     return (
@@ -2235,6 +2250,11 @@ export const SpoolCard: React.FC<SpoolCardProps> = ({
               <span className="hidden flex-shrink-0 items-center gap-1 rounded bg-purple-500/20 px-1.5 py-0.5 text-[10px] text-purple-300 sm:inline-flex">
                 <span className="text-purple-400">{currentLocation.printer}</span>
                 <span>#{currentLocation.gate}</span>
+              </span>
+            )}
+            {placeLabel && (
+              <span className="hidden min-w-0 flex-shrink items-center truncate rounded bg-purple-500/20 px-1.5 py-0.5 text-[10px] text-purple-200 sm:inline-flex">
+                {placeLabel}
               </span>
             )}
             <SpoolFolderChips folders={folders} onClick={onOpenFolders} max={2} className="hidden flex-nowrap sm:flex" />
@@ -2493,6 +2513,13 @@ export const SpoolCard: React.FC<SpoolCardProps> = ({
                 <span className="font-mono">MMU</span>
                 <span className="text-purple-400">{current.printer}</span>
                 <span>#{current.gate}</span>
+              </span>
+            );
+          }
+          if (placeLabel) {
+            return (
+              <span className="inline-flex w-fit max-w-full items-center truncate rounded border border-purple-500/30 bg-purple-500/20 px-1.5 py-0.5 text-[10px] text-purple-200">
+                {placeLabel}
               </span>
             );
           }
@@ -4439,6 +4466,14 @@ export const SpoolsTab: React.FC<SpoolsTabProps> = ({
     ...spoolFolderParams(folderFilter),
   }), [spoolTab, folderFilter]);
   const feedParams = useMemo(() => ({ limit: 24, ...stateFilters }), [stateFilters]);
+  // The same list the slots panel reads: a spool's card says which slot holds it.
+  const { data: slotPrinters } = useQuery({
+    queryKey: ['physical-printers'],
+    queryFn: ({ signal }) => physicalPrintersAPI.list(signal),
+    enabled: !!user?.id,
+    staleTime: 10_000,
+  });
+  const slotPlaces = useMemo(() => spoolSlotPlaces(slotPrinters), [slotPrinters]);
   const feedQuery = useInfiniteQuery({
     queryKey: spoolQueryKeys.feed(user?.id, feedParams),
     queryFn: ({ pageParam, signal }) => spoolsAPI.feed(
@@ -4506,6 +4541,7 @@ export const SpoolsTab: React.FC<SpoolsTabProps> = ({
   const renderSpoolCard = (spool: UserSpool) => (
     <SpoolCard
       key={spool.id}
+      place={slotPlaces.get(spool.id)}
       viewMode={spoolsViewMode}
       spool={spool}
       isBusy={busySpoolId === spool.id}

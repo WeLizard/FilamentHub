@@ -5001,6 +5001,8 @@
       "create": "创建"
     },
     "spoolCurrentLocation": "当前位置：{{printer}} · 通道 {{gate}}",
+    "spoolInSlot": "{{printer}} · 槽位 {{slot}}",
+    "spoolInRoute": "{{printer}} · {{slot}}",
     "spoolLastLocation": "上次位置：{{printer}} · 通道 {{gate}}",
     "spoolGateStep": {
       "title": "线轴已添加！放在哪里？",

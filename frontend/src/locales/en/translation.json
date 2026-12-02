@@ -5016,6 +5016,8 @@
       "create": "Create"
     },
     "spoolCurrentLocation": "Now in: {{printer}} · gate {{gate}}",
+    "spoolInSlot": "{{printer}} · slot {{slot}}",
+    "spoolInRoute": "{{printer}} · {{slot}}",
     "spoolLastLocation": "Last seen in: {{printer}} · gate {{gate}}",
     "spoolGateStep": {
       "title": "Spool added! Where to put it?",

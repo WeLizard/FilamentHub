@@ -4548,6 +4548,8 @@
       "create": "Создать"
     },
     "spoolCurrentLocation": "Сейчас: {{printer}} · гейт {{gate}}",
+    "spoolInSlot": "{{printer}} · слот {{slot}}",
+    "spoolInRoute": "{{printer}} · {{slot}}",
     "spoolLastLocation": "Был в: {{printer}} · гейт {{gate}}",
     "spoolGateStep": {
       "title": "Катушка добавлена! Куда её положить?",

@@ -3,6 +3,8 @@
 // current slot, fhub_last_* remember the last released slot so identical
 // spools of one catalog SKU stay tellable apart.
 
+import type { MaterialSlot, MaterialSystem, PhysicalPrinter } from '../api/client';
+
 export interface SpoolSlotRef {
   printer: string;
   gate: number;
@@ -52,4 +54,34 @@ export function getSpoolLastLocation(
   if (!printer || gate < 0) return null;
   const unloadedAt = parseJsonString(extra.fhub_last_unloaded_at) || null;
   return { printer, gate, unloadedAt };
+}
+
+/** The printer slot a spool is assigned to on the website, whatever feeds that printer. */
+export interface SpoolSlotPlace {
+  printerId: number;
+  printer: string;
+  slot: MaterialSlot;
+  system: MaterialSystem;
+}
+
+/**
+ * Where each spool sits according to the printers' own slots. The `extra`
+ * fields above exist only for Happy Hare; every other printer keeps the
+ * assignment on its slot.
+ */
+export function spoolSlotPlaces(
+  printers: readonly PhysicalPrinter[] | undefined,
+): Map<number, SpoolSlotPlace> {
+  const places = new Map<number, SpoolSlotPlace>();
+  for (const printer of printers ?? []) {
+    for (const system of printer.material_systems) {
+      for (const slot of system.slots) {
+        const spoolId = slot.assignment?.spool_id;
+        if (slot.active && spoolId != null && !places.has(spoolId)) {
+          places.set(spoolId, { printerId: printer.id, printer: printer.name, slot, system });
+        }
+      }
+    }
+  }
+  return places;
 }
