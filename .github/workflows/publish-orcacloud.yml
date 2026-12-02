@@ -70,6 +70,7 @@ jobs:
           import io
           import json
           import os
+          import re
           import sys
           import zipfile
           from pathlib import Path
@@ -103,16 +104,31 @@ jobs:
               raise SystemExit("GitHub wheel does not match SHA256SUMS")
 
           dist_info = f"filamenthub-{version}.dist-info"
-          expected_entries = {
-              "filamenthub_plugin.py",
+          metadata_entries = {
               f"{dist_info}/METADATA",
               f"{dist_info}/WHEEL",
               f"{dist_info}/top_level.txt",
               f"{dist_info}/RECORD",
           }
+          # The entry module, its adapter modules and the locale catalogs, all
+          # at the root of the install folder (build_package.py package_files).
+          package_entry = re.compile(
+              r"filamenthub_[a-z0-9_]+\.py|filamenthub_locales/[A-Za-z_]+\.json"
+          )
           with zipfile.ZipFile(wheel) as archive:
-              if set(archive.namelist()) != expected_entries:
+              expected_entries = set(archive.namelist())
+              package_entries = expected_entries - metadata_entries
+              if (
+                  not metadata_entries <= expected_entries
+                  or not {"filamenthub_plugin.py", "filamenthub_locales/en.json"} <= package_entries
+                  or not all(package_entry.fullmatch(name) for name in package_entries)
+              ):
                   raise SystemExit("FilamentHub wheel contents do not match the release contract")
+              if archive.read(f"{dist_info}/top_level.txt") != b"filamenthub_plugin\n":
+                  raise SystemExit("FilamentHub wheel must name only its entry module")
+              # Orca Cloud's code review could not read a 1.37 MB entry module.
+              if archive.getinfo("filamenthub_plugin.py").file_size >= 1_000_000:
+                  raise SystemExit("FilamentHub entry module is too large for Orca Cloud review")
               core_metadata = archive.read(f"{dist_info}/METADATA").decode("utf-8")
               wheel_metadata = archive.read(f"{dist_info}/WHEEL").decode("utf-8")
               plugin_source = archive.read("filamenthub_plugin.py").decode("utf-8")

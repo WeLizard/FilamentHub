@@ -1,5 +1,10 @@
 """Plugin package and release artifact contracts."""
 
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 
 from .filamenthub_plugin_test_support import (
@@ -10,8 +15,41 @@ from .filamenthub_plugin_test_support import (
     io,
     json,
     _load_module,
+    PLUGIN_ROOT,
     zipfile,
 )
+
+
+# Orca Cloud's code review rated 0.3.3 "Medium risk" because it could not read
+# its 1.37 MB entry module. The entry module must stay well below that.
+ENTRY_MODULE_LIMIT = 1_000_000
+
+
+def _isolated_plugin_import(monkeypatch, directory, name):
+    """Import the entry module from ``directory`` the way OrcaSlicer does: that
+    folder on sys.path and neither the source folder nor cached adapters."""
+    kept = [
+        entry for entry in sys.path
+        if Path(entry or ".").resolve() != PLUGIN_ROOT.resolve()
+    ]
+    monkeypatch.setattr(sys, "path", [str(directory), *kept])
+    for module_name in list(sys.modules):
+        if module_name.startswith("filamenthub_") and module_name != name:
+            if getattr(sys.modules[module_name], "__file__", None):
+                monkeypatch.delitem(sys.modules, module_name)
+    return _load_module(Path(directory) / "filamenthub_plugin.py", name)
+
+
+def _assert_loaded_from(module, directory):
+    directory = Path(directory).resolve()
+    assert Path(module.__file__).resolve().parent == directory
+    adapter = sys.modules[module.flashforge_slots.__module__]
+    assert adapter.__name__ == "filamenthub_flashforge"
+    assert Path(adapter.__file__).resolve().parent == directory
+    assert module._EMBEDDED_UI_COPY == {}
+    assert set(module.UI_COPY) == set(module.ORCA_UI_LOCALES)
+    assert module.UI_COPY["ru"]["catalog"] == "Каталог"
+    assert module.UI_COPY["de"]["catalog"] == "Katalog"
 
 
 def test_build_packages_locale_catalogs_and_checksums(
@@ -26,6 +64,7 @@ def test_build_packages_locale_catalogs_and_checksums(
     cache_dir.mkdir()
     (cache_dir / "catalog.cpython-313.pyc").write_bytes(b"stale")
     (locale_source / "catalog.pyc").write_bytes(b"stale")
+    (locale_source / "__init__.py").write_text("", encoding="utf-8")
     monkeypatch.setattr(builder, "LOCALES", locale_source)
 
     stale_package = tmp_path / f"filamenthub-{plugin_module.PLUGIN_VERSION}"
@@ -43,48 +82,58 @@ def test_build_packages_locale_catalogs_and_checksums(
     assert metadata["sha256"] == digest
     expected_locales = sorted(plugin_module.ORCA_UI_LOCALES)
     assert metadata["locales"] == expected_locales
-    locale_dir = package_dir / "filamenthub_locales"
-    assert {path.name for path in locale_dir.glob("*.json")} == {
-        f"{locale}.json" for locale in expected_locales
+    adapters = metadata["modules"]
+    assert "filamenthub_flashforge" in adapters and "filamenthub_moonraker" in adapters
+    expected_files = {"filamenthub_plugin.py"}
+    expected_files |= {f"{name}.py" for name in adapters}
+    expected_files |= {f"filamenthub_locales/{locale}.json" for locale in expected_locales}
+    staged = {
+        path.relative_to(package_dir).as_posix()
+        for path in package_dir.rglob("*") if path.is_file()
     }
+    assert staged == expected_files | {"SHA256SUMS", "package-metadata.json"}
     checksums = (package_dir / "SHA256SUMS").read_text(encoding="utf-8")
-    assert f"{digest}  filamenthub_plugin.py\n" in checksums
-    assert "filamenthub_locales/ru.json" in checksums
+    assert checksums == "".join(
+        f"{hashlib.sha256((package_dir / name).read_bytes()).hexdigest()}  {name}\n"
+        for name in sorted(expected_files)
+    )
     assert not (package_dir / "stale.txt").exists()
-    assert not any(path.name == "__pycache__" for path in package_dir.rglob("*"))
-    assert not any(path.suffix in {".pyc", ".pyo"} for path in package_dir.rglob("*"))
 
     wheel = tmp_path / "wheels" / (
         f"filamenthub-{plugin_module.PLUGIN_VERSION}-py3-none-any.whl"
     )
+    dist_info = f"filamenthub-{plugin_module.PLUGIN_VERSION}.dist-info"
     with zipfile.ZipFile(wheel) as archive:
         names = set(archive.namelist())
-        wheel_source = archive.read("filamenthub_plugin.py")
-        metadata_path = (
-            f"filamenthub-{plugin_module.PLUGIN_VERSION}.dist-info/METADATA"
-        )
+        wheel_files = {name: archive.read(name) for name in expected_files}
+        wheel_source = wheel_files["filamenthub_plugin.py"]
+        metadata_path = f"{dist_info}/METADATA"
         metadata_bytes = archive.read(metadata_path)
         record_rows = list(csv.reader(io.StringIO(
-            archive.read(
-                f"filamenthub-{plugin_module.PLUGIN_VERSION}.dist-info/RECORD"
-            ).decode("utf-8"),
+            archive.read(f"{dist_info}/RECORD").decode("utf-8"),
             newline="",
         )))
-        top_level = archive.read(
-            f"filamenthub-{plugin_module.PLUGIN_VERSION}.dist-info/top_level.txt"
-        )
-        wheel_metadata = archive.read(
-            f"filamenthub-{plugin_module.PLUGIN_VERSION}.dist-info/WHEEL"
-        )
+        top_level = archive.read(f"{dist_info}/top_level.txt")
+        wheel_metadata = archive.read(f"{dist_info}/WHEEL")
         compression_types = {entry.compress_type for entry in archive.infolist()}
         timestamps = {entry.date_time for entry in archive.infolist()}
-    assert b"\r" not in wheel_source
-    assert b"_EMBEDDED_UI_COPY = {}" not in wheel_source
-    assert b"os.environ" not in wheel_source
-    assert b"getenv" not in wheel_source
+    assert names == expected_files | {
+        f"{dist_info}/{name}" for name in ("METADATA", "WHEEL", "top_level.txt", "RECORD")
+    }
+    assert {row[0] for row in record_rows} == names
+    for name, payload in wheel_files.items():
+        assert payload == (package_dir / name).read_bytes()
+        assert b"\r" not in payload
+        if name.endswith(".py"):
+            assert b"os.environ" not in payload and b"getenv" not in payload
+            assert b"http://localhost:3000" not in payload
+    assert len(wheel_source) < ENTRY_MODULE_LIMIT
+    assert all(len(payload) < ENTRY_MODULE_LIMIT for payload in wheel_files.values())
+    assert builder.PACKAGE_FILE_MAX_BYTES <= ENTRY_MODULE_LIMIT
+    assert b"_EMBEDDED_UI_COPY = {}" in wheel_source
+    assert b"# fh-bundle: filamenthub_flashforge\nfrom filamenthub_flashforge import" in wheel_source
     assert b'SITE_URL_ENV_OVERRIDE = ""' in wheel_source
     assert b'(SITE_URL_ENV_OVERRIDE or "https://filamenthub.ru")' in wheel_source
-    assert b"http://localhost:3000" not in wheel_source
     assert b'"server": "ru",' in wheel_source
     assert b"\r" not in metadata_bytes
     metadata_row = next(row for row in record_rows if row[0] == metadata_path)
@@ -97,19 +146,44 @@ def test_build_packages_locale_catalogs_and_checksums(
     assert b"Generator: filamenthub build_package.py\n" in wheel_metadata
     assert compression_types == {zipfile.ZIP_STORED}
     assert timestamps == {(1980, 1, 1, 0, 0, 0)}
-    assert not any(name.startswith("filamenthub_locales/") for name in names)
 
     second_root = tmp_path / "second-build"
     builder.build(second_root)
     second_wheel = second_root / "wheels" / wheel.name
     assert second_wheel.read_bytes() == wheel.read_bytes()
 
-    standalone = tmp_path / "standalone_filamenthub_plugin.py"
-    standalone.write_bytes(package.read_bytes())
-    standalone_module = _load_module(standalone, "filamenthub_standalone_smoke")
-    assert set(standalone_module.UI_COPY) == set(expected_locales)
-    assert standalone_module.UI_COPY["ru"]["catalog"] == "Каталог"
-    assert standalone_module.UI_COPY["de"]["catalog"] == "Katalog"
+    standalone = _isolated_plugin_import(
+        monkeypatch, package_dir, "filamenthub_package_smoke"
+    )
+    _assert_loaded_from(standalone, package_dir)
+
+
+def test_installed_wheel_loads_without_the_source_folder(
+    plugin_module, monkeypatch, tmp_path
+):
+    """Install the wheel the way OrcaSlicer does and import it from there."""
+    builder = _load_module(BUILD_PATH, "filamenthub_install_build_test")
+    builder.build(tmp_path / "build")
+    wheel = tmp_path / "build" / "wheels" / (
+        f"filamenthub-{plugin_module.PLUGIN_VERSION}-py3-none-any.whl"
+    )
+    target = tmp_path / "orca_plugins" / "filamenthub" / "__whl_extracted__" / "filamenthub_plugin"
+    uv = shutil.which("uv")
+    if uv:
+        command = [uv, "--no-config", "pip", "install", "--python", sys.executable,
+                   "--no-deps", "--no-index", "--no-cache", "--link-mode", "copy"]
+    else:
+        command = [sys.executable, "-m", "pip", "install", "--no-deps", "--no-index"]
+    subprocess.run([*command, "--target", str(target), str(wheel)], check=True)
+
+    assert (target / "filamenthub_plugin.py").stat().st_size < ENTRY_MODULE_LIMIT
+    assert (target / "filamenthub_locales" / "ru.json").is_file()
+    assert (target / "filamenthub_flashforge.py").is_file()
+    plugin = _isolated_plugin_import(monkeypatch, target, "filamenthub_installed_smoke")
+    _assert_loaded_from(plugin, target)
+    assert plugin.PLUGIN_DIR.endswith("orca_plugins/filamenthub")
+    assert plugin.SITE_URL == "https://filamenthub.ru"
+
 
 def test_dev_build_is_single_file_with_localhost_and_embedded_locales(plugin_module, tmp_path):
     builder = _load_module(BUILD_PATH, "filamenthub_dev_build_package_test")
@@ -141,7 +215,9 @@ def test_combined_build_keeps_dev_and_prod_in_parity(plugin_module, tmp_path):
     builder = _load_module(BUILD_PATH, "filamenthub_combined_build_package_test")
 
     package_dir, dev_plugin = builder.build_all(tmp_path, wheel=False)
-    prod_source = (package_dir / "filamenthub_plugin.py").read_text(encoding="utf-8")
+    prod_entry = (package_dir / "filamenthub_plugin.py").read_text(encoding="utf-8")
+    # The wheel ships adapters and catalogs as files; merged, it is the dev file.
+    prod_source = builder.single_file_source(prod_entry)
     dev_source = dev_plugin.read_text(encoding="utf-8")
 
     assert package_dir.name == f"filamenthub-{plugin_module.PLUGIN_VERSION}"

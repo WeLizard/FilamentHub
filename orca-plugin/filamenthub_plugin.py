@@ -874,10 +874,10 @@ _UI_LOCALE_ALIASES = {
     "zh_hant": "zh_TW",
     "zh_hant_tw": "zh_TW",
 }
-# build_package.py replaces this empty mapping in release artifacts. Keeping the
-# editable JSON files authoritative in the source tree makes community
-# translations reviewable, while embedding them here keeps Orca's officially
-# supported single-file plugin format fully functional.
+# The editable JSON files are authoritative and community translations stay
+# reviewable. The wheel ships them as files next to this module and they load
+# from _LOCALE_DIR; build_package.py fills this mapping only in the single-file
+# dev build, which OrcaSlicer imports without any neighbouring files.
 _EMBEDDED_UI_COPY = {}
 _LOCALE_DIR = os.path.join(
     os.path.dirname(os.path.abspath(__file__)),

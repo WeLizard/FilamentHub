@@ -1,6 +1,6 @@
 # FilamentHub — OrcaSlicer Python plugin
 
-A single-file plugin for OrcaSlicer's Python plugin system. It opens the real
+A dependency-free plugin for OrcaSlicer's Python plugin system. It opens the real
 FilamentHub React catalog inside OrcaSlicer and synchronizes the user's saved
 presets into OrcaSlicer.
 
@@ -394,9 +394,8 @@ OrcaSlicer's own figure for the job instead, marked as an estimate
 
 ### Adapter modules
 
-The installable plugin is one file, because OrcaSlicer installs a local plugin
-from a single `.py` or a wheel with one entry module. Provider adapters are
-still developed as separate source files next to `filamenthub_plugin.py`:
+Provider adapters are developed as separate source files next to
+`filamenthub_plugin.py`:
 `filamenthub_flashforge.py` (Flashforge LAN API), `filamenthub_creality.py`
 (Creality's status channel and CFS slots), `filamenthub_prusalink.py`
 (PrusaLink of Prusa's Buddy firmware and Prusa-Link), `filamenthub_sdcp.py`
@@ -417,7 +416,17 @@ from filamenthub_flashforge import (flashforge_slots, ...)
 # fh-bundle-end
 ```
 
-`build_package.py` replaces each block with the module's source. To behave the
+The wheel ships each adapter as its own module next to the entry module, so
+the block stays an ordinary import: OrcaSlicer imports the entry module from
+the folder the wheel is installed into, and that folder is on `sys.path`.
+Keeping them apart keeps `filamenthub_plugin.py` small enough for Orca Cloud's
+automatic code review to read: at 1.37 MB with everything merged in, 0.3.3
+was rated "Medium risk" for a file the review could not read. The build
+refuses any package file above 1,000,000 bytes (OrcaSlicer/OrcaSlicer#17153).
+
+The localhost development copy is one `.py` file, because OrcaSlicer imports a
+local `.py` plugin on its own. For it `build_package.py` replaces each block
+with the module's source. To behave the
 same as a module and as part of the plugin namespace, an adapter module holds
 definitions only (no I/O, no module state, no import of the plugin or `orca`)
 and may not bind a name the plugin already uses; the build refuses anything
@@ -565,10 +574,12 @@ include the FilamentHub preset id to avoid collisions.
 
 ## Build and unit tests
 
-The Orca package is intentionally a single `.py` file. The reproducible build
-validates Python syntax and PEP 723 metadata, checks that metadata/runtime
-versions agree, stages matching production and localhost-development copies,
-and writes a SHA-256 checksum:
+The reproducible build validates Python syntax and PEP 723 metadata, checks
+that metadata/runtime versions agree, stages matching production and
+localhost-development copies, and writes SHA-256 checksums. The production
+package and the wheel hold the entry module, the adapter modules and the
+locale catalogs as separate files; the development copy is one file with the
+adapters merged in and the catalogs embedded:
 
 ```powershell
 python orca-plugin/build_package.py
@@ -580,11 +591,13 @@ Output:
 ```text
 orca-plugin/dist/release-X.Y.Z/
   filamenthub-X.Y.Z/
-    filamenthub_plugin.py       # production single-file copy
+    filamenthub_plugin.py       # production entry module
+    filamenthub_*.py            # adapter modules it imports
+    filamenthub_locales/*.json  # UI catalogs, read from next to the module
     package-metadata.json       # build provenance
-    SHA256SUMS                  # single-file and locale integrity
+    SHA256SUMS                  # integrity of every package file
   filamenthub-X.Y.Z-dev/
-    filamenthub_plugin.py       # localhost development copy
+    filamenthub_plugin.py       # localhost development copy, one file
   wheels/
     filamenthub-X.Y.Z-py3-none-any.whl
   RELEASE_NOTES.md
@@ -598,7 +611,7 @@ still pass `--output` explicitly.
 
 The legacy `--dev-source` flag remains a compatibility alias. It still stages
 both copies so a development build can never silently drift from the release
-source. Add `--no-wheel` when only the two single-file artifacts are needed:
+source. Add `--no-wheel` when only the two package folders are needed:
 
 ```powershell
 python orca-plugin/build_package.py --dev-source --no-wheel

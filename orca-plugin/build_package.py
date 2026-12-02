@@ -11,7 +11,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import tomllib
 import zipfile
 from pathlib import Path
@@ -33,7 +32,14 @@ PROD_SITE_DEFAULT = '"https://filamenthub.ru"'
 ENV_OVERRIDE_DEV = 'SITE_URL_ENV_OVERRIDE = os.environ.get("FILAMENTHUB_SITE_URL", "")'
 ENV_OVERRIDE_PROD = 'SITE_URL_ENV_OVERRIDE = ""'
 EMBEDDED_UI_COPY_TOKEN = "_EMBEDDED_UI_COPY = {}"
-PACKAGE_COPY_IGNORE = shutil.ignore_patterns("__pycache__", "*.py[cod]")
+ENTRY_MODULE = "filamenthub_plugin"
+# Orca Cloud's automatic code review rates a plugin "Medium risk" when it cannot
+# read one of its files whole. The limit is per file, by its unpacked size, not
+# by the size of the wheel: the 1.37 MB entry module of 0.3.3 failed, and so
+# did a 1.7 MB module inside a 0.45 MB compressed wheel, while a 1.7 MB wheel of
+# files under 210 KB each passed. OrcaSlicer/OrcaSlicer#17153 reports a file
+# under 1 MB passing. The build refuses a package file above this size.
+PACKAGE_FILE_MAX_BYTES = 1_000_000
 
 
 def _reset_output_dir(path: Path) -> None:
@@ -85,35 +91,21 @@ def _canonical_wheel_file() -> bytes:
     ).encode("utf-8")
 
 
-def _normalize_wheel_metadata(wheel_path: Path, version: str) -> None:
-    """Rewrite the wheel as one cross-platform, byte-reproducible artifact."""
-    with zipfile.ZipFile(wheel_path, "r") as archive:
-        original = {name: archive.read(name) for name in archive.namelist()}
+def _write_wheel(files: dict[str, bytes], version: str, output_root: Path) -> Path:
+    """Write the Hub wheel as one cross-platform, byte-reproducible artifact.
 
+    OrcaSlicer installs the wheel with ``uv pip install --target`` into
+    ``__whl_extracted__/filamenthub_plugin/`` and imports the entry module from
+    there, so the adapter modules and the locale folder sit next to it on the
+    same import path. ``top_level.txt`` names only the entry module, which is
+    how OrcaSlicer picks the module to import.
+    """
     dist_info = f"filamenthub-{version}.dist-info"
-    metadata_path = f"{dist_info}/METADATA"
-    wheel_metadata_path = f"{dist_info}/WHEEL"
-    top_level_path = f"{dist_info}/top_level.txt"
     record_path = f"{dist_info}/RECORD"
-    expected = {
-        "filamenthub_plugin.py",
-        metadata_path,
-        wheel_metadata_path,
-        top_level_path,
-        record_path,
-    }
-    if set(original) != expected:
-        raise ValueError(
-            "Wheel contents differ from the dependency-free plugin contract: "
-            f"{sorted(original)}"
-        )
-
-    payloads = {
-        "filamenthub_plugin.py": original["filamenthub_plugin.py"],
-        metadata_path: _canonical_core_metadata(version),
-        wheel_metadata_path: _canonical_wheel_file(),
-        top_level_path: b"filamenthub_plugin\n",
-    }
+    payloads = dict(files)
+    payloads[f"{dist_info}/METADATA"] = _canonical_core_metadata(version)
+    payloads[f"{dist_info}/WHEEL"] = _canonical_wheel_file()
+    payloads[f"{dist_info}/top_level.txt"] = f"{ENTRY_MODULE}\n".encode("ascii")
     rows = [
         [name, _wheel_record_digest(payloads[name]), str(len(payloads[name]))]
         for name in sorted(payloads)
@@ -123,6 +115,9 @@ def _normalize_wheel_metadata(wheel_path: Path, version: str) -> None:
     csv.writer(record_buffer, lineterminator="\n").writerows(rows)
     payloads[record_path] = record_buffer.getvalue().encode("utf-8")
 
+    wheels_out = output_root / "wheels"
+    wheels_out.mkdir(parents=True, exist_ok=True)
+    wheel_path = wheels_out / f"filamenthub-{version}-py3-none-any.whl"
     temporary = wheel_path.with_suffix(wheel_path.suffix + ".tmp")
     try:
         with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_STORED) as archive:
@@ -135,6 +130,7 @@ def _normalize_wheel_metadata(wheel_path: Path, version: str) -> None:
         temporary.replace(wheel_path)
     finally:
         temporary.unlink(missing_ok=True)
+    return wheel_path
 
 
 def extract_metadata(source: str) -> dict[str, object]:
@@ -195,32 +191,47 @@ def default_release_output_root() -> Path:
     return ROOT / "dist" / f"release-{current_version()}"
 
 
-def _source_with_embedded_locales(source: str) -> str:
-    """Embed the authoritative JSON catalogs into one installable Python file."""
-    result = _source_with_bundled_modules(source)
-    if result.count(EMBEDDED_UI_COPY_TOKEN) != 1:
-        raise ValueError("embedded locale marker is missing or duplicated")
-    catalogs = {}
+def _locale_catalog_bytes() -> dict[str, bytes]:
+    """Return every validated JSON catalog as LF-normalized file bytes."""
+    catalogs: dict[str, bytes] = {}
     for locale_path in sorted(LOCALES.glob("*.json")):
-        data = json.loads(locale_path.read_text(encoding="utf-8"))
+        payload = locale_path.read_bytes().replace(b"\r\n", b"\n")
+        data = json.loads(payload.decode("utf-8"))
         if not isinstance(data, dict) or not all(
             isinstance(key, str) and isinstance(value, str)
             for key, value in data.items()
         ):
             raise ValueError(f"invalid locale catalog: {locale_path.name}")
-        catalogs[locale_path.stem] = data
+        catalogs[locale_path.stem] = payload
+    if "en" not in catalogs:
+        raise ValueError("the English locale catalog is missing")
+    return catalogs
+
+
+def single_file_source(source: str) -> str:
+    """Merge the adapters and embed the catalogs into one importable file.
+
+    OrcaSlicer imports a local ``.py`` plugin on its own, so the dev build is
+    this one file. The wheel ships the same code and catalogs as separate files.
+    """
+    result = _source_with_bundled_modules(source)
+    if result.count(EMBEDDED_UI_COPY_TOKEN) != 1:
+        raise ValueError("embedded locale marker is missing or duplicated")
+    catalogs = {
+        locale: json.loads(payload.decode("utf-8"))
+        for locale, payload in _locale_catalog_bytes().items()
+    }
     embedded = json.dumps(
         catalogs,
         ensure_ascii=False,
         sort_keys=True,
         separators=(",", ":"),
     )
-    result = result.replace(
+    return result.replace(
         EMBEDDED_UI_COPY_TOKEN,
         "_EMBEDDED_UI_COPY = " + embedded,
         1,
     )
-    return result
 
 
 # A provider adapter is developed as its own source file and imported by the
@@ -351,6 +362,15 @@ def _source_with_bundled_modules(source: str, root: Path = ROOT) -> str:
     )
 
 
+def bundled_module_names(source: str) -> list[str]:
+    """Return the adapter modules the plugin imports through fh-bundle blocks."""
+    normalized = source.replace("\r\n", "\n").replace("\r", "\n")
+    names = [match["name"] for match in BUNDLE_BLOCK.finditer(normalized)]
+    if len(names) != len(set(names)):
+        raise ValueError("an adapter module is bundled twice")
+    return names
+
+
 # OrcaSlicer lists plugins by this header name, so the dev build says so there.
 PROD_NAME_LINE = '# name = "FilamentHub"\n'
 DEV_NAME_LINE = '# name = "FilamentHub (dev)"\n'
@@ -364,105 +384,115 @@ def dev_source(source: str) -> str:
         raise ValueError("dev SITE_URL environment override not found")
     if source.count(PROD_NAME_LINE) != 1:
         raise ValueError("plugin name header not found")
-    result = _source_with_embedded_locales(source.replace(PROD_NAME_LINE, DEV_NAME_LINE))
+    result = single_file_source(source.replace(PROD_NAME_LINE, DEV_NAME_LINE))
     ast.parse(result, filename="filamenthub_plugin.py[dev]")
     return result
 
 
 def prod_source(source: str) -> str:
-    """Return the source with the prod site URL forced. Raises if the input is not
-    the expected dev source, so an unnormalized wheel can never ship silently.
+    """Return the entry module with the prod site URL forced. Raises if the input
+    is not the expected dev source, so an unnormalized wheel can never ship silently.
 
-    The release source is also normalized to LF for reproducible single-file
-    packages across build platforms.
+    The release source is also normalized to LF for reproducible packages across
+    build platforms. Its fh-bundle blocks stay ordinary imports of the adapter
+    modules shipped next to it.
     """
     if DEV_SITE_DEFAULT not in source:
         raise ValueError("dev SITE_URL default not found — cannot force the prod URL")
     if source.count(ENV_OVERRIDE_DEV) != 1:
         raise ValueError("SITE_URL environment override not found — cannot remove it")
-    result = source.replace(DEV_SITE_DEFAULT, PROD_SITE_DEFAULT)
+    result = source.replace("\r\n", "\n").replace("\r", "\n")
+    result = result.replace(DEV_SITE_DEFAULT, PROD_SITE_DEFAULT)
     result = result.replace(ENV_OVERRIDE_DEV, ENV_OVERRIDE_PROD)
-    result = _source_with_embedded_locales(result)
+    if result.count(EMBEDDED_UI_COPY_TOKEN) != 1:
+        raise ValueError("embedded locale marker is missing or duplicated")
     ast.parse(result, filename="filamenthub_plugin.py[prod]")
-    if DEV_SITE_DEFAULT in result:
-        raise ValueError(f"prod source still contains a dev token: {DEV_SITE_DEFAULT!r}")
-    if "os.environ" in result or "getenv" in result:
-        raise ValueError("prod source still reads the environment")
+    # The adapters must still merge cleanly: the dev build is that merged file.
+    _source_with_bundled_modules(result)
     return result
+
+
+def package_files(source: str) -> dict[str, bytes]:
+    """Return every file of the release package by its path inside the package.
+
+    The entry module stays small enough for Orca Cloud's code review to read:
+    the adapter modules and the locale catalogs ship as their own files.
+    """
+    files = {f"{ENTRY_MODULE}.py": prod_source(source).encode("utf-8")}
+    for name in bundled_module_names(source):
+        if not name.startswith("filamenthub_") or name == ENTRY_MODULE:
+            raise ValueError(f"unexpected adapter module name: {name}")
+        adapter = (ROOT / f"{name}.py").read_text(encoding="utf-8")
+        files[f"{name}.py"] = (
+            adapter.replace("\r\n", "\n").replace("\r", "\n").encode("utf-8")
+        )
+    for locale, payload in _locale_catalog_bytes().items():
+        files[f"{LOCALES.name}/{locale}.json"] = payload
+    for name, payload in files.items():
+        if not name.endswith(".py"):
+            continue
+        text = payload.decode("utf-8")
+        ast.parse(text, filename=name)
+        if DEV_SITE_DEFAULT in text:
+            raise ValueError(f"{name} still contains a dev token: {DEV_SITE_DEFAULT!r}")
+        if "os.environ" in text or "getenv" in text:
+            raise ValueError(f"{name} still reads the environment")
+    for name, payload in files.items():
+        if len(payload) > PACKAGE_FILE_MAX_BYTES:
+            raise ValueError(
+                f"{name} is {len(payload)} bytes, above the {PACKAGE_FILE_MAX_BYTES} "
+                "bytes Orca Cloud's review is known to read. Move self-contained code "
+                "into an adapter module."
+            )
+    return files
+
+
+def _validated_source() -> tuple[str, dict[str, object], str]:
+    """Read the plugin source and check its metadata and runtime versions agree."""
+    source = SOURCE.read_text(encoding="utf-8")
+    ast.parse(source, filename=str(SOURCE))
+    metadata = extract_metadata(source)
+    version = metadata["tool"]["orcaslicer"]["plugin"]["version"]
+    runtime_version = extract_runtime_version(source)
+    if runtime_version != version:
+        raise ValueError(
+            f"Metadata version {version!r} does not match PLUGIN_VERSION {runtime_version!r}"
+        )
+    return source, metadata, version
 
 
 def build_dev(output_root: Path) -> Path:
     """Stage the localhost-default, translation-complete single-file plugin."""
-    source = SOURCE.read_text(encoding="utf-8")
-    ast.parse(source, filename=str(SOURCE))
-    metadata = extract_metadata(source)
-    plugin = metadata["tool"]["orcaslicer"]["plugin"]
-    version = plugin["version"]
-    runtime_version = extract_runtime_version(source)
-    if runtime_version != version:
-        raise ValueError(
-            f"Metadata version {version!r} does not match PLUGIN_VERSION {runtime_version!r}"
-        )
-
+    source, _metadata, version = _validated_source()
     dev_dir = output_root / f"filamenthub-{version}-dev"
     _reset_output_dir(dev_dir)
-    dev_path = dev_dir / "filamenthub_plugin.py"
+    dev_path = dev_dir / f"{ENTRY_MODULE}.py"
     dev_path.write_text(dev_source(source), encoding="utf-8", newline="\n")
     return dev_path
 
 
-def _build_wheel(prod_bytes: bytes, version: str, output_root: Path) -> Path:
-    """Build the Hub wheel from the prod-normalized module in an isolated dir, so
-    setuptools never packages the in-place dev source."""
-    wheels_out = output_root / "wheels"
-    wheels_out.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="filamenthub-wheel-") as temporary:
-        build_dir = Path(temporary)
-        (build_dir / "filamenthub_plugin.py").write_bytes(prod_bytes)
-        shutil.copy2(ROOT / "pyproject.toml", build_dir / "pyproject.toml")
-        subprocess.run(
-            [sys.executable, "-m", "build", "--wheel", "--outdir", str(wheels_out)],
-            cwd=build_dir,
-            check=True,
-        )
-    wheel_path = wheels_out / f"filamenthub-{version}-py3-none-any.whl"
-    _normalize_wheel_metadata(wheel_path, version)
-    return wheel_path
-
-
 def build(output_root: Path, wheel: bool = True) -> Path:
-    source_bytes = SOURCE.read_bytes()
-    source = source_bytes.decode("utf-8")
-    ast.parse(source, filename=str(SOURCE))
-    metadata = extract_metadata(source)
+    """Stage the release package folder and, by default, the Hub wheel."""
+    source, metadata, version = _validated_source()
     plugin = metadata["tool"]["orcaslicer"]["plugin"]
-    version = plugin["version"]
-    runtime_version = extract_runtime_version(source)
-    if runtime_version != version:
-        raise ValueError(
-            f"Metadata version {version!r} does not match PLUGIN_VERSION {runtime_version!r}"
-        )
-
-    prod_bytes = prod_source(source).encode("utf-8")
+    files = package_files(source)
 
     package_dir = output_root / f"filamenthub-{version}"
     _reset_output_dir(package_dir)
-    package_path = package_dir / "filamenthub_plugin.py"
-    package_path.write_bytes(prod_bytes)
-    package_locales = package_dir / LOCALES.name
-    if package_locales.exists():
-        shutil.rmtree(package_locales)
-    shutil.copytree(LOCALES, package_locales, ignore=PACKAGE_COPY_IGNORE)
+    for name, payload in sorted(files.items()):
+        target = package_dir / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(payload)
+    package_path = package_dir / f"{ENTRY_MODULE}.py"
 
-    digest = hashlib.sha256(prod_bytes).hexdigest()
-    checksum_lines = [f"{digest}  filamenthub_plugin.py"]
-    for locale_path in sorted(package_locales.glob("*.json")):
-        locale_digest = hashlib.sha256(locale_path.read_bytes()).hexdigest()
-        checksum_lines.append(
-            f"{locale_digest}  {LOCALES.name}/{locale_path.name}"
-        )
+    digest = hashlib.sha256(files[package_path.name]).hexdigest()
     (package_dir / "SHA256SUMS").write_text(
-        "\n".join(checksum_lines) + "\n", encoding="utf-8", newline="\n"
+        "".join(
+            f"{hashlib.sha256(payload).hexdigest()}  {name}\n"
+            for name, payload in sorted(files.items())
+        ),
+        encoding="utf-8",
+        newline="\n",
     )
     (package_dir / "package-metadata.json").write_text(
         json.dumps(
@@ -477,7 +507,10 @@ def build(output_root: Path, wheel: bool = True) -> Path:
                 "dependencies": metadata.get("dependencies"),
                 "entry_file": package_path.name,
                 "sha256": digest,
-                "locales": sorted(path.stem for path in package_locales.glob("*.json")),
+                "modules": bundled_module_names(source),
+                "locales": sorted(
+                    Path(name).stem for name in files if name.startswith(f"{LOCALES.name}/")
+                ),
             },
             ensure_ascii=False,
             indent=2,
@@ -487,7 +520,7 @@ def build(output_root: Path, wheel: bool = True) -> Path:
         newline="\n",
     )
     if wheel:
-        wheel_path = _build_wheel(prod_bytes, version, output_root)
+        wheel_path = _write_wheel(files, version, output_root)
         print(wheel_path)
     return package_dir
 
@@ -497,14 +530,12 @@ def build_all(output_root: Path, wheel: bool = True) -> tuple[Path, Path]:
     package_dir = build(output_root, wheel=wheel)
     dev_path = build_dev(output_root)
 
-    prod_source_text = (package_dir / "filamenthub_plugin.py").read_text(
-        encoding="utf-8"
-    )
+    prod_entry = (package_dir / f"{ENTRY_MODULE}.py").read_text(encoding="utf-8")
     dev_source_text = dev_path.read_text(encoding="utf-8")
     normalized_dev = dev_source_text.replace(DEV_SITE_DEFAULT, PROD_SITE_DEFAULT)
     normalized_dev = normalized_dev.replace(ENV_OVERRIDE_DEV, ENV_OVERRIDE_PROD)
     normalized_dev = normalized_dev.replace(DEV_NAME_LINE, PROD_NAME_LINE)
-    if normalized_dev != prod_source_text:
+    if normalized_dev != single_file_source(prod_entry):
         raise ValueError("dev and prod plugin artifacts diverged beyond the site URL")
     return package_dir, dev_path
 
