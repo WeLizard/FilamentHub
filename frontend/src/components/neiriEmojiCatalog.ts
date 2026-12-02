@@ -37,6 +37,8 @@ const NEIRI_EMOJIS: readonly NeiriEmojiDefinition[] = [
   { id: 'printer', file: 'printer.png' },
   { id: 'printing', file: 'printing.png' },
   { id: 'benchy', file: 'benchy.png' },
+  { id: 'spaghetti', file: 'spaghetti.png' },
+  { id: 'caliper', file: 'caliper.png' },
 ] as const;
 
 export function getNeiriEmojis(): readonly NeiriEmojiDefinition[] {

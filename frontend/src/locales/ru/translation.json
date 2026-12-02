@@ -1797,7 +1797,9 @@
       "filamenthub": "логотип FilamentHub",
       "printer": "принтер",
       "printing": "3D-печать",
-      "benchy": "кораблик Benchy"
+      "benchy": "кораблик Benchy",
+      "spaghetti": "клубок филамента",
+      "caliper": "штангенциркуль"
     }
   },
   "feedbackImages": {

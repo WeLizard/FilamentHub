@@ -1624,7 +1624,9 @@
       "filamenthub": "FilamentHub logo",
       "printer": "printer",
       "printing": "3D printing",
-      "benchy": "Benchy boat"
+      "benchy": "Benchy boat",
+      "spaghetti": "filament spaghetti",
+      "caliper": "caliper"
     }
   },
   "feedbackImages": {

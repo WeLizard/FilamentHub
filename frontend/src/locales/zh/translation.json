@@ -1617,7 +1617,9 @@
       "filamenthub": "FilamentHub 标志",
       "printer": "打印机",
       "printing": "3D 打印",
-      "benchy": "Benchy 小船"
+      "benchy": "Benchy 小船",
+      "spaghetti": "缠绕的耗材",
+      "caliper": "卡尺"
     }
   },
   "feedbackImages": {
