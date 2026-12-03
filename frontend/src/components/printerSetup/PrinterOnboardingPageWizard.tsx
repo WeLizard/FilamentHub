@@ -44,6 +44,7 @@ import {
   buildCreatePayloadFromDraft,
   buildSlotsForFeed,
   candidateToDraft,
+  connectionCheckPlan,
   connectionMetaFor,
   formatFeedSummary,
   pluralizeRu,
@@ -298,63 +299,55 @@ export function PrinterOnboardingPageWizard({
 
   // Probe a single draft via Orca plugin bridge
   const probeDraft = async (draft: WizardPrinterDraft) => {
-    if (draft.route === 'manual') {
-      updateDraft(draft.id, (d) => ({ ...d, connectionStatus: 'manual' }));
+    const plan = connectionCheckPlan(draft, pluginReady);
+    if (plan !== 'probe') {
+      updateDraft(draft.id, (d) => ({ ...d, connectionStatus: plan }));
       return;
     }
-    if (draft.route !== 'native' && !draft.endpoint.trim()) {
-      updateDraft(draft.id, (d) => ({ ...d, connectionStatus: 'address' }));
-      return;
-    }
-    if (draft.route === 'orca' && pluginReady && draft.connectionRef) {
-      updateDraft(draft.id, (d) => ({ ...d, connectionStatus: 'checking' }));
-      try {
-        const res = await requestPrinterSetup('probe', {
-          connectionRef: draft.connectionRef,
-        });
-        if (res.ok) {
-          updateDraft(draft.id, (d) => ({
-            ...d,
-            connectionStatus: 'ready',
-            probeId: res.probeId,
-            printerHostname: res.printerHostname ?? d.printerHostname,
-            ...(res.provider === 'happy_hare' && res.gateCount
-              ? {
-                  feedKind: 'happy_hare',
-                  slotCount: res.gateCount,
-                  feedConfigured: true,
-                  feedSource: 'auto',
-                  slots: buildSlotsForFeed(
-                    'happy_hare',
-                    res.gateCount,
-                    d.hasExternalSlot,
-                    d.slots,
-                  ),
-                }
-              : {}),
-          }));
-        } else if (res.code === 'host_permission') {
-          updateDraft(draft.id, (d) => ({ ...d, connectionStatus: 'permission' }));
-        } else if (res.code === 'cancelled') {
-          updateDraft(draft.id, (d) => ({
-            ...d,
-            connectionStatus: 'permission_cancelled',
-          }));
-        } else if (res.code === 'timeout') {
-          updateDraft(draft.id, (d) => ({
-            ...d,
-            connectionStatus: 'permission_timeout',
-          }));
-        } else {
-          updateDraft(draft.id, (d) => ({ ...d, connectionStatus: 'offline' }));
-        }
-      } catch {
+    updateDraft(draft.id, (d) => ({ ...d, connectionStatus: 'checking' }));
+    try {
+      const res = await requestPrinterSetup('probe', {
+        connectionRef: draft.connectionRef,
+      });
+      if (res.ok) {
+        updateDraft(draft.id, (d) => ({
+          ...d,
+          connectionStatus: 'ready',
+          probeId: res.probeId,
+          printerHostname: res.printerHostname ?? d.printerHostname,
+          ...(res.provider === 'happy_hare' && res.gateCount
+            ? {
+                feedKind: 'happy_hare',
+                slotCount: res.gateCount,
+                feedConfigured: true,
+                feedSource: 'auto',
+                slots: buildSlotsForFeed(
+                  'happy_hare',
+                  res.gateCount,
+                  d.hasExternalSlot,
+                  d.slots,
+                ),
+              }
+            : {}),
+        }));
+      } else if (res.code === 'host_permission') {
+        updateDraft(draft.id, (d) => ({ ...d, connectionStatus: 'permission' }));
+      } else if (res.code === 'cancelled') {
+        updateDraft(draft.id, (d) => ({
+          ...d,
+          connectionStatus: 'permission_cancelled',
+        }));
+      } else if (res.code === 'timeout') {
+        updateDraft(draft.id, (d) => ({
+          ...d,
+          connectionStatus: 'permission_timeout',
+        }));
+      } else {
         updateDraft(draft.id, (d) => ({ ...d, connectionStatus: 'offline' }));
       }
-      return;
+    } catch {
+      updateDraft(draft.id, (d) => ({ ...d, connectionStatus: 'offline' }));
     }
-    // Edge or native or browser preview
-    updateDraft(draft.id, (d) => ({ ...d, connectionStatus: 'ready' }));
   };
 
   const advanceToStep2 = async () => {
@@ -1064,6 +1057,18 @@ export function PrinterOnboardingPageWizard({
                               </p>
                             </div>
                           </div>
+                        ) : st === 'unchecked' ? (
+                          <div className="flex items-start gap-2.5">
+                            <Clock className="mt-0.5 h-4 w-4 shrink-0 text-purple-300" />
+                            <div>
+                              <p className="text-sm font-bold text-white">
+                                Связь не проверялась
+                              </p>
+                              <p className="text-xs text-purple-200/75">
+                                Подключение настраивается на следующем шаге
+                              </p>
+                            </div>
+                          </div>
                         ) : st === 'manual' ? (
                           <div className="flex items-start gap-2.5">
                             <Clock className="mt-0.5 h-4 w-4 shrink-0 text-purple-300" />
@@ -1157,6 +1162,10 @@ export function PrinterOnboardingPageWizard({
                               {routeTitle(card.route)}
                             </p>
                           </>
+                        ) : st === 'unchecked' ? (
+                          <p className="text-purple-200/70">
+                            {routeTitle(card.route)}
+                          </p>
                         ) : st === 'address' || st === 'manual' ? (
                           <button
                             type="button"

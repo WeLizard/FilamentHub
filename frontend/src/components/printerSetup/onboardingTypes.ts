@@ -34,7 +34,10 @@ export type OnboardingFeedKind =
 export type CandidateConnectionStatus =
   | 'idle'
   | 'checking'
+  /** The printer answered: a probe through OrcaSlicer, or its own data arriving. */
   | 'ready'
+  /** Nothing has asked the printer yet, and this step has no way to ask. */
+  | 'unchecked'
   | 'permission'
   | 'permission_denied'
   | 'permission_timeout'
@@ -293,6 +296,24 @@ export const FEED_KIND_META: Record<
 
 export function connectionMetaFor(id: OnboardingConnectionId): ConnectionOptionMeta {
   return CONNECTION_OPTIONS.find((item) => item.id === id) ?? CONNECTION_OPTIONS[1];
+}
+
+/**
+ * What the connection step can honestly say about a printer before asking it.
+ *
+ * Only a profile OrcaSlicer knows can be probed, and only through the plugin.
+ * Everything else — an address typed by hand, FH Edge, the OctoPrint bridge,
+ * a plain browser — connects on the next step, so it is "unchecked" here and
+ * never "ready": that word is kept for a printer that has answered.
+ */
+export function connectionCheckPlan(
+  draft: Pick<WizardPrinterDraft, 'route' | 'endpoint' | 'connectionRef'>,
+  pluginReady: boolean,
+): 'probe' | 'manual' | 'address' | 'unchecked' {
+  if (draft.route === 'manual') return 'manual';
+  if (draft.route !== 'native' && !draft.endpoint.trim()) return 'address';
+  if (draft.route === 'orca' && pluginReady && draft.connectionRef) return 'probe';
+  return 'unchecked';
 }
 
 export function routeTitle(route: OnboardingRouteId): string {

@@ -484,7 +484,7 @@ export function ManualPrinterModal({
             route === 'manual'
               ? 'manual'
               : route === 'native'
-                ? 'ready'
+                ? 'unchecked'
                 : endpoint.trim()
                   ? 'idle'
                   : 'address',
@@ -518,7 +518,7 @@ export function ManualPrinterModal({
             route === 'manual'
               ? 'manual'
               : route === 'native'
-                ? 'ready'
+                ? 'unchecked'
                 : 'idle',
           feedConfigured: isBambu && route !== 'manual',
           feedSource: isBambu && route !== 'manual' ? 'auto' : 'none',
@@ -598,7 +598,14 @@ export function ManualPrinterModal({
               Отмена
             </button>
             <button type="button" onClick={handleFinish} className={BTN_PRIMARY}>
-              {route === 'manual' ? 'Сохранить без связи' : 'Проверить подключение'}
+              {/* Only a profile OrcaSlicer knows is checked after this button. */}
+              {route === 'manual'
+                ? 'Сохранить без связи'
+                : route === 'orca' && initialDraft?.connectionRef
+                  ? 'Проверить подключение'
+                  : initialDraft
+                    ? 'Сохранить'
+                    : 'Добавить принтер'}
               <ArrowRight className="h-4 w-4" />
             </button>
           </>
