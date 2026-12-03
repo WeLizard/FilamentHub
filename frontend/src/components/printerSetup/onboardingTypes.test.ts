@@ -1,25 +1,44 @@
 import { describe, expect, it } from 'vitest';
 
-import { connectionCheckPlan } from './onboardingTypes';
+import { candidateToDraft, connectionCheckPlan, draftNeedsAddress } from './onboardingTypes';
+
+const typed = { connection: 'moonraker', endpoint: '192.168.1.60' } as const;
 
 describe('what the connection step may say about a printer', () => {
   it('never calls a printer checked when nothing could ask it', () => {
     // An address typed by hand has no profile in OrcaSlicer to probe through.
-    expect(connectionCheckPlan({ route: 'orca', endpoint: '192.168.1.60' }, true)).toBe('unchecked');
+    expect(connectionCheckPlan({ ...typed, route: 'orca' }, true)).toBe('unchecked');
     // FH Edge and the OctoPrint bridge connect on the next step.
-    expect(connectionCheckPlan({ route: 'edge', endpoint: '192.168.1.60' }, true)).toBe('unchecked');
-    expect(connectionCheckPlan({ route: 'native', endpoint: '' }, true)).toBe('unchecked');
+    expect(connectionCheckPlan({ ...typed, route: 'edge' }, true)).toBe('unchecked');
+    expect(connectionCheckPlan({ connection: 'octoprint', route: 'native', endpoint: '' }, true)).toBe('unchecked');
     // A plain browser has no plugin to ask through.
-    expect(
-      connectionCheckPlan({ route: 'orca', endpoint: '192.168.1.60', connectionRef: 'ref-1' }, false),
-    ).toBe('unchecked');
+    expect(connectionCheckPlan({ ...typed, route: 'orca', connectionRef: 'ref-1' }, false)).toBe('unchecked');
   });
 
-  it('probes a printer OrcaSlicer knows, and says what is missing otherwise', () => {
-    expect(
-      connectionCheckPlan({ route: 'orca', endpoint: '192.168.1.60', connectionRef: 'ref-1' }, true),
-    ).toBe('probe');
-    expect(connectionCheckPlan({ route: 'orca', endpoint: ' ', connectionRef: 'ref-1' }, true)).toBe('address');
-    expect(connectionCheckPlan({ route: 'manual', endpoint: '' }, true)).toBe('manual');
+  it('probes only the connections the plugin probes at this step', () => {
+    expect(connectionCheckPlan({ ...typed, route: 'orca', connectionRef: 'ref-1' }, true)).toBe('probe');
+    // The plugin finds these printers but answers a probe for them "not
+    // found", which the screen used to show as "printer not responding".
+    for (const connection of ['bambu', 'prusalink', 'flashforge', 'creality', 'anycubic', 'sdcp', 'elegoo_mqtt'] as const) {
+      expect(
+        connectionCheckPlan({ connection, route: 'orca', endpoint: '', connectionRef: 'ref-1' }, true),
+      ).toBe('unchecked');
+    }
+  });
+
+  it('asks for an address only where a person types one', () => {
+    expect(connectionCheckPlan({ connection: 'moonraker', route: 'orca', endpoint: ' ' }, true)).toBe('address');
+    expect(connectionCheckPlan({ connection: 'moonraker', route: 'edge', endpoint: '' }, true)).toBe('address');
+    expect(connectionCheckPlan({ connection: 'moonraker', route: 'manual', endpoint: '' }, true)).toBe('manual');
+    // The plugin never sends the address of a printer it found: it stays on
+    // the computer, so the page must neither show "address needed" nor wait
+    // for one before the check.
+    const found = candidateToDraft(
+      { connectionRef: 'ref-1', label: 'Voron', physicalPrinterId: null, provider: 'moonraker' },
+      [],
+    );
+    expect(found.endpoint).toBe('');
+    expect(draftNeedsAddress(found)).toBe(false);
+    expect(connectionCheckPlan(found, true)).toBe('probe');
   });
 });

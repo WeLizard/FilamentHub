@@ -6,7 +6,7 @@ import type {
 } from '../../api/client';
 import type { Preset, PrinterProfile } from '../../types/api';
 import type { PrinterSetupCandidate } from '../../utils/pluginBridge';
-import { feedAdapterFor } from '../presetSlots/adapters';
+import { adapterForConnection, feedAdapterFor } from '../presetSlots/adapters';
 
 export type OnboardingConnectionId =
   | 'bambu'
@@ -38,6 +38,8 @@ export type CandidateConnectionStatus =
   | 'ready'
   /** Nothing has asked the printer yet, and this step has no way to ask. */
   | 'unchecked'
+  /** OrcaSlicer no longer has this printer in the list it read a while ago. */
+  | 'stale'
   | 'permission'
   | 'permission_denied'
   | 'permission_timeout'
@@ -301,19 +303,34 @@ export function connectionMetaFor(id: OnboardingConnectionId): ConnectionOptionM
 /**
  * What the connection step can honestly say about a printer before asking it.
  *
- * Only a profile OrcaSlicer knows can be probed, and only through the plugin.
- * Everything else — an address typed by hand, FH Edge, the OctoPrint bridge,
- * a plain browser — connects on the next step, so it is "unchecked" here and
- * never "ready": that word is kept for a printer that has answered.
+ * Only a profile OrcaSlicer knows can be probed, only through the plugin, and
+ * only for the connections the plugin probes at this step (Klipper; the
+ * adapter says so with `orcaProbe`). Bambu, Prusa, Flashforge and the rest are
+ * found by the plugin but connected on the next step — asking it to probe
+ * them is answered "not found", which used to read "printer not responding".
+ * Everything unprobed is "unchecked" and never "ready": that word is kept for
+ * a printer that has answered.
  */
 export function connectionCheckPlan(
-  draft: Pick<WizardPrinterDraft, 'route' | 'endpoint' | 'connectionRef'>,
+  draft: Pick<WizardPrinterDraft, 'route' | 'endpoint' | 'connectionRef' | 'connection'>,
   pluginReady: boolean,
 ): 'probe' | 'manual' | 'address' | 'unchecked' {
   if (draft.route === 'manual') return 'manual';
+  if (draft.connectionRef && draft.route === 'orca') {
+    // Found by the plugin, which keeps the address on the computer: the page
+    // never needs it and must not ask for it.
+    const probed = adapterForConnection(draft.connection)?.onboarding?.orcaProbe === true;
+    return pluginReady && probed ? 'probe' : 'unchecked';
+  }
   if (draft.route !== 'native' && !draft.endpoint.trim()) return 'address';
-  if (draft.route === 'orca' && pluginReady && draft.connectionRef) return 'probe';
   return 'unchecked';
+}
+
+/** Whether the page has to ask the person for this printer's address. */
+export function draftNeedsAddress(
+  draft: Pick<WizardPrinterDraft, 'route' | 'endpoint' | 'connectionRef' | 'connection'>,
+): boolean {
+  return connectionCheckPlan(draft, true) === 'address';
 }
 
 export function routeTitle(route: OnboardingRouteId): string {
@@ -415,6 +432,89 @@ export function formatFeedSummary(draft: Pick<WizardPrinterDraft, 'feedConfigure
   return `${meta.title} · ${unit}${ext}`;
 }
 
+/** The wizard's card for a printer that already exists (changing its connection). */
+export function draftFromPhysicalPrinter(physicalPrinter: PhysicalPrinter): WizardPrinterDraft {
+  const sys = physicalPrinter.material_systems[0];
+  const provider = sys?.provider ?? 'manual';
+  const conn =
+    provider === 'bambu'
+      ? 'bambu'
+      : provider === 'octoprint'
+        ? 'octoprint'
+        : provider === 'creality'
+          ? 'creality'
+          : provider === 'anycubic'
+            ? 'anycubic'
+            : provider === 'flashforge'
+              ? 'flashforge'
+              : provider === 'prusalink'
+                ? 'prusalink'
+                : 'moonraker';
+  const feedKind =
+    provider === 'bambu'
+      ? 'ams'
+      : provider === 'happy_hare'
+        ? 'happy_hare'
+        : sys && sys.slots.length > 1
+          ? 'other_mmu'
+          : 'single';
+  const normalSlots = (sys?.slots ?? []).filter(
+    (s) => s.active && s.displayed !== false,
+  );
+  const hasExt = normalSlots.some(
+    (s) => s.kind === 'external' || s.kind === 'bypass',
+  );
+  const mainCount = normalSlots.filter((s) => s.kind === 'slot').length || 1;
+  const singleDraft: WizardPrinterDraft = {
+    id: `existing:${physicalPrinter.id}`,
+    existingPrinterId: physicalPrinter.id,
+    alreadyAdded: true,
+    selected: true,
+    hidden: false,
+    name: physicalPrinter.name,
+    modelName: physicalPrinter.name,
+    modelRecognized: true,
+    connection: conn,
+    route: provider === 'manual' ? 'manual' : conn === 'octoprint' ? 'native' : 'orca',
+    endpoint: '',
+    profiles: [],
+    nozzles: ['0.4'],
+    printerProfileIds: physicalPrinter.printer_profile_ids,
+    connectionStatus: physicalPrinter.reports_feed
+      ? 'ready'
+      : provider === 'manual'
+        ? 'manual'
+        : 'idle',
+    feedConfigured: Boolean(sys),
+    feedSource: 'manual',
+    feedKind,
+    slotCount: mainCount,
+    hasExternalSlot: hasExt,
+    activeFeedPath: 'system',
+    slots: normalSlots.map((s) => ({
+      slotKey: `slot-${s.id}`,
+      providerIndex: s.provider_index,
+      kind: s.kind === 'bypass' ? 'bypass' : s.kind === 'external' ? 'external' : 'slot',
+      label: s.label || String(s.provider_index + 1),
+      spoolId: s.assignment?.spool_id ?? null,
+      presetId: s.assignment?.preset_id ?? null,
+      materialSlotId: s.id,
+      expectedRevision: s.assignment_revision,
+    })),
+    accountingMode:
+      provider === 'manual'
+        ? 'manual'
+        : provider === 'happy_hare'
+          ? 'moonraker'
+          : provider === 'octoprint'
+            ? 'octoprint'
+            : 'plugin',
+    accountingVerified: Boolean(physicalPrinter.reports_feed),
+    scope: 'personal',
+  };
+  return singleDraft;
+}
+
 export function candidateToDraft(
   candidate: PrinterSetupCandidate,
   existingPrinters: PhysicalPrinter[],
@@ -462,7 +562,7 @@ export function candidateToDraft(
     profiles: profiles.slice(0, Math.max(1, count)),
     nozzles,
     printerProfileIds: matchedExisting?.printer_profile_ids ?? [],
-    connectionStatus: !candidate.host ? 'address' : 'idle',
+    connectionStatus: 'idle',
     feedConfigured: isBambu,
     feedSource: isBambu ? 'auto' : 'none',
     feedKind,

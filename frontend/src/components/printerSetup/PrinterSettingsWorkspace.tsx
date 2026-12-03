@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
@@ -240,10 +240,14 @@ export function PrinterSettingsWorkspace({
   });
   const livePrinter = detailQuery.data ?? printer;
 
-  useEffect(() => {
+  // Another printer, or this one renamed elsewhere: start from what is saved.
+  const savedIdentity = `${livePrinter.id}:${livePrinter.name}`;
+  const [shownIdentity, setShownIdentity] = useState(savedIdentity);
+  if (shownIdentity !== savedIdentity) {
+    setShownIdentity(savedIdentity);
     setNameInput(livePrinter.name);
     setSelectedRouteOverride(null);
-  }, [livePrinter.id, livePrinter.name]);
+  }
 
   const spoolsQuery = useQuery({
     queryKey: ['spools'],

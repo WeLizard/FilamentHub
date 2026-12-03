@@ -36,6 +36,7 @@ import {
   requestPluginCapabilities,
   requestPrinterSetup,
   subscribeToPluginCapabilities,
+  type PrinterSetupCandidate,
 } from '../../utils/pluginBridge';
 import { LayeredPrinterIcon } from '../icons/LayeredPrinterIcon';
 import { toast } from '../Toast';
@@ -46,6 +47,8 @@ import {
   candidateToDraft,
   connectionCheckPlan,
   connectionMetaFor,
+  draftFromPhysicalPrinter,
+  draftNeedsAddress,
   formatFeedSummary,
   pluralizeRu,
   routeTitle,
@@ -99,8 +102,15 @@ export function PrinterOnboardingPageWizard({
   const [persistedPrinters, setPersistedPrinters] = useState<Record<number, PhysicalPrinter>>(
     () => (physicalPrinter ? { [physicalPrinter.id]: physicalPrinter } : {}),
   );
-  const [drafts, setDrafts] = useState<WizardPrinterDraft[]>([]);
-  const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
+  // The printer whose connection is being changed is the only card. It is
+  // read once: later refreshes of the same printer must not wipe what the
+  // person has entered meanwhile.
+  const [drafts, setDrafts] = useState<WizardPrinterDraft[]>(() =>
+    physicalPrinter ? [draftFromPhysicalPrinter(physicalPrinter)] : [],
+  );
+  const [activeDraftId, setActiveDraftId] = useState<string | null>(() =>
+    physicalPrinter ? `existing:${physicalPrinter.id}` : null,
+  );
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
 
   // Modals
@@ -137,91 +147,6 @@ export function PrinterOnboardingPageWizard({
   });
   const presets = presetsQuery.data?.items ?? [];
 
-  // Initialize from single physicalPrinter if editing connection
-  useEffect(() => {
-    if (!physicalPrinter) return;
-    const sys = physicalPrinter.material_systems[0];
-    const provider = sys?.provider ?? 'manual';
-    const conn =
-      provider === 'bambu'
-        ? 'bambu'
-        : provider === 'octoprint'
-          ? 'octoprint'
-          : provider === 'creality'
-            ? 'creality'
-            : provider === 'anycubic'
-              ? 'anycubic'
-              : provider === 'flashforge'
-                ? 'flashforge'
-                : provider === 'prusalink'
-                  ? 'prusalink'
-                  : 'moonraker';
-    const feedKind =
-      provider === 'bambu'
-        ? 'ams'
-        : provider === 'happy_hare'
-          ? 'happy_hare'
-          : sys && sys.slots.length > 1
-            ? 'other_mmu'
-            : 'single';
-    const normalSlots = (sys?.slots ?? []).filter(
-      (s) => s.active && s.displayed !== false,
-    );
-    const hasExt = normalSlots.some(
-      (s) => s.kind === 'external' || s.kind === 'bypass',
-    );
-    const mainCount = normalSlots.filter((s) => s.kind === 'slot').length || 1;
-    const singleDraft: WizardPrinterDraft = {
-      id: `existing:${physicalPrinter.id}`,
-      existingPrinterId: physicalPrinter.id,
-      alreadyAdded: true,
-      selected: true,
-      hidden: false,
-      name: physicalPrinter.name,
-      modelName: physicalPrinter.name,
-      modelRecognized: true,
-      connection: conn,
-      route: provider === 'manual' ? 'manual' : conn === 'octoprint' ? 'native' : 'orca',
-      endpoint: '',
-      profiles: [],
-      nozzles: ['0.4'],
-      printerProfileIds: physicalPrinter.printer_profile_ids,
-      connectionStatus: physicalPrinter.reports_feed
-        ? 'ready'
-        : provider === 'manual'
-          ? 'manual'
-          : 'idle',
-      feedConfigured: Boolean(sys),
-      feedSource: 'manual',
-      feedKind,
-      slotCount: mainCount,
-      hasExternalSlot: hasExt,
-      activeFeedPath: 'system',
-      slots: normalSlots.map((s) => ({
-        slotKey: `slot-${s.id}`,
-        providerIndex: s.provider_index,
-        kind: s.kind === 'bypass' ? 'bypass' : s.kind === 'external' ? 'external' : 'slot',
-        label: s.label || String(s.provider_index + 1),
-        spoolId: s.assignment?.spool_id ?? null,
-        presetId: s.assignment?.preset_id ?? null,
-        materialSlotId: s.id,
-        expectedRevision: s.assignment_revision,
-      })),
-      accountingMode:
-        provider === 'manual'
-          ? 'manual'
-          : provider === 'happy_hare'
-            ? 'moonraker'
-            : provider === 'octoprint'
-              ? 'octoprint'
-              : 'plugin',
-      accountingVerified: Boolean(physicalPrinter.reports_feed),
-      scope: 'personal',
-    };
-    setDrafts([singleDraft]);
-    setActiveDraftId(singleDraft.id);
-  }, [physicalPrinter]);
-
   // Plugin capability discovery
   useEffect(() => {
     if (!isPluginEmbed()) return;
@@ -232,31 +157,37 @@ export function PrinterOnboardingPageWizard({
     return unsub;
   }, []);
 
+  /** Put the plugin's list on screen, keeping what the person has entered. */
+  const applyCandidates = (candidates: PrinterSetupCandidate[]) => {
+    setDrafts((prev) => {
+      const manualOnes = prev.filter((d) => d.id.startsWith('manual:'));
+      const prevById = new Map(prev.map((d) => [d.id, d]));
+      const mapped = candidates.map((cand) => {
+        const fresh = candidateToDraft(cand, existingPrinters);
+        const old = prevById.get(fresh.id);
+        if (!old) return fresh;
+        return {
+          ...fresh,
+          selected: fresh.alreadyAdded ? false : old.selected,
+          hidden: old.hidden,
+          name: old.name,
+          modelName: old.modelName || fresh.modelName,
+          modelRecognized: old.modelRecognized || fresh.modelRecognized,
+          endpoint: old.endpoint || fresh.endpoint,
+        };
+      });
+      return [...mapped, ...manualOnes];
+    });
+  };
+
+  /** The person asked for a fresh list: show that it is being read. */
   const loadCandidates = async (showToast = false) => {
     if (!pluginReady) return;
     setScanning(true);
     try {
       const res = await requestPrinterSetup('list');
       if (res.candidates) {
-        setDrafts((prev) => {
-          const manualOnes = prev.filter((d) => d.id.startsWith('manual:'));
-          const prevById = new Map(prev.map((d) => [d.id, d]));
-          const mapped = res.candidates!.map((cand) => {
-            const fresh = candidateToDraft(cand, existingPrinters);
-            const old = prevById.get(fresh.id);
-            if (!old) return fresh;
-            return {
-              ...fresh,
-              selected: fresh.alreadyAdded ? false : old.selected,
-              hidden: old.hidden,
-              name: old.name,
-              modelName: old.modelName || fresh.modelName,
-              modelRecognized: old.modelRecognized || fresh.modelRecognized,
-              endpoint: old.endpoint || fresh.endpoint,
-            };
-          });
-          return [...mapped, ...manualOnes];
-        });
+        applyCandidates(res.candidates);
         if (showToast) {
           toast.info('Список обновлён. Уже добавленные принтеры не дублируются');
         }
@@ -268,10 +199,20 @@ export function PrinterOnboardingPageWizard({
     }
   };
 
+  // One read of the plugin's list on entry; later reads are the person's.
   useEffect(() => {
-    if (pluginReady && !physicalPrinter) {
-      void loadCandidates(false);
-    }
+    if (!pluginReady || physicalPrinter) return;
+    let current = true;
+    requestPrinterSetup('list')
+      .then((res) => {
+        if (current && res.candidates) applyCandidates(res.candidates);
+      })
+      .catch(() => {
+        // Keep existing drafts intact
+      });
+    return () => {
+      current = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pluginReady, existingPrinters.length]);
 
@@ -342,6 +283,10 @@ export function PrinterOnboardingPageWizard({
           ...d,
           connectionStatus: 'permission_timeout',
         }));
+      } else if (res.code === 'connection_not_found') {
+        // The plugin keeps what it found for ten minutes. This is not a
+        // printer that is down: the list has to be read again.
+        updateDraft(draft.id, (d) => ({ ...d, connectionStatus: 'stale' }));
       } else {
         updateDraft(draft.id, (d) => ({ ...d, connectionStatus: 'offline' }));
       }
@@ -688,7 +633,7 @@ export function PrinterOnboardingPageWizard({
                   {visibleStep1Drafts.map((card) => {
                     const connLabel = connectionMetaFor(card.connection).label;
                     const needsClarify =
-                      !card.modelRecognized || !card.endpoint.trim();
+                      !card.modelRecognized || draftNeedsAddress(card);
 
                     return (
                       <article
@@ -765,7 +710,10 @@ export function PrinterOnboardingPageWizard({
                             <span className="truncate text-purple-200/75">
                               {card.route === 'manual'
                                 ? 'Без сетевого адреса'
-                                : card.endpoint || 'Адрес нужно указать'}
+                                : card.endpoint ||
+                                  (draftNeedsAddress(card)
+                                    ? 'Адрес нужно указать'
+                                    : 'Адрес известен OrcaSlicer')}
                             </span>
                           </div>
                         </div>
@@ -1093,6 +1041,18 @@ export function PrinterOnboardingPageWizard({
                               </p>
                             </div>
                           </div>
+                        ) : st === 'stale' ? (
+                          <div className="flex items-start gap-2.5">
+                            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+                            <div>
+                              <p className="text-sm font-bold text-white">
+                                Список принтеров устарел
+                              </p>
+                              <p className="text-xs text-purple-200/75">
+                                Обновите список — OrcaSlicer найдёт принтер заново
+                              </p>
+                            </div>
+                          </div>
                         ) : st === 'offline' ? (
                           <div className="flex items-start gap-2.5">
                             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
@@ -1131,7 +1091,10 @@ export function PrinterOnboardingPageWizard({
                         <span className="truncate text-purple-100/85">
                           {card.route === 'manual'
                             ? 'Без сетевого адреса'
-                            : card.endpoint || 'Адрес не указан'}
+                            : card.endpoint ||
+                              (draftNeedsAddress(card)
+                                ? 'Адрес не указан'
+                                : 'Адрес известен OrcaSlicer')}
                         </span>
                         <button
                           type="button"
@@ -1166,6 +1129,18 @@ export function PrinterOnboardingPageWizard({
                           <p className="text-purple-200/70">
                             {routeTitle(card.route)}
                           </p>
+                        ) : st === 'stale' ? (
+                          <button
+                            type="button"
+                            disabled={scanning}
+                            onClick={() => {
+                              setStep('choose');
+                              void loadCandidates(true);
+                            }}
+                            className="rounded-xl border border-white/15 bg-white/[0.07] px-3 py-1.5 text-xs font-medium text-white hover:bg-white/10 disabled:opacity-40"
+                          >
+                            Обновить список
+                          </button>
                         ) : st === 'address' || st === 'manual' ? (
                           <button
                             type="button"

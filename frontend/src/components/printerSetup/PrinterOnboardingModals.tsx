@@ -21,6 +21,7 @@ import {
   buildSlotsForFeed,
   CONNECTION_OPTIONS,
   connectionMetaFor,
+  draftNeedsAddress,
   FEED_KIND_META,
   KNOWN_MODELS,
   routeTitle,
@@ -209,7 +210,8 @@ export function ClarifyCandidateModal({
       modelRecognized: Boolean(modelName),
       connection,
       endpoint: endpoint.trim(),
-      connectionStatus: endpoint.trim() ? 'idle' : 'address',
+      // The connection step decides what can be checked and what is missing.
+      connectionStatus: 'idle',
       feedKind: nextFeed,
       slotCount: nextSlots,
       hasExternalSlot: nextExt,
@@ -252,7 +254,10 @@ export function ClarifyCandidateModal({
             {draft.profiles.join(' · ')}
           </p>
           <p className="truncate text-xs text-slate-400">
-            {draft.endpoint || 'Адрес подключения не указан'}
+            {draft.endpoint ||
+              (draftNeedsAddress(draft)
+                ? 'Адрес подключения не указан'
+                : 'Адрес известен OrcaSlicer')}
           </p>
         </div>
       </div>
@@ -336,18 +341,21 @@ export function ClarifyCandidateModal({
             </select>
           </div>
 
-          <div className="space-y-1.5">
-            <label className="block text-xs font-medium text-slate-300">
-              Адрес принтера в локальной сети
-            </label>
-            <input
-              type="text"
-              value={endpoint}
-              onChange={(e) => setEndpoint(e.target.value)}
-              placeholder={connectionMetaFor(connection).placeholder}
-              className={INPUT_CLS}
-            />
-          </div>
+          {/* A printer the plugin found keeps its address on the computer. */}
+          {draftNeedsAddress({ ...draft, endpoint: '' }) && (
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium text-slate-300">
+                Адрес принтера в локальной сети
+              </label>
+              <input
+                type="text"
+                value={endpoint}
+                onChange={(e) => setEndpoint(e.target.value)}
+                placeholder={connectionMetaFor(connection).placeholder}
+                className={INPUT_CLS}
+              />
+            </div>
+          )}
         </>
       )}
     </PrototypeDialogShell>
