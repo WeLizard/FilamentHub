@@ -208,7 +208,7 @@ export function SpoolMaterialPicker({
           <button
             type="button"
             onClick={() => setInput('')}
-            aria-label={t('common.clear', { defaultValue: 'Очистить' })}
+            aria-label={t('profilePage.spoolAddModal.catalogClear')}
             className="absolute right-3 top-1/2 -translate-y-1/2 text-purple-200/60 hover:text-white"
           >
             <X className="h-4 w-4" />
@@ -227,7 +227,7 @@ export function SpoolMaterialPicker({
               : 'border border-white/12 bg-white/[0.04] text-purple-100/80 hover:bg-white/10 hover:text-white'
           }`}
         >
-          {t('common.all', { defaultValue: 'Все материалы' })}
+          {t('profilePage.spoolAddModal.catalogAll')}
         </button>
         {materialPills.map((mat) => (
           <button
@@ -248,12 +248,10 @@ export function SpoolMaterialPicker({
       {/* Section subtitle */}
       <div className="flex items-center justify-between gap-2 text-xs">
         <span className="font-semibold text-white">
-          Каталог материалов
+          {t('profilePage.spoolAddModal.catalogHeading')}
         </span>
         <span className="text-purple-200/70">
-          {t('profilePage.spoolAddModal.selectThenWeight', {
-            defaultValue: 'Выберите, затем укажите остаток',
-          })}
+          {t('profilePage.spoolAddModal.selectThenWeight')}
         </span>
       </div>
 
@@ -364,7 +362,7 @@ export function SpoolMaterialPicker({
           <div className="space-y-2 rounded-xl border border-amber-400/25 bg-amber-500/[0.07] p-3">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-amber-100">
-                Черновики из OrcaSlicer (без привязанного материала)
+                {t('profilePage.spoolAddModal.draftsHeading')}
               </span>
               <span className="text-[11px] text-amber-200/80">
                 {draftPresetsWithoutMaterial.length}
@@ -389,7 +387,7 @@ export function SpoolMaterialPicker({
                     onClick={() => onResolveDraftPreset(draft)}
                     className="shrink-0 rounded-lg border border-purple-400/40 bg-purple-600/30 px-2.5 py-1 text-[11px] font-semibold text-purple-100 transition hover:bg-purple-600/50 hover:text-white"
                   >
-                    Оформить материал
+                    {t('profilePage.spoolAddModal.draftResolve')}
                   </button>
                 </div>
               ))}

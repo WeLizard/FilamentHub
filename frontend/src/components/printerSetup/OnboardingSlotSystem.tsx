@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import type {
   GateState,
   MaterialSlot,
@@ -65,6 +66,7 @@ export function ProductionPrinterSlots({
   onOpenAddSpool,
   onUpdated,
 }: ProductionPrinterSlotsProps) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [modalState, setModalState] = useState<{
     open: boolean;
@@ -130,9 +132,9 @@ export function ProductionPrinterSlots({
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs">
-          <span className="font-bold text-white">Катушки в слотах</span>
+          <span className="font-bold text-white">{t('printerWizard.slots.title')}</span>
           <span className="text-purple-200/75">
-            {assignedCount} из {totalVisibleSlots} назначено
+            {t('printerWizard.slots.assigned', { assigned: assignedCount, total: totalVisibleSlots })}
           </span>
         </div>
       </div>

@@ -38,7 +38,6 @@ import {
   connectionMetaFor,
   FEED_KIND_META,
   formatFeedSummary,
-  pluralizeRu,
   type OnboardingConnectionId,
   type OnboardingFeedKind,
   type OnboardingRouteId,
@@ -143,9 +142,9 @@ function printerToDraft(printer: PhysicalPrinter): WizardPrinterDraft {
               .findIndex((x) => x.id === s.id) + 1,
           )
         : s.kind === 'external'
-          ? 'Внешняя'
+          ? 'External spool'
           : s.kind === 'bypass'
-            ? 'Обход'
+            ? 'Bypass'
             : s.label || String(s.provider_index + 1),
     spoolId: s.assignment?.spool_id ?? null,
     presetId: s.assignment?.preset_id ?? null,
@@ -287,9 +286,9 @@ export function PrinterSettingsWorkspace({
       });
       queryClient.setQueryData(['physical-printer-detail', livePrinter.id], updated);
       await queryClient.invalidateQueries({ queryKey: ['physical-printers'] });
-      toast.success('Название принтера сохранено');
+      toast.success(t('printerWorkspace.toast.nameSaved'));
     } catch {
-      toast.error('Не удалось обновить название принтера');
+      toast.error(t('printerWorkspace.toast.nameFailed'));
     } finally {
       setSavingName(false);
     }
@@ -299,7 +298,7 @@ export function PrinterSettingsWorkspace({
     setCheckingConn(true);
     try {
       await detailQuery.refetch();
-      toast.info('Состояние принтера обновлено');
+      toast.info(t('printerWorkspace.toast.stateRefreshed'));
     } finally {
       setCheckingConn(false);
     }
@@ -354,7 +353,7 @@ export function PrinterSettingsWorkspace({
         updated = await physicalPrintersAPI.setupConnection(livePrinter.id, {
           material_system_id: sys.id,
           material_system_update: {
-            name: FEED_KIND_META[feedKind].title,
+            name: t(FEED_KIND_META[feedKind].titleKey),
             provider,
             kind,
             slots: slotsPayload,
@@ -369,7 +368,7 @@ export function PrinterSettingsWorkspace({
       } else {
         updated = await physicalPrintersAPI.setupConnection(livePrinter.id, {
           material_system: {
-            name: FEED_KIND_META[feedKind].title,
+            name: t(FEED_KIND_META[feedKind].titleKey),
             provider,
             kind,
             capabilities: [...capabilities],
@@ -379,9 +378,9 @@ export function PrinterSettingsWorkspace({
       }
       queryClient.setQueryData(['physical-printer-detail', livePrinter.id], updated);
       await queryClient.invalidateQueries({ queryKey: ['physical-printers'] });
-      toast.success('Комплектация подачи сохранена');
+      toast.success(t('printerWorkspace.toast.feedSaved'));
     } catch {
-      toast.error('Не удалось обновить систему подачи');
+      toast.error(t('printerWizard.toast.feedUpdateFailed'));
     }
   };
 
@@ -390,11 +389,11 @@ export function PrinterSettingsWorkspace({
     try {
       await physicalPrintersAPI.remove(livePrinter.id);
       await queryClient.invalidateQueries({ queryKey: ['physical-printers'] });
-      toast.success('Принтер удалён');
+      toast.success(t('printerWorkspace.toast.deleted'));
       setConfirmDelete(false);
       onBack();
     } catch {
-      toast.error('Не удалось удалить принтер');
+      toast.error(t('printerWorkspace.toast.deleteFailed'));
     } finally {
       setDeleting(false);
     }
@@ -405,11 +404,11 @@ export function PrinterSettingsWorkspace({
     label: string;
     icon: React.ComponentType<{ className?: string }>;
   }> = [
-    { id: 'connection', label: 'Подключение', icon: Link2 },
-    { id: 'feed', label: 'Подача и катушки', icon: Layers },
-    { id: 'profiles', label: 'Профили и сопла', icon: FileText },
-    { id: 'accounting', label: 'Учёт расхода', icon: SlidersHorizontal },
-    { id: 'access', label: 'Доступ', icon: Users },
+    { id: 'connection', label: t('printerWorkspace.tabs.connection'), icon: Link2 },
+    { id: 'feed', label: t('printerWorkspace.tabs.feed'), icon: Layers },
+    { id: 'profiles', label: t('printerWorkspace.tabs.profiles'), icon: FileText },
+    { id: 'accounting', label: t('printerWorkspace.tabs.accounting'), icon: SlidersHorizontal },
+    { id: 'access', label: t('printerWorkspace.tabs.access'), icon: Users },
   ];
 
   const isLiveConnected = Boolean(livePrinter.reports_feed);
@@ -453,7 +452,7 @@ export function PrinterSettingsWorkspace({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-[11px] font-bold uppercase tracking-wider text-purple-300">
-            НАСТРОЙКИ ПРИНТЕРА
+            {t('printerWorkspace.header.eyebrow')}
           </p>
           <h2 className="mt-0.5 text-2xl font-bold tracking-tight text-white sm:text-[28px]">
             {livePrinter.name}
@@ -475,14 +474,14 @@ export function PrinterSettingsWorkspace({
           >
             <Wifi className="h-3.5 w-3.5" />
             {isLiveConnected
-              ? 'Связь активна'
+              ? t('printerWorkspace.status.active')
               : draft.route === 'manual'
-                ? 'Ручной учёт'
-                : 'Ожидает связи'}
+                ? t('printerSetup.manualTracking')
+                : t('printerWorkspace.status.waiting')}
           </span>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 text-xs font-medium text-purple-100">
             <User className="h-3.5 w-3.5" />
-            {scope === 'workshop' ? 'Общий' : 'Личный'}
+            {scope === 'workshop' ? t('printerWorkspace.header.shared') : t('printerWorkspace.header.personal')}
           </span>
         </div>
       </div>
@@ -491,7 +490,7 @@ export function PrinterSettingsWorkspace({
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[210px_minmax(0,1fr)]">
         {/* Sticky Left Nav */}
         <nav
-          aria-label="Разделы настроек принтера"
+          aria-label={t('printerWorkspace.header.navLabel')}
           className="flex flex-col gap-1 rounded-2xl border border-white/15 bg-black/20 p-2 backdrop-blur-md"
         >
           {navItems.map((item) => {
@@ -525,9 +524,9 @@ export function PrinterSettingsWorkspace({
             <div className="space-y-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h3 className="text-lg font-bold text-white">Подключение</h3>
+                  <h3 className="text-lg font-bold text-white">{t('printerWorkspace.tabs.connection')}</h3>
                   <p className="mt-0.5 text-xs text-purple-100/75">
-                    Название, адрес и способ получения данных.
+                    {t('printerWorkspace.connection.subtitle')}
                   </p>
                 </div>
                 <button
@@ -535,17 +534,17 @@ export function PrinterSettingsWorkspace({
                   onClick={() => setShowEditConn(true)}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.07] px-3.5 py-2 text-xs font-medium text-white hover:bg-white/10"
                 >
-                  <Pencil className="h-3.5 w-3.5" /> Изменить подключение
+                  <Pencil className="h-3.5 w-3.5" /> {t('printerWorkspace.connection.edit')}
                 </button>
               </div>
 
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 {/* Box 1: Ваш принтер */}
                 <div className="space-y-3.5 rounded-2xl border border-white/10 bg-black/15 p-4">
-                  <h4 className="text-sm font-bold text-white">Ваш принтер</h4>
+                  <h4 className="text-sm font-bold text-white">{t('printerWorkspace.connection.yourPrinter')}</h4>
                   <div className="space-y-1.5">
                     <label className="block text-xs text-purple-200/75">
-                      Название в FilamentHub
+                      {t('printerWorkspace.connection.nameLabel')}
                     </label>
                     <input
                       type="text"
@@ -564,20 +563,20 @@ export function PrinterSettingsWorkspace({
                     onClick={() => void handleSaveName()}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-purple-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-purple-500 disabled:opacity-40"
                   >
-                    <Save className="h-3.5 w-3.5" /> Сохранить имя
+                    <Save className="h-3.5 w-3.5" /> {t('printerWorkspace.connection.saveName')}
                   </button>
 
                   <dl className="space-y-2 border-t border-white/10 pt-3 text-xs">
                     <div className="flex items-center justify-between gap-2">
-                      <dt className="text-purple-200/70">Адаптер</dt>
+                      <dt className="text-purple-200/70">{t('printerWorkspace.connection.adapter')}</dt>
                       <dd className="font-medium text-white">
                         {connectionMetaFor(draft.connection).label}
                       </dd>
                     </div>
                     <div className="flex items-center justify-between gap-2">
-                      <dt className="text-purple-200/70">Адрес</dt>
+                      <dt className="text-purple-200/70">{t('printerWorkspace.connection.address')}</dt>
                       <dd className="font-medium text-white">
-                        {draft.endpoint || 'Локальное подключение'}
+                        {draft.endpoint || t('printerWorkspace.connection.localConnection')}
                       </dd>
                     </div>
                   </dl>
@@ -590,19 +589,19 @@ export function PrinterSettingsWorkspace({
                   </div>
                   <div>
                     <p className="text-[10px] font-bold uppercase tracking-wider text-purple-300">
-                      СПОСОБ СВЯЗИ
+                      {t('printerWorkspace.connection.routeEyebrow')}
                     </p>
                     <h4 className="mt-0.5 text-base font-bold text-white">
                       {draft.route === 'manual'
-                        ? 'Ручной режим'
+                        ? t('printerWorkspace.connection.routeManual')
                         : draft.route === 'native'
                           ? 'OctoPrint Bridge'
                           : 'OrcaSlicer'}
                     </h4>
                     <p className="mt-1 text-xs text-purple-100/80">
                       {draft.route === 'manual'
-                        ? 'Учёт остатков и назначение катушек без сетевого опроса.'
-                        : 'Связь работает, пока открыта OrcaSlicer или активен локальный мост.'}
+                        ? t('printerWorkspace.connection.routeManualHint')
+                        : t('printerWorkspace.connection.routeHint')}
                     </p>
                   </div>
 
@@ -614,7 +613,7 @@ export function PrinterSettingsWorkspace({
                     }`}
                   >
                     <Wifi className="h-3 w-3" />
-                    {isLiveConnected ? 'Связь активна' : 'Готов к подключению'}
+                    {isLiveConnected ? t('printerWorkspace.status.active') : t('printerWorkspace.status.readyToConnect')}
                   </span>
 
                   <div className="mt-auto pt-1">
@@ -627,7 +626,7 @@ export function PrinterSettingsWorkspace({
                       <RefreshCw
                         className={`h-3.5 w-3.5 ${checkingConn ? 'animate-spin' : ''}`}
                       />
-                      Проверить связь
+                      {t('printerSetup.batch.checkConnection')}
                     </button>
                   </div>
                 </div>
@@ -645,20 +644,20 @@ export function PrinterSettingsWorkspace({
                 <div className="flex items-start gap-2.5">
                   <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
                   <div>
-                    <p className="font-bold text-white">Доступ к принтеру</p>
+                    <p className="font-bold text-white">{t('printerWorkspace.connection.accessTitle')}</p>
                     <p className="text-purple-200/75">
                       {isLiveConnected
-                        ? 'Проверка подключения пройдена'
-                        : 'Карточка принтера сохранена'}
+                        ? t('printerWorkspace.connection.accessChecked')
+                        : t('printerWorkspace.connection.accessSaved')}
                     </p>
                   </div>
                 </div>
                 <div className="flex items-start gap-2.5">
                   <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
                   <div>
-                    <p className="font-bold text-white">Комплектация</p>
+                    <p className="font-bold text-white">{t('printerWorkspace.connection.equipment')}</p>
                     <p className="text-purple-200/75">
-                      {formatFeedSummary(draft)}
+                      {formatFeedSummary(t, draft)}
                     </p>
                   </div>
                 </div>
@@ -667,7 +666,7 @@ export function PrinterSettingsWorkspace({
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-xs text-purple-100/80">
                 <span className="inline-flex items-center gap-2">
                   <Info className="h-4 w-4 shrink-0 text-purple-300" />
-                  При повторном импорте другие профили сопел можно привязать к этому же устройству.
+                  {t('printerWorkspace.connection.reimportHint')}
                 </span>
                 <span className="inline-flex flex-wrap items-center gap-x-4 gap-y-2">
                   {onOpenAdvanced && (
@@ -684,7 +683,7 @@ export function PrinterSettingsWorkspace({
                     onClick={() => setConfirmDelete(true)}
                     className="inline-flex items-center gap-1 text-rose-300 transition hover:text-rose-200"
                   >
-                    <Trash2 className="h-3.5 w-3.5" /> Удалить принтер
+                    <Trash2 className="h-3.5 w-3.5" /> {t('printerWorkspace.connection.delete')}
                   </button>
                 </span>
               </div>
@@ -697,10 +696,10 @@ export function PrinterSettingsWorkspace({
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h3 className="text-lg font-bold text-white">
-                    Подача и катушки
+                    {t('printerWorkspace.tabs.feed')}
                   </h3>
                   <p className="mt-0.5 text-xs text-purple-100/75">
-                    Комплектация принтера и назначения в каждой позиции.
+                    {t('printerWorkspace.feed.subtitle')}
                   </p>
                 </div>
                 <button
@@ -708,7 +707,7 @@ export function PrinterSettingsWorkspace({
                   onClick={() => setShowTopology(true)}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.07] px-3.5 py-2 text-xs font-medium text-white hover:bg-white/10"
                 >
-                  <Settings2 className="h-3.5 w-3.5" /> Изменить комплектацию
+                  <Settings2 className="h-3.5 w-3.5" /> {t('printerWorkspace.feed.edit')}
                 </button>
               </div>
 
@@ -717,15 +716,15 @@ export function PrinterSettingsWorkspace({
                   <Layers className="h-5 w-5 text-purple-300" />
                   <div>
                     <p className="text-sm font-bold text-white">
-                      {formatFeedSummary(draft)}
+                      {formatFeedSummary(t, draft)}
                     </p>
                     <p className="text-xs text-purple-200/75">
-                      {isLiveConnected ? 'Получено от принтера' : 'Настроено в профиле'}
+                      {isLiveConnected ? t('printerWorkspace.feed.fromPrinter') : t('printerWorkspace.feed.fromProfile')}
                     </p>
                   </div>
                 </div>
                 <span className="text-xs font-medium text-purple-100/85">
-                  {assignedSpoolsCount} из {draft.slots.length} назначено
+                  {t('printerWizard.slots.assigned', { assigned: assignedSpoolsCount, total: draft.slots.length })}
                 </span>
               </div>
 
@@ -740,7 +739,7 @@ export function PrinterSettingsWorkspace({
               <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-xs text-purple-100/80">
                 <Info className="h-4 w-4 shrink-0 text-purple-300" />
                 <span>
-                  Нажмите ячейку, чтобы выбрать физическую катушку и пресет печати. Эти же назначения видны в «Моих филаментах».
+                  {t('printerWorkspace.feed.hint')}
                 </span>
               </div>
             </div>
@@ -752,10 +751,10 @@ export function PrinterSettingsWorkspace({
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h3 className="text-lg font-bold text-white">
-                    Профили и сопла
+                    {t('printerWorkspace.tabs.profiles')}
                   </h3>
                   <p className="mt-0.5 text-xs text-purple-100/75">
-                    Несколько профилей могут относиться к одному устройству.
+                    {t('printerWorkspace.profiles.subtitle')}
                   </p>
                 </div>
                 <button
@@ -763,7 +762,7 @@ export function PrinterSettingsWorkspace({
                   onClick={() => setShowAllProfiles(true)}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.07] px-3.5 py-2 text-xs font-medium text-white hover:bg-white/10"
                 >
-                  <FileText className="h-3.5 w-3.5" /> Все профили
+                  <FileText className="h-3.5 w-3.5" /> {t('printerWorkspace.profiles.all')}
                 </button>
                 {onOpenAdvanced && (
                   <button
@@ -779,11 +778,11 @@ export function PrinterSettingsWorkspace({
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div className="space-y-3 rounded-2xl border border-white/10 bg-black/15 p-4">
                   <h4 className="text-sm font-bold text-white">
-                    Установленное сопло
+                    {t('printerWorkspace.profiles.nozzleTitle')}
                   </h4>
                   <div className="space-y-1.5">
                     <label className="block text-xs text-purple-200/75">
-                      Диаметр
+                      {t('printerWorkspace.profiles.diameter')}
                     </label>
                     <select
                       value={selectedNozzle}
@@ -792,13 +791,13 @@ export function PrinterSettingsWorkspace({
                     >
                       {nozzleOptions.map((noz) => (
                         <option key={noz} value={noz}>
-                          {noz} мм
+                          {t('printerWizard.common.nozzleMm', { value: noz })}
                         </option>
                       ))}
                     </select>
                   </div>
                   <p className="text-xs text-purple-200/75">
-                    Выберите сопло, которое сейчас стоит на принтере. Остальные профили сохранятся.
+                    {t('printerWorkspace.profiles.nozzleHint')}
                   </p>
                 </div>
 
@@ -807,15 +806,10 @@ export function PrinterSettingsWorkspace({
                     <FileText className="h-4 w-4" />
                   </div>
                   <h4 className="text-sm font-bold text-white">
-                    {pluralizeRu(
-                      linkedProfiles.length,
-                      'профиль Orca',
-                      'профиля Orca',
-                      'профилей Orca',
-                    )}
+                    {t('printerWorkspace.profiles.orcaCount', { count: linkedProfiles.length })}
                   </h4>
                   <p className="text-xs leading-relaxed text-purple-100/80">
-                    Все профили ниже принадлежат этой физической карточке. Они не создают дополнительные принтеры.
+                    {t('printerWorkspace.profiles.belongHint')}
                   </p>
                 </div>
               </div>
@@ -840,7 +834,7 @@ export function PrinterSettingsWorkspace({
                             {prof.name}
                           </p>
                           <p className="text-[11px] text-purple-200/75">
-                            Источник: OrcaSlicer
+                            {t('printerWizard.common.sourceOrca')}
                           </p>
                         </div>
                       </div>
@@ -852,7 +846,7 @@ export function PrinterSettingsWorkspace({
                 </div>
               ) : (
                 <div className="rounded-xl border border-dashed border-white/15 bg-white/[0.02] p-5 text-xs text-purple-100/80">
-                  Профили машины из OrcaSlicer ещё не прикреплены к этому принтеру — они подтянутся при синхронизации плагина.
+                  {t('printerWorkspace.profiles.empty')}
                 </div>
               )}
             </div>
@@ -862,9 +856,9 @@ export function PrinterSettingsWorkspace({
           {tab === 'accounting' && (
             <div className="space-y-5">
               <div>
-                <h3 className="text-lg font-bold text-white">Учёт расхода</h3>
+                <h3 className="text-lg font-bold text-white">{t('printerWorkspace.tabs.accounting')}</h3>
                 <p className="mt-0.5 text-xs text-purple-100/75">
-                  Один источник списания для одного физического принтера.
+                  {t('printerWorkspace.accounting.subtitle')}
                 </p>
               </div>
 
@@ -875,7 +869,7 @@ export function PrinterSettingsWorkspace({
                   </div>
                   <div>
                     <p className="text-[10px] font-bold uppercase tracking-wider text-purple-300">
-                      ТЕКУЩИЙ ИСТОЧНИК
+                      {t('printerWorkspace.accounting.eyebrow')}
                     </p>
                     <h4 className="mt-0.5 text-base font-bold text-white">
                       {draft.accountingMode === 'moonraker'
@@ -883,8 +877,8 @@ export function PrinterSettingsWorkspace({
                         : draft.accountingMode === 'octoprint'
                           ? 'OctoPrint Bridge'
                           : draft.accountingMode === 'manual'
-                            ? 'Ручной учёт в профиле'
-                            : 'Плагин FilamentHub в Orca'}
+                            ? t('printerWorkspace.accounting.manual')
+                            : t('printerWorkspace.accounting.plugin')}
                     </h4>
                   </div>
                   <span
@@ -896,8 +890,8 @@ export function PrinterSettingsWorkspace({
                   >
                     <Check className="h-3 w-3" />
                     {draft.accountingVerified
-                      ? 'Источник подтверждён'
-                      : 'Требуется настройка ключа'}
+                      ? t('printerWorkspace.accounting.verified')
+                      : t('printerWorkspace.accounting.needsKey')}
                   </span>
                   <div className="mt-auto pt-1">
                     <button
@@ -905,13 +899,13 @@ export function PrinterSettingsWorkspace({
                       onClick={() => setShowAccounting(true)}
                       className="inline-flex items-center gap-1.5 rounded-xl bg-purple-600 px-4 py-2 text-xs font-semibold text-white hover:bg-purple-500"
                     >
-                      <Settings2 className="h-3.5 w-3.5" /> Параметры источника
+                      <Settings2 className="h-3.5 w-3.5" /> {t('printerWorkspace.accounting.settings')}
                     </button>
                   </div>
                 </div>
 
                 <div className="space-y-3 rounded-2xl border border-white/10 bg-black/15 p-4">
-                  <h4 className="text-sm font-bold text-white">Что уже готово</h4>
+                  <h4 className="text-sm font-bold text-white">{t('printerWorkspace.accounting.readyTitle')}</h4>
                   <ul className="space-y-2 text-xs">
                     <li className="flex items-center gap-2">
                       {isLiveConnected ? (
@@ -919,7 +913,7 @@ export function PrinterSettingsWorkspace({
                       ) : (
                         <Clock className="h-4 w-4 text-amber-300" />
                       )}
-                      <span className="text-purple-100">Связь с принтером</span>
+                      <span className="text-purple-100">{t('printerWorkspace.accounting.connection')}</span>
                     </li>
                     <li className="flex items-center gap-2">
                       {assignedSpoolsCount > 0 ? (
@@ -928,7 +922,7 @@ export function PrinterSettingsWorkspace({
                         <Clock className="h-4 w-4 text-purple-200/80" />
                       )}
                       <span className="text-purple-100">
-                        Назначены катушки: {assignedSpoolsCount}
+                        {t('printerWorkspace.accounting.spools', { count: assignedSpoolsCount })}
                       </span>
                     </li>
                     <li className="flex items-center gap-2">
@@ -938,12 +932,12 @@ export function PrinterSettingsWorkspace({
                         <Clock className="h-4 w-4 text-amber-300" />
                       )}
                       <span className="text-purple-100">
-                        Источник событий расхода
+                        {t('printerWorkspace.accounting.eventsSource')}
                       </span>
                     </li>
                   </ul>
                   <p className="text-xs leading-relaxed text-purple-200/75">
-                    Успешное чтение состояния принтера ещё не означает, что расход поступает автоматически.
+                    {t('printerWorkspace.accounting.readNote')}
                   </p>
                 </div>
               </div>
@@ -958,7 +952,7 @@ export function PrinterSettingsWorkspace({
               <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-xs text-purple-100/80">
                 <Info className="h-4 w-4 shrink-0 text-purple-300" />
                 <span>
-                  Все профили сопел используют один источник расхода этого устройства.
+                  {t('printerWorkspace.accounting.sharedNote')}
                 </span>
               </div>
             </div>
@@ -969,10 +963,10 @@ export function PrinterSettingsWorkspace({
             <div className="space-y-5">
               <div>
                 <h3 className="text-lg font-bold text-white">
-                  Доступ к принтеру
+                  {t('printerWorkspace.access.title')}
                 </h3>
                 <p className="mt-0.5 text-xs text-purple-100/75">
-                  Выберите, кто видит устройство и общие назначения.
+                  {t('printerWorkspace.access.subtitle')}
                 </p>
               </div>
 
@@ -981,7 +975,7 @@ export function PrinterSettingsWorkspace({
                   type="button"
                   onClick={() => {
                     setScope('personal');
-                    toast.info('Установлен личный доступ к принтеру');
+                    toast.info(t('printerWorkspace.access.personalToast'));
                   }}
                   className={`flex flex-col gap-2 rounded-2xl border p-4 text-left transition ${
                     scope === 'personal'
@@ -995,9 +989,9 @@ export function PrinterSettingsWorkspace({
                       <CheckCircle2 className="h-4 w-4 text-purple-200" />
                     )}
                   </div>
-                  <p className="text-sm font-bold text-white">Только я</p>
+                  <p className="text-sm font-bold text-white">{t('printerWizard.scope.personal')}</p>
                   <p className="text-xs text-purple-100/80">
-                    Принтер доступен только в вашем профиле.
+                    {t('printerWorkspace.access.personalHint')}
                   </p>
                 </button>
 
@@ -1005,7 +999,7 @@ export function PrinterSettingsWorkspace({
                   type="button"
                   onClick={() => {
                     setScope('workshop');
-                    toast.info('Выбран доступ для участников мастерской');
+                    toast.info(t('printerWorkspace.access.workshopToast'));
                   }}
                   className={`flex flex-col gap-2 rounded-2xl border p-4 text-left transition ${
                     scope === 'workshop'
@@ -1020,10 +1014,10 @@ export function PrinterSettingsWorkspace({
                     )}
                   </div>
                   <p className="text-sm font-bold text-white">
-                    Домашняя мастерская
+                    {t('printerWizard.scope.workshop')}
                   </p>
                   <p className="text-xs text-purple-100/80">
-                    Один общий принтер для разрешённых участников.
+                    {t('printerWorkspace.access.workshopHint')}
                   </p>
                 </button>
               </div>
@@ -1031,7 +1025,7 @@ export function PrinterSettingsWorkspace({
               <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-xs text-purple-100/80">
                 <Info className="h-4 w-4 shrink-0 text-purple-300" />
                 <span>
-                  Личные катушки и пресеты остаются личными. Доступ к ним выбирается отдельно; общий принтер не открывает всю вашу библиотеку.
+                  {t('printerWorkspace.access.note')}
                 </span>
               </div>
             </div>
@@ -1044,7 +1038,7 @@ export function PrinterSettingsWorkspace({
         <ManualPrinterModal
           initialDraft={draft}
           initialStep={2}
-          titleOverride="Изменить подключение"
+          titleOverride={t('printerWorkspace.connection.edit')}
           onClose={() => setShowEditConn(false)}
           onSubmit={async (submitted) => {
             try {
@@ -1059,7 +1053,7 @@ export function PrinterSettingsWorkspace({
                   printer_hostname: trimmedEndpoint || null,
                 });
               }
-              const payload = buildCreatePayloadFromDraft(submitted);
+              const payload = buildCreatePayloadFromDraft(t, submitted);
               const sys = livePrinter.material_systems[0];
               if (
                 sys &&
@@ -1093,9 +1087,9 @@ export function PrinterSettingsWorkspace({
               await queryClient.invalidateQueries({
                 queryKey: ['physical-printers'],
               });
-              toast.success('Параметры подключения обновлены');
+              toast.success(t('printerWorkspace.toast.connectionUpdated'));
             } catch {
-              toast.error('Не удалось обновить параметры подключения');
+              toast.error(t('printerWorkspace.toast.connectionFailed'));
             }
           }}
         />
@@ -1123,7 +1117,7 @@ export function PrinterSettingsWorkspace({
           }}
           onConfirmAccounting={() => {
             void detailQuery.refetch();
-            toast.success('Настройки учёта сохранены');
+            toast.success(t('printerWorkspace.toast.accountingSaved'));
           }}
         />
       )}
@@ -1134,7 +1128,7 @@ export function PrinterSettingsWorkspace({
           profiles={
             linkedProfiles.length > 0
               ? linkedProfiles.map((p) => p.name)
-              : ['Профили OrcaSlicer ещё не прикреплены']
+              : [t('printerWorkspace.profiles.notAttached')]
           }
           nozzles={linkedProfiles.map((p) =>
             p.nozzle_diameters?.[0] != null ? String(p.nozzle_diameters[0]) : '0.4',
@@ -1150,9 +1144,9 @@ export function PrinterSettingsWorkspace({
         }}
         onConfirm={() => void handleDeletePrinter()}
         isLoading={deleting}
-        title="Удалить принтер?"
-        message={`Принтер «${livePrinter.name}» будет удалён из профиля. Катушки останутся на вашей полке.`}
-        confirmText="Удалить"
+        title={t('printerWorkspace.delete.title')}
+        message={t('printerWorkspace.delete.message', { name: livePrinter.name })}
+        confirmText={t('printerWorkspace.delete.confirm')}
       />
     </div>
   );

@@ -1,3 +1,5 @@
+import type { TFunction } from 'i18next';
+
 import type {
   MaterialSystemCreate,
   PhysicalPrinter,
@@ -213,86 +215,87 @@ export const KNOWN_MODELS: KnownModelPreset[] = [
 export const FEED_KIND_META: Record<
   OnboardingFeedKind,
   {
-    title: string;
-    subtitle: string;
+    /** Translation keys: the module has no access to the active language. */
+    titleKey: string;
+    subtitleKey: string;
     defaultSlots: number;
     supportsCount: boolean;
     supportsExternal: boolean;
-    countLabel: string;
-    externalLabel: string;
+    countLabelKey: string;
+    externalLabelKey: string;
   }
 > = {
   single: {
-    title: 'Одна катушка',
-    subtitle: 'Прямая подача с держателя или сушилки без автосмены.',
+    titleKey: 'printerWizard.feedKinds.single.title',
+    subtitleKey: 'printerWizard.feedKinds.single.subtitle',
     defaultSlots: 1,
     supportsCount: false,
     supportsExternal: false,
-    countLabel: 'Количество слотов',
-    externalLabel: 'Внешняя катушка',
+    countLabelKey: 'printerWizard.feedCount.slots',
+    externalLabelKey: 'printerWizard.feedExternal.external',
   },
   ams: {
-    title: 'Bambu AMS / AMS HT',
-    subtitle: 'Система автоматической смены пластика Bambu Lab.',
+    titleKey: 'printerWizard.feedKinds.ams.title',
+    subtitleKey: 'printerWizard.feedKinds.ams.subtitle',
     defaultSlots: 4,
     supportsCount: true,
     supportsExternal: true,
-    countLabel: 'Количество слотов AMS',
-    externalLabel: 'Отдельная внешняя катушка',
+    countLabelKey: 'printerWizard.feedCount.ams',
+    externalLabelKey: 'printerWizard.feedExternal.separate',
   },
   happy_hare: {
-    title: 'Happy Hare',
-    subtitle: 'MMU / ERCF / BoxTurtle под управлением Happy Hare в Klipper.',
+    titleKey: 'printerWizard.feedKinds.happy_hare.title',
+    subtitleKey: 'printerWizard.feedKinds.happy_hare.subtitle',
     defaultSlots: 4,
     supportsCount: true,
     supportsExternal: true,
-    countLabel: 'Количество гейтов',
-    externalLabel: 'Обход (Bypass) мимо MMU',
+    countLabelKey: 'printerWizard.feedCount.gates',
+    externalLabelKey: 'printerWizard.feedExternal.bypass',
   },
   cfs: {
-    title: 'Creality CFS',
-    subtitle: 'Модуль смены филамента Creality.',
+    titleKey: 'printerWizard.feedKinds.cfs.title',
+    subtitleKey: 'printerWizard.feedKinds.cfs.subtitle',
     defaultSlots: 4,
     supportsCount: true,
     supportsExternal: true,
-    countLabel: 'Количество слотов CFS',
-    externalLabel: 'Внешняя катушка',
+    countLabelKey: 'printerWizard.feedCount.cfs',
+    externalLabelKey: 'printerWizard.feedExternal.external',
   },
   ace: {
-    title: 'Anycubic ACE Pro',
-    subtitle: 'Модуль подачи и сушки Anycubic ACE.',
+    titleKey: 'printerWizard.feedKinds.ace.title',
+    subtitleKey: 'printerWizard.feedKinds.ace.subtitle',
     defaultSlots: 4,
     supportsCount: true,
     supportsExternal: true,
-    countLabel: 'Количество слотов ACE',
-    externalLabel: 'Внешняя катушка',
+    countLabelKey: 'printerWizard.feedCount.ace',
+    externalLabelKey: 'printerWizard.feedExternal.external',
   },
   qidi_box: {
-    title: 'QIDI Box',
-    subtitle: 'Многоцветный модуль QIDI (комплектация задаётся вручную).',
+    titleKey: 'printerWizard.feedKinds.qidi_box.title',
+    subtitleKey: 'printerWizard.feedKinds.qidi_box.subtitle',
     defaultSlots: 4,
     supportsCount: true,
     supportsExternal: true,
-    countLabel: 'Количество слотов',
-    externalLabel: 'Внешняя катушка',
+    countLabelKey: 'printerWizard.feedCount.slots',
+    externalLabelKey: 'printerWizard.feedExternal.external',
   },
   multi_tool: {
-    title: 'Несколько экструдеров',
-    subtitle: 'IDEX или тулчейнджер — у каждой головы своя катушка.',
+    titleKey: 'printerWizard.feedKinds.multi_tool.title',
+    subtitleKey: 'printerWizard.feedKinds.multi_tool.subtitle',
     defaultSlots: 2,
     supportsCount: true,
     supportsExternal: false,
-    countLabel: 'Количество независимых голов',
-    externalLabel: 'Внешняя катушка',
+    countLabelKey: 'printerWizard.feedCount.heads',
+    externalLabelKey: 'printerWizard.feedExternal.external',
   },
   other_mmu: {
-    title: 'Другая система смены',
-    subtitle: 'Любой другой модуль подачи с несколькими позициями.',
+    titleKey: 'printerWizard.feedKinds.other_mmu.title',
+    subtitleKey: 'printerWizard.feedKinds.other_mmu.subtitle',
     defaultSlots: 4,
     supportsCount: true,
     supportsExternal: true,
-    countLabel: 'Количество слотов',
-    externalLabel: 'Внешняя катушка / обход',
+    countLabelKey: 'printerWizard.feedCount.slots',
+    externalLabelKey: 'printerWizard.feedExternal.externalOrBypass',
   },
 };
 
@@ -333,12 +336,13 @@ export function draftNeedsAddress(
   return connectionCheckPlan(draft, true) === 'address';
 }
 
-export function routeTitle(route: OnboardingRouteId): string {
+/** Translation key for the name of a connection route. */
+export function routeTitleKey(route: OnboardingRouteId): string {
   switch (route) {
-    case 'orca': return 'Через OrcaSlicer';
-    case 'edge': return 'Через FH Edge';
-    case 'native': return 'OctoPrint Bridge';
-    case 'manual': return 'Без подключения';
+    case 'orca': return 'printerWizard.routes.orca';
+    case 'edge': return 'printerWizard.routes.edge';
+    case 'native': return 'printerWizard.routes.native';
+    case 'manual': return 'printerWizard.routes.manual';
   }
 }
 
@@ -359,7 +363,7 @@ export function buildSlotsForFeed(
       slotKey: key,
       providerIndex: 0,
       kind: 'external',
-      label: 'Катушка',
+      label: 'External spool',
       spoolId: prev?.spoolId ?? null,
       presetId: prev?.presetId ?? null,
     });
@@ -405,7 +409,7 @@ export function buildSlotsForFeed(
       slotKey: key,
       providerIndex,
       kind: isBypass ? 'bypass' : 'external',
-      label: isBypass ? 'Обход' : 'Внешняя',
+      label: isBypass ? 'Bypass' : 'External spool',
       spoolId: prev?.spoolId ?? null,
       presetId: prev?.presetId ?? null,
     });
@@ -414,22 +418,26 @@ export function buildSlotsForFeed(
   return result;
 }
 
-export function formatFeedSummary(draft: Pick<WizardPrinterDraft, 'feedConfigured' | 'feedKind' | 'slotCount' | 'hasExternalSlot'>): string {
-  if (!draft.feedConfigured) return 'Система подачи ещё не определена';
-  if (draft.feedKind === 'single') return 'Одна катушка';
+export function formatFeedSummary(
+  t: TFunction,
+  draft: Pick<WizardPrinterDraft, 'feedConfigured' | 'feedKind' | 'slotCount' | 'hasExternalSlot'>,
+): string {
+  if (!draft.feedConfigured) return t('printerWizard.feedSummary.notDefined');
+  if (draft.feedKind === 'single') return t(FEED_KIND_META.single.titleKey);
   const meta = FEED_KIND_META[draft.feedKind];
+  const count = draft.slotCount;
   const unit =
     draft.feedKind === 'happy_hare'
-      ? `${draft.slotCount} гейта`
+      ? t('printerWizard.feedSummary.gates', { count })
       : draft.feedKind === 'multi_tool'
-        ? `${draft.slotCount} головы`
-        : `${draft.slotCount} слота`;
+        ? t('printerWizard.feedSummary.heads', { count })
+        : t('printerWizard.feedSummary.slots', { count });
   const ext = draft.hasExternalSlot
     ? draft.feedKind === 'happy_hare'
-      ? ' + обход'
-      : ' + внешняя'
+      ? ` + ${t('printerWizard.feedSummary.bypass')}`
+      : ` + ${t('printerWizard.feedSummary.external')}`
     : '';
-  return `${meta.title} · ${unit}${ext}`;
+  return `${t(meta.titleKey)} · ${unit}${ext}`;
 }
 
 /** The wizard's card for a printer that already exists (changing its connection). */
@@ -576,7 +584,8 @@ export function candidateToDraft(
   };
 }
 
-export function buildCreatePayloadFromDraft(draft: WizardPrinterDraft): {
+/** The names it stores are written in the language of the person creating the printer. */
+export function buildCreatePayloadFromDraft(t: TFunction, draft: WizardPrinterDraft): {
   name: string;
   printer_profile_ids?: number[];
   material_system: MaterialSystemCreate;
@@ -640,26 +649,20 @@ export function buildCreatePayloadFromDraft(draft: WizardPrinterDraft): {
   const capabilities: MaterialSystemCreate['capabilities'] = [...adapter.capabilities];
 
   return {
-    name: draft.name.trim() || 'Принтер',
+    name: draft.name.trim() || t('printerWizard.defaults.printerName'),
     ...(draft.printerProfileIds.length > 0
       ? { printer_profile_ids: draft.printerProfileIds }
       : {}),
     material_system: {
-      name: draft.feedConfigured ? FEED_KIND_META[draft.feedKind].title : 'Прямая подача',
+      name: draft.feedConfigured
+        ? t(FEED_KIND_META[draft.feedKind].titleKey)
+        : t('printerWizard.defaults.directFeed'),
       provider,
       kind: systemKind,
       capabilities,
       slots,
     },
   };
-}
-
-export function pluralizeRu(count: number, one: string, few: string, many: string): string {
-  const mod10 = count % 10;
-  const mod100 = count % 100;
-  if (mod10 === 1 && mod100 !== 11) return `${count} ${one}`;
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${count} ${few}`;
-  return `${count} ${many}`;
 }
 
 export type { PhysicalPrinter, UserSpool, Preset, PrinterProfile };

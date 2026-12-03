@@ -28,6 +28,7 @@ import {
   observationSource,
   useNow,
 } from '../../utils/deviceLink';
+import { apiErrorDetail, apiErrorStatus } from '../../utils/apiErrorDetail';
 
 interface PresetAssignModalProps {
   isOpen: boolean;
@@ -186,8 +187,8 @@ export function PresetAssignModal({
         );
       }
       onAssigned();
-    } catch (err: any) {
-      if (err?.response?.status === 409) {
+    } catch (err) {
+      if (apiErrorStatus(err) === 409) {
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ['physical-printers'] }),
           queryClient.invalidateQueries({ queryKey: ['spools'] }),
@@ -196,7 +197,7 @@ export function PresetAssignModal({
         onClose();
       }
       toast.error(
-        translateApiError(t, err?.response?.data?.detail, t('common.error')),
+        translateApiError(t, apiErrorDetail(err), t('common.error')),
         undefined,
         ASSIGNMENT_DELIVERY_FEEDBACK_KEY,
       );
@@ -230,8 +231,8 @@ export function PresetAssignModal({
         );
       }
       onAssigned();
-    } catch (err: any) {
-      if (err?.response?.status === 409) {
+    } catch (err) {
+      if (apiErrorStatus(err) === 409) {
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ['physical-printers'] }),
           queryClient.invalidateQueries({ queryKey: ['spools'] }),
@@ -240,7 +241,7 @@ export function PresetAssignModal({
         onClose();
       }
       toast.error(
-        translateApiError(t, err?.response?.data?.detail, t('common.error')),
+        translateApiError(t, apiErrorDetail(err), t('common.error')),
         undefined,
         ASSIGNMENT_DELIVERY_FEEDBACK_KEY,
       );
@@ -437,7 +438,7 @@ export function PresetAssignModal({
                   onClick={() => setSelectedSpoolId(null)}
                   className="text-xs text-purple-300 transition hover:text-white"
                 >
-                  {t('common.clear', { defaultValue: 'Снять катушку' })}
+                  {t('presetSlots.modal.clearSpool')}
                 </button>
               )}
             </div>
@@ -578,7 +579,7 @@ export function PresetAssignModal({
                           </p>
                           <p className="text-[11px] text-gray-400">
                             {s.filament?.material_type && `${s.filament.material_type} · `}
-                            {Math.round(s.remaining_weight_g)}г /{' '}
+                            {Math.round(s.remaining_weight_g)}{t('common.unitGram')} /{' '}
                             {Math.round(s.remaining_pct)}%
                             {s.lot_nr && ` · № ${s.lot_nr}`}
                           </p>
@@ -645,7 +646,7 @@ export function PresetAssignModal({
                   onClick={() => setSelectedPresetId(null)}
                   className="text-xs text-purple-300 transition hover:text-white"
                 >
-                  {t('common.clear', { defaultValue: 'Снять пресет' })}
+                  {t('presetSlots.modal.clearPreset')}
                 </button>
               )}
             </div>

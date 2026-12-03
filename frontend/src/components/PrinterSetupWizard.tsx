@@ -93,7 +93,7 @@ function ModalPrinterSetupWizard({
   printerProfiles = [], variant = 'modal',
 }: PrinterSetupWizardProps) {
   const isPageVariant = variant === 'page';
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [pending, setPending] = useState<PendingPrinterSetup | null>(() => (
@@ -1206,7 +1206,7 @@ function ModalPrinterSetupWizard({
                                     {candidate.nozzles && candidate.nozzles.length > 0 && (
                                       <p className="truncate text-[11px] text-purple-200/70">
                                         {candidate.nozzles.length > 1
-                                          ? t('printerSetup.pageFlow.nozzlesList', { list: candidate.nozzles.join(' и ') })
+                                          ? t('printerSetup.pageFlow.nozzlesList', { list: new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(candidate.nozzles) })
                                           : t('printerSetup.pageFlow.nozzleSingle', { value: candidate.nozzles[0] })}
                                       </p>
                                     )}

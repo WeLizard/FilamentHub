@@ -167,6 +167,7 @@ import type {
   PrintProfile,
 } from '../types/api';
 import { formatDate, formatDateTime as formatLocalDateTime } from '../utils/formatDate';
+import { apiErrorDetail, apiErrorStatus, asApiError } from '../utils/apiErrorDetail';
 
 const BrandProfilePage = lazy(() => import('./BrandProfilePage').then((module) => ({ default: module.BrandProfilePage })));
 const CalculatorPage = lazy(() => import('./CalculatorPage').then((module) => ({ default: module.CalculatorPage })));
@@ -278,11 +279,11 @@ export const ProfilePage: React.FC = () => {
       await authAPI.uploadAvatar(file);
       await refreshUser();
       toast.success(t('profilePage.avatarUploadSuccess'));
-    } catch (error: any) {
+    } catch (error) {
       toast.error(
         translateApiError(
           t,
-          error?.response?.data?.detail,
+          apiErrorDetail(error),
           t('profilePage.avatarUploadError'),
         ),
       );
@@ -938,8 +939,8 @@ export const ProfilePage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['presets-stats'] });
       notifyProfileChanged();
     },
-    onError: (error: any) => {
-      toast.error(translateApiError(t, error.response?.data?.detail, t('profilePage.unsaveError')));
+    onError: (error: unknown) => {
+      toast.error(translateApiError(t, apiErrorDetail(error), t('profilePage.unsaveError')));
     },
   });
 
@@ -998,8 +999,8 @@ export const ProfilePage: React.FC = () => {
       const blob = await printerProfilesAPI.exportOrcaSlicer(profile.id);
       const base = safeDownloadStem(profile.slug || profile.name, `printer-profile-${profile.id}`);
       downloadBlob(blob, `${base}.orca_printer.json`);
-    } catch (error: any) {
-      toast.error(`${t('profilePage.downloadPrinterProfileError')}: ${translateApiError(t, error?.response?.data?.detail, t('profilePage.unknownError'))}`);
+    } catch (error) {
+      toast.error(`${t('profilePage.downloadPrinterProfileError')}: ${translateApiError(t, apiErrorDetail(error), t('profilePage.unknownError'))}`);
     }
   };
 
@@ -1008,8 +1009,8 @@ export const ProfilePage: React.FC = () => {
       const blob = await printProfilesAPI.exportOrcaSlicer(profile.id);
       const base = safeDownloadStem(profile.slug || profile.name, `print-profile-${profile.id}`);
       downloadBlob(blob, `${base}.orca_process.json`);
-    } catch (error: any) {
-      toast.error(`${t('profilePage.downloadPrintProfileError')}: ${translateApiError(t, error?.response?.data?.detail, t('profilePage.unknownError'))}`);
+    } catch (error) {
+      toast.error(`${t('profilePage.downloadPrintProfileError')}: ${translateApiError(t, apiErrorDetail(error), t('profilePage.unknownError'))}`);
     }
   };
 
@@ -3181,8 +3182,8 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
         return;
       }
       setQrScanResult(response);
-    } catch (error: any) {
-      setQrError(translateApiError(t, error?.response?.data?.detail));
+    } catch (error) {
+      setQrError(translateApiError(t, apiErrorDetail(error)));
     } finally {
       setQrBusy(false);
     }
@@ -3260,9 +3261,9 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
         technology: 'nfc',
         format: stationTagFacts?.format ?? tag.type,
       });
-    } catch (error: any) {
+    } catch (error) {
       toast.warning(t('edgeTags.linkAfterCreateFailed', {
-        reason: translateApiError(t, error?.response?.data?.detail),
+        reason: translateApiError(t, apiErrorDetail(error)),
       }), undefined, 'spool-tags');
       return;
     }
@@ -3357,14 +3358,15 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
       cameraFrameRef.current = requestAnimationFrame((ts) => {
         void scanFrame(ts);
       });
-    } catch (error: any) {
+    } catch (error) {
+      const apiErr = asApiError(error);
       stopCameraScan();
-      if (error?.name === 'NotAllowedError' || error?.name === 'PermissionDeniedError') {
+      if (apiErr?.name === 'NotAllowedError' || apiErr?.name === 'PermissionDeniedError') {
         setQrError(t('profilePage.spoolAddModal.scanQrCameraPermissionDenied'));
-      } else if (error?.message === 'qr-decoder-unavailable') {
+      } else if (apiErr?.message === 'qr-decoder-unavailable') {
         setQrError(t('profilePage.spoolAddModal.scanQrCameraNotSupported'));
       } else {
-        setQrError(translateApiError(t, error?.response?.data?.detail));
+        setQrError(translateApiError(t, apiErrorDetail(error)));
       }
     } finally {
       setIsCameraBusy(false);
@@ -3568,10 +3570,10 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
           onSaved();
         }
       }
-    } catch (error: any) {
+    } catch (error) {
       setErrorText(error instanceof SlotTagChanged
         ? t('spoolTags.slotChanged')
-        : translateApiError(t, error?.response?.data?.detail));
+        : translateApiError(t, apiErrorDetail(error)));
     } finally {
       setSaving(false);
     }
@@ -3596,11 +3598,11 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
       queryClient.invalidateQueries({ queryKey: ['user-spools'] });
       queryClient.invalidateQueries({ queryKey: ['physical-printers'] });
       onSaved();
-    } catch (err: any) {
-      if (err?.response?.status === 409) {
+    } catch (err) {
+      if (apiErrorStatus(err) === 409) {
         await printersQuery.refetch();
       }
-      setErrorText(translateApiError(t, err?.response?.data?.detail));
+      setErrorText(translateApiError(t, apiErrorDetail(err)));
       setAssigning(false);
     }
   };
@@ -3613,8 +3615,8 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
       await spoolsAPI.update(createdSpool.id, { state: 'shelf' });
       queryClient.invalidateQueries({ queryKey: ['user-spools'] });
       onSaved();
-    } catch (err: any) {
-      setErrorText(translateApiError(t, err?.response?.data?.detail));
+    } catch (err) {
+      setErrorText(translateApiError(t, apiErrorDetail(err)));
       setAssigning(false);
     }
   };
@@ -4122,7 +4124,7 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
             <label className={labelCls}>{t('profilePage.spoolAddModal.usedWeight')}</label>
             {previewRemainingG != null && (
               <span className="mb-1 text-[11px] font-medium text-purple-200/80 tabular-nums">
-                {Math.round(previewRemainingG)} г · {previewRemainingPct}%
+                {Math.round(previewRemainingG)} {t('common.unitGram')} · {previewRemainingPct}%
               </span>
             )}
           </div>
@@ -4294,8 +4296,8 @@ const UseSpoolForm: React.FC<UseSpoolFormProps> = ({ spool, onSaved, onCancel })
       await spoolsAPI.use(spool.id, parsedDelta);
       queryClient.invalidateQueries({ queryKey: ['user-spools'] });
       onSaved();
-    } catch (error: any) {
-      setErrorText(translateApiError(t, error?.response?.data?.detail));
+    } catch (error) {
+      setErrorText(translateApiError(t, apiErrorDetail(error)));
     } finally {
       setSaving(false);
     }
@@ -4449,8 +4451,8 @@ export const SpoolsTab: React.FC<SpoolsTabProps> = ({
       closeAddSpool();
       setUsingSpool(null);
       setEditingSpool(target);
-    } catch (error: any) {
-      setActionError(translateApiError(t, error?.response?.data?.detail));
+    } catch (error) {
+      setActionError(translateApiError(t, apiErrorDetail(error)));
     }
   };
 
@@ -4508,8 +4510,8 @@ export const SpoolsTab: React.FC<SpoolsTabProps> = ({
       await spoolsAPI.delete(id);
       queryClient.invalidateQueries({ queryKey: ['user-spools'] });
       onRefetch();
-    } catch (error: any) {
-      setActionError(translateApiError(t, error?.response?.data?.detail));
+    } catch (error) {
+      setActionError(translateApiError(t, apiErrorDetail(error)));
     } finally {
       setBusySpoolId(null);
     }
@@ -4522,8 +4524,8 @@ export const SpoolsTab: React.FC<SpoolsTabProps> = ({
       await spoolsAPI.update(id, { state });
       queryClient.invalidateQueries({ queryKey: ['user-spools'] });
       onRefetch();
-    } catch (error: any) {
-      setActionError(translateApiError(t, error?.response?.data?.detail));
+    } catch (error) {
+      setActionError(translateApiError(t, apiErrorDetail(error)));
     } finally {
       setBusySpoolId(null);
     }
@@ -5075,7 +5077,7 @@ const PresetCard: React.FC<PresetCardProps> = ({
               toast.error(`${t('profilePage.importError')}: ${data.message || t('profilePage.unknownError')}`);
             }
           }
-        } catch (e) {
+        } catch {
           // Игнорируем сообщения, которые не являются ответами от OrcaSlicer
         }
       };
@@ -5137,7 +5139,7 @@ const PresetCard: React.FC<PresetCardProps> = ({
             filename = filename.trim();
             try {
               filename = decodeURIComponent(filename);
-            } catch (e) {
+            } catch {
               // Если decodeURIComponent не работает, используем как есть
             }
           }
@@ -5168,13 +5170,14 @@ const PresetCard: React.FC<PresetCardProps> = ({
       });
       
       downloadBlob(blob, filename);
-    } catch (error: any) {
+    } catch (error) {
+      const apiErr = asApiError(error);
       console.error('Error downloading preset:', error);
 
-      let errorMessage = t('profilePage.unknownError');
-      if (error.response) {
-        const status = error.response.status;
-        const data = error.response.data;
+      let errorMessage: string;
+      if (apiErr.response) {
+        const status = apiErr.response.status;
+        const data = apiErr.response.data;
 
         if (status === 0) {
           // Network error (injected by interceptor)
@@ -5190,7 +5193,7 @@ const PresetCard: React.FC<PresetCardProps> = ({
           errorMessage = translateApiError(t, data?.detail, `${t('profilePage.errors.errorCode', { code: status })}: ${data?.message || t('profilePage.errors.requestError')}`);
         }
       } else {
-        errorMessage = error.message || t('profilePage.errors.requestError');
+        errorMessage = apiErr.message || t('profilePage.errors.requestError');
       }
 
       toast.error(`${t('profilePage.downloadPresetError')}: ${errorMessage}`);

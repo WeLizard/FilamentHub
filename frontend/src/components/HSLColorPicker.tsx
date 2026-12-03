@@ -1,6 +1,7 @@
 /** Компонент цветового пикера со слайдерами HSL в стиле из примера */
 
 import React, { useState, useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { hexToHsl, hslToHex } from '../utils/color';
 
 interface HSLColorPickerProps {
@@ -29,6 +30,7 @@ export const HSLColorPicker: React.FC<HSLColorPickerProps> = ({
   triggerClassName,
   flyoutOffset = 'mb-2',
 }) => {
+  const { t } = useTranslation();
   const [h, setH] = useState(0);
   const [s, setS] = useState(80);
   const [l, setL] = useState(50);
@@ -49,7 +51,7 @@ export const HSLColorPicker: React.FC<HSLColorPickerProps> = ({
         setH((prevH) => (Math.abs(prevH - hsl.h) > 0.5 ? hsl.h : prevH));
         setS((prevS) => (Math.abs(prevS - hsl.s) > 0.5 ? hsl.s : prevS));
         setL((prevL) => (Math.abs(prevL - hsl.l) > 0.5 ? hsl.l : prevL));
-      } catch (e) {
+      } catch {
         // Если цвет невалидный, игнорируем
       }
     }
@@ -222,7 +224,7 @@ export const HSLColorPicker: React.FC<HSLColorPickerProps> = ({
         <button
           type="button"
           onClick={() => (onToggle ? onToggle(!isOpen) : setInternalIsOpen(!isOpen))}
-          aria-label="Выбрать цвет"
+          aria-label={t('colorMaterial.pickColor')}
           className={triggerClassName ?? 'w-10 h-10 rounded-lg border border-white/20 cursor-pointer shadow-inner'}
           style={{ backgroundColor: color }}
         />

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -50,8 +51,7 @@ import {
   draftFromPhysicalPrinter,
   draftNeedsAddress,
   formatFeedSummary,
-  pluralizeRu,
-  routeTitle,
+  routeTitleKey,
   type WizardPrinterDraft,
 } from './onboardingTypes';
 import {
@@ -91,6 +91,7 @@ export function PrinterOnboardingPageWizard({
   onOpenAddSpool,
   physicalPrinter,
 }: PrinterOnboardingPageWizardProps) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [step, setStep] = useState<'choose' | 'connection' | 'feed' | 'review'>(
     physicalPrinter ? 'connection' : 'choose',
@@ -189,7 +190,7 @@ export function PrinterOnboardingPageWizard({
       if (res.candidates) {
         applyCandidates(res.candidates);
         if (showToast) {
-          toast.info('Список обновлён. Уже добавленные принтеры не дублируются');
+          toast.info(t('printerWizard.toast.listRefreshed'));
         }
       }
     } catch {
@@ -344,13 +345,13 @@ export function PrinterOnboardingPageWizard({
           }
           continue;
         }
-        const payload = buildCreatePayloadFromDraft(draft);
+        const payload = buildCreatePayloadFromDraft(t, draft);
         const created = await physicalPrintersAPI.create(payload);
         createdAny = true;
         rememberCreatedPrinter(draft.id, created);
       }
     } catch {
-      toast.error('Не удалось подготовить слоты принтера. Повторите попытку.');
+      toast.error(t('printerWizard.toast.prepareSlotsFailed'));
     } finally {
       if (createdAny) {
         await queryClient.invalidateQueries({ queryKey: ['physical-printers'] });
@@ -382,7 +383,7 @@ export function PrinterOnboardingPageWizard({
             name: draft.name.trim() || draft.name,
           });
         } else {
-          const payload = buildCreatePayloadFromDraft(draft);
+          const payload = buildCreatePayloadFromDraft(t, draft);
           printer = await physicalPrintersAPI.create(payload);
           rememberCreatedPrinter(draft.id, printer);
         }
@@ -412,10 +413,10 @@ export function PrinterOnboardingPageWizard({
       await queryClient.invalidateQueries({ queryKey: ['spools'] });
 
       if (isLater) {
-        toast.info('Прогресс сохранён. Незавершённые принтеры отмечены в списке');
+        toast.info(t('printerWizard.toast.progressSaved'));
         onClose();
       } else {
-        toast.success('Принтеры сохранены. Повторный импорт обновит их без дублей');
+        toast.success(t('printerWizard.toast.printersSaved'));
         if (onCompleted) {
           onCompleted(savedIds);
         } else {
@@ -423,7 +424,7 @@ export function PrinterOnboardingPageWizard({
         }
       }
     } catch {
-      toast.error('Не удалось сохранить один или несколько принтеров. Проверьте данные и повторите.');
+      toast.error(t('printerWizard.toast.saveFailed'));
     } finally {
       setSavingAll(false);
     }
@@ -464,7 +465,7 @@ export function PrinterOnboardingPageWizard({
         aria-label="Breadcrumb"
         className="flex items-center gap-1.5 text-xs text-purple-200/75"
       >
-        <span>Профиль</span>
+        <span>{t('printerSetup.pageFlow.breadcrumbProfile')}</span>
         <ChevronRight className="h-3 w-3 opacity-60" />
         <button
           type="button"
@@ -472,10 +473,10 @@ export function PrinterOnboardingPageWizard({
           onClick={onClose}
           className="transition hover:text-white disabled:opacity-40"
         >
-          Мои принтеры
+          {t('printerSetup.pageFlow.breadcrumbPrinters')}
         </button>
         <ChevronRight className="h-3 w-3 opacity-60" />
-        <span className="text-purple-100">Настройка</span>
+        <span className="text-purple-100">{t('printerSetup.pageFlow.breadcrumbSetup')}</span>
       </nav>
 
       {/* Page Header */}
@@ -485,10 +486,10 @@ export function PrinterOnboardingPageWizard({
             id="printer-setup-title"
             className="text-2xl font-bold tracking-tight text-white sm:text-[28px]"
           >
-            Подключение принтеров
+            {t('printerSetup.pageFlow.pageTitle')}
           </h2>
           <p className="mt-1 text-sm text-purple-100/75">
-            От профилей в Orca до понятного учёта пластика.
+            {t('printerSetup.pageFlow.pageSubtitle')}
           </p>
         </div>
         <button
@@ -498,7 +499,7 @@ export function PrinterOnboardingPageWizard({
           className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium text-purple-100/85 transition hover:bg-white/10 hover:text-white disabled:opacity-40"
         >
           <Save className="h-3.5 w-3.5" />
-          Продолжить позже
+          {t('printerSetup.pageFlow.continueLater')}
         </button>
       </div>
 
@@ -524,15 +525,15 @@ export function PrinterOnboardingPageWizard({
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="text-[11px] font-bold uppercase tracking-wider text-purple-300">
-                    ПРОФИЛИ ORCASLICER
+                    {t('printerWizard.choose.eyebrow')}
                   </p>
                   <h3 className="mt-1 text-xl font-bold text-white sm:text-2xl">
                     {visibleStep1Drafts.length > 0
-                      ? 'Нашли ваши принтеры'
-                      : 'Добавим первый принтер'}
+                      ? t('printerSetup.pageFlow.foundTitle')
+                      : t('printerWizard.choose.titleEmpty')}
                   </h3>
                   <p className="mt-1 text-sm text-purple-100/80">
-                    Выберите, какие добавить в FilamentHub. Профили сопел останутся у своего принтера.
+                    {t('printerSetup.pageFlow.foundSubtitle')}
                   </p>
                 </div>
                 <button
@@ -547,7 +548,7 @@ export function PrinterOnboardingPageWizard({
                   className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/[0.07] px-4 py-2.5 text-sm font-medium text-white transition hover:border-purple-400/60 hover:bg-purple-500/20"
                 >
                   <Plus className="h-4 w-4" />
-                  Добавить вручную
+                  {t('printerSetup.newDevice')}
                 </button>
               </div>
 
@@ -562,25 +563,20 @@ export function PrinterOnboardingPageWizard({
                   {pluginReady ? (
                     <>
                       <span className="font-semibold text-white">
-                        OrcaSlicer подключён
+                        {t('printerSetup.pageFlow.orcaConnected')}
                       </span>
                       <span className="text-white/25" aria-hidden="true">
                         |
                       </span>
                       <span className="text-purple-100/80">
-                        {pluralizeRu(totalProfilesCount, 'профиль', 'профиля', 'профилей')}{' '}
+                        {t('printerWizard.counts.profiles', { count: totalProfilesCount })}{' '}
                         ·{' '}
-                        {pluralizeRu(
-                          visibleStep1Drafts.length,
-                          'подключение',
-                          'подключения',
-                          'подключений',
-                        )}
+                        {t('printerWizard.counts.connections', { count: visibleStep1Drafts.length })}
                       </span>
                     </>
                   ) : (
                     <span>
-                      Откройте эту страницу в плагине FilamentHub внутри OrcaSlicer для автопоиска профилей — или нажмите «Добавить вручную».
+                      {t('printerWizard.choose.pluginHint')}
                     </span>
                   )}
                 </div>
@@ -594,7 +590,7 @@ export function PrinterOnboardingPageWizard({
                     <RefreshCw
                       className={`h-3.5 w-3.5 ${scanning ? 'animate-spin' : ''}`}
                     />
-                    {scanning ? 'Проверяем…' : 'Обновить'}
+                    {scanning ? t('printerWizard.choose.checking') : t('printerSetup.pageFlow.refreshShort')}
                   </button>
                 )}
               </div>
@@ -619,10 +615,10 @@ export function PrinterOnboardingPageWizard({
                       }}
                       className="h-4 w-4 rounded border-white/30 bg-white/10 accent-purple-500"
                     />
-                    <span>Выбрать все</span>
+                    <span>{t('printerWizard.choose.selectAll')}</span>
                   </label>
                   <span className="text-xs text-purple-200/80">
-                    {selectedDrafts.length} выбрано
+                    {t('printerWizard.choose.selectedCount', { count: selectedDrafts.length })}
                   </span>
                 </div>
               )}
@@ -650,7 +646,7 @@ export function PrinterOnboardingPageWizard({
                           </div>
                           {card.alreadyAdded ? (
                             <span className="rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-200">
-                              Уже добавлен
+                              {t('printerWizard.choose.alreadyAdded')}
                             </span>
                           ) : (
                             <input
@@ -662,7 +658,7 @@ export function PrinterOnboardingPageWizard({
                                   selected: !d.selected,
                                 }))
                               }
-                              aria-label={`Выбрать ${card.name}`}
+                              aria-label={t('printerWizard.choose.selectPrinter', { name: card.name })}
                               className="h-4 w-4 shrink-0 cursor-pointer rounded border-white/30 bg-white/10 accent-purple-500"
                             />
                           )}
@@ -678,22 +674,22 @@ export function PrinterOnboardingPageWizard({
                           <p className="mt-0.5 truncate text-xs text-purple-200/75">
                             {card.modelRecognized
                               ? card.modelName
-                              : 'Модель не распознана'}
+                              : t('printerSetup.pageFlow.modelUnknown')}
                           </p>
                         </div>
 
                         {/* Status Badge */}
                         {card.existingPrinterId && !card.alreadyAdded ? (
                           <span className="inline-flex w-fit items-center gap-1 rounded-full border border-purple-400/40 bg-purple-500/20 px-2.5 py-0.5 text-[11px] font-medium text-purple-100">
-                            <Check className="h-3 w-3" /> К существующему
+                            <Check className="h-3 w-3" /> {t('printerWizard.choose.toExisting')}
                           </span>
                         ) : card.modelRecognized ? (
                           <span className="inline-flex w-fit items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-medium text-emerald-200">
-                            <Check className="h-3 w-3" /> Модель определена
+                            <Check className="h-3 w-3" /> {t('printerSetup.pageFlow.modelDetected')}
                           </span>
                         ) : (
                           <span className="inline-flex w-fit items-center gap-1 rounded-full border border-amber-400/35 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-medium text-amber-200">
-                            <HelpCircle className="h-3 w-3" /> Уточните модель
+                            <HelpCircle className="h-3 w-3" /> {t('printerSetup.pageFlow.specifyModel')}
                           </span>
                         )}
 
@@ -709,11 +705,11 @@ export function PrinterOnboardingPageWizard({
                             <Globe className="h-3.5 w-3.5 shrink-0 text-purple-300/70" />
                             <span className="truncate text-purple-200/75">
                               {card.route === 'manual'
-                                ? 'Без сетевого адреса'
+                                ? t('printerWizard.common.noAddress')
                                 : card.endpoint ||
                                   (draftNeedsAddress(card)
-                                    ? 'Адрес нужно указать'
-                                    : 'Адрес известен OrcaSlicer')}
+                                    ? t('printerSetup.pageFlow.addressRequired')
+                                    : t('printerWizard.common.addressKnown'))}
                             </span>
                           </div>
                         </div>
@@ -724,16 +720,18 @@ export function PrinterOnboardingPageWizard({
                           <div className="min-w-0">
                             <p className="truncate font-medium text-white/90">
                               {card.profiles.length > 1
-                                ? `${card.profiles.length} профиля → 1 принтер`
+                                ? t('printerSetup.pageFlow.profilesMerged', { count: card.profiles.length })
                                 : card.profiles.length === 1
-                                  ? '1 профиль из Orca'
-                                  : 'Ручная карточка'}
+                                  ? t('printerSetup.pageFlow.profileSingle')
+                                  : t('printerWizard.choose.manualCard')}
                             </p>
                             {card.nozzles.length > 0 && (
                               <p className="truncate text-[11px] text-purple-200/70">
                                 {card.nozzles.length > 1
-                                  ? `Сопла ${card.nozzles.join(' и ')} мм`
-                                  : `Сопло ${card.nozzles[0]} мм`}
+                                  ? t('printerSetup.pageFlow.nozzlesList', {
+                                      list: card.nozzles.join(t('printerWizard.choose.nozzleJoin')),
+                                    })
+                                  : t('printerSetup.pageFlow.nozzleSingle', { value: card.nozzles[0] })}
                               </p>
                             )}
                           </div>
@@ -753,7 +751,7 @@ export function PrinterOnboardingPageWizard({
                               }}
                               className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/[0.07] px-3 py-1.5 text-xs font-medium text-white transition hover:border-purple-400/60 hover:bg-purple-600/30"
                             >
-                              Открыть принтер <ChevronRight className="h-3.5 w-3.5" />
+                              {t('printerWizard.choose.openPrinter')} <ChevronRight className="h-3.5 w-3.5" />
                             </button>
                           ) : (
                             <button
@@ -765,7 +763,7 @@ export function PrinterOnboardingPageWizard({
                                   : 'border border-white/15 bg-white/[0.07] text-white hover:border-purple-400/60 hover:bg-purple-600/30'
                               }`}
                             >
-                              {needsClarify ? 'Уточнить' : 'Изменить привязку'}
+                              {needsClarify ? t('printerSetup.pageFlow.clarify') : t('printerSetup.pageFlow.editBinding')}
                               <ChevronRight className="h-3.5 w-3.5" />
                             </button>
                           )}
@@ -776,7 +774,7 @@ export function PrinterOnboardingPageWizard({
                           >
                             <button
                               type="button"
-                              aria-label={`Действия: ${card.name}`}
+                              aria-label={t('printerWizard.choose.actionsFor', { name: card.name })}
                               onClick={() =>
                                 setOpenMenuId((prev) =>
                                   prev === card.id ? null : card.id,
@@ -798,7 +796,7 @@ export function PrinterOnboardingPageWizard({
                                     className="flex w-full items-center gap-2 px-3.5 py-2 text-left text-xs text-slate-200 hover:bg-white/10 hover:text-white"
                                   >
                                     <FileText className="h-3.5 w-3.5 text-purple-300" />
-                                    Посмотреть профили
+                                    {t('printerWizard.choose.viewProfiles')}
                                   </button>
                                 )}
                                 <button
@@ -811,12 +809,12 @@ export function PrinterOnboardingPageWizard({
                                       selected: false,
                                     }));
                                     toast.info(
-                                      'Подключение скрыто. Вернуть его можно кнопкой ниже',
+                                      t('printerWizard.choose.hiddenToast'),
                                     );
                                   }}
                                   className="flex w-full items-center gap-2 px-3.5 py-2 text-left text-xs text-slate-200 hover:bg-white/10 hover:text-white"
                                 >
-                                  Скрыть подключение
+                                  {t('printerWizard.choose.hide')}
                                 </button>
                               </div>
                             )}
@@ -830,10 +828,10 @@ export function PrinterOnboardingPageWizard({
                 <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.02] p-8 text-center">
                   <LayeredPrinterIcon className="mx-auto mb-2.5 h-8 w-8 text-purple-300/75" />
                   <p className="text-sm font-semibold text-white">
-                    Пока нет выбранных принтеров для добавления
+                    {t('printerWizard.choose.emptyTitle')}
                   </p>
                   <p className="mx-auto mt-1 max-w-md text-xs text-purple-100/75">
-                    Нажмите «Добавить вручную» выше — мы проведём по имени, модели, способу связи и системе подачи.
+                    {t('printerWizard.choose.emptyHint')}
                   </p>
                 </div>
               )}
@@ -849,7 +847,7 @@ export function PrinterOnboardingPageWizard({
                     }
                     className="text-xs font-medium text-purple-300 underline underline-offset-2 hover:text-white"
                   >
-                    Показать скрытые подключения ({hiddenCount})
+                    {t('printerWizard.choose.showHidden', { count: hiddenCount })}
                   </button>
                 </div>
               )}
@@ -857,20 +855,15 @@ export function PrinterOnboardingPageWizard({
               <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-xs text-purple-100/80">
                 <Info className="h-4 w-4 shrink-0 text-purple-300/80" />
                 <span>
-                  Модель помогает подобрать настройки. Систему подачи проверим после подключения.
+                  {t('printerSetup.pageFlow.modelHint')}
                 </span>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
                 <span className="text-xs text-purple-100/85">
                   {selectedDrafts.length > 0
-                    ? `К сохранению: ${pluralizeRu(
-                        selectedDrafts.length,
-                        'подключение',
-                        'подключения',
-                        'подключений',
-                      )}. Привязки указаны выше.`
-                    : 'Выберите хотя бы один принтер или добавьте вручную.'}
+                    ? t('printerWizard.choose.toSave', { count: selectedDrafts.length })
+                    : t('printerWizard.choose.selectAtLeastOne')}
                 </span>
                 <button
                   type="button"
@@ -878,7 +871,7 @@ export function PrinterOnboardingPageWizard({
                   onClick={() => void advanceToStep2()}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-purple-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-purple-600/25 transition hover:bg-purple-500 disabled:opacity-40"
                 >
-                  Добавить выбранные · {selectedDrafts.length}
+                  {t('printerSetup.pageFlow.addSelected', { count: selectedDrafts.length })}
                   <ArrowRight className="h-4 w-4" />
                 </button>
               </div>
@@ -891,18 +884,18 @@ export function PrinterOnboardingPageWizard({
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="text-[11px] font-bold uppercase tracking-wider text-purple-300">
-                    СВЯЗЬ С УСТРОЙСТВАМИ
+                    {t('printerWizard.connect.eyebrow')}
                   </p>
                   <h3 className="mt-1 text-xl font-bold text-white sm:text-2xl">
-                    Проверим подключения
+                    {t('printerWizard.connect.title')}
                   </h3>
                   <p className="mt-1 text-sm text-purple-100/80">
-                    Адреса взяли из настроек. Доступ проверяется отдельно для каждого принтера.
+                    {t('printerWizard.connect.subtitle')}
                   </p>
                 </div>
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-200">
                   <Wifi className="h-3.5 w-3.5" />
-                  {readyCount} из {selectedDrafts.length} на связи
+                  {t('printerWizard.connect.onlineCount', { ready: readyCount, total: selectedDrafts.length })}
                 </span>
               </div>
 
@@ -916,17 +909,11 @@ export function PrinterOnboardingPageWizard({
                         {permissionNeededDrafts.some(
                           (d) => d.connectionStatus === 'permission_denied',
                         )
-                          ? 'Разрешение отклонено в Orca'
-                          : 'Orca запрашивает доступ к принтерам'}
+                          ? t('printerWizard.connect.permissionDenied')
+                          : t('printerWizard.connect.permissionRequested')}
                       </p>
                       <p className="text-xs text-amber-100/85">
-                        {pluralizeRu(
-                          permissionNeededDrafts.length,
-                          'подключение ждёт',
-                          'подключения ждут',
-                          'подключений ждут',
-                        )}{' '}
-                        разрешения. Подтвердите запросы по очереди; уже введённое сохранится.
+                        {t('printerWizard.connect.permissionWaiting', { count: permissionNeededDrafts.length })}
                       </p>
                     </div>
                   </div>
@@ -949,7 +936,7 @@ export function PrinterOnboardingPageWizard({
                     className="inline-flex items-center gap-1.5 rounded-xl bg-purple-600 px-4 py-2 text-xs font-semibold text-white shadow-md hover:bg-purple-500"
                   >
                     <ShieldCheck className="h-4 w-4" />
-                    Разрешить в Orca
+                    {t('printerWizard.connect.allowInOrca')}
                   </button>
                 </div>
               )}
@@ -986,10 +973,10 @@ export function PrinterOnboardingPageWizard({
                             <Loader2 className="h-4 w-4 animate-spin text-purple-300" />
                             <div>
                               <p className="font-semibold text-white">
-                                Проверяем соединение…
+                                {t('printerWizard.connect.status.checking')}
                               </p>
                               <p className="text-xs text-purple-200/75">
-                                Ожидаем ответ устройства
+                                {t('printerWizard.connect.status.checkingHint')}
                               </p>
                             </div>
                           </div>
@@ -998,10 +985,10 @@ export function PrinterOnboardingPageWizard({
                             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
                             <div>
                               <p className="text-sm font-bold text-white">
-                                Принтер на связи
+                                {t('printerWizard.connect.status.ready')}
                               </p>
                               <p className="text-xs text-purple-200/75">
-                                Данные устройства получены
+                                {t('printerWizard.connect.status.readyHint')}
                               </p>
                             </div>
                           </div>
@@ -1010,10 +997,10 @@ export function PrinterOnboardingPageWizard({
                             <Clock className="mt-0.5 h-4 w-4 shrink-0 text-purple-300" />
                             <div>
                               <p className="text-sm font-bold text-white">
-                                Связь не проверялась
+                                {t('printerWizard.connect.status.unchecked')}
                               </p>
                               <p className="text-xs text-purple-200/75">
-                                Подключение настраивается на следующем шаге
+                                {t('printerWizard.connect.status.uncheckedHint')}
                               </p>
                             </div>
                           </div>
@@ -1022,10 +1009,10 @@ export function PrinterOnboardingPageWizard({
                             <Clock className="mt-0.5 h-4 w-4 shrink-0 text-purple-300" />
                             <div>
                               <p className="text-sm font-bold text-white">
-                                Ручной учёт
+                                {t('printerSetup.manualTracking')}
                               </p>
                               <p className="text-xs text-purple-200/75">
-                                Сетевое подключение можно включить позже
+                                {t('printerWizard.connect.status.manualHint')}
                               </p>
                             </div>
                           </div>
@@ -1034,10 +1021,10 @@ export function PrinterOnboardingPageWizard({
                             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
                             <div>
                               <p className="text-sm font-bold text-white">
-                                Нужен адрес принтера
+                                {t('printerWizard.connect.status.address')}
                               </p>
                               <p className="text-xs text-purple-200/75">
-                                Укажите IP или локальный адрес
+                                {t('printerWizard.connect.status.addressHint')}
                               </p>
                             </div>
                           </div>
@@ -1046,10 +1033,10 @@ export function PrinterOnboardingPageWizard({
                             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
                             <div>
                               <p className="text-sm font-bold text-white">
-                                Список принтеров устарел
+                                {t('printerWizard.connect.status.stale')}
                               </p>
                               <p className="text-xs text-purple-200/75">
-                                Обновите список — OrcaSlicer найдёт принтер заново
+                                {t('printerWizard.connect.status.staleHint')}
                               </p>
                             </div>
                           </div>
@@ -1058,10 +1045,10 @@ export function PrinterOnboardingPageWizard({
                             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
                             <div>
                               <p className="text-sm font-bold text-white">
-                                Принтер не отвечает
+                                {t('printerWizard.connect.status.offline')}
                               </p>
                               <p className="text-xs text-purple-200/75">
-                                Проверьте питание или адрес в сети
+                                {t('printerWizard.connect.status.offlineHint')}
                               </p>
                             </div>
                           </div>
@@ -1071,15 +1058,15 @@ export function PrinterOnboardingPageWizard({
                             <div>
                               <p className="text-sm font-bold text-white">
                                 {st === 'permission_denied'
-                                  ? 'Доступ отклонён'
+                                  ? t('printerWizard.connect.status.denied')
                                   : st === 'permission_timeout'
-                                    ? 'Время ожидания истекло'
+                                    ? t('printerWizard.connect.status.timeout')
                                     : st === 'permission_cancelled'
-                                      ? 'Запрос закрыт'
-                                      : 'Нужно разрешение Orca'}
+                                      ? t('printerWizard.connect.status.cancelled')
+                                      : t('printerWizard.connect.status.permission')}
                               </p>
                               <p className="text-xs text-purple-200/75">
-                                Данные подключения сохранены
+                                {t('printerWizard.connect.status.permissionHint')}
                               </p>
                             </div>
                           </div>
@@ -1090,11 +1077,11 @@ export function PrinterOnboardingPageWizard({
                       <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs">
                         <span className="truncate text-purple-100/85">
                           {card.route === 'manual'
-                            ? 'Без сетевого адреса'
+                            ? t('printerWizard.common.noAddress')
                             : card.endpoint ||
                               (draftNeedsAddress(card)
-                                ? 'Адрес не указан'
-                                : 'Адрес известен OrcaSlicer')}
+                                ? t('printerWizard.connect.addressMissing')
+                                : t('printerWizard.common.addressKnown'))}
                         </span>
                         <button
                           type="button"
@@ -1107,7 +1094,7 @@ export function PrinterOnboardingPageWizard({
                           }
                           className="shrink-0 font-semibold text-purple-200 transition hover:text-white"
                         >
-                          Изменить
+                          {t('printerSetup.batch.editItem')}
                         </button>
                       </div>
 
@@ -1118,16 +1105,16 @@ export function PrinterOnboardingPageWizard({
                             <p className="flex items-center gap-1.5 text-emerald-200">
                               <Check className="h-3.5 w-3.5 shrink-0" />
                               {card.feedConfigured
-                                ? formatFeedSummary(card)
-                                : 'Систему подачи нужно подтвердить'}
+                                ? formatFeedSummary(t, card)
+                                : t('printerWizard.connect.feedNeedsConfirm')}
                             </p>
                             <p className="text-purple-200/70">
-                              {routeTitle(card.route)}
+                              {t(routeTitleKey(card.route))}
                             </p>
                           </>
                         ) : st === 'unchecked' ? (
                           <p className="text-purple-200/70">
-                            {routeTitle(card.route)}
+                            {t(routeTitleKey(card.route))}
                           </p>
                         ) : st === 'stale' ? (
                           <button
@@ -1139,7 +1126,7 @@ export function PrinterOnboardingPageWizard({
                             }}
                             className="rounded-xl border border-white/15 bg-white/[0.07] px-3 py-1.5 text-xs font-medium text-white hover:bg-white/10 disabled:opacity-40"
                           >
-                            Обновить список
+                            {t('printerWizard.connect.refreshList')}
                           </button>
                         ) : st === 'address' || st === 'manual' ? (
                           <button
@@ -1153,7 +1140,7 @@ export function PrinterOnboardingPageWizard({
                             }
                             className="rounded-xl border border-white/15 bg-white/[0.07] px-3 py-1.5 text-xs font-medium text-white hover:bg-white/10"
                           >
-                            {st === 'address' ? 'Указать адрес' : 'Настроить связь'}
+                            {st === 'address' ? t('printerWizard.connect.enterAddress') : t('printerWizard.connect.setupConnection')}
                           </button>
                         ) : (
                           <button
@@ -1171,7 +1158,7 @@ export function PrinterOnboardingPageWizard({
                             }}
                             className="rounded-xl border border-white/15 bg-white/[0.07] px-3 py-1.5 text-xs font-medium text-white hover:bg-white/10 disabled:opacity-40"
                           >
-                            {st === 'offline' ? 'Повторить' : 'Проверить разрешение'}
+                            {st === 'offline' ? t('printerSetup.retry') : t('printerWizard.connect.checkPermission')}
                           </button>
                         )}
                       </div>
@@ -1184,7 +1171,7 @@ export function PrinterOnboardingPageWizard({
                 <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-xs text-purple-100/80">
                   <Info className="h-4 w-4 shrink-0 text-purple-300/80" />
                   <span>
-                    Можно продолжить с доступными принтерами. Остальные сохранятся с отметкой «Подключить позже».
+                    {t('printerWizard.connect.continueHint')}
                   </span>
                 </div>
               )}
@@ -1196,7 +1183,7 @@ export function PrinterOnboardingPageWizard({
                     onClick={() => setStep('choose')}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] px-4 py-2.5 text-sm font-medium text-white hover:bg-white/10"
                   >
-                    <ArrowLeft className="h-4 w-4" /> Назад
+                    <ArrowLeft className="h-4 w-4" /> {t('printerSetup.back')}
                   </button>
                 ) : (
                   <span />
@@ -1207,7 +1194,7 @@ export function PrinterOnboardingPageWizard({
                   onClick={() => void advanceToStep3()}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-purple-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-purple-600/25 transition hover:bg-purple-500 disabled:opacity-40"
                 >
-                  {preparingFeed ? 'Подготавливаем слоты…' : 'Дальше: подача и катушки'}{' '}
+                  {preparingFeed ? t('printerWizard.connect.preparingSlots') : t('printerWizard.connect.next')}{' '}
                   <ArrowRight className="h-4 w-4" />
                 </button>
               </div>
@@ -1219,13 +1206,13 @@ export function PrinterOnboardingPageWizard({
             <div className="space-y-5">
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-wider text-purple-300">
-                  КОМПЛЕКТАЦИЯ И ПЛАСТИК
+                  {t('printerWizard.equipment.eyebrow')}
                 </p>
                 <h3 className="mt-1 text-xl font-bold text-white sm:text-2xl">
-                  Что подключено к принтерам
+                  {t('printerWizard.equipment.title')}
                 </h3>
                 <p className="mt-1 text-sm text-purple-100/80">
-                  Проверьте подачу и, при желании, привяжите свои катушки. Это можно сделать позже.
+                  {t('printerWizard.equipment.subtitle')}
                 </p>
               </div>
 
@@ -1275,7 +1262,7 @@ export function PrinterOnboardingPageWizard({
                         {activeFeedDraft.name}
                       </h4>
                       <p className="text-xs text-purple-200/75">
-                        {formatFeedSummary(activeFeedDraft)}
+                        {formatFeedSummary(t, activeFeedDraft)}
                       </p>
                     </div>
                   </div>
@@ -1291,11 +1278,11 @@ export function PrinterOnboardingPageWizard({
                         <>
                           <Check className="h-3 w-3" />
                           {activeFeedDraft.feedSource === 'auto'
-                            ? 'Определено автоматически'
-                            : 'Подтверждено вручную'}
+                            ? t('printerWizard.equipment.detected')
+                            : t('printerWizard.equipment.confirmedManually')}
                         </>
                       ) : (
-                        'Нужно уточнить'
+                        t('printerWizard.equipment.needsClarify')
                       )}
                     </span>
                     <button
@@ -1303,7 +1290,7 @@ export function PrinterOnboardingPageWizard({
                       onClick={() => setTopologyDraftId(activeFeedDraft.id)}
                       className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.07] px-3 py-1.5 text-xs font-medium text-white hover:bg-white/10"
                     >
-                      <Settings2 className="h-3.5 w-3.5" /> Изменить
+                      <Settings2 className="h-3.5 w-3.5" /> {t('printerSetup.batch.editItem')}
                     </button>
                   </div>
                 </div>
@@ -1321,7 +1308,7 @@ export function PrinterOnboardingPageWizard({
                       return (
                         <div className="flex items-center justify-center gap-2 rounded-2xl border border-white/10 bg-black/15 py-6 text-xs text-purple-200/80">
                           <Loader2 className="h-4 w-4 animate-spin text-purple-300" />
-                          <span>Загружаем слоты принтера…</span>
+                          <span>{t('printerWizard.equipment.loadingSlots')}</span>
                         </div>
                       );
                     }
@@ -1341,10 +1328,10 @@ export function PrinterOnboardingPageWizard({
                       <Layers className="mt-0.5 h-5 w-5 shrink-0 text-purple-300" />
                       <div>
                         <p className="text-sm font-bold text-white">
-                          Уточните систему подачи
+                          {t('printerWizard.equipment.clarifyFeed')}
                         </p>
                         <p className="text-xs text-purple-100/80">
-                          Принтер передаёт не все сведения о комплектации. Подтвердите количество слотов или выберите одну катушку.
+                          {t('printerWizard.equipment.clarifyFeedHint')}
                         </p>
                       </div>
                     </div>
@@ -1353,7 +1340,7 @@ export function PrinterOnboardingPageWizard({
                       onClick={() => setTopologyDraftId(activeFeedDraft.id)}
                       className="rounded-xl bg-purple-600 px-4 py-2 text-xs font-semibold text-white hover:bg-purple-500"
                     >
-                      Указать комплектацию
+                      {t('printerWizard.equipment.setFeed')}
                     </button>
                   </div>
                 )}
@@ -1397,11 +1384,11 @@ export function PrinterOnboardingPageWizard({
                       <div className="flex items-start gap-3">
                         <FileText className="mt-0.5 h-5 w-5 shrink-0 text-purple-300" />
                         <div>
-                          <p className="text-sm font-bold text-white">Учёт расхода</p>
+                          <p className="text-sm font-bold text-white">{t('printerWizard.equipment.consumption')}</p>
                           <p className="text-xs text-purple-100/80">
                             {activeFeedDraft.route === 'manual'
-                              ? 'Ручной — расход можно списывать в «Мои филаменты».'
-                              : 'Параметры сопряжения появятся сразу после подготовки карточки принтера.'}
+                              ? t('printerWizard.equipment.consumptionManual')
+                              : t('printerWizard.equipment.consumptionPending')}
                           </p>
                         </div>
                       </div>
@@ -1413,7 +1400,7 @@ export function PrinterOnboardingPageWizard({
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-purple-100/80">
                 <span className="inline-flex items-center gap-1.5">
                   <Box className="h-4 w-4 text-purple-300" />
-                  Нет катушки на полке? Её можно добавить из каталога прямо в слот.
+                  {t('printerWizard.equipment.noSpoolHint')}
                 </span>
                 {onOpenAddSpool && (
                   <button
@@ -1421,7 +1408,7 @@ export function PrinterOnboardingPageWizard({
                     onClick={() => onOpenAddSpool()}
                     className="inline-flex items-center gap-1 font-semibold text-purple-200 transition hover:text-white"
                   >
-                    <Plus className="h-3.5 w-3.5" /> Добавить катушку
+                    <Plus className="h-3.5 w-3.5" /> {t('printerWizard.equipment.addSpool')}
                   </button>
                 )}
               </div>
@@ -1432,7 +1419,7 @@ export function PrinterOnboardingPageWizard({
                   onClick={() => setStep('connection')}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] px-4 py-2.5 text-sm font-medium text-white hover:bg-white/10"
                 >
-                  <ArrowLeft className="h-4 w-4" /> Назад
+                  <ArrowLeft className="h-4 w-4" /> {t('printerSetup.back')}
                 </button>
                 <div className="flex items-center gap-2.5">
                   {selectedDrafts.length > 1 &&
@@ -1451,7 +1438,7 @@ export function PrinterOnboardingPageWizard({
                         }}
                         className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/[0.06] px-4 py-2.5 text-sm font-medium text-white hover:bg-white/10"
                       >
-                        Следующий принтер <ChevronRight className="h-4 w-4" />
+                        {t('printerWizard.equipment.nextPrinter')} <ChevronRight className="h-4 w-4" />
                       </button>
                     )}
                   <button
@@ -1459,7 +1446,7 @@ export function PrinterOnboardingPageWizard({
                     onClick={() => setStep('review')}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-purple-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-purple-600/25 transition hover:bg-purple-500"
                   >
-                    Дальше: проверка <ArrowRight className="h-4 w-4" />
+                    {t('printerWizard.equipment.next')} <ArrowRight className="h-4 w-4" />
                   </button>
                 </div>
               </div>
@@ -1471,13 +1458,13 @@ export function PrinterOnboardingPageWizard({
             <div className="space-y-5">
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-wider text-purple-300">
-                  ПОСЛЕДНЯЯ ПРОВЕРКА
+                  {t('printerWizard.review.eyebrow')}
                 </p>
                 <h3 className="mt-1 text-xl font-bold text-white sm:text-2xl">
-                  Сохраним готовое и прогресс настройки
+                  {t('printerWizard.review.title')}
                 </h3>
                 <p className="mt-1 text-sm text-purple-100/80">
-                  Проверьте каждый принтер. Катушки и незавершённые настройки можно добавить позже.
+                  {t('printerWizard.review.subtitle')}
                 </p>
               </div>
 
@@ -1502,12 +1489,7 @@ export function PrinterOnboardingPageWizard({
                             {card.name}
                           </h4>
                           <p className="text-xs text-purple-200/75">
-                            {pluralizeRu(
-                              Math.max(1, card.profiles.length),
-                              'профиль',
-                              'профиля',
-                              'профилей',
-                            )}
+                            {t('printerWizard.counts.profiles', { count: Math.max(1, card.profiles.length) })}
                           </p>
                         </div>
                       </div>
@@ -1521,10 +1503,10 @@ export function PrinterOnboardingPageWizard({
                           )}
                           <span className="text-purple-100/90">
                             {connOk
-                              ? 'Связь проверена'
+                              ? t('printerSetup.batch.connectionVerified')
                               : card.route === 'manual'
-                                ? 'Ручной режим без сети'
-                                : 'Связь — настроить позже'}
+                                ? t('printerWizard.review.manualNoNetwork')
+                                : t('printerWizard.review.connectionLater')}
                           </span>
                         </li>
                         <li className="flex items-start gap-2">
@@ -1535,16 +1517,16 @@ export function PrinterOnboardingPageWizard({
                           )}
                           <span className="text-purple-100/90">
                             {card.feedConfigured
-                              ? formatFeedSummary(card)
-                              : 'Подача — уточнить'}
+                              ? formatFeedSummary(t, card)
+                              : t('printerWizard.review.feedLater')}
                           </span>
                         </li>
                         <li className="flex items-start gap-2">
                           <Box className="mt-0.5 h-4 w-4 shrink-0 text-purple-300" />
                           <span className="text-purple-100/90">
                             {assignedCount > 0
-                              ? `Катушки: ${assignedCount} из ${card.slots.length}`
-                              : 'Катушки — можно позже'}
+                              ? t('printerWizard.review.spoolsAssigned', { assigned: assignedCount, total: card.slots.length })
+                              : t('printerWizard.review.spoolsLater')}
                           </span>
                         </li>
                         <li className="flex items-start gap-2">
@@ -1555,17 +1537,17 @@ export function PrinterOnboardingPageWizard({
                           )}
                           <span className="text-purple-100/90">
                             {card.route === 'manual'
-                              ? 'Ручной учёт'
+                              ? t('printerSetup.manualTracking')
                               : card.accountingVerified
-                                ? 'Источник учёта проверен'
-                                : 'Учёт — настроить'}
+                                ? t('printerWizard.review.accountingVerified')
+                                : t('printerWizard.review.accountingLater')}
                           </span>
                         </li>
                       </ul>
 
                       <div className="space-y-1.5 border-t border-white/10 pt-3">
                         <label className="block text-[11px] text-purple-200/75">
-                          Доступ к принтеру
+                          {t('printerWizard.review.access')}
                         </label>
                         <select
                           value={card.scope}
@@ -1577,8 +1559,8 @@ export function PrinterOnboardingPageWizard({
                           }
                           className="w-full rounded-xl border border-white/15 bg-black/25 px-3 py-2 text-xs text-white focus:border-purple-400 focus:outline-none"
                         >
-                          <option value="personal">Только я</option>
-                          <option value="workshop">Домашняя мастерская</option>
+                          <option value="personal">{t('printerWizard.scope.personal')}</option>
+                          <option value="workshop">{t('printerWizard.scope.workshop')}</option>
                         </select>
                       </div>
 
@@ -1590,7 +1572,7 @@ export function PrinterOnboardingPageWizard({
                         }}
                         className="mt-auto inline-flex w-fit items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.07] px-3 py-1.5 text-xs font-medium text-white hover:bg-white/10"
                       >
-                        <Settings2 className="h-3.5 w-3.5" /> Изменить
+                        <Settings2 className="h-3.5 w-3.5" /> {t('printerSetup.batch.editItem')}
                       </button>
                     </article>
                   );
@@ -1601,7 +1583,7 @@ export function PrinterOnboardingPageWizard({
                 <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-xs text-purple-100/80">
                   <ShieldCheck className="h-4 w-4 shrink-0 text-purple-300" />
                   <span>
-                    Общий принтер появится у участников мастерской. Личные катушки и пресеты сохраняют свой доступ.
+                    {t('printerWizard.review.workshopHint')}
                   </span>
                 </div>
               )}
@@ -1613,7 +1595,7 @@ export function PrinterOnboardingPageWizard({
                   onClick={() => setStep('feed')}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] px-4 py-2.5 text-sm font-medium text-white hover:bg-white/10 disabled:opacity-40"
                 >
-                  <ArrowLeft className="h-4 w-4" /> Назад
+                  <ArrowLeft className="h-4 w-4" /> {t('printerSetup.back')}
                 </button>
                 <button
                   type="button"
@@ -1626,7 +1608,7 @@ export function PrinterOnboardingPageWizard({
                   ) : (
                     <Check className="h-4 w-4" />
                   )}
-                  Завершить настройку
+                  {t('printerWizard.review.finish')}
                 </button>
               </div>
             </div>
@@ -1638,14 +1620,14 @@ export function PrinterOnboardingPageWizard({
       <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-purple-200/75">
         <span className="inline-flex items-center gap-1.5">
           <ShieldCheck className="h-3.5 w-3.5 text-purple-300/80" />
-          Настройки сохраняются по мере заполнения
+          {t('printerSetup.pageFlow.autoSaveNote')}
         </span>
         <button
           type="button"
           onClick={() => setShowHelp(true)}
           className="inline-flex items-center gap-1.5 font-medium text-purple-100/85 transition hover:text-white"
         >
-          <span>Как работает подключение</span>
+          <span>{t('printerSetup.pageFlow.howConnectionWorks')}</span>
           <HelpCircle className="h-3.5 w-3.5" />
         </button>
       </div>
@@ -1722,7 +1704,7 @@ export function PrinterOnboardingPageWizard({
                 existingPrinters.find(
                   (p) => p.id === topologyTarget.existingPrinterId,
                 );
-              const payload = buildCreatePayloadFromDraft(nextDraft);
+              const payload = buildCreatePayloadFromDraft(t, nextDraft);
               try {
                 const sys = live?.material_systems[0];
                 const updated = sys
@@ -1758,7 +1740,7 @@ export function PrinterOnboardingPageWizard({
                   queryKey: ['physical-printers'],
                 });
               } catch {
-                toast.error('Не удалось обновить систему подачи');
+                toast.error(t('printerWizard.toast.feedUpdateFailed'));
               }
             }
           }}

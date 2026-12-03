@@ -14,6 +14,7 @@ import {
   ORCA_ADVANCED_FIELD_LABELS,
   ORCA_STRUCTURED_TAB_ORDER,
   isOrcaStructuredFieldEnabled,
+  pickOrcaLabel,
   isOrcaStructuredFieldValueValid,
   type OrcaStructuredFieldDef,
   type OrcaStructuredFieldTab,
@@ -1213,14 +1214,13 @@ export const CreatePrintProfileModal: React.FC<CreatePrintProfileModalProps> = (
   const getBooleanOverrideLabel = (option: string) =>
     t(`createPrintProfile.booleanOptions.${option || 'inherit'}`);
   const getBooleanSelectValue = (value: string) => (value === '1' || value === '0' ? value : '');
-  const structuredLabelLocale = i18n.resolvedLanguage?.startsWith('ru') ? 'ru' : 'en';
   const getStructuredFieldLabel = (fieldKey: string) =>
     t(`createPrintProfile.fieldLabels.${fieldKey}`, {
-      defaultValue: ORCA_ADVANCED_FIELD_LABELS[fieldKey]?.[structuredLabelLocale] ?? humanizeOrcaFieldKey(fieldKey),
+      defaultValue: pickOrcaLabel(ORCA_ADVANCED_FIELD_LABELS[fieldKey], i18n.resolvedLanguage) ?? humanizeOrcaFieldKey(fieldKey),
     });
   const getStructuredEnumLabel = (fieldKey: string, option: string) =>
     t(`createPrintProfile.fieldValues.${fieldKey}.${normalizeI18nKeyPart(option)}`, {
-      defaultValue: ORCA_ADVANCED_ENUM_LABELS[fieldKey]?.[option]?.[structuredLabelLocale] ?? humanizeOrcaValue(option),
+      defaultValue: pickOrcaLabel(ORCA_ADVANCED_ENUM_LABELS[fieldKey]?.[option], i18n.resolvedLanguage) ?? humanizeOrcaValue(option),
     });
   // Orca also gates some process options on the core infill pattern.
   const structuredDependencyValues = { ...structuredAdvancedValues, sparse_infill_pattern: infillPattern.trim() };

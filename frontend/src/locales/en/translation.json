@@ -144,6 +144,419 @@
     "restoreSuccess": "The same QR was restored",
     "rotationHint": "Replace the code only if it is compromised or lost: replacement requires a new print."
   },
+  "printerWizard": {
+    "counts": {
+      "profiles_one": "{{count}} profile",
+      "profiles_other": "{{count}} profiles",
+      "connections_one": "{{count}} connection",
+      "connections_other": "{{count}} connections"
+    },
+    "common": {
+      "noAddress": "No network address",
+      "addressKnown": "OrcaSlicer knows the address",
+      "gotIt": "Got it",
+      "model": "Model",
+      "otherModel": "Other / self-built",
+      "namePlaceholder": "For example, Voron 2.4 350",
+      "sourceOrca": "Source: OrcaSlicer",
+      "nozzleMm": "{{value}} mm",
+      "getKey": "Get key"
+    },
+    "scope": {
+      "personal": "Only me",
+      "workshop": "Home workshop"
+    },
+    "toast": {
+      "feedUpdateFailed": "Could not update the feed system",
+      "listRefreshed": "List refreshed. Printers already added are not duplicated",
+      "prepareSlotsFailed": "Could not prepare the printer slots. Try again.",
+      "progressSaved": "Progress saved. Unfinished printers are marked in the list",
+      "printersSaved": "Printers saved. Importing again updates them without duplicates",
+      "saveFailed": "Could not save one or more printers. Check the details and try again."
+    },
+    "slots": {
+      "assigned": "{{assigned}} of {{total}} assigned",
+      "title": "Spools in slots"
+    },
+    "feedKinds": {
+      "single": {
+        "title": "Single spool",
+        "subtitle": "Direct feed from a holder or dryer, no automatic changes."
+      },
+      "ams": {
+        "title": "Bambu AMS / AMS HT",
+        "subtitle": "Bambu Lab automatic material system."
+      },
+      "happy_hare": {
+        "title": "Happy Hare",
+        "subtitle": "MMU / ERCF / BoxTurtle run by Happy Hare in Klipper."
+      },
+      "cfs": {
+        "title": "Creality CFS",
+        "subtitle": "Creality filament changer."
+      },
+      "ace": {
+        "title": "Anycubic ACE Pro",
+        "subtitle": "Anycubic ACE feeding and drying unit."
+      },
+      "qidi_box": {
+        "title": "QIDI Box",
+        "subtitle": "QIDI multi-colour unit (layout set manually)."
+      },
+      "multi_tool": {
+        "title": "Multiple extruders",
+        "subtitle": "IDEX or tool changer: each head has its own spool."
+      },
+      "other_mmu": {
+        "title": "Other filament changer",
+        "subtitle": "Any other feeding unit with several positions."
+      }
+    },
+    "feedCount": {
+      "slots": "Number of slots",
+      "ams": "Number of AMS slots",
+      "gates": "Number of gates",
+      "cfs": "Number of CFS slots",
+      "ace": "Number of ACE slots",
+      "heads": "Number of independent heads"
+    },
+    "feedExternal": {
+      "external": "External spool",
+      "separate": "Separate external spool",
+      "bypass": "Bypass around the MMU",
+      "externalOrBypass": "External spool / bypass"
+    },
+    "routes": {
+      "orca": "Through OrcaSlicer",
+      "edge": "Through FH Edge",
+      "native": "OctoPrint Bridge",
+      "manual": "No connection"
+    },
+    "feedSummary": {
+      "notDefined": "Feed system not identified yet",
+      "gates_one": "{{count}} gate",
+      "gates_other": "{{count}} gates",
+      "heads_one": "{{count}} head",
+      "heads_other": "{{count}} heads",
+      "slots_one": "{{count}} slot",
+      "slots_other": "{{count}} slots",
+      "bypass": "bypass",
+      "external": "external"
+    },
+    "defaults": {
+      "printerName": "Printer",
+      "directFeed": "Direct feed"
+    },
+    "choose": {
+      "eyebrow": "ORCASLICER PROFILES",
+      "titleEmpty": "Let’s add your first printer",
+      "pluginHint": "Open this page in the FilamentHub plugin inside OrcaSlicer to find profiles automatically, or click “Add manually”.",
+      "checking": "Checking…",
+      "selectAll": "Select all",
+      "selectedCount": "{{count}} selected",
+      "alreadyAdded": "Already added",
+      "selectPrinter": "Select {{name}}",
+      "toExisting": "To existing printer",
+      "manualCard": "Manual card",
+      "nozzleJoin": " and ",
+      "openPrinter": "Open printer",
+      "actionsFor": "Actions: {{name}}",
+      "viewProfiles": "View profiles",
+      "hiddenToast": "Connection hidden. You can bring it back with the button below",
+      "hide": "Hide connection",
+      "emptyTitle": "No printers selected to add yet",
+      "emptyHint": "Click “Add manually” above and we will walk you through the name, model, connection and feed system.",
+      "showHidden": "Show hidden connections ({{count}})",
+      "toSave_one": "Ready to save: {{count}} connection. Bindings are shown above.",
+      "toSave_other": "Ready to save: {{count}} connections. Bindings are shown above.",
+      "selectAtLeastOne": "Select at least one printer or add one manually."
+    },
+    "connect": {
+      "eyebrow": "DEVICE CONNECTION",
+      "title": "Let’s check the connections",
+      "subtitle": "Addresses come from your settings. Access is checked for each printer separately.",
+      "onlineCount": "{{ready}} of {{total}} online",
+      "permissionDenied": "Permission denied in Orca",
+      "permissionRequested": "Orca is asking for access to the printers",
+      "permissionWaiting_one": "{{count}} connection is waiting for permission. Approve the requests one by one; what you entered is kept.",
+      "permissionWaiting_other": "{{count}} connections are waiting for permission. Approve the requests one by one; what you entered is kept.",
+      "allowInOrca": "Allow in Orca",
+      "status": {
+        "checking": "Checking the connection…",
+        "checkingHint": "Waiting for the device to answer",
+        "ready": "Printer online",
+        "readyHint": "Device data received",
+        "unchecked": "Connection not checked",
+        "uncheckedHint": "The connection is set up in the next step",
+        "manualHint": "You can turn on the network connection later",
+        "address": "Printer address needed",
+        "addressHint": "Enter an IP or local address",
+        "stale": "Printer list is out of date",
+        "staleHint": "Refresh the list and OrcaSlicer will find the printer again",
+        "offline": "Printer not responding",
+        "offlineHint": "Check the power or the network address",
+        "denied": "Access denied",
+        "timeout": "Request timed out",
+        "cancelled": "Request closed",
+        "permission": "Orca permission needed",
+        "permissionHint": "Connection details are saved"
+      },
+      "addressMissing": "No address entered",
+      "feedNeedsConfirm": "Feed system needs confirming",
+      "refreshList": "Refresh list",
+      "enterAddress": "Enter address",
+      "setupConnection": "Set up connection",
+      "checkPermission": "Check permission",
+      "continueHint": "You can continue with the printers that are available. The rest are saved and marked “Connect later”.",
+      "preparingSlots": "Preparing slots…",
+      "next": "Next: feed and spools"
+    },
+    "equipment": {
+      "eyebrow": "HARDWARE AND FILAMENT",
+      "title": "What is attached to the printers",
+      "subtitle": "Check the feed and, if you like, assign your spools. You can do this later.",
+      "detected": "Detected automatically",
+      "confirmedManually": "Confirmed manually",
+      "needsClarify": "Needs details",
+      "loadingSlots": "Loading printer slots…",
+      "clarifyFeed": "Specify the feed system",
+      "clarifyFeedHint": "The printer does not report its full hardware. Confirm the number of slots or choose a single spool.",
+      "setFeed": "Set hardware",
+      "consumption": "Usage tracking",
+      "consumptionManual": "Manual: you can deduct usage in “My Filaments”.",
+      "consumptionPending": "Pairing settings appear as soon as the printer card is ready.",
+      "noSpoolHint": "No spool on your shelf? Add one from the catalog straight into a slot.",
+      "addSpool": "Add spool",
+      "nextPrinter": "Next printer",
+      "next": "Next: review"
+    },
+    "review": {
+      "eyebrow": "FINAL CHECK",
+      "title": "Save what is ready and your setup progress",
+      "subtitle": "Check each printer. Spools and unfinished settings can be added later.",
+      "manualNoNetwork": "Manual mode, no network",
+      "connectionLater": "Connection: set up later",
+      "feedLater": "Feed: needs details",
+      "spoolsAssigned": "Spools: {{assigned}} of {{total}}",
+      "spoolsLater": "Spools: can be added later",
+      "accountingVerified": "Usage source verified",
+      "accountingLater": "Usage tracking: set up",
+      "access": "Printer access",
+      "workshopHint": "A shared printer appears for workshop members. Personal spools and presets keep their own access.",
+      "finish": "Finish setup"
+    },
+    "help": {
+      "profiles": {
+        "title": "Profiles → physical printer",
+        "text": "One device can have several nozzle profiles. You confirm which printer card they belong to."
+      },
+      "permission": {
+        "title": "Permission in Orca",
+        "text": "Approve access in the OrcaSlicer window. If you deny or close the request, what you entered is kept and you can try again later."
+      },
+      "feed": {
+        "title": "Feed system",
+        "text": "When the printer reports its hardware, it appears automatically. If there is no data, choose a single spool, an MMU or independent heads."
+      },
+      "spool": {
+        "title": "Your spool and material",
+        "text": "A slot gets a physical spool with its remaining amount. A preset describes the material and settings; on its own it does not mean you have the spool."
+      },
+      "title": "Connecting without extra steps"
+    },
+    "clarify": {
+      "kicker": "Profile from OrcaSlicer",
+      "titleEdit": "Change printer binding",
+      "titleMissing": "Let’s fill in only what is missing",
+      "confirm": "Confirm printer",
+      "addressMissing": "No connection address",
+      "modelHint": "The model could not be identified from the profile name. Choose it or keep “Other / self-built”; this does not affect the connection.",
+      "bindLabel": "Which printer card should the profile link to?",
+      "bindNew": "Create a new printer card",
+      "bindTo": "Link to “{{name}}”",
+      "firmwareLabel": "What runs on the printer?",
+      "addressLabel": "Printer address on the local network"
+    },
+    "profiles": {
+      "title": "Profiles: {{name}}",
+      "subtitle": "All nozzle profiles below belong to one physical printer card and create no duplicates."
+    },
+    "manual": {
+      "errorName": "Enter the printer name.",
+      "errorAddress": "Enter the printer’s IP address or URL, or choose “No connection”.",
+      "step": "Step {{step}} of {{total}}",
+      "titleEdit": "Connection settings",
+      "titleNew": "Add a printer manually",
+      "subtitleStep1": "Start with the name and model. We will check the rest when connecting.",
+      "subtitleStep2": "Choose the protocol and a convenient way to connect to the device.",
+      "next": "Next",
+      "saveWithoutConnection": "Save without connection",
+      "anyPrinterHint": "You can set up any printer, even one that is not in the catalog yet.",
+      "profileHint": "The nozzle profile and the physical printer are saved separately. You can link another profile of the same device later.",
+      "connectionLabel": "Connection system",
+      "connectionHint": "Depends on the firmware and connection method, not only on the model name.",
+      "routeLabel": "How to connect?",
+      "addressLabel": "Printer address"
+    },
+    "routeHints": {
+      "orca": "Data comes through the plugin while OrcaSlicer is open on this computer.",
+      "edge": "A local FH Edge node stays connected to the printer at all times, even when the slicer is closed.",
+      "native": "Connects through the FilamentHub Bridge plugin in your OctoPrint with a one-time code.",
+      "manual": "Track remaining filament and slots manually in your profile, with no network connection to the printer."
+    },
+    "topology": {
+      "title": "Feed system",
+      "subtitle": "Choose how filament reaches the extruder. You can change the number of slots at any time.",
+      "applyAndUpdate": "Apply and update slots",
+      "apply": "Apply",
+      "qidiHint": "QIDI does not report its slots automatically. Enter the number of positions manually to assign spools.",
+      "shrinkHint": "If you reduce the number of positions, spools from removed slots stay on your shelf in “My Filaments”."
+    },
+    "consumption": {
+      "issueFailed": "Could not issue an API key. Save the printer and try again.",
+      "snippetMmuComment": "In the [mmu] section of mmu_parameters.cfg / mmu.cfg:",
+      "snippetPlaceholder": "First click “Get key” above",
+      "sourceTitle": "Usage source",
+      "manualText": "Manual tracking is selected: you can deduct grams in “My Filaments” after printing, or connect an automatic source later in the printer settings.",
+      "sourceText": "This source reports usage events for the printer. All nozzle profiles share one tracking with no double deduction.",
+      "assignmentsText": "Physical spools assigned to slots link the printer’s usage to a specific spool on your shelf.",
+      "moonrakerKicker": "Happy Hare · once per printer",
+      "moonrakerTitle": "Tracking through Moonraker",
+      "moonrakerSubtitle": "Moonraker is the single deduction source. Extra deduction through the plugin is turned off for this printer.",
+      "finishLater": "You can finish the changes later",
+      "saveAndClose": "Save and close",
+      "step1Title": "Get a key for this printer",
+      "step1Hint": "The key links Moonraker and Happy Hare tracking to your FilamentHub account.",
+      "keyReady": "Key ready (issue again)",
+      "step2Title": "Apply the settings on the printer",
+      "copied": "Settings copied to the clipboard",
+      "copy": "Copy settings",
+      "step2Hint": "Add the block to `moonraker.conf` and the parameters to the Happy Hare `[mmu]` section.",
+      "step3Title": "Check the tracking connection",
+      "appliedLabel": "Settings applied, Moonraker restarted",
+      "appliedHint": "✓ Marked as ready. The status updates automatically when the printer first reports in."
+    },
+    "permission": {
+      "kicker": "OrcaSlicer request · {{index}} of {{total}}",
+      "title": "Allow connecting to the printer?",
+      "deny": "Deny",
+      "allow": "Allow",
+      "localAddress": "Local address",
+      "text": "FilamentHub asks for access to read the status and set up filament feeding.",
+      "hint": "Inside OrcaSlicer, the slicer shows this window itself. After you approve, the wizard continues the check without losing what you entered.",
+      "simulateTimeout": "Test the timeout"
+    },
+    "live": {
+      "keyIssued": "API key issued for the printer",
+      "keyMissing": "The server returned no key. Try again",
+      "keyFailed": "Could not issue an API key for the printer",
+      "manualMode": "Manual mode: no network pairing needed. Track what is left manually in “My Filaments” or switch to a connection later.",
+      "edgeUnsupported": "FH Edge does not support this combination of adapter and feed system. Connect through OrcaSlicer or use manual mode.",
+      "keyTitle": "Moonraker / Happy Hare tracking key",
+      "keyExists": "A key has already been issued for this printer. You can issue it again if you lost the config.",
+      "keyHint": "Issue a one-time API key and add the [spoolman] block to moonraker.conf.",
+      "reissue": "Issue new key"
+    }
+  },
+  "printerWorkspace": {
+    "toast": {
+      "nameSaved": "Printer name saved",
+      "nameFailed": "Could not update the printer name",
+      "stateRefreshed": "Printer status refreshed",
+      "feedSaved": "Feed hardware saved",
+      "deleted": "Printer deleted",
+      "deleteFailed": "Could not delete the printer",
+      "connectionUpdated": "Connection settings updated",
+      "connectionFailed": "Could not update the connection settings",
+      "accountingSaved": "Tracking settings saved"
+    },
+    "access": {
+      "personalToast": "Printer access set to personal",
+      "workshopToast": "Access chosen for workshop members",
+      "title": "Printer access",
+      "subtitle": "Choose who sees the device and shared assignments.",
+      "personalHint": "The printer is available only in your profile.",
+      "workshopHint": "One shared printer for permitted members.",
+      "note": "Personal spools and presets stay personal. Access to them is chosen separately; a shared printer does not open your whole library."
+    },
+    "tabs": {
+      "connection": "Connection",
+      "feed": "Feed and spools",
+      "profiles": "Profiles and nozzles",
+      "accounting": "Usage tracking",
+      "access": "Access"
+    },
+    "header": {
+      "eyebrow": "PRINTER SETTINGS",
+      "shared": "Shared",
+      "personal": "Personal",
+      "navLabel": "Printer settings sections"
+    },
+    "status": {
+      "active": "Connection active",
+      "waiting": "Waiting for connection",
+      "readyToConnect": "Ready to connect"
+    },
+    "connection": {
+      "subtitle": "Name, address and how data is received.",
+      "edit": "Edit connection",
+      "yourPrinter": "Your printer",
+      "nameLabel": "Name in FilamentHub",
+      "saveName": "Save name",
+      "adapter": "Adapter",
+      "address": "Address",
+      "localConnection": "Local connection",
+      "routeEyebrow": "CONNECTION METHOD",
+      "routeManual": "Manual mode",
+      "routeManualHint": "Track remaining filament and assign spools without network polling.",
+      "routeHint": "The connection works while OrcaSlicer is open or the local bridge is active.",
+      "accessTitle": "Access to the printer",
+      "accessChecked": "Connection check passed",
+      "accessSaved": "Printer card saved",
+      "equipment": "Hardware",
+      "reimportHint": "When you import again, other nozzle profiles can be linked to this same device.",
+      "delete": "Delete printer"
+    },
+    "feed": {
+      "subtitle": "Printer hardware and what is assigned to each position.",
+      "edit": "Edit hardware",
+      "fromPrinter": "Reported by the printer",
+      "fromProfile": "Set in your profile",
+      "hint": "Click a cell to choose a physical spool and a print preset. The same assignments are shown in “My Filaments”."
+    },
+    "profiles": {
+      "subtitle": "Several profiles can belong to one device.",
+      "all": "All profiles",
+      "nozzleTitle": "Installed nozzle",
+      "diameter": "Diameter",
+      "nozzleHint": "Choose the nozzle that is on the printer now. The other profiles are kept.",
+      "orcaCount_one": "{{count}} Orca profile",
+      "orcaCount_other": "{{count}} Orca profiles",
+      "belongHint": "All profiles below belong to this physical printer card. They do not create extra printers.",
+      "empty": "No OrcaSlicer machine profiles are attached to this printer yet. They are added when the plugin syncs.",
+      "notAttached": "OrcaSlicer profiles are not attached yet"
+    },
+    "accounting": {
+      "subtitle": "One deduction source per physical printer.",
+      "eyebrow": "CURRENT SOURCE",
+      "manual": "Manual tracking in your profile",
+      "plugin": "FilamentHub plugin in Orca",
+      "verified": "Source confirmed",
+      "needsKey": "Key setup required",
+      "settings": "Source settings",
+      "readyTitle": "What is ready",
+      "connection": "Printer connection",
+      "spools": "Spools assigned: {{count}}",
+      "eventsSource": "Usage event source",
+      "readNote": "Reading the printer status successfully does not yet mean usage arrives automatically.",
+      "sharedNote": "All nozzle profiles use this device’s single usage source."
+    },
+    "delete": {
+      "title": "Delete printer?",
+      "message": "The printer “{{name}}” will be removed from your profile. Your spools stay on your shelf.",
+      "confirm": "Delete"
+    }
+  },
   "printerSetup": {
     "inventoryReady": "Happy Hare’s connection to FH spools is verified.",
     "inventoryIncomplete": "Happy Hare’s connection to FH spools is not verified yet.",
@@ -5058,6 +5471,12 @@
     "spoolAddModal": {
       "catalogLabel": "Catalog material · required",
       "catalogPlaceholder": "Name, brand, material, or color",
+      "catalogClear": "Clear",
+      "catalogAll": "All filaments",
+      "catalogHeading": "Filament catalog",
+      "selectThenWeight": "Select one, then enter the remaining weight",
+      "draftsHeading": "Drafts from OrcaSlicer (no linked filament)",
+      "draftResolve": "Set up filament",
       "catalogRequired": "Select a material from the catalog.",
       "basePreset": "Use a personal preset as a starting point (optional)",
       "noBasePreset": "Do not copy a preset",
@@ -9790,6 +10209,8 @@
       "assign": "Assign",
       "replaceWarning": "This feed position currently contains {{spool}}. Assigning another spool will return it to the shelf.",
       "clear": "Clear slot",
+      "clearSpool": "Remove spool",
+      "clearPreset": "Remove preset",
       "cancel": "Cancel",
       "assigned": "Assignment for gate {{gate}} saved"
     },

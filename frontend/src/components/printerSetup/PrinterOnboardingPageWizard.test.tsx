@@ -1,8 +1,23 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createInstance, type i18n as I18n } from 'i18next';
+import { I18nextProvider } from 'react-i18next';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import ru from '../../locales/ru/translation.json';
 import { PrinterOnboardingPageWizard } from './PrinterOnboardingPageWizard';
+
+// The screen is read in Russian through the real catalog, so every text below
+// is what a Russian-speaking person sees, plural forms included.
+let i18n: I18n;
+beforeAll(async () => {
+  i18n = createInstance();
+  await i18n.init({
+    lng: 'ru',
+    resources: { ru: { translation: ru } },
+    interpolation: { escapeValue: false },
+  });
+});
 
 // The wizard people open from "My printers". The plugin is the only thing
 // faked: it answers the list and the probe as the real one does.
@@ -48,9 +63,11 @@ function answer(probe: Record<string, unknown>) {
 async function openConnectionStep() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <QueryClientProvider client={client}>
-      <PrinterOnboardingPageWizard onClose={vi.fn()} />
-    </QueryClientProvider>,
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={client}>
+        <PrinterOnboardingPageWizard onClose={vi.fn()} />
+      </QueryClientProvider>
+    </I18nextProvider>,
   );
   const next = await screen.findByRole('button', { name: /Добавить выбранные · 2/ });
   // Nothing found by the plugin is shown as missing an address.

@@ -144,6 +144,411 @@
     "restoreSuccess": "已恢复同一个二维码",
     "rotationHint": "仅在代码泄露或丢失时替换；替换后必须重新打印。"
   },
+  "printerWizard": {
+    "counts": {
+      "profiles_other": "{{count}} 个配置",
+      "connections_other": "{{count}} 个连接"
+    },
+    "common": {
+      "noAddress": "无网络地址",
+      "addressKnown": "地址已保存在 OrcaSlicer 中",
+      "gotIt": "知道了",
+      "model": "型号",
+      "otherModel": "其他 / 自制",
+      "namePlaceholder": "例如：Voron 2.4 350",
+      "sourceOrca": "来源：OrcaSlicer",
+      "nozzleMm": "{{value}} mm",
+      "getKey": "获取密钥"
+    },
+    "scope": {
+      "personal": "仅自己",
+      "workshop": "家庭工坊"
+    },
+    "toast": {
+      "feedUpdateFailed": "无法更新供料系统",
+      "listRefreshed": "列表已刷新。已添加的打印机不会重复",
+      "prepareSlotsFailed": "无法准备打印机槽位，请重试。",
+      "progressSaved": "进度已保存。未完成的打印机已在列表中标出",
+      "printersSaved": "打印机已保存。再次导入会更新它们，不会重复",
+      "saveFailed": "无法保存一台或多台打印机。请检查信息后重试。"
+    },
+    "slots": {
+      "assigned": "已分配 {{assigned}} / {{total}}",
+      "title": "槽位中的料卷"
+    },
+    "feedKinds": {
+      "single": {
+        "title": "单料卷",
+        "subtitle": "从料架或干燥箱直接供料，不自动换料。"
+      },
+      "ams": {
+        "title": "Bambu AMS / AMS HT",
+        "subtitle": "Bambu Lab 自动换料系统。"
+      },
+      "happy_hare": {
+        "title": "Happy Hare",
+        "subtitle": "由 Klipper 中的 Happy Hare 控制的 MMU / ERCF / BoxTurtle。"
+      },
+      "cfs": {
+        "title": "Creality CFS",
+        "subtitle": "Creality 换料模块。"
+      },
+      "ace": {
+        "title": "Anycubic ACE Pro",
+        "subtitle": "Anycubic ACE 供料与干燥模块。"
+      },
+      "qidi_box": {
+        "title": "QIDI Box",
+        "subtitle": "QIDI 多色模块（需手动设置配置）。"
+      },
+      "multi_tool": {
+        "title": "多个挤出机",
+        "subtitle": "IDEX 或换头系统：每个打印头使用自己的料卷。"
+      },
+      "other_mmu": {
+        "title": "其他换料系统",
+        "subtitle": "任何其他多位置供料模块。"
+      }
+    },
+    "feedCount": {
+      "slots": "槽位数量",
+      "ams": "AMS 槽位数量",
+      "gates": "供料口数量",
+      "cfs": "CFS 槽位数量",
+      "ace": "ACE 槽位数量",
+      "heads": "独立打印头数量"
+    },
+    "feedExternal": {
+      "external": "外部料卷",
+      "separate": "单独的外部料卷",
+      "bypass": "绕过 MMU 的旁路（Bypass）",
+      "externalOrBypass": "外部料卷 / 旁路"
+    },
+    "routes": {
+      "orca": "通过 OrcaSlicer",
+      "edge": "通过 FH Edge",
+      "native": "OctoPrint Bridge",
+      "manual": "不连接"
+    },
+    "feedSummary": {
+      "notDefined": "尚未确定供料系统",
+      "gates": "{{count}} 个供料口",
+      "heads": "{{count}} 个打印头",
+      "slots": "{{count}} 个槽位",
+      "bypass": "旁路",
+      "external": "外部料卷"
+    },
+    "defaults": {
+      "printerName": "打印机",
+      "directFeed": "直接供料"
+    },
+    "choose": {
+      "eyebrow": "ORCASLICER 配置",
+      "titleEmpty": "添加第一台打印机",
+      "pluginHint": "在 OrcaSlicer 内的 FilamentHub 插件中打开此页面即可自动查找配置，或点击“手动添加”。",
+      "checking": "正在检查…",
+      "selectAll": "全选",
+      "selectedCount": "已选 {{count}} 台",
+      "alreadyAdded": "已添加",
+      "selectPrinter": "选择 {{name}}",
+      "toExisting": "关联到现有打印机",
+      "manualCard": "手动添加的卡片",
+      "nozzleJoin": " 和 ",
+      "openPrinter": "打开打印机",
+      "actionsFor": "操作：{{name}}",
+      "viewProfiles": "查看配置",
+      "hiddenToast": "连接已隐藏。可用下方按钮恢复",
+      "hide": "隐藏连接",
+      "emptyTitle": "尚未选择要添加的打印机",
+      "emptyHint": "点击上方的“手动添加”，我们将引导您填写名称、型号、连接方式和供料系统。",
+      "showHidden": "显示已隐藏的连接（{{count}}）",
+      "toSave_other": "待保存：{{count}} 个连接。关联关系见上方。",
+      "selectAtLeastOne": "请至少选择一台打印机，或手动添加。"
+    },
+    "connect": {
+      "eyebrow": "设备连接",
+      "title": "检查连接",
+      "subtitle": "地址取自设置。每台打印机的访问权限单独检查。",
+      "onlineCount": "{{ready}} / {{total}} 台在线",
+      "permissionDenied": "已在 Orca 中拒绝授权",
+      "permissionRequested": "Orca 正在请求访问打印机",
+      "permissionWaiting_other": "{{count}} 个连接正在等待授权。请逐个确认请求，已填写的内容会保留。",
+      "allowInOrca": "在 Orca 中允许",
+      "status": {
+        "checking": "正在检查连接…",
+        "checkingHint": "正在等待设备响应",
+        "ready": "打印机在线",
+        "readyHint": "已收到设备数据",
+        "unchecked": "未检查连接",
+        "uncheckedHint": "连接将在下一步中设置",
+        "manualHint": "稍后可开启网络连接",
+        "address": "需要打印机地址",
+        "addressHint": "请输入 IP 或本地地址",
+        "stale": "打印机列表已过期",
+        "staleHint": "请刷新列表，OrcaSlicer 会重新找到打印机",
+        "offline": "打印机无响应",
+        "offlineHint": "请检查电源或网络地址",
+        "denied": "访问被拒绝",
+        "timeout": "等待超时",
+        "cancelled": "请求已关闭",
+        "permission": "需要 Orca 授权",
+        "permissionHint": "连接信息已保存"
+      },
+      "addressMissing": "未填写地址",
+      "feedNeedsConfirm": "需要确认供料系统",
+      "refreshList": "刷新列表",
+      "enterAddress": "填写地址",
+      "setupConnection": "设置连接",
+      "checkPermission": "检查授权",
+      "continueHint": "可以先继续使用可用的打印机。其余打印机会保存并标记为“稍后连接”。",
+      "preparingSlots": "正在准备槽位…",
+      "next": "下一步：供料与料卷"
+    },
+    "equipment": {
+      "eyebrow": "配置与耗材",
+      "title": "打印机上连接了什么",
+      "subtitle": "请检查供料，并可按需分配料卷。也可以稍后再做。",
+      "detected": "已自动识别",
+      "confirmedManually": "已手动确认",
+      "needsClarify": "需要确认",
+      "loadingSlots": "正在加载打印机槽位…",
+      "clarifyFeed": "请确认供料系统",
+      "clarifyFeedHint": "打印机未报告完整的配置信息。请确认槽位数量，或选择单料卷。",
+      "setFeed": "设置配置",
+      "consumption": "用量统计",
+      "consumptionManual": "手动：可在“我的耗材”中扣减用量。",
+      "consumptionPending": "打印机卡片准备好后，将立即显示配对设置。",
+      "noSpoolHint": "料架上没有料卷？可以从目录直接添加到槽位。",
+      "addSpool": "添加料卷",
+      "nextPrinter": "下一台打印机",
+      "next": "下一步：检查"
+    },
+    "review": {
+      "eyebrow": "最终检查",
+      "title": "保存已完成的内容和设置进度",
+      "subtitle": "请检查每台打印机。料卷和未完成的设置可以稍后添加。",
+      "manualNoNetwork": "手动模式，无网络",
+      "connectionLater": "连接：稍后设置",
+      "feedLater": "供料：待确认",
+      "spoolsAssigned": "料卷：{{assigned}} / {{total}}",
+      "spoolsLater": "料卷：可稍后添加",
+      "accountingVerified": "用量来源已验证",
+      "accountingLater": "用量统计：待设置",
+      "access": "打印机访问权限",
+      "workshopHint": "共享打印机会显示给工坊成员。个人料卷和预设保持各自的访问权限。",
+      "finish": "完成设置"
+    },
+    "help": {
+      "profiles": {
+        "title": "配置 → 实体打印机",
+        "text": "一台设备可以有多个喷嘴配置。由您确认它们关联到哪张打印机卡片。"
+      },
+      "permission": {
+        "title": "Orca 中的授权",
+        "text": "请在 OrcaSlicer 窗口中允许访问。如果拒绝或关闭请求，已填写的内容会保留，稍后可以重试。"
+      },
+      "feed": {
+        "title": "供料系统",
+        "text": "打印机报告配置后会自动显示。如果没有数据，请选择单料卷、MMU 或独立打印头。"
+      },
+      "spool": {
+        "title": "个人料卷与材料",
+        "text": "槽位分配的是带有剩余量的实体料卷。预设描述材料和设置，但它本身并不表示您已拥有该料卷。"
+      },
+      "title": "简单快捷的连接"
+    },
+    "clarify": {
+      "kicker": "来自 OrcaSlicer 的配置",
+      "titleEdit": "修改打印机关联",
+      "titleMissing": "只需补充缺少的信息",
+      "confirm": "确认打印机",
+      "addressMissing": "未填写连接地址",
+      "modelHint": "无法根据配置名称识别型号。请选择型号，或保留“其他 / 自制”，这不会影响连接。",
+      "bindLabel": "将配置关联到哪张打印机卡片？",
+      "bindNew": "创建新的打印机卡片",
+      "bindTo": "关联到“{{name}}”",
+      "firmwareLabel": "打印机上运行的是什么？",
+      "addressLabel": "打印机的局域网地址"
+    },
+    "profiles": {
+      "title": "配置：{{name}}",
+      "subtitle": "以下所有喷嘴配置都属于同一张实体打印机卡片，不会产生重复。"
+    },
+    "manual": {
+      "errorName": "请输入打印机名称。",
+      "errorAddress": "请输入打印机的 IP 地址或 URL，或选择“不连接”。",
+      "step": "第 {{step}} 步，共 {{total}} 步",
+      "titleEdit": "连接参数",
+      "titleNew": "手动添加打印机",
+      "subtitleStep1": "先填写名称和型号，其余内容将在连接时检查。",
+      "subtitleStep2": "请选择协议和合适的设备连接方式。",
+      "next": "下一步",
+      "saveWithoutConnection": "保存但不连接",
+      "anyPrinterHint": "可以设置任何打印机，即使目录中还没有它。",
+      "profileHint": "喷嘴配置和实体打印机分开保存。同一设备的其他配置可以稍后关联。",
+      "connectionLabel": "连接系统",
+      "connectionHint": "取决于固件和连接方式，而不仅仅是型号名称。",
+      "routeLabel": "如何连接？",
+      "addressLabel": "打印机地址"
+    },
+    "routeHints": {
+      "orca": "在此电脑上打开 OrcaSlicer 期间，数据通过插件传输。",
+      "edge": "本地 FH Edge 节点始终与打印机保持连接，即使切片软件已关闭。",
+      "native": "通过您 OctoPrint 中的 FilamentHub Bridge 插件，使用一次性代码连接。",
+      "manual": "在个人中心手动记录余量和槽位，无需与打印机建立网络连接。"
+    },
+    "topology": {
+      "title": "供料系统",
+      "subtitle": "请选择耗材如何送入挤出机。槽位数量可随时修改。",
+      "applyAndUpdate": "应用并更新槽位",
+      "apply": "应用",
+      "qidiHint": "QIDI 不会自动报告槽位。请手动输入位置数量，以便分配料卷。",
+      "shrinkHint": "减少位置数量后，被移除槽位中的料卷仍会保留在“我的耗材”中。"
+    },
+    "consumption": {
+      "issueFailed": "无法生成 API 密钥。请保存打印机后重试。",
+      "snippetMmuComment": "在 mmu_parameters.cfg / mmu.cfg 文件的 [mmu] 部分中：",
+      "snippetPlaceholder": "请先点击上方的“获取密钥”",
+      "sourceTitle": "用量来源",
+      "manualText": "已选择手动统计：打印后可在“我的耗材”中扣减克数，或稍后在打印机设置中连接自动来源。",
+      "sourceText": "此来源为打印机报告用量事件。所有喷嘴配置共用一份统计，不会重复扣减。",
+      "assignmentsText": "槽位中分配的实体料卷会把打印机用量关联到您料架上的具体料卷。",
+      "moonrakerKicker": "Happy Hare · 每台打印机设置一次",
+      "moonrakerTitle": "通过 Moonraker 统计",
+      "moonrakerSubtitle": "唯一的扣减来源是 Moonraker。此打印机已关闭通过插件的额外扣减。",
+      "finishLater": "可以稍后完成更改",
+      "saveAndClose": "保存并关闭",
+      "step1Title": "获取此打印机的密钥",
+      "step1Hint": "此密钥将 Moonraker 和 Happy Hare 的统计与您的 FilamentHub 账户关联。",
+      "keyReady": "密钥已就绪（重新生成）",
+      "step2Title": "在打印机上应用设置",
+      "copied": "设置已复制到剪贴板",
+      "copy": "复制设置",
+      "step2Hint": "将配置块添加到 `moonraker.conf`，并将参数添加到 Happy Hare 的 `[mmu]` 部分。",
+      "step3Title": "检查统计连接",
+      "appliedLabel": "已应用设置并重启 Moonraker",
+      "appliedHint": "✓ 已标记为就绪。打印机首次连接时，状态会自动更新。"
+    },
+    "permission": {
+      "kicker": "OrcaSlicer 请求 · {{index}} / {{total}}",
+      "title": "允许连接打印机吗？",
+      "deny": "拒绝",
+      "allow": "允许",
+      "localAddress": "本地地址",
+      "text": "FilamentHub 请求访问权限，以读取状态并设置耗材供料。",
+      "hint": "在 OrcaSlicer 中，此窗口由切片软件自己显示。确认后，向导将继续检查，已填写的内容不会丢失。",
+      "simulateTimeout": "测试等待超时"
+    },
+    "live": {
+      "keyIssued": "已为打印机生成 API 密钥",
+      "keyMissing": "服务器未返回密钥，请重试",
+      "keyFailed": "无法为打印机生成 API 密钥",
+      "manualMode": "手动模式：无需网络配对。可在“我的耗材”中手动记录余量，或稍后切换为连接。",
+      "edgeUnsupported": "FH Edge 不支持当前的适配器与供料系统组合。请通过 OrcaSlicer 连接或使用手动模式。",
+      "keyTitle": "Moonraker / Happy Hare 统计密钥",
+      "keyExists": "已为此打印机生成密钥。如果配置丢失，可以重新生成。",
+      "keyHint": "生成一次性 API 密钥，并将 [spoolman] 配置块添加到 moonraker.conf。",
+      "reissue": "重新生成密钥"
+    }
+  },
+  "printerWorkspace": {
+    "toast": {
+      "nameSaved": "打印机名称已保存",
+      "nameFailed": "无法更新打印机名称",
+      "stateRefreshed": "打印机状态已刷新",
+      "feedSaved": "供料配置已保存",
+      "deleted": "打印机已删除",
+      "deleteFailed": "无法删除打印机",
+      "connectionUpdated": "连接参数已更新",
+      "connectionFailed": "无法更新连接参数",
+      "accountingSaved": "统计设置已保存"
+    },
+    "access": {
+      "personalToast": "已设置为个人访问",
+      "workshopToast": "已选择工坊成员访问",
+      "title": "打印机访问权限",
+      "subtitle": "选择谁可以看到此设备和共享分配。",
+      "personalHint": "此打印机仅在您的个人中心中可用。",
+      "workshopHint": "为获准的成员提供一台共享打印机。",
+      "note": "个人料卷和预设仍为个人所有，其访问权限单独设置；共享打印机不会开放您的整个资料库。"
+    },
+    "tabs": {
+      "connection": "连接",
+      "feed": "供料与料卷",
+      "profiles": "配置与喷嘴",
+      "accounting": "用量统计",
+      "access": "访问权限"
+    },
+    "header": {
+      "eyebrow": "打印机设置",
+      "shared": "共享",
+      "personal": "个人",
+      "navLabel": "打印机设置分区"
+    },
+    "status": {
+      "active": "连接正常",
+      "waiting": "等待连接",
+      "readyToConnect": "可以连接"
+    },
+    "connection": {
+      "subtitle": "名称、地址和数据接收方式。",
+      "edit": "修改连接",
+      "yourPrinter": "您的打印机",
+      "nameLabel": "FilamentHub 中的名称",
+      "saveName": "保存名称",
+      "adapter": "适配器",
+      "address": "地址",
+      "localConnection": "本地连接",
+      "routeEyebrow": "连接方式",
+      "routeManual": "手动模式",
+      "routeManualHint": "无需网络轮询即可记录余量并分配料卷。",
+      "routeHint": "在 OrcaSlicer 打开或本地桥接运行期间，连接保持有效。",
+      "accessTitle": "打印机连接",
+      "accessChecked": "连接检查已通过",
+      "accessSaved": "打印机卡片已保存",
+      "equipment": "配置",
+      "reimportHint": "再次导入时，可以将其他喷嘴配置关联到同一设备。",
+      "delete": "删除打印机"
+    },
+    "feed": {
+      "subtitle": "打印机配置以及每个位置的分配。",
+      "edit": "修改配置",
+      "fromPrinter": "由打印机报告",
+      "fromProfile": "在个人中心中设置",
+      "hint": "点击单元格可选择实体料卷和打印预设。相同的分配也会显示在“我的耗材”中。"
+    },
+    "profiles": {
+      "subtitle": "多个配置可以属于同一台设备。",
+      "all": "全部配置",
+      "nozzleTitle": "已安装的喷嘴",
+      "diameter": "直径",
+      "nozzleHint": "请选择打印机当前安装的喷嘴。其他配置会保留。",
+      "orcaCount_other": "{{count}} 个 Orca 配置",
+      "belongHint": "以下所有配置都属于这张实体打印机卡片，不会创建额外的打印机。",
+      "empty": "此打印机尚未关联 OrcaSlicer 机器配置，插件同步时会自动添加。",
+      "notAttached": "尚未关联 OrcaSlicer 配置"
+    },
+    "accounting": {
+      "subtitle": "每台实体打印机只有一个扣减来源。",
+      "eyebrow": "当前来源",
+      "manual": "在个人中心中手动统计",
+      "plugin": "Orca 中的 FilamentHub 插件",
+      "verified": "来源已确认",
+      "needsKey": "需要设置密钥",
+      "settings": "来源设置",
+      "readyTitle": "已完成的项目",
+      "connection": "打印机连接",
+      "spools": "已分配料卷：{{count}}",
+      "eventsSource": "用量事件来源",
+      "readNote": "成功读取打印机状态，并不代表用量会自动传入。",
+      "sharedNote": "所有喷嘴配置都使用此设备的同一个用量来源。"
+    },
+    "delete": {
+      "title": "删除打印机？",
+      "message": "打印机“{{name}}”将从您的个人中心中删除。料卷仍保留在您的料架上。",
+      "confirm": "删除"
+    }
+  },
   "printerSetup": {
     "inventoryReady": "已验证 Happy Hare 与 FH 料卷的连接。",
     "inventoryIncomplete": "尚未确认 Happy Hare 与 FH 料卷的连接。",
@@ -5042,6 +5447,12 @@
     "spoolAddModal": {
       "catalogLabel": "目录耗材 · 必填",
       "catalogPlaceholder": "名称、品牌、材质或颜色",
+      "catalogClear": "清除",
+      "catalogAll": "全部耗材",
+      "catalogHeading": "耗材目录",
+      "selectThenWeight": "先选择，再填写剩余重量",
+      "draftsHeading": "来自 OrcaSlicer 的草稿（未关联耗材）",
+      "draftResolve": "创建耗材",
       "catalogRequired": "请从目录中选择耗材。",
       "basePreset": "使用个人预设作为基础（可选）",
       "noBasePreset": "不复制预设",
@@ -9161,7 +9572,7 @@
     "ERR_OCTOPRINT_BRIDGE_WRONG_PROVIDER": "该供料系统未配置为使用 OctoPrint Bridge",
     "ERR_OCTOPRINT_BRIDGE_NOT_CONFIGURED": "该供料系统尚未配置 OctoPrint Bridge",
     "ERR_OCTOPRINT_BRIDGE_PAIRING_INVALID": "OctoPrint Bridge 配对码无效或已过期",
-    "ERR_PRINTER_BRIDGE_WRONG_PROVIDER": "此供料系统未配置为 Bambu LAN",
+    "ERR_PRINTER_BRIDGE_WRONG_PROVIDER": "此供料系统未配置为 Bambu 局域网",
     "ERR_PRINTER_BRIDGE_NOT_CONFIGURED": "本地打印机桥接尚未配置",
     "ERR_PRINTER_BRIDGE_PAIRING_INVALID": "打印机配对码无效或已过期",
     "ERR_PRINTER_BRIDGE_UNAUTHORIZED": "本地桥接密钥无效或已被撤销",
@@ -9614,14 +10025,14 @@
       "system": "系统"
     },
     "provider": {
-      "bambu": "Bambu LAN",
+      "bambu": "Bambu 局域网",
       "happy_hare": "Happy Hare",
       "legacy": "Klipper",
       "manual": "手动",
       "octoprint": "OctoPrint"
     },
     "connectionProvider": {
-      "bambu": "Bambu LAN",
+      "bambu": "Bambu 局域网",
       "moonraker": "Moonraker",
       "octoprint": "OctoPrint"
     },
@@ -9638,7 +10049,7 @@
     "observationSource": {
       "happyHareEdge": "通过 FH Edge 的 Happy Hare",
       "happyHareMoonraker": "通过 Moonraker 的 Happy Hare",
-      "bambuLan": "Bambu LAN",
+      "bambuLan": "Bambu 局域网",
       "orca": "OrcaSlicer",
       "octoprint": "OctoPrint",
       "manual": "手动输入",
@@ -9758,11 +10169,13 @@
       "assign": "分配",
       "replaceWarning": "此供料位置当前为 {{spool}}。分配其他线轴后，当前线轴将返回货架。",
       "clear": "清空位置",
+      "clearSpool": "取下料盘",
+      "clearPreset": "移除预设",
       "cancel": "取消",
       "assigned": "位置 {{gate}} 的分配已保存"
     },
     "feedSystem": {
-      "bambu": "Bambu LAN",
+      "bambu": "Bambu 局域网",
       "direct": "直接供料",
       "happy_hare": "Happy Hare",
       "octoprint": "OctoPrint",

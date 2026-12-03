@@ -1,6 +1,7 @@
 /** Компонент оглавления для Wiki статей */
 
 import { useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import { List, ChevronRight } from 'lucide-react';
 import type { TocItem } from './wikiHeadings';
 
@@ -22,6 +23,7 @@ export function TableOfContents({
   onHeadingSelect,
   className,
 }: TableOfContentsProps) {
+  const { t } = useTranslation();
   // Плавная прокрутка к секции
   const scrollToHeading = useCallback((id: string) => {
     const element = document.getElementById(id);
@@ -48,7 +50,7 @@ export function TableOfContents({
       {/* Заголовок */}
       <div className="flex items-center gap-2 text-sm font-semibold text-gray-400 uppercase tracking-wider mb-3 px-3">
         <List className="w-4 h-4" />
-        <span>Содержание</span>
+        <span>{t('mobileToc.title')}</span>
       </div>
 
       {/* Список заголовков */}
@@ -87,7 +89,7 @@ export function TableOfContents({
       {/* Прогресс чтения */}
       <div className="mt-4 px-3">
         <div className="flex items-center justify-between text-xs text-gray-500 mb-1">
-          <span>Прогресс</span>
+          <span>{t('mobileToc.readingProgress')}</span>
           <span>{Math.round(progress)}%</span>
         </div>
         <div className="h-1 bg-white/10 rounded-full overflow-hidden">

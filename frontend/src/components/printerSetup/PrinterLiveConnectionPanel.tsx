@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import { AlertTriangle, KeyRound, Loader2 } from 'lucide-react';
 import {
   devicesAPI,
@@ -70,6 +71,7 @@ export function PrinterLiveConnectionPanel({
   onConnectionObserved,
   onKeyIssued,
 }: PrinterLiveConnectionPanelProps) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [issuedKey, setIssuedKey] = useState<string | null>(null);
   const [issuingKey, setIssuingKey] = useState(false);
@@ -119,12 +121,12 @@ export function PrinterLiveConnectionPanel({
         await queryClient.invalidateQueries({
           queryKey: ['physical-printer-detail', printer.id],
         });
-        toast.success('API-ключ для принтера выпущен');
+        toast.success(t('printerWizard.live.keyIssued'));
       } else {
-        toast.error('Сервер не вернул ключ — попробуйте ещё раз');
+        toast.error(t('printerWizard.live.keyMissing'));
       }
     } catch {
-      toast.error('Не удалось выпустить API-ключ для принтера');
+      toast.error(t('printerWizard.live.keyFailed'));
     } finally {
       setIssuingKey(false);
     }
@@ -133,7 +135,7 @@ export function PrinterLiveConnectionPanel({
   if (isManualOnly) {
     return (
       <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 text-xs text-purple-100/80">
-        Ручной режим: сетевое сопряжение не требуется. Остатки можно вести вручную в «Моих филаментах» или переключить на подключение позже.
+        {t('printerWizard.live.manualMode')}
       </div>
     );
   }
@@ -158,7 +160,7 @@ export function PrinterLiveConnectionPanel({
             <div className="flex items-start gap-2.5 text-xs text-amber-200">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
               <span>
-                Для текущей комбинации адаптера и системы подачи подключение через FH Edge не поддерживается. Используйте подключение через OrcaSlicer или ручной режим.
+                {t('printerWizard.live.edgeUnsupported')}
               </span>
             </div>
           )}
@@ -188,12 +190,12 @@ export function PrinterLiveConnectionPanel({
               <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-purple-300" />
               <div>
                 <p className="text-sm font-semibold text-white">
-                  Ключ учёта Moonraker / Happy Hare
+                  {t('printerWizard.live.keyTitle')}
                 </p>
                 <p className="mt-0.5 text-xs text-purple-100/80">
                   {printer.has_api_key
-                    ? 'Ключ уже выпущен для этого принтера. Вы можете перевыпустить его, если потеряли конфиг.'
-                    : 'Выпустите одноразовый API-ключ и добавьте блок [spoolman] в moonraker.conf.'}
+                    ? t('printerWizard.live.keyExists')
+                    : t('printerWizard.live.keyHint')}
                 </p>
               </div>
             </div>
@@ -209,8 +211,8 @@ export function PrinterLiveConnectionPanel({
                 <KeyRound className="h-3.5 w-3.5" />
               )}
               {issuedKey || printer.has_api_key
-                ? 'Перевыпустить ключ'
-                : 'Получить ключ'}
+                ? t('printerWizard.live.reissue')
+                : t('printerWizard.common.getKey')}
             </button>
           </div>
           {issuedKey && (

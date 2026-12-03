@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest';
 import {
   ORCA_ADVANCED_FIELD_DEFS,
   ORCA_ADVANCED_FIELD_KEYS,
+  ORCA_ADVANCED_ENUM_LABELS,
   ORCA_ADVANCED_FIELD_LABELS,
   isOrcaStructuredFieldEnabled,
   isOrcaStructuredFieldValueValid,
+  pickOrcaLabel,
 } from './createPrintProfileOrcaFields';
 
 describe('Orca process field registry', () => {
@@ -97,10 +99,33 @@ describe('Orca process field registry', () => {
     expect(ORCA_ADVANCED_FIELD_LABELS.enable_mixed_color_sublayer).toEqual({
       en: 'Mixed color sublayer',
       ru: 'Подслои смешивания цветов',
+      zh: '混色子层',
     });
   });
 
   it('keeps Orca preset metadata out of the structured process editor', () => {
     expect(ORCA_ADVANCED_FIELD_KEYS.has('is_custom_defined')).toBe(false);
+  });
+
+  it('has a Simplified Chinese label for every field and enum value', () => {
+    const labels = [
+      ...Object.entries(ORCA_ADVANCED_FIELD_LABELS).map(([key, label]) => [key, label] as const),
+      ...Object.entries(ORCA_ADVANCED_ENUM_LABELS).flatMap(([key, values]) =>
+        Object.entries(values).map(([value, label]) => [`${key}.${value}`, label] as const),
+      ),
+    ];
+    expect(labels.length).toBeGreaterThan(400);
+    const missing = labels.filter(([, label]) => !label.zh || !label.zh.trim()).map(([key]) => key);
+    expect(missing).toEqual([]);
+  });
+
+  it('picks the label by interface language and falls back to English', () => {
+    const label = { en: 'Wipe inward', ru: 'Очистка внутрь', zh: '向内擦拭' };
+    expect(pickOrcaLabel(label, 'en')).toBe('Wipe inward');
+    expect(pickOrcaLabel(label, 'ru-RU')).toBe('Очистка внутрь');
+    expect(pickOrcaLabel(label, 'zh')).toBe('向内擦拭');
+    expect(pickOrcaLabel(label, 'zh-CN')).toBe('向内擦拭');
+    expect(pickOrcaLabel({ ...label, zh: '' }, 'zh-TW')).toBe('Wipe inward');
+    expect(pickOrcaLabel(undefined, 'zh')).toBeUndefined();
   });
 });

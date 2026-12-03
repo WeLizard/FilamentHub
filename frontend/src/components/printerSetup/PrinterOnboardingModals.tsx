@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -24,7 +25,7 @@ import {
   draftNeedsAddress,
   FEED_KIND_META,
   KNOWN_MODELS,
-  routeTitle,
+  routeTitleKey,
   type OnboardingConnectionId,
   type OnboardingFeedKind,
   type OnboardingRouteId,
@@ -62,6 +63,7 @@ function PrototypeDialogShell({
   children,
   maxWidthClass = 'max-w-[570px]',
 }: BaseShellProps) {
+  const { t } = useTranslation();
   return (
     <ModalOverlay onClose={onClose}>
       <div
@@ -82,7 +84,7 @@ function PrototypeDialogShell({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Закрыть"
+            aria-label={t('common.close')}
             className="rounded-lg p-1.5 text-slate-400 transition hover:bg-white/10 hover:text-white"
           >
             <X className="h-5 w-5" />
@@ -103,38 +105,39 @@ function PrototypeDialogShell({
 
 /** 1. "Как работает подключение" modal (`help` in prototype) */
 export function ConnectionHelpModal({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation();
   const items = [
     {
       icon: Printer,
-      title: 'Профили → физический принтер',
-      desc: 'У одного устройства может быть несколько профилей сопел. Вы подтверждаете, к какой карточке их привязать.',
+      title: t('printerWizard.help.profiles.title'),
+      desc: t('printerWizard.help.profiles.text'),
     },
     {
       icon: ShieldCheck,
-      title: 'Разрешение в Orca',
-      desc: 'Подтвердите доступ в окне OrcaSlicer. При отказе или закрытии запроса введённое сохраняется; можно повторить позже.',
+      title: t('printerWizard.help.permission.title'),
+      desc: t('printerWizard.help.permission.text'),
     },
     {
       icon: Layers,
-      title: 'Система подачи',
-      desc: 'Когда принтер передаёт комплектацию, она появится автоматически. Если данных нет, укажите одну катушку, MMU или независимые головы.',
+      title: t('printerWizard.help.feed.title'),
+      desc: t('printerWizard.help.feed.text'),
     },
     {
       icon: Box,
-      title: 'Личная катушка и материал',
-      desc: 'В слот назначается физическая катушка с остатком. Пресет описывает материал и настройки; сам по себе он не означает, что катушка уже есть.',
+      title: t('printerWizard.help.spool.title'),
+      desc: t('printerWizard.help.spool.text'),
     },
   ];
 
   return (
     <PrototypeDialogShell
       kicker="FILAMENTHUB"
-      title="Подключение без лишних шагов"
+      title={t('printerWizard.help.title')}
       onClose={onClose}
       footer={
         <div className="w-full">
           <button type="button" onClick={onClose} className={BTN_PRIMARY}>
-            Понятно
+            {t('printerWizard.common.gotIt')}
           </button>
         </div>
       }
@@ -173,6 +176,7 @@ export function ClarifyCandidateModal({
   onSave: (updated: WizardPrinterDraft) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   const [name, setName] = useState(draft.name);
   const [modelName, setModelName] = useState(draft.modelName || '');
   const [connection, setConnection] = useState<OnboardingConnectionId>(draft.connection);
@@ -227,13 +231,13 @@ export function ClarifyCandidateModal({
 
   return (
     <PrototypeDialogShell
-      kicker="Профиль из OrcaSlicer"
-      title={draft.modelRecognized ? 'Изменить привязку принтера' : 'Уточним только недостающее'}
+      kicker={t('printerWizard.clarify.kicker')}
+      title={draft.modelRecognized ? t('printerWizard.clarify.titleEdit') : t('printerWizard.clarify.titleMissing')}
       onClose={onClose}
       footer={
         <>
           <button type="button" onClick={onClose} className={BTN_SECONDARY}>
-            Отмена
+            {t('common.cancel')}
           </button>
           <button
             type="button"
@@ -242,7 +246,7 @@ export function ClarifyCandidateModal({
             className={BTN_PRIMARY}
           >
             <Check className="h-4 w-4" />
-            Подтвердить принтер
+            {t('printerWizard.clarify.confirm')}
           </button>
         </>
       }
@@ -256,8 +260,8 @@ export function ClarifyCandidateModal({
           <p className="truncate text-xs text-slate-400">
             {draft.endpoint ||
               (draftNeedsAddress(draft)
-                ? 'Адрес подключения не указан'
-                : 'Адрес известен OrcaSlicer')}
+                ? t('printerWizard.clarify.addressMissing')
+                : t('printerWizard.common.addressKnown'))}
           </p>
         </div>
       </div>
@@ -266,7 +270,7 @@ export function ClarifyCandidateModal({
         <div className="flex items-start gap-2.5 rounded-xl border border-purple-400/25 bg-purple-500/10 px-3.5 py-2.5 text-xs text-purple-100">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-purple-300" />
           <span>
-            Модель не определилась по названию профиля. Выберите её или оставьте «Другая / самосборный» — это не помешает подключению.
+            {t('printerWizard.clarify.modelHint')}
           </span>
         </div>
       )}
@@ -274,17 +278,17 @@ export function ClarifyCandidateModal({
       {existingPrinters.length > 0 && (
         <div className="space-y-1.5">
           <label className="block text-xs font-medium text-slate-300">
-            К какой карточке привязать профиль?
+            {t('printerWizard.clarify.bindLabel')}
           </label>
           <select
             value={bindTargetId}
             onChange={(e) => setBindTargetId(e.target.value)}
             className={SELECT_CLS}
           >
-            <option value="new">Создать новую карточку принтера</option>
+            <option value="new">{t('printerWizard.clarify.bindNew')}</option>
             {existingPrinters.map((p) => (
               <option key={p.id} value={String(p.id)}>
-                Привязать к «{p.name}»
+                {t('printerWizard.clarify.bindTo', { name: p.name })}
               </option>
             ))}
           </select>
@@ -295,27 +299,27 @@ export function ClarifyCandidateModal({
         <>
           <div className="space-y-1.5">
             <label className="block text-xs font-medium text-slate-300">
-              Название принтера <span className="text-purple-300">*</span>
+              {t('printerSetup.name')} <span className="text-purple-300">*</span>
             </label>
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
               className={INPUT_CLS}
-              placeholder="Например, Voron 2.4 350"
+              placeholder={t('printerWizard.common.namePlaceholder')}
             />
           </div>
 
           <div className="space-y-1.5">
             <label className="block text-xs font-medium text-slate-300">
-              Модель
+              {t('printerWizard.common.model')}
             </label>
             <select
               value={modelName}
               onChange={(e) => handleModelChange(e.target.value)}
               className={SELECT_CLS}
             >
-              <option value="">Другая / самосборный</option>
+              <option value="">{t('printerWizard.common.otherModel')}</option>
               {KNOWN_MODELS.map((m) => (
                 <option key={m.name} value={m.name}>
                   {m.name}
@@ -326,7 +330,7 @@ export function ClarifyCandidateModal({
 
           <div className="space-y-1.5">
             <label className="block text-xs font-medium text-slate-300">
-              Что установлено на принтере?
+              {t('printerWizard.clarify.firmwareLabel')}
             </label>
             <select
               value={connection}
@@ -345,7 +349,7 @@ export function ClarifyCandidateModal({
           {draftNeedsAddress({ ...draft, endpoint: '' }) && (
             <div className="space-y-1.5">
               <label className="block text-xs font-medium text-slate-300">
-                Адрес принтера в локальной сети
+                {t('printerWizard.clarify.addressLabel')}
               </label>
               <input
                 type="text"
@@ -374,15 +378,16 @@ export function CandidateProfilesModal({
   nozzles: string[];
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   return (
     <PrototypeDialogShell
       kicker="ORCASLICER"
-      title={`Профили: ${printerName}`}
-      subtitle="Все профили сопел ниже принадлежат одной физической карточке принтера и не создают дублей."
+      title={t('printerWizard.profiles.title', { name: printerName })}
+      subtitle={t('printerWizard.profiles.subtitle')}
       onClose={onClose}
       footer={
         <button type="button" onClick={onClose} className={BTN_PRIMARY}>
-          Закрыть
+          {t('common.close')}
         </button>
       }
     >
@@ -396,12 +401,12 @@ export function CandidateProfilesModal({
               <FileText className="h-4 w-4 shrink-0 text-purple-300" />
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold text-white">{prof}</p>
-                <p className="text-xs text-slate-400">Источник: OrcaSlicer</p>
+                <p className="text-xs text-slate-400">{t('printerWizard.common.sourceOrca')}</p>
               </div>
             </div>
             {nozzles[idx] && (
               <span className="rounded-full border border-purple-400/30 bg-purple-500/15 px-2.5 py-0.5 text-xs font-medium text-purple-200">
-                {nozzles[idx]} мм
+                {t('printerWizard.common.nozzleMm', { value: nozzles[idx] })}
               </span>
             )}
           </div>
@@ -425,6 +430,7 @@ export function ManualPrinterModal({
   onSubmit: (draft: WizardPrinterDraft) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   const [step, setStep] = useState<1 | 2>(initialStep);
   const [name, setName] = useState(initialDraft?.name ?? '');
   const [modelName, setModelName] = useState(initialDraft?.modelName ?? '');
@@ -464,12 +470,12 @@ export function ManualPrinterModal({
 
   const handleFinish = () => {
     if (!name.trim()) {
-      setError('Укажите название принтера.');
+      setError('printerWizard.manual.errorName');
       setStep(1);
       return;
     }
     if (route !== 'manual' && route !== 'native' && !endpoint.trim()) {
-      setError('Укажите IP-адрес или URL принтера, либо выберите «Без подключения».');
+      setError('printerWizard.manual.errorAddress');
       return;
     }
     setError(null);
@@ -557,27 +563,27 @@ export function ManualPrinterModal({
   };
 
   const routeDescriptions: Record<OnboardingRouteId, string> = {
-    orca: 'Данные поступают через плагин, пока открыта OrcaSlicer на этом компьютере.',
-    edge: 'Локальный узел FH Edge держит связь с принтером постоянно, даже когда слайсер закрыт.',
-    native: 'Подключение через плагин FilamentHub Bridge внутри вашего OctoPrint по одноразовому коду.',
-    manual: 'Учёт остатков и слотов вручную в профиле, без сетевого подключения к принтеру.',
+    orca: t('printerWizard.routeHints.orca'),
+    edge: t('printerWizard.routeHints.edge'),
+    native: t('printerWizard.routeHints.native'),
+    manual: t('printerWizard.routeHints.manual'),
   };
 
   return (
     <PrototypeDialogShell
-      kicker={`Шаг ${step} из 2`}
-      title={titleOverride ?? (initialDraft ? 'Параметры подключения' : 'Добавить принтер вручную')}
+      kicker={t('printerWizard.manual.step', { step, total: 2 })}
+      title={titleOverride ?? (initialDraft ? t('printerWizard.manual.titleEdit') : t('printerWizard.manual.titleNew'))}
       subtitle={
         step === 1
-          ? 'Начнём с имени и модели. Остальное проверим при подключении.'
-          : 'Выберите протокол и удобный способ связи с устройством.'
+          ? t('printerWizard.manual.subtitleStep1')
+          : t('printerWizard.manual.subtitleStep2')
       }
       onClose={onClose}
       footer={
         step === 1 ? (
           <>
             <button type="button" onClick={onClose} className={BTN_SECONDARY}>
-              Отмена
+              {t('common.cancel')}
             </button>
             <button
               type="button"
@@ -588,7 +594,7 @@ export function ManualPrinterModal({
               }}
               className={BTN_PRIMARY}
             >
-              Дальше <ArrowRight className="h-4 w-4" />
+              {t('printerWizard.manual.next')} <ArrowRight className="h-4 w-4" />
             </button>
           </>
         ) : (
@@ -599,21 +605,21 @@ export function ManualPrinterModal({
                 onClick={() => setStep(1)}
                 className={`${BTN_SECONDARY} mr-auto`}
               >
-                <ArrowLeft className="h-4 w-4" /> Назад
+                <ArrowLeft className="h-4 w-4" /> {t('printerSetup.back')}
               </button>
             )}
             <button type="button" onClick={onClose} className={BTN_SECONDARY}>
-              Отмена
+              {t('common.cancel')}
             </button>
             <button type="button" onClick={handleFinish} className={BTN_PRIMARY}>
               {/* Only a profile OrcaSlicer knows is checked after this button. */}
               {route === 'manual'
-                ? 'Сохранить без связи'
+                ? t('printerWizard.manual.saveWithoutConnection')
                 : route === 'orca' && initialDraft?.connectionRef
-                  ? 'Проверить подключение'
+                  ? t('printerSetup.checkKnown')
                   : initialDraft
-                    ? 'Сохранить'
-                    : 'Добавить принтер'}
+                    ? t('common.save')
+                    : t('printerSetup.save')}
               <ArrowRight className="h-4 w-4" />
             </button>
           </>
@@ -624,13 +630,13 @@ export function ManualPrinterModal({
         <>
           <div className="space-y-1.5">
             <label className="block text-xs font-medium text-slate-300">
-              Название принтера <span className="text-purple-300">*</span>
+              {t('printerSetup.name')} <span className="text-purple-300">*</span>
             </label>
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Например, Voron 2.4 350"
+              placeholder={t('printerWizard.common.namePlaceholder')}
               autoFocus
               className={INPUT_CLS}
             />
@@ -638,14 +644,14 @@ export function ManualPrinterModal({
 
           <div className="space-y-1.5">
             <label className="block text-xs font-medium text-slate-300">
-              Модель
+              {t('printerWizard.common.model')}
             </label>
             <select
               value={modelName}
               onChange={(e) => handleModelChange(e.target.value)}
               className={SELECT_CLS}
             >
-              <option value="">Другая / самосборный</option>
+              <option value="">{t('printerWizard.common.otherModel')}</option>
               {KNOWN_MODELS.map((m) => (
                 <option key={m.name} value={m.name}>
                   {m.name}
@@ -653,14 +659,14 @@ export function ManualPrinterModal({
               ))}
             </select>
             <p className="text-xs text-slate-400">
-              Можно настроить любой принтер, даже если его ещё нет в каталоге.
+              {t('printerWizard.manual.anyPrinterHint')}
             </p>
           </div>
 
           <div className="flex items-start gap-2.5 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-3 text-xs text-slate-300">
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-purple-300" />
             <span>
-              Профиль сопла и физический принтер сохраняются отдельно. Другой профиль того же устройства можно привязать позже.
+              {t('printerWizard.manual.profileHint')}
             </span>
           </div>
         </>
@@ -668,7 +674,7 @@ export function ManualPrinterModal({
         <>
           <div className="space-y-1.5">
             <label className="block text-xs font-medium text-slate-300">
-              Система подключения
+              {t('printerWizard.manual.connectionLabel')}
             </label>
             <select
               value={connection}
@@ -684,12 +690,12 @@ export function ManualPrinterModal({
               ))}
             </select>
             <p className="text-xs text-slate-400">
-              Зависит от прошивки и способа связи, а не только от названия модели.
+              {t('printerWizard.manual.connectionHint')}
             </p>
           </div>
 
           <div className="space-y-2">
-            <p className="text-xs font-medium text-slate-300">Как подключить?</p>
+            <p className="text-xs font-medium text-slate-300">{t('printerWizard.manual.routeLabel')}</p>
             <div className="space-y-2">
               {connMeta.routes.map((r) => {
                 const selected = route === r;
@@ -717,7 +723,7 @@ export function ManualPrinterModal({
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-semibold text-white">
-                        {routeTitle(r)}
+                        {t(routeTitleKey(r))}
                       </span>
                       <span className="mt-0.5 block text-xs leading-relaxed text-slate-300">
                         {routeDescriptions[r]}
@@ -732,7 +738,7 @@ export function ManualPrinterModal({
           {route !== 'manual' && route !== 'native' && (
             <div className="space-y-1.5">
               <label className="block text-xs font-medium text-slate-300">
-                Адрес принтера <span className="text-purple-300">*</span>
+                {t('printerWizard.manual.addressLabel')} <span className="text-purple-300">*</span>
               </label>
               <input
                 type="text"
@@ -747,7 +753,7 @@ export function ManualPrinterModal({
       )}
       {error && (
         <p role="alert" className="rounded-xl bg-rose-500/15 px-3.5 py-2.5 text-xs text-rose-200">
-          {error}
+          {t(error)}
         </p>
       )}
     </PrototypeDialogShell>
@@ -768,6 +774,7 @@ export function FeedTopologyModal({
   }) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   const connMeta = connectionMetaFor(draft.connection);
   const allowedFeeds: OnboardingFeedKind[] = Array.from(
     new Set(['single', ...connMeta.feeds, 'qidi_box', 'multi_tool', 'other_mmu'] as OnboardingFeedKind[]),
@@ -802,13 +809,13 @@ export function FeedTopologyModal({
   return (
     <PrototypeDialogShell
       kicker={draft.name}
-      title="Система подачи"
-      subtitle="Выберите, как пластик подаётся в экструдер. Количество слотов можно изменить в любой момент."
+      title={t('printerWizard.topology.title')}
+      subtitle={t('printerWizard.topology.subtitle')}
       onClose={onClose}
       footer={
         <>
           <button type="button" onClick={onClose} className={BTN_SECONDARY}>
-            Отмена
+            {t('common.cancel')}
           </button>
           <button
             type="button"
@@ -822,7 +829,7 @@ export function FeedTopologyModal({
             }}
             className={BTN_PRIMARY}
           >
-            {wouldShrinkAssigned ? 'Применить и обновить слоты' : 'Применить'}
+            {wouldShrinkAssigned ? t('printerWizard.topology.applyAndUpdate') : t('printerWizard.topology.apply')}
           </button>
         </>
       }
@@ -843,11 +850,11 @@ export function FeedTopologyModal({
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-bold text-white">{item.title}</span>
+                <span className="text-sm font-bold text-white">{t(item.titleKey)}</span>
                 {active && <Check className="h-4 w-4 text-purple-300" />}
               </div>
               <span className="text-xs leading-snug text-slate-300">
-                {item.subtitle}
+                {t(item.subtitleKey)}
               </span>
             </button>
           );
@@ -857,7 +864,7 @@ export function FeedTopologyModal({
       {meta.supportsCount && (
         <div className="space-y-1.5">
           <label className="block text-xs font-medium text-slate-300">
-            {meta.countLabel}
+            {t(meta.countLabelKey)}
           </label>
           <input
             type="number"
@@ -878,7 +885,7 @@ export function FeedTopologyModal({
             onChange={(e) => setHasExternal(e.target.checked)}
             className="h-4 w-4 rounded border-white/30 bg-white/10 accent-purple-500"
           />
-          <span>{meta.externalLabel}</span>
+          <span>{t(meta.externalLabelKey)}</span>
         </label>
       )}
 
@@ -886,7 +893,7 @@ export function FeedTopologyModal({
         <div className="flex items-start gap-2.5 rounded-xl border border-amber-400/25 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-100">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
           <span>
-            QIDI не передаёт состав слотов автоматически — укажите количество позиций вручную, чтобы назначать катушки.
+            {t('printerWizard.topology.qidiHint')}
           </span>
         </div>
       )}
@@ -895,7 +902,7 @@ export function FeedTopologyModal({
         <div className="flex items-start gap-2.5 rounded-xl border border-amber-400/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-100">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
           <span>
-            При уменьшении числа позиций катушки из удалённых слотов останутся на вашей полке в «Моих филаментах».
+            {t('printerWizard.topology.shrinkHint')}
           </span>
         </div>
       )}
@@ -915,6 +922,7 @@ export function ConsumptionSetupModal({
   onConfirmAccounting: (apiKey?: string | null) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   const isMoonraker =
     draft.connection === 'moonraker' && draft.route !== 'manual';
   const [apiKey, setApiKey] = useState<string | null>(draft.issuedApiKey ?? null);
@@ -931,7 +939,7 @@ export function ConsumptionSetupModal({
           return;
         }
       }
-      toast.error('Не удалось выпустить API-ключ. Сохраните принтер и попробуйте ещё раз.');
+      toast.error(t('printerWizard.consumption.issueFailed'));
     } finally {
       setIssuing(false);
     }
@@ -943,14 +951,14 @@ export function ConsumptionSetupModal({
       : 'https://filamenthub.ru/api/v1/spool_compat';
 
   const moonrakerSnippet = apiKey
-    ? `[spoolman]\nserver: ${baseUrl}/${apiKey}\nsync_rate: 5\n\n# В секции [mmu] файла mmu_parameters.cfg / mmu.cfg:\nspoolman_support: pull\nt_macro_color: gatemap`
-    : '# Сначала нажмите «Получить ключ» выше';
+    ? `[spoolman]\nserver: ${baseUrl}/${apiKey}\nsync_rate: 5\n\n# ${t('printerWizard.consumption.snippetMmuComment')}\nspoolman_support: pull\nt_macro_color: gatemap`
+    : `# ${t('printerWizard.consumption.snippetPlaceholder')}`;
 
   if (!isMoonraker) {
     return (
       <PrototypeDialogShell
         kicker={draft.name}
-        title="Источник расхода"
+        title={t('printerWizard.consumption.sourceTitle')}
         onClose={onClose}
         footer={
           <button
@@ -961,22 +969,22 @@ export function ConsumptionSetupModal({
             }}
             className={BTN_PRIMARY}
           >
-            Понятно
+            {t('printerWizard.common.gotIt')}
           </button>
         }
       >
         <div className="space-y-3 text-sm leading-relaxed text-slate-300">
           {draft.route === 'manual' ? (
             <p>
-              Выбран ручной учёт: вы сможете списывать граммы в «Моих филаментах» после печати или подключить автоматический источник позже в настройках принтера.
+              {t('printerWizard.consumption.manualText')}
             </p>
           ) : (
             <>
               <div className="rounded-xl border border-emerald-400/25 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-100">
-                Этот источник передаёт события расхода для принтера. Все профили сопел используют один общий учёт без двойного списания.
+                {t('printerWizard.consumption.sourceText')}
               </div>
               <p>
-                Назначения физических катушек в слотах связывают расход принтера с конкретной катушкой на вашей полке.
+                {t('printerWizard.consumption.assignmentsText')}
               </p>
             </>
           )}
@@ -987,17 +995,17 @@ export function ConsumptionSetupModal({
 
   return (
     <PrototypeDialogShell
-      kicker="Happy Hare · один раз для принтера"
-      title="Учёт через Moonraker"
-      subtitle="Один источник списания — Moonraker. Дополнительное списание через плагин для этого принтера выключено."
+      kicker={t('printerWizard.consumption.moonrakerKicker')}
+      title={t('printerWizard.consumption.moonrakerTitle')}
+      subtitle={t('printerWizard.consumption.moonrakerSubtitle')}
       onClose={onClose}
       footer={
         <>
           <span className="mr-auto text-xs text-slate-400">
-            Изменения можно завершить позже
+            {t('printerWizard.consumption.finishLater')}
           </span>
           <button type="button" onClick={onClose} className={BTN_SECONDARY}>
-            Отмена
+            {t('common.cancel')}
           </button>
           <button
             type="button"
@@ -1007,7 +1015,7 @@ export function ConsumptionSetupModal({
             }}
             className={BTN_PRIMARY}
           >
-            Сохранить и закрыть
+            {t('printerWizard.consumption.saveAndClose')}
           </button>
         </>
       }
@@ -1020,11 +1028,11 @@ export function ConsumptionSetupModal({
               1
             </span>
             <p className="text-sm font-bold text-white">
-              Получите ключ для этого принтера
+              {t('printerWizard.consumption.step1Title')}
             </p>
           </div>
           <p className="text-xs text-slate-300">
-            Ключ связывает учёт Moonraker и Happy Hare с вашим профилем FilamentHub.
+            {t('printerWizard.consumption.step1Hint')}
           </p>
           <button
             type="button"
@@ -1037,7 +1045,7 @@ export function ConsumptionSetupModal({
             ) : (
               <KeyRound className="h-4 w-4" />
             )}
-            {apiKey ? 'Ключ готов (выпустить заново)' : 'Получить ключ'}
+            {apiKey ? t('printerWizard.consumption.keyReady') : t('printerWizard.common.getKey')}
           </button>
         </div>
 
@@ -1049,7 +1057,7 @@ export function ConsumptionSetupModal({
                 2
               </span>
               <p className="text-sm font-bold text-white">
-                Внесите настройки на принтере
+                {t('printerWizard.consumption.step2Title')}
               </p>
             </div>
             {apiKey && (
@@ -1057,16 +1065,16 @@ export function ConsumptionSetupModal({
                 type="button"
                 onClick={() => {
                   void navigator.clipboard?.writeText(moonrakerSnippet);
-                  toast.success('Настройки скопированы в буфер обмена');
+                  toast.success(t('printerWizard.consumption.copied'));
                 }}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-purple-200 hover:bg-white/10"
               >
-                <Copy className="h-3.5 w-3.5" /> Скопировать настройки
+                <Copy className="h-3.5 w-3.5" /> {t('printerWizard.consumption.copy')}
               </button>
             )}
           </div>
           <p className="text-xs text-slate-300">
-            Добавьте блок в `moonraker.conf` и параметры в секцию `[mmu]` Happy Hare.
+            {t('printerWizard.consumption.step2Hint')}
           </p>
           <pre className="overflow-x-auto rounded-xl border border-white/10 bg-[#10131b] p-3 text-xs leading-relaxed text-purple-100">
             {moonrakerSnippet}
@@ -1079,7 +1087,7 @@ export function ConsumptionSetupModal({
             <span className="flex h-6 w-6 items-center justify-center rounded-full bg-purple-600 text-xs font-bold text-white">
               3
             </span>
-            <p className="text-sm font-bold text-white">Проверьте связь учёта</p>
+            <p className="text-sm font-bold text-white">{t('printerWizard.consumption.step3Title')}</p>
           </div>
           <label className="flex cursor-pointer items-center gap-2.5 text-xs text-slate-200">
             <input
@@ -1088,11 +1096,11 @@ export function ConsumptionSetupModal({
               onChange={(e) => setAppliedCheck(e.target.checked)}
               className="h-4 w-4 rounded border-white/30 bg-white/10 accent-purple-500"
             />
-            <span>Настройки внесены, Moonraker перезапущен</span>
+            <span>{t('printerWizard.consumption.appliedLabel')}</span>
           </label>
           {appliedCheck && (
             <p className="text-xs text-emerald-300">
-              ✓ Отмечено готовым — при первом обращении принтера статус обновится автоматически.
+              {t('printerWizard.consumption.appliedHint')}
             </p>
           )}
         </div>
@@ -1115,10 +1123,11 @@ export function OrcaPermissionSimulationModal({
   total: number;
   onDecision: (outcome: 'granted' | 'denied' | 'timeout' | 'cancelled') => void;
 }) {
+  const { t } = useTranslation();
   return (
     <PrototypeDialogShell
-      kicker={`Запрос OrcaSlicer · ${index + 1} из ${total}`}
-      title="Разрешить подключение к принтеру?"
+      kicker={t('printerWizard.permission.kicker', { index: index + 1, total })}
+      title={t('printerWizard.permission.title')}
       onClose={() => onDecision('cancelled')}
       footer={
         <>
@@ -1127,7 +1136,7 @@ export function OrcaPermissionSimulationModal({
             onClick={() => onDecision('denied')}
             className={BTN_SECONDARY}
           >
-            Отклонить
+            {t('printerWizard.permission.deny')}
           </button>
           <button
             type="button"
@@ -1135,7 +1144,7 @@ export function OrcaPermissionSimulationModal({
             className={BTN_PRIMARY}
           >
             <ShieldCheck className="h-4 w-4" />
-            Разрешить
+            {t('printerWizard.permission.allow')}
           </button>
         </>
       }
@@ -1143,15 +1152,15 @@ export function OrcaPermissionSimulationModal({
       <div className="flex flex-col items-center gap-1.5 rounded-xl border border-purple-400/25 bg-purple-500/10 py-5 text-center">
         <ShieldCheck className="h-9 w-9 text-purple-300" />
         <p className="text-base font-bold text-white">{printerName}</p>
-        <p className="text-xs text-purple-200/80">{endpoint || 'Локальный адрес'}</p>
+        <p className="text-xs text-purple-200/80">{endpoint || t('printerWizard.permission.localAddress')}</p>
       </div>
       <p className="text-sm text-slate-300">
-        FilamentHub запрашивает доступ для чтения состояния и настройки подачи пластика.
+        {t('printerWizard.permission.text')}
       </p>
       <div className="flex items-start gap-2.5 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5 text-xs text-slate-300">
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-purple-300" />
         <span>
-          Внутри OrcaSlicer это окно показывает сам слайсер. После подтверждения мастер продолжит проверку без потери введённых данных.
+          {t('printerWizard.permission.hint')}
         </span>
       </div>
       <button
@@ -1159,7 +1168,7 @@ export function OrcaPermissionSimulationModal({
         onClick={() => onDecision('timeout')}
         className="text-xs text-purple-300 underline underline-offset-2 hover:text-white"
       >
-        Проверить истечение ожидания
+        {t('printerWizard.permission.simulateTimeout')}
       </button>
     </PrototypeDialogShell>
   );

@@ -113,6 +113,7 @@ import {
 import { notifyProfileChanged } from '../utils/pluginBridge';
 import { ACHIEVEMENT_CONFIG } from './Badge';
 import type { AxiosError } from 'axios';
+import { apiErrorDetail } from '../utils/apiErrorDetail';
 
 // Список стандартных типов материалов (FDM/FFF)
 const MATERIAL_TYPES = [
@@ -1502,8 +1503,8 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
         try {
           const selectedFilament = fullFilament || await filamentsAPI.get(filament.id);
           onMaterialCreated?.(selectedFilament);
-        } catch (err: any) {
-          setError(translateApiError(t, err?.response?.data?.detail, t('presetModal.filamentsLoadError')));
+        } catch (err) {
+          setError(translateApiError(t, apiErrorDetail(err), t('presetModal.filamentsLoadError')));
         }
       })();
       return;
@@ -1720,9 +1721,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
           translateApiError(
             t,
             err?.response?.data?.detail,
-            t('apiErrors.ERR_FILAMENT_ALREADY_EXISTS', {
-              defaultValue: 'Такой материал уже существует. Выберите существующий.',
-            }),
+            t('apiErrors.ERR_FILAMENT_ALREADY_EXISTS'),
           ),
         );
       } else {
@@ -1889,7 +1888,6 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
   const buildOrcaslicerSettings = (filamentColorHex?: string | null): Record<string, any> | null => {
     const sourceSettings = cloneOrcaSettings(preset?.orcaslicer_settings);
     const settings: Record<string, any> = { ...sourceSettings };
-    let hasSettings = Object.keys(settings).length > 0;
 
     // Вспомогательная функция для добавления параметра
     const addParam = (key: string, value: string | number | string[] | null | undefined) => {
@@ -1912,7 +1910,6 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
           return;
         }
         settings[key] = [normalized];
-        hasSettings = true;
       } else if (
         String(firstOrcaSetting(sourceSettings, key)).trim().toLowerCase() === 'nil'
       ) {
@@ -2163,7 +2160,6 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
     delete settings.compatible_printers_condition;
     if (compatiblePrints.trim() !== '') {
       settings.compatible_prints = compatiblePrints.split(',').map(s => s.trim()).filter(s => s);
-      hasSettings = true;
     } else {
       delete settings.compatible_prints;
     }
@@ -2181,7 +2177,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
     // === ВКЛАДКА "ЗАМЕТКИ" ===
     addLinesParam('filament_notes', filamentNotes);
 
-    hasSettings = Object.keys(settings).length > 0;
+    const hasSettings = Object.keys(settings).length > 0;
     return hasSettings ? settings : null;
   };
 
@@ -2223,7 +2219,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
               website: newBrandWebsite.trim() || undefined,
             });
             brandIdFromSelection = newBrand.id;
-          } catch (err) {
+          } catch {
             // Ошибка уже обработана в createBrandMutation.onError
             return;
           }
@@ -2234,7 +2230,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
               name: brandSearch.trim(),
             });
             brandIdFromSelection = newBrand.id;
-          } catch (err) {
+          } catch {
             // Ошибка уже обработана в createBrandMutation.onError
             return;
           }
@@ -2385,10 +2381,10 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
               printer_ids: selectedPrinterIds.length > 0 ? selectedPrinterIds : undefined,
             });
           }
-        } catch (err) {
+        } catch {
           // Ошибка уже обработана в createMutation.onError / updateMutation.onError
         }
-      } catch (err) {
+      } catch {
         // Ошибка уже обработана в createFilamentMutation.onError
       }
       return;
@@ -2610,7 +2606,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
           {duplicateFilamentSuggestion && !duplicateFilamentSuggestion.inactive && (
             <div className="mb-4 p-3 bg-yellow-500/20 border border-yellow-500/30 rounded-lg text-yellow-200 text-sm">
               <p className="font-medium">
-                {t('presetModal.duplicateFilamentFound', { defaultValue: 'Такой материал уже существует' })}
+                {t('presetModal.duplicateFilamentFound')}
               </p>
               <p className="mt-1 text-yellow-100">
                 {(duplicateFilamentSuggestion.brandName ? `${duplicateFilamentSuggestion.brandName} ` : '')}
@@ -2622,7 +2618,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                 onClick={() => useExistingFilamentFromSuggestion(duplicateFilamentSuggestion)}
                 className="mt-3 px-3 py-2 bg-yellow-500/30 hover:bg-yellow-500/40 border border-yellow-400/40 rounded-lg text-yellow-100 transition-all"
               >
-                {t('presetModal.useExistingFilament', { defaultValue: 'Выбрать существующий материал' })}
+                {t('presetModal.useExistingFilament')}
               </button>
             </div>
           )}
@@ -3238,7 +3234,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                                 onClick={() => selectExistingFilament(f)}
                                 className="shrink-0 px-2 py-1 rounded-md border border-yellow-300/40 bg-yellow-300/10 hover:bg-yellow-300/20 text-yellow-200 text-xs font-medium transition-all"
                               >
-                                {t('presetModal.useExistingFilament', { defaultValue: 'Выбрать существующий материал' })}
+                                {t('presetModal.useExistingFilament')}
                               </button>
                             </li>
                           ))}
