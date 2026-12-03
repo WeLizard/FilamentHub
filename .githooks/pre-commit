@@ -156,8 +156,22 @@ run_plugin() {
 }
 
 run_backend
+# The contract between the page and the plugin is read by tests on both sides.
+run_contract() {
+    echo "$staged" | grep -q '^contracts/' || return 0
+    echo "pre-commit: договор страницы и плагина — тесты обеих сторон"
+    if command -v python >/dev/null 2>&1; then
+        ( cd "$repo_root/orca-plugin" && python -m pytest tests/test_bridge_contract.py -q -p no:cacheprovider )             || failed="$failed contract-plugin"
+    fi
+    if command -v npx >/dev/null 2>&1 || [ -e "/c/Program Files/nodejs/npx.cmd" ]; then
+        command -v npx >/dev/null 2>&1 || PATH="$PATH:/c/Program Files/nodejs"
+        ( cd "$repo_root/frontend" && npx vitest run --reporter=dot src/utils/pluginBridgeContract.test.ts )             || failed="$failed contract-site"
+    fi
+}
+
 run_frontend
 run_plugin
+run_contract
 
 if [ -n "$failed" ]; then
     echo ""

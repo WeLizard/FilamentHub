@@ -93,7 +93,7 @@ function ModalPrinterSetupWizard({
   printerProfiles = [], variant = 'modal',
 }: PrinterSetupWizardProps) {
   const isPageVariant = variant === 'page';
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [pending, setPending] = useState<PendingPrinterSetup | null>(() => (
@@ -1043,7 +1043,7 @@ function ModalPrinterSetupWizard({
                           <span className="text-white/25" aria-hidden="true">|</span>
                           <span className="text-purple-100/80">
                             {t('printerSetup.pageFlow.orcaSummary', {
-                              profiles: newCandidates.reduce((sum, c) => sum + (c.profileCount ?? 1), 0),
+                              profiles: newCandidates.length,
                               connections: newCandidates.length,
                             })}
                           </span>
@@ -1190,8 +1190,9 @@ function ModalPrinterSetupWizard({
                                   </div>
                                   <div className="flex items-center gap-1.5 min-w-0">
                                     <Globe className="h-3.5 w-3.5 shrink-0 text-purple-300/70" />
-                                    <span className="truncate text-purple-200/75" title={candidate.host || undefined}>
-                                      {candidate.host || t('printerSetup.pageFlow.addressRequired')}
+                                    {/* The plugin keeps the address on the computer; nothing to ask for. */}
+                                    <span className="truncate text-purple-200/75">
+                                      {t('printerWizard.common.addressKnown')}
                                     </span>
                                   </div>
                                 </div>
@@ -1199,17 +1200,8 @@ function ModalPrinterSetupWizard({
                                   <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-purple-300/70" />
                                   <div className="min-w-0">
                                     <p className="truncate font-medium text-white/90">
-                                      {(candidate.profileCount ?? 1) > 1
-                                        ? t('printerSetup.pageFlow.profilesMerged', { count: candidate.profileCount })
-                                        : t('printerSetup.pageFlow.profileSingle')}
+                                      {t('printerSetup.pageFlow.profileSingle')}
                                     </p>
-                                    {candidate.nozzles && candidate.nozzles.length > 0 && (
-                                      <p className="truncate text-[11px] text-purple-200/70">
-                                        {candidate.nozzles.length > 1
-                                          ? t('printerSetup.pageFlow.nozzlesList', { list: new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(candidate.nozzles) })
-                                          : t('printerSetup.pageFlow.nozzleSingle', { value: candidate.nozzles[0] })}
-                                      </p>
-                                    )}
                                   </div>
                                 </div>
                                 <button

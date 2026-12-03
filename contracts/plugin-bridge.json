@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "about": "What the FilamentHub page and the OrcaSlicer plugin promise each other. The plugin's tests check that the plugin keeps it, the site's tests check that the site expects nothing more. A change on one side starts here.",
+  "capabilities": [
+    "printer-bundle-install",
+    "printer-bundle-result-v1",
+    "printer-bundle-toggle-v1",
+    "printer-recovery-v1",
+    "bambu-lan-bridge",
+    "printer-bridge-recovery",
+    "prusalink-lan-bridge",
+    "flashforge-lan-bridge",
+    "flashforge-material-write",
+    "creality-lan-bridge",
+    "sdcp-lan-bridge",
+    "elegoo_mqtt-lan-bridge",
+    "anycubic-lan-bridge",
+    "profile-sync",
+    "profile-sync-scopes-v1",
+    "bambu-material-write",
+    "happy-hare-moonraker",
+    "material-assignment-v1",
+    "material-observation-refresh-v1",
+    "printer-setup-v1",
+    "printer-discovery-v1",
+    "open-external",
+    "open-external-url"
+  ],
+  "printer_setup": {
+    "operations": ["list", "probe", "activate", "manual"],
+    "candidate": {
+      "about": "One printer the plugin found. Its address never leaves the computer, so there is no address field and the page must not ask for one.",
+      "required": ["connectionRef", "label", "physicalPrinterId", "provider", "source"],
+      "optional": ["printerModel"],
+      "providers": ["moonraker", "bambu", "prusalink", "flashforge", "creality", "anycubic", "sdcp", "elegoo_mqtt"],
+      "sources": ["network", "profile", "saved"]
+    },
+    "probe": {
+      "about": "Only these connections are probed at the connection step. A probe of any other printer is answered with not_found_code; such printers are connected on the next step.",
+      "providers": ["moonraker"],
+      "not_found_code": "connection_not_found",
+      "permission_code": "host_permission"
+    }
+  }
+}

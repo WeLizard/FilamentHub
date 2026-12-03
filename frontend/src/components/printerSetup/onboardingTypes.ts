@@ -547,12 +547,11 @@ export function candidateToDraft(
   const feedKind: OnboardingFeedKind = preset?.defaultFeed ?? (isBambu ? 'ams' : 'single');
   const slotCount = preset?.defaultSlots ?? (isBambu ? 4 : 1);
   const hasExternal = preset?.hasExternal ?? isBambu;
-  const nozzles = candidate.nozzles && candidate.nozzles.length > 0 ? candidate.nozzles : ['0.4'];
-  const count = candidate.profileCount ?? nozzles.length;
-  const profiles =
-    nozzles.length > 1
-      ? nozzles.map((noz) => `${candidate.label} ${noz} nozzle`)
-      : [`${candidate.label} ${nozzles[0]} nozzle`];
+  // The plugin names the printer and nothing about its nozzles or how many
+  // Orca profiles stand behind it. The card says what is known — the name —
+  // and invents neither a nozzle nor a profile name.
+  const nozzles: string[] = [];
+  const profiles = [candidate.label];
 
   return {
     id: `cand:${candidate.connectionRef}`,
@@ -566,8 +565,8 @@ export function candidateToDraft(
     modelRecognized,
     connection: conn,
     route: 'orca',
-    endpoint: candidate.host ?? '',
-    profiles: profiles.slice(0, Math.max(1, count)),
+    endpoint: '',
+    profiles,
     nozzles,
     printerProfileIds: matchedExisting?.printer_profile_ids ?? [],
     connectionStatus: 'idle',

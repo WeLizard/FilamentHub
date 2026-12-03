@@ -133,7 +133,7 @@ function isOrcaDevMockEnabled(): boolean {
   }
 }
 
-const DEV_MOCK_CAPABILITIES = new Set(['printer-setup-v1', 'printer-discovery-v1', 'bambu-local-v1']);
+const DEV_MOCK_CAPABILITIES = new Set(['printer-setup-v1', 'printer-discovery-v1']);
 // The stand-in answers as the real plugin does, or it hides what people meet:
 // no address for a printer it found (the address stays on the computer), and
 // "not found" when asked to probe anything but a Klipper connection.
@@ -153,8 +153,6 @@ function devMockPrinterSetup(
           label: 'Bambu Lab P2S',
           provider: 'bambu',
           printerModel: 'Bambu Lab P2S',
-          profileCount: 2,
-          nozzles: ['0.4', '0.6'],
           physicalPrinterId: null,
           source: 'profile',
         },
@@ -163,8 +161,6 @@ function devMockPrinterSetup(
           label: 'Voron 2.4 350',
           provider: 'moonraker',
           printerModel: 'Voron 2.4 350',
-          profileCount: 1,
-          nozzles: ['0.4'],
           physicalPrinterId: null,
           source: 'profile',
         },
@@ -173,8 +169,6 @@ function devMockPrinterSetup(
           label: 'Snapmaker U1',
           provider: 'moonraker',
           printerModel: 'Snapmaker U1',
-          profileCount: 1,
-          nozzles: ['0.4'],
           physicalPrinterId: null,
           source: 'profile',
         },
@@ -183,8 +177,6 @@ function devMockPrinterSetup(
           label: 'Prusa MK4S',
           provider: 'prusalink',
           printerModel: 'Original Prusa MK4S',
-          profileCount: 1,
-          nozzles: ['0.4'],
           physicalPrinterId: null,
           source: 'profile',
         },
@@ -192,8 +184,6 @@ function devMockPrinterSetup(
           connectionRef: 'dev-custom-klipper',
           label: 'Custom Klipper',
           provider: 'moonraker',
-          profileCount: 1,
-          nozzles: ['0.4'],
           physicalPrinterId: null,
           source: 'profile',
         },
@@ -1604,9 +1594,6 @@ export interface PrinterSetupCandidate {
   provider?: 'bambu' | 'moonraker' | 'octoprint' | 'flashforge' | 'creality' | 'prusalink'
     | ProfileLanProvider;
   printerModel?: string;
-  host?: string;
-  profileCount?: number;
-  nozzles?: string[];
   source?: 'network' | 'profile' | 'saved';
 }
 
@@ -1624,6 +1611,13 @@ export interface PrinterSetupResult {
   observed?: boolean;
   inventoryLinked?: boolean;
 }
+
+/**
+ * One printer the plugin found. The fields are the ones named in
+ * contracts/plugin-bridge.json and nothing else: the plugin sends no address
+ * (it stays on the computer), no nozzle list and no count of profiles.
+ */
+export type { PrinterSetupCandidate as PluginFoundPrinter };
 
 /** The host-owned local dialog owns manual LAN credentials; this request never contains them. */
 export function requestPrinterSetup(
