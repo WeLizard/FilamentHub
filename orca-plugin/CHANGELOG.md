@@ -18,6 +18,7 @@ Newest first. The numbered entry matching the plugin version is used for release
 - The printer search stops at the first socket OrcaSlicer refuses instead of trying a dozen more, and is not repeated on its own for 15 minutes; pressing Search asks again.
 - One printer, one card: a machine that OrcaSlicer knows under several connection types (an Elegoo Centauri Carbon as ElegooLink, Moonraker and OctoPrint profiles) is reported as one device instead of becoming several printers. The address itself still stays on your computer. Requires the matching website update.
 - The package keeps its translations and printer adapters in separate files next to the main module, so Orca Cloud's automatic review can read the plugin's code.
+- Every message of the plugin is now translated: Catalan, Czech, German, Spanish, Basque, French, Hungarian, Italian, Japanese, Korean, Lithuanian, Dutch, Polish, Brazilian Portuguese, Swedish, Thai, Turkish, Ukrainian, Vietnamese and Traditional Chinese gained the Bambu setup, low-stock, usage and appearance texts they lacked, Simplified Chinese its last missing line; the sign-in reminder when a printer profile set is installed signed out and the Moonraker address dialog labels no longer show in English or as a raw key.
 
 ## 0.3.2
 - The "Open site" button opens the domain selected in plugin settings right away. Switching between filamenthub.ru and filamenthub.club no longer needs an OrcaSlicer restart.

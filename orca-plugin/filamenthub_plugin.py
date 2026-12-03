@@ -8932,11 +8932,11 @@ if(kind==='bambu'){
 }else{
  var labels=action.copy||{};document.getElementById('title').textContent=labels.title||'Moonraker';
  document.getElementById('hint').textContent=labels.hint||'';
- document.getElementById('host-label').prepend(document.createTextNode(labels.address||'Moonraker address'));
- document.getElementById('secret-label').prepend(document.createTextNode(labels.apiKey||'API key'));
+ document.getElementById('host-label').prepend(document.createTextNode(labels.address||copy.moonrakerAddress));
+ document.getElementById('secret-label').prepend(document.createTextNode(labels.apiKey||copy.moonrakerApiKey));
  host.value=action.host||'';host.readOnly=!!action.connectionRef;secret.required=false;
  document.getElementById('serial-wrap').style.display='none';search.style.display='none';remove.style.display='none';
- save.textContent=labels.submit||copy.save||'Connect';
+ save.textContent=labels.submit||copy.bambuSave;
  form.onsubmit=function(event){event.preventDefault();if(!host.value.trim())return;setBusy(true);
   send({type:'printer-setup-local',operation:'probe',requestId:action.requestId,host:host.value.trim(),
    apiKey:secret.value,connectionRef:action.connectionRef||'',copy:labels});secret.value='';finish('saved')};

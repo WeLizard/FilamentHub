@@ -58,6 +58,30 @@ def test_local_dialog_contains_only_host_owned_forms(plugin_module):
     assert "127.0.0.1" not in rendered
 
 
+def test_every_catalog_key_read_by_the_code_exists_in_english(plugin_module):
+    """A key dropped from en.json shows people the raw key, not a sentence."""
+    import re
+
+    source = (PLUGIN_ROOT / "filamenthub_plugin.py").read_text(encoding="utf-8")
+    english = plugin_module.UI_COPY["en"]
+    page = plugin_module.LOCAL_DIALOG_PAGE
+    used = set(re.findall(r'ui_text\(\s*"(\w+)"', source))
+    used |= set(re.findall(r"\bcopy\.(\w+)", page))
+    used |= set(re.findall(r"\bcopy\['(\w+)'\]", page))
+
+    assert sorted(key for key in used if key not in english) == []
+
+
+def test_moonraker_dialog_labels_follow_the_host_language(plugin_module, host_language):
+    host_language("de_DE")
+    action = {"type": "printer-setup-manual", "requestId": "r1", "host": ""}
+    rendered = plugin_module.render_local_dialog(action, "d" * 32)
+
+    assert "Moonraker-Adresse" in rendered
+    assert "labels.address||copy.moonrakerAddress" in rendered
+    assert "'Moonraker address'" not in rendered
+
+
 # Values of GUI_App::current_language_code_safe() at OrcaSlicer 3880f2c58ec3
 # (src/slic3r/GUI/GUI_App.cpp): full locales, one fixed region per language,
 # and "en_US" for everything it has no mapping for (including ca, eu, hu).

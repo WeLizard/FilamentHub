@@ -155,5 +155,8 @@
   "bambuMaterialWriteHint": "The printer must support local material changes. This option does not unlock restricted commands. LAN Only Mode disables Bambu Handy.",
   "bambuMaterialWriteDisabled": "Material changes on the printer are disabled for this connection. Monitoring and spool assignments in FilamentHub remain available.",
   "bambuAddressRequired": "Enter the printer address.",
-  "bambuMessageFailed": "Could not send the request to OrcaSlicer. Reopen the connection window and try again."
+  "bambuMessageFailed": "Could not send the request to OrcaSlicer. Reopen the connection window and try again.",
+  "importSignIn": "Please sign in to FilamentHub in the window, then import again.",
+  "moonrakerAddress": "Moonraker address",
+  "moonrakerApiKey": "API key"
 }
