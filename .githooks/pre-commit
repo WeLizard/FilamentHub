@@ -125,9 +125,21 @@ run_frontend() {
         return 0
     }
 
+    paths=$(echo "$files" | sed "s#^frontend/##" | paste -sd ' ' -)
+
+    # Lint the changed files. The violations that existed on 2026-12-03 are
+    # recorded in frontend/eslint-suppressions.json and do not stop a commit;
+    # a new one does. Fixing an old one is never an error here; the list is
+    # shortened with `npm run lint:prune`, and CI checks that it was.
+    echo "pre-commit: линтер по изменённым frontend-файлам"
+    # shellcheck disable=SC2086
+    ( cd "$repo_root/frontend" && npx eslint --pass-on-unpruned-suppressions $paths ) || {
+        failed="$failed frontend-lint"
+        return 0
+    }
+
     # vitest resolves the import graph itself, so a changed component pulls in
     # the tests that actually cover it.
-    paths=$(echo "$files" | sed "s#^frontend/##" | paste -sd ' ' -)
     echo "pre-commit: frontend-тесты, связанные с изменёнными файлами"
     ( cd "$repo_root/frontend" && npx vitest related --run --reporter=dot $paths ) \
         || failed="$failed frontend"

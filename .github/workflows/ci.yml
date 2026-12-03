@@ -173,6 +173,11 @@ jobs:
       - name: Install
         run: npm ci
 
+      # New violations fail; the ones recorded in eslint-suppressions.json do
+      # not, and a recorded one that is gone must be pruned from the list.
+      - name: Lint
+        run: npm run lint
+
       - name: Type-check + production build
         run: npm run build
 
