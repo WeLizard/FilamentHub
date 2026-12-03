@@ -1,0 +1,6 @@
+{
+  "about": "The account the browser scenarios (frontend/e2e) sign in with. Development machines only: scripts/seed_e2e_account.py refuses any database that is not local.",
+  "email": "browser-scenarios@example.com",
+  "username": "browser_scenarios",
+  "password": "E2e-IChqC8oh3U8mgbahrC"
+}

@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Browser scenarios (Playwright)
+e2e/.results
+e2e/.session
+playwright-report
