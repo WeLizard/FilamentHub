@@ -267,7 +267,6 @@ function createImportDraftFile(rows: ImportDraftRow[], fileName: string): File {
 }
 
 export const BrandProfilePage: React.FC<BrandProfilePageProps> = ({
-  onBack,
   modeSwitch,
   initialEditing,
   onAddBrandFlowChange,
@@ -2395,7 +2394,7 @@ const BrandSelectionForm: React.FC<BrandSelectionFormProps> = ({ onClose, initia
           // Обновляем заявку после загрузки файлов
           const updatedRequest = await brandRequestsAPI.get(request.id);
           return updatedRequest;
-        } catch (uploadError: any) {
+        } catch (uploadError) {
           // Если загрузка файлов не удалась, все равно возвращаем заявку
           // (файлы можно загрузить позже через UI)
           console.error('Error uploading files:', uploadError);

@@ -8,6 +8,7 @@ import { authAPI } from '../api/client';
 import { translateApiError } from '../utils/translateApiError';
 import { PageBackground } from '../components/PageBackground';
 import { useAuth } from '../contexts/AuthContext';
+import { apiErrorDetail } from '../utils/apiErrorDetail';
 
 export function ConfirmEmailChangePage() {
   const { t } = useTranslation();
@@ -46,8 +47,8 @@ export function ConfirmEmailChangePage() {
         setReauthRequired(affectsCurrentIdentity);
         setState('success');
       })
-      .catch((err: any) => {
-        const detail = err.response?.data?.detail;
+      .catch((err: unknown) => {
+        const detail = apiErrorDetail(err);
         setErrorMessage(translateApiError(t, detail, t('confirmEmailChange.errorFallback')));
         setState('error');
       });

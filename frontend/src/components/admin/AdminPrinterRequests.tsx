@@ -13,6 +13,7 @@ import { ConfirmModal } from '../ConfirmModal';
 import { toast } from '../Toast';
 import { translateApiError } from '../../utils/translateApiError';
 import { formatDateTime } from '../../utils/formatDate';
+import { apiErrorDetail } from '../../utils/apiErrorDetail';
 
 type PrinterRequestStatus = 'pending' | 'approved' | 'rejected';
 
@@ -44,8 +45,8 @@ export function AdminPrinterRequests() {
       queryClient.invalidateQueries({ queryKey: ['admin-printer-requests'] });
       setSelectedRequest(null);
     },
-    onError: (error: any) => {
-      toast.error(translateApiError(t, error?.response?.data?.detail, t('adminPrinterRequests.approveError')));
+    onError: (error: unknown) => {
+      toast.error(translateApiError(t, apiErrorDetail(error), t('adminPrinterRequests.approveError')));
     },
   });
 
@@ -58,8 +59,8 @@ export function AdminPrinterRequests() {
       setSelectedRequest(null);
       setRejectionReason('');
     },
-    onError: (error: any) => {
-      toast.error(translateApiError(t, error?.response?.data?.detail, t('adminPrinterRequests.rejectError')));
+    onError: (error: unknown) => {
+      toast.error(translateApiError(t, apiErrorDetail(error), t('adminPrinterRequests.rejectError')));
     },
   });
 

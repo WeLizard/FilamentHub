@@ -34,7 +34,7 @@ export const QuotePdfPreview: FC<QuotePdfPreviewProps> = ({ url, title, onClose,
     const frame = frameRef.current;
     resizeObserverRef.current?.disconnect();
     if (!frame) return;
-    let document: Document | null = null;
+    let document: Document | null;
     try {
       document = frame.contentDocument;
     } catch {

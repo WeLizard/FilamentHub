@@ -31,6 +31,7 @@ import {
   PresetRecommendationEvidence,
   PrinterConfigurationSelect,
 } from './ConfigurationPresetRecommendation';
+import { apiErrorDetail } from '../utils/apiErrorDetail';
 
 interface QrScanResultModalProps {
   result: QrScanResponse;
@@ -104,11 +105,11 @@ export function QrScanResultModal({
       queryClient.invalidateQueries({ queryKey: ['presets-stats'] });
       queryClient.invalidateQueries({ queryKey: ['my-presets'] });
     },
-    onError: (error: any) => {
+    onError: (error: unknown) => {
       setSaveError(
         translateApiError(
           t,
-          error?.response?.data?.detail,
+          apiErrorDetail(error),
           t('qrScanResult.saveError'),
         ),
       );

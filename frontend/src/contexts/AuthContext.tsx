@@ -6,6 +6,7 @@ import { AUTH_SESSION_EXPIRED_EVENT, authAPI, beginAuthSessionTransition, withAu
 import { getRefreshToken, getToken, hasSessionCandidate, isOrcaEmbedded, removeToken, setRefreshToken, setToken, setUserId, shouldPersistTokensLocally } from '../utils/auth';
 import { isPluginEmbed, reportLogoutToPlugin, reportPluginSessionToPlugin, reportWorkstationKeyToPlugin, subscribeToPluginAuthRestore, subscribeToPluginLogout, subscribeToWorkstationKeyState } from '../utils/pluginBridge';
 import type { LegalAcceptancePayload, RegistrationPayload, Token, User } from '../types/api';
+import { apiErrorStatus, asApiError } from '../utils/apiErrorDetail';
 
 export interface AuthContextType {
   user: User | null;
@@ -201,18 +202,19 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           // Если успешно загрузили - сбрасываем maintenance mode
           setIsMaintenanceMode(false);
           setMaintenanceMessage(null);
-        } catch (error: any) {
+        } catch (error) {
+          const apiErr = asApiError(error);
           if (!isCurrent()) return;
           // Проверяем на maintenance mode (503)
-          if (error.response?.status === 503 && error.response?.data?.maintenance_mode) {
+          if (apiErrorStatus(error) === 503 && apiErr.response?.data?.maintenance_mode) {
             setIsMaintenanceMode(true);
-            setMaintenanceMessage(error.response?.data?.message || null);
-          } else if (error.response?.status === 401) {
+            setMaintenanceMessage(apiErr.response?.data?.message || null);
+          } else if (apiErrorStatus(error) === 401) {
             // Токен/сессия невалидны или истекли
             removeToken();
             markSessionExpired();
           } else {
-            console.error('Account session check failed', { status: error.response?.status });
+            console.error('Account session check failed', { status: apiErrorStatus(error) });
           }
         }
       } else {
@@ -372,7 +374,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     const operation = beginIdentityChange();
     try {
       await establishSession(await authAPI.login({ email, password }), operation);
-    } catch (error: any) {
+    } catch (error) {
       // Удаляем токен если логин не удался
       if (operation === epoch.current) removeToken();
       throw error; // Пробрасываем ошибку дальше для обработки в компоненте
@@ -398,7 +400,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         setUserId(userData.id);
       }
       return userData;
-    } catch (error: any) {
+    } catch (error) {
       if (operation === epoch.current) removeToken();
       throw error;
     }
@@ -413,9 +415,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
       try {
         await establishSession(tokenData, operation);
-      } catch (sessionError: any) {
+      } catch (sessionError) {
         if (operation !== epoch.current) throw sessionError;
-        console.warn('Session after registration failed', { status: sessionError.response?.status });
+        console.warn('Session after registration failed', { status: apiErrorStatus(sessionError) });
         removeToken();
         const error = new Error('Registration succeeded but the session could not be opened') as Error & {
           registrationSucceeded: true;
@@ -427,7 +429,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       }
 
       return;
-    } catch (error: any) {
+    } catch (error) {
       // Пробрасываем ошибку дальше для обработки в компоненте
       throw error;
     }
@@ -478,17 +480,18 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         // Успешно загрузили - сбрасываем maintenance mode
         setIsMaintenanceMode(false);
         setMaintenanceMessage(null);
-      } catch (error: any) {
+      } catch (error) {
+        const apiErr = asApiError(error);
         if (operation !== epoch.current) return;
         // Проверяем на maintenance mode (503)
-        if (error.response?.status === 503 && error.response?.data?.maintenance_mode) {
+        if (apiErrorStatus(error) === 503 && apiErr.response?.data?.maintenance_mode) {
           setIsMaintenanceMode(true);
-          setMaintenanceMessage(error.response?.data?.message || null);
-        } else if (error.response?.status === 401) {
+          setMaintenanceMessage(apiErr.response?.data?.message || null);
+        } else if (apiErrorStatus(error) === 401) {
           markSessionExpired();
           removeToken();
         } else {
-          console.error('Account session check failed', { status: error.response?.status });
+          console.error('Account session check failed', { status: apiErrorStatus(error) });
         }
       }
     }

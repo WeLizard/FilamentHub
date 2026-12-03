@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Settings, AlertTriangle, CheckCircle, Loader2 } from 'lucide-react';
 import { adminAPI, type AdminMaintenanceInfo } from '../../api/client';
 import { translateApiError } from '../../utils/translateApiError';
+import { apiErrorDetail } from '../../utils/apiErrorDetail';
 
 export function AdminMaintenance() {
   const { t } = useTranslation();
@@ -25,9 +26,9 @@ export function AdminMaintenance() {
       const info = await adminAPI.getMaintenance();
       setMaintenanceInfo(info);
       setMessage(info.message || '');
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to load maintenance status:', err);
-      setError(translateApiError(t, err.response?.data?.detail, t('adminMaintenance.loadError')));
+      setError(translateApiError(t, apiErrorDetail(err), t('adminMaintenance.loadError')));
     } finally {
       setIsLoading(false);
     }
@@ -48,9 +49,9 @@ export function AdminMaintenance() {
       const info = await adminAPI.updateMaintenance(enabled, message.trim() || null);
       setMaintenanceInfo(info);
       setMessage(info.message || '');
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to update maintenance mode:', err);
-      setError(translateApiError(t, err.response?.data?.detail, t('adminMaintenance.updateError')));
+      setError(translateApiError(t, apiErrorDetail(err), t('adminMaintenance.updateError')));
     } finally {
       setIsUpdating(false);
     }

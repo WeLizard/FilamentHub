@@ -334,7 +334,7 @@ export function AdminCalculatorDefaults() {
           CSV_COLUMNS.join(CSV_DELIMITER),
           ['RU', 'RUB', ...Array.from(COUNTRY_OVERRIDABLE).map(() => '')].join(CSV_DELIMITER),
         ].join('\n');
-    const blob = new Blob([`﻿${legend}\n${table}`], { type: 'text/csv;charset=utf-8' });
+    const blob = new Blob([`\uFEFF${legend}\n${table}`], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;

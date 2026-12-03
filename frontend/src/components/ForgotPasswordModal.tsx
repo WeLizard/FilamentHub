@@ -6,6 +6,7 @@ import { authAPI } from '../api/client';
 import { ModalOverlay } from './ModalOverlay';
 import { useTranslation } from 'react-i18next';
 import { translateApiError } from '../utils/translateApiError';
+import { asApiError } from '../utils/apiErrorDetail';
 
 interface ForgotPasswordModalProps {
   isOpen: boolean;
@@ -16,7 +17,6 @@ interface ForgotPasswordModalProps {
 export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
   isOpen,
   onClose,
-  onSuccess,
 }) => {
   const { t } = useTranslation();
   const [email, setEmail] = useState('');
@@ -35,19 +35,20 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
       await authAPI.forgotPassword(email);
       setIsSuccess(true);
       setEmail('');
-    } catch (err: any) {
+    } catch (err) {
+      const apiErr = asApiError(err);
       let errorMessage = t('forgotPasswordModal.error_sending');
 
-      if (err.response) {
-        const status = err.response.status;
-        const detail = err.response.data?.detail;
+      if (apiErr.response) {
+        const status = apiErr.response.status;
+        const detail = apiErr.response.data?.detail;
 
         if (status === 429) {
           errorMessage = t('forgotPasswordModal.error_too_many_requests');
         } else {
           errorMessage = translateApiError(t, detail, t('forgotPasswordModal.error_sending'));
         }
-      } else if (err.request) {
+      } else if (apiErr.request) {
         errorMessage = t('authModal.error_no_connection');
       }
 

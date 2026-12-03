@@ -14,6 +14,7 @@ import { rememberAuthReturnTo } from '../utils/authReturn';
 import { isPluginEmbed, startPluginOAuth } from '../utils/pluginBridge';
 import type { AuthMethods, LegalRequirements } from '../types/api';
 import { GoogleOAuthIcon, YandexOAuthIcon } from './serviceIcons';
+import { apiErrorDetail, asApiError } from '../utils/apiErrorDetail';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -215,8 +216,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthent
         setPersonalDataConsent(false);
         setIsLoading(false);
       }
-    } catch (err: any) {
-      if (err?.registrationSucceeded) {
+    } catch (err) {
+      const apiErr = asApiError(err);
+      if (apiErr?.registrationSucceeded) {
         setAuthMode('login');
         setConfirmPassword('');
         setTermsAccepted(false);
@@ -231,19 +233,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthent
 
       let errorMessage = fallback;
 
-      if (err.response) {
-        const status = err.response.status;
-        const detail = err.response.data?.detail;
+      if (apiErr.response) {
+        const status = apiErr.response.status;
+        const detail = apiErr.response.data?.detail;
 
         errorMessage = translateApiError(t, detail, fallback);
 
         if (status === 401) {
           setPassword('');
         }
-      } else if (err.request) {
+      } else if (apiErr.request) {
         errorMessage = t('authModal.error_no_connection');
-      } else if (err.message) {
-        errorMessage = err.message;
+      } else if (apiErr.message) {
+        errorMessage = apiErr.message;
       }
 
       setError(errorMessage);
@@ -262,9 +264,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthent
       try {
         const tokens = await startPluginOAuth(provider, controller.signal);
         await loginWithToken(tokens.accessToken, tokens.refreshToken);
-      } catch (err: any) {
-        if (err?.name !== 'AbortError' && err?.code !== 'ERR_CANCELED') {
-          const detail = err?.response?.data?.detail;
+      } catch (err) {
+        const apiErr = asApiError(err);
+        if (apiErr?.name !== 'AbortError' && apiErr?.code !== 'ERR_CANCELED') {
+          const detail = apiErrorDetail(err);
           setError(translateApiError(t, detail, t('authModal.error_login_failed')));
         }
         setOauthExternalPending(false);
@@ -281,8 +284,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthent
       rememberAuthReturnTo();
       const { url } = await authAPI.getOAuthUrl(provider);
       window.location.href = url;
-    } catch (err: any) {
-      const detail = err?.response?.data?.detail;
+    } catch (err) {
+      const detail = apiErrorDetail(err);
       setError(translateApiError(t, detail, t('authModal.error_login_failed')));
       setOauthLoading(null);
     }
@@ -296,7 +299,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthent
         <div className="relative p-4 sm:p-8 pb-0 flex-shrink-0">
           {/* Close Button */}
           <button
-            onClick={(e) => {
+            onClick={() => {
               // Закрываем модалку только если не идет загрузка
               if (!isLoading) {
                 onClose();

@@ -21,6 +21,7 @@ import {
 import { translateApiError } from '../utils/translateApiError';
 import { ModalOverlay } from './ModalOverlay';
 import { toast } from './Toast';
+import { apiErrorDetail } from '../utils/apiErrorDetail';
 
 interface SpoolImportButtonProps {
   onImported: () => void;
@@ -76,11 +77,11 @@ export const SpoolImportButton: React.FC<SpoolImportButtonProps> = ({
             .map((row) => row.fingerprint),
         ),
       );
-    } catch (requestError: any) {
+    } catch (requestError) {
       setError(
         translateApiError(
           t,
-          requestError?.response?.data?.detail,
+          apiErrorDetail(requestError),
           t('profilePage.spoolManagerImport.previewError'),
         ),
       );
@@ -104,11 +105,11 @@ export const SpoolImportButton: React.FC<SpoolImportButtonProps> = ({
             .map((row) => row.fingerprint),
         ),
       );
-    } catch (requestError: any) {
+    } catch (requestError) {
       setError(
         translateApiError(
           t,
-          requestError?.response?.data?.detail,
+          apiErrorDetail(requestError),
           t('profilePage.spoolManagerImport.mappingError'),
         ),
       );
@@ -153,11 +154,11 @@ export const SpoolImportButton: React.FC<SpoolImportButtonProps> = ({
       );
       onImported();
       resetAndClose();
-    } catch (requestError: any) {
+    } catch (requestError) {
       setError(
         translateApiError(
           t,
-          requestError?.response?.data?.detail,
+          apiErrorDetail(requestError),
           t('profilePage.spoolManagerImport.importError'),
         ),
       );

@@ -9,6 +9,7 @@ import type { LegalRequirements } from '../types/api';
 import { translateApiError } from '../utils/translateApiError';
 import { DeleteAccountModal } from './DeleteAccountModal';
 import { ModalOverlay } from './ModalOverlay';
+import { apiErrorDetail } from '../utils/apiErrorDetail';
 
 export function LegalOnboardingModal() {
   const { t, i18n } = useTranslation();
@@ -75,11 +76,11 @@ export function LegalOnboardingModal() {
         legal_language: (i18n.resolvedLanguage || i18n.language || 'en').slice(0, 2).toLowerCase(),
         legal_pack: requirements.legal_pack,
       });
-    } catch (err: any) {
+    } catch (err) {
       setError(
         translateApiError(
           t,
-          err?.response?.data?.detail,
+          apiErrorDetail(err),
           t('legalOnboarding.submitError'),
         ),
       );

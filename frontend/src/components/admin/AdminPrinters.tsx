@@ -391,7 +391,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
     }
     try {
       return JSON.parse(formData.extra_metadata);
-    } catch (error) {
+    } catch {
       return null;
     }
   }, [formData.extra_metadata]);
@@ -503,7 +503,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
     let base: Record<string, unknown> = {};
     try {
       base = formData.extra_metadata.trim() ? JSON.parse(formData.extra_metadata) : {};
-    } catch (error) {
+    } catch {
       base = {};
     }
     
@@ -609,7 +609,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
       const formatted = JSON.stringify(JSON.parse(formData.extra_metadata), null, 2);
       setFormData((prev) => ({ ...prev, extra_metadata: formatted }));
       setJsonError(null);
-    } catch (error) {
+    } catch {
       setJsonError(t('adminPrinters.jsonFormatError'));
     }
   };

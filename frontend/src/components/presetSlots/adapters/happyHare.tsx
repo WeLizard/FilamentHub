@@ -21,6 +21,7 @@ import {
 import { toast } from '../../Toast';
 import { translateApiError } from '../../../utils/translateApiError';
 import type { AdapterViewContext, FeedAdapter } from './types';
+import { apiErrorDetail } from '../../../utils/apiErrorDetail';
 
 function HostnameField({ printer }: { printer: AdapterViewContext['printer'] }) {
   const { t } = useTranslation();
@@ -35,8 +36,8 @@ function HostnameField({ printer }: { printer: AdapterViewContext['printer'] }) 
       await devicesAPI.update(printer.id, { printer_hostname: draft.trim() || null });
       await queryClient.invalidateQueries({ queryKey: ['physical-printers'] });
       setDraft(null);
-    } catch (err: any) {
-      toast.error(translateApiError(t, err?.response?.data?.detail, t('common.error')));
+    } catch (err) {
+      toast.error(translateApiError(t, apiErrorDetail(err), t('common.error')));
     } finally {
       setSaving(false);
     }

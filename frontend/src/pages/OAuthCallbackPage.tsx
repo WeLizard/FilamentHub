@@ -12,6 +12,7 @@ import {
   clearPluginOAuthHandoff,
   readPluginOAuthHandoff,
 } from '../utils/pluginBridge';
+import { apiErrorCode, apiErrorDetail } from '../utils/apiErrorDetail';
 
 export function OAuthCallbackPage() {
   const { t } = useTranslation();
@@ -71,7 +72,7 @@ export function OAuthCallbackPage() {
           accessToken: tokenData.access_token,
           refreshToken: tokenData.refresh_token ?? null,
         });
-      } catch (err: any) {
+      } catch (err) {
         const handoff = readPluginOAuthHandoff();
         if (handoff) {
           void authAPI.failPluginOAuthFlow(
@@ -80,8 +81,8 @@ export function OAuthCallbackPage() {
             'oauth_failed',
           ).finally(clearPluginOAuthHandoff);
         }
-        const detail = err?.response?.data?.detail;
-        if (!handoff && detail?.code === 'ERR_OAUTH_INVALID_STATE') {
+        const detail = apiErrorDetail(err);
+        if (!handoff && apiErrorCode(err) === 'ERR_OAUTH_INVALID_STATE') {
           setSpent(true);
           return;
         }
@@ -120,8 +121,8 @@ export function OAuthCallbackPage() {
       ).then(() => {
         clearPluginOAuthHandoff();
         setPluginCompleted(true);
-      }).catch((err: any) => {
-        const detail = err?.response?.data?.detail;
+      }).catch((err: unknown) => {
+        const detail = apiErrorDetail(err);
         setError(translateApiError(t, detail, t('pluginOAuth.startError')));
       });
       return;

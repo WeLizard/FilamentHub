@@ -45,6 +45,7 @@ import { configuredNozzleHrc } from '../../utils/nozzleHardness';
 import { useAuth } from '../../contexts/AuthContext';
 import { safeStorage } from '../../utils/storage';
 import { usePrinterContactEvents } from '../../hooks/usePrinterContactEvents';
+import { apiErrorDetail, apiErrorStatus } from '../../utils/apiErrorDetail';
 
 interface MaterialSystemSectionProps {
   printer: PhysicalPrinter;
@@ -168,8 +169,8 @@ function MaterialSystemSection({ printer, system, presetsSeedMap, spools, spoolC
       setIssuedKey(api_key);
       setCollapsed(false);
       await queryClient.invalidateQueries({ queryKey: ['physical-printers'] });
-    } catch (err: any) {
-      toast.error(translateApiError(t, err?.response?.data?.detail, t('common.error')));
+    } catch (err) {
+      toast.error(translateApiError(t, apiErrorDetail(err), t('common.error')));
     } finally {
       setIssuingKey(false);
     }
@@ -231,8 +232,8 @@ function MaterialSystemSection({ printer, system, presetsSeedMap, spools, spoolC
       await queryClient.invalidateQueries({ queryKey: ['physical-printers'] });
       setSlotCountDraft('');
       setEditingSlots(false);
-    } catch (err: any) {
-      toast.error(translateApiError(t, err?.response?.data?.detail, t('common.error')));
+    } catch (err) {
+      toast.error(translateApiError(t, apiErrorDetail(err), t('common.error')));
     } finally {
       setSavingSlotCount(false);
     }
@@ -249,8 +250,8 @@ function MaterialSystemSection({ printer, system, presetsSeedMap, spools, spoolC
         queryClient.invalidateQueries({ queryKey: ['devices'] }),
       ]);
       toast.success(t('presetSlots.systemDeleted'));
-    } catch (err: any) {
-      toast.error(translateApiError(t, err?.response?.data?.detail, t('common.error')));
+    } catch (err) {
+      toast.error(translateApiError(t, apiErrorDetail(err), t('common.error')));
     } finally {
       setDeleting(false);
       setConfirmDelete(false);
@@ -276,15 +277,15 @@ function MaterialSystemSection({ printer, system, presetsSeedMap, spools, spoolC
         queryClient.invalidateQueries({ queryKey: ['user-spools'] }),
       ]);
       toast.success(t('presetSlots.cleared'));
-    } catch (err: any) {
-      if (err?.response?.status === 409) {
+    } catch (err) {
+      if (apiErrorStatus(err) === 409) {
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ['physical-printers'] }),
           queryClient.invalidateQueries({ queryKey: ['spools'] }),
           queryClient.invalidateQueries({ queryKey: ['user-spools'] }),
         ]);
       }
-      toast.error(translateApiError(t, err?.response?.data?.detail, t('common.error')));
+      toast.error(translateApiError(t, apiErrorDetail(err), t('common.error')));
     } finally {
       setClearing(false);
     }

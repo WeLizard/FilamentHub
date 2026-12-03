@@ -9,6 +9,7 @@ import { translateApiError } from "../utils/translateApiError";
 import { ModalOverlay } from "./ModalOverlay";
 import { QrUsageHint } from "./QrUsageHint";
 import { toast } from "./Toast";
+import { apiErrorDetail } from '../utils/apiErrorDetail';
 
 type Product = Pick<
   Filament,
@@ -37,8 +38,8 @@ export function ProductQrButton({
     setDownloading(true);
     try {
       await qrAPI.downloadQRCode(filament.id, 600, { format });
-    } catch (error: any) {
-      setError(translateApiError(t, error?.response?.data?.detail));
+    } catch (error) {
+      setError(translateApiError(t, apiErrorDetail(error)));
     } finally {
       setDownloading(false);
     }

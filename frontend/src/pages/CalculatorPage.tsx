@@ -425,31 +425,28 @@ const DEFAULT_FORM_STATE: CalculatorFormState = {
   roundingMode: 'up',
 };
 
-const CALCULATOR_STATIC_FIELDS = [
-  'electricityCostPerKwh',
-  'printerPowerW',
-  'powerHotendW',
-  'powerBedW',
-  'powerSteppersW',
-  'powerElectronicsW',
-  'modelingRatePerHour',
-  'postprocessingRatePerHour',
-  'printingRatePerHour',
-  'amortizationRatePerHour',
-  'maintenanceCostPerHour',
-  'printerPurchasePrice',
-  'printerUsefulHours',
-  'overheadPercent',
-  'markupPercent',
-  'taxRatePercent',
-  'fixedCosts',
-  'bedPrepCostPerPrint',
-  'minOrderPrice',
-  'roundToNearest',
-  'roundingMode',
-] as const;
-
-type CalculatorStaticSettingKey = (typeof CALCULATOR_STATIC_FIELDS)[number];
+type CalculatorStaticSettingKey =
+  | 'electricityCostPerKwh'
+  | 'printerPowerW'
+  | 'powerHotendW'
+  | 'powerBedW'
+  | 'powerSteppersW'
+  | 'powerElectronicsW'
+  | 'modelingRatePerHour'
+  | 'postprocessingRatePerHour'
+  | 'printingRatePerHour'
+  | 'amortizationRatePerHour'
+  | 'maintenanceCostPerHour'
+  | 'printerPurchasePrice'
+  | 'printerUsefulHours'
+  | 'overheadPercent'
+  | 'markupPercent'
+  | 'taxRatePercent'
+  | 'fixedCosts'
+  | 'bedPrepCostPerPrint'
+  | 'minOrderPrice'
+  | 'roundToNearest'
+  | 'roundingMode';
 type CalculatorStaticSettings = Pick<CalculatorFormState, CalculatorStaticSettingKey>;
 
 const STATIC_SETTING_API_KEYS: Record<CalculatorStaticSettingKey, keyof CalculatorProfileUpdate> = {
@@ -1919,10 +1916,7 @@ export const buildQuoteDocumentHtml = ({
   parties,
   formatCurrency,
   quoteNumber,
-  customerDeliveryAmount = 0,
-  taxRatePercent = 0,
   taxDisclosure = null,
-  quoteDisclosure = undefined,
   showCostBreakdown = false,
   costBreakdownNote = '',
 }: BuildQuoteHtmlParams): string => {
@@ -3560,7 +3554,7 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
     if (!result && quoteItems.length === 0) return;
 
     let quoteHtml: string;
-    let quoteNumber = '';
+    let quoteNumber: string;
     try {
       const prefix = quoteProfile.quoteNumberPrefix
         || quoteMarketRules(resolveQuoteMarket(quoteProfile.quoteMarket, quoteProfile.currency)).numberPrefix;
@@ -7786,7 +7780,6 @@ interface QuoteModalProps {
 
 const QuoteModal: React.FC<QuoteModalProps> = ({
   isOpen,
-  embedded = false,
   source,
   quoteParties,
   result,

@@ -20,7 +20,6 @@ interface WikiFeedbackModalProps {
 export const WikiFeedbackModal: React.FC<WikiFeedbackModalProps> = ({
   isOpen,
   onClose,
-  articleSlug,
   articleTitle,
 }) => {
   const { t } = useTranslation();

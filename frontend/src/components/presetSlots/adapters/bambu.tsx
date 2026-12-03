@@ -27,6 +27,7 @@ import { formatLastSeen, getDeviceLinkState, latestDeviceContact, useNow } from 
 import { toast } from '../../Toast';
 import type { AdapterViewContext, FeedAdapter } from './types';
 import { isPairingAccessDenied, retryPairingStatusQuery } from '../pairingPolling';
+import { apiErrorDetail } from '../../../utils/apiErrorDetail';
 
 export function bambuPairingRefetchInterval(
   error: unknown,
@@ -243,8 +244,8 @@ function BambuSetup({
         pairing.pairing_code,
         connectionRef,
       );
-    } catch (err: any) {
-      toast.error(translateApiError(t, err?.response?.data?.detail, t('common.error')));
+    } catch (err) {
+      toast.error(translateApiError(t, apiErrorDetail(err), t('common.error')));
     } finally {
       setIssuing(false);
     }

@@ -55,7 +55,7 @@ const MATERIAL_NOISE_TOKENS = new Set([
 const normalizeMaterialText = (value: string | null | undefined): string =>
   (value ?? '')
     .toLowerCase()
-    .replace(/[\[\](){}"'`@.,;:/\\|+-]+/g, ' ')
+    .replace(/[[\](){}"'`@.,;:/\\|+-]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 

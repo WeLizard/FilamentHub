@@ -18,6 +18,7 @@ import {
   clearPluginOAuthHandoff,
   rememberPluginOAuthHandoff,
 } from '../utils/pluginBridge';
+import { apiErrorDetail } from '../utils/apiErrorDetail';
 
 const VALID_PROVIDERS = new Set(['google', 'yandex']);
 
@@ -51,9 +52,9 @@ export function OAuthPluginStartPage() {
           provider as 'google' | 'yandex',
         );
         window.location.href = url;
-      } catch (err: any) {
+      } catch (err) {
         clearPluginOAuthHandoff();
-        const detail = err?.response?.data?.detail;
+        const detail = apiErrorDetail(err);
         setError(translateApiError(t, detail, t('pluginOAuth.startError')));
       }
     })();

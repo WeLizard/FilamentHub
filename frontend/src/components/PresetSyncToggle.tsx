@@ -55,7 +55,7 @@ export const PresetSyncToggle: React.FC<PresetSyncToggleProps> = ({
     mutationFn: async (syncEnabled: boolean) => {
       return savedPresetsAPI.toggleSync(preset.id, syncEnabled);
     },
-    onSuccess: (updatedPreset) => {
+    onSuccess: () => {
       // Обновляем кэш сохраненных пресетов и пресетов
       queryClient.invalidateQueries({ queryKey: ['saved-presets', user?.id] });
       queryClient.invalidateQueries({ queryKey: ['presets'] });

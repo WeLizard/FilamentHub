@@ -56,7 +56,7 @@ const WIKI_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
 
 function imageAltFromFile(file: File, selectedText: string, fallback: string): string {
   const source = selectedText.trim() || file.name.replace(/\.[^.]+$/, '') || fallback;
-  return source.replace(/[\[\]\r\n]+/g, ' ').trim() || fallback;
+  return source.replace(/[[\]\r\n]+/g, ' ').trim() || fallback;
 }
 
 export function WikiMarkdownEditor({ value, onChange, placeholder }: WikiMarkdownEditorProps) {

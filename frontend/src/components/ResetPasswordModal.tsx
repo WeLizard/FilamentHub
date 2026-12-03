@@ -7,6 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import { ModalOverlay } from './ModalOverlay';
 import { useTranslation } from 'react-i18next';
 import { translateApiError } from '../utils/translateApiError';
+import { asApiError } from '../utils/apiErrorDetail';
 
 interface ResetPasswordModalProps {
   isOpen: boolean;
@@ -95,19 +96,20 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({
         handleClose();
         navigate('/');
       }, 2000);
-    } catch (err: any) {
+    } catch (err) {
+      const apiErr = asApiError(err);
       let errorMessage = t('resetPasswordModal.error_reset_failed');
 
-      if (err.response) {
-        const status = err.response.status;
-        const detail = err.response.data?.detail;
+      if (apiErr.response) {
+        const status = apiErr.response.status;
+        const detail = apiErr.response.data?.detail;
 
         if (status === 429) {
           errorMessage = t('forgotPasswordModal.error_too_many_requests');
         } else {
           errorMessage = translateApiError(t, detail, t('resetPasswordModal.error_reset_failed'));
         }
-      } else if (err.request) {
+      } else if (apiErr.request) {
         errorMessage = t('authModal.error_no_connection');
       }
 

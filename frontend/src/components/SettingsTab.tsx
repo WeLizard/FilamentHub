@@ -237,7 +237,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ user, onUserUpdate }) 
   const handleSaveSyncSettings = async () => {
     try {
       await updateSettingsMutation.mutateAsync(syncSettings);
-    } catch (error) {
+    } catch {
       // Ошибка обрабатывается в onError мутации
     }
   };
@@ -262,7 +262,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ user, onUserUpdate }) 
       await updateUsernameMutation.mutateAsync({
         new_username: usernameForm.new_username,
       });
-    } catch (error) {
+    } catch {
       // Ошибка обрабатывается в onError мутации
     }
   };
@@ -280,7 +280,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ user, onUserUpdate }) 
 
     try {
       await updateFullNameMutation.mutateAsync(normalizedFullName || null);
-    } catch (error) {
+    } catch {
       // Ошибка обрабатывается в onError мутации
     }
   };
@@ -326,7 +326,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ user, onUserUpdate }) 
         current_password: user.has_password ? passwordForm.current_password : undefined,
         new_password: passwordForm.new_password,
       });
-    } catch (error) {
+    } catch {
       // Ошибка обрабатывается в onError мутации
     }
   };

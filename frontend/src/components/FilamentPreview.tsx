@@ -66,8 +66,8 @@ const createColorDefinitions = (
   const paletteForType = rawPaletteForType.length > 0
     ? [normalizedPrimary, ...rawPaletteForType.slice(1)]
     : [normalizedPrimary];
-  let bodyFill = paletteForType[0];
-  let endFill = paletteForType[0];
+  let bodyFill: string;
+  let endFill: string;
   let extraEndSegments: ExtraEndSegment[] | undefined;
   const ensure = (index: number) =>
     paletteForType[Math.min(index, paletteForType.length - 1)] ?? normalizedPrimary;

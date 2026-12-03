@@ -9,6 +9,7 @@ import { EDGE_INSTALL_GUIDE_URL } from '../../utils/edgeFirmware';
 import { ConfirmModal } from '../ConfirmModal';
 import type { AdapterViewContext } from './adapters/types';
 import { isPairingAccessDenied, retryPairingStatusQuery } from './pairingPolling';
+import { apiErrorDetail } from '../../utils/apiErrorDetail';
 
 const EDGE_TRANSPORT = 'edge_agent' as const;
 // Printers Edge reaches over their own LAN service ask for their own credentials.
@@ -104,8 +105,8 @@ export function EdgeConnectionSetup({
       setPairingCode(issued.pairing_code);
       setCopied(false);
       await statusQuery.refetch();
-    } catch (err: any) {
-      toast.error(translateApiError(t, err?.response?.data?.detail, t('common.error')));
+    } catch (err) {
+      toast.error(translateApiError(t, apiErrorDetail(err), t('common.error')));
     } finally {
       setIssuing(false);
     }
@@ -130,8 +131,8 @@ export function EdgeConnectionSetup({
       setConfirmRevoke(false);
       await statusQuery.refetch();
       await queryClient.invalidateQueries({ queryKey: ['physical-printers'] });
-    } catch (err: any) {
-      toast.error(translateApiError(t, err?.response?.data?.detail, t('common.error')));
+    } catch (err) {
+      toast.error(translateApiError(t, apiErrorDetail(err), t('common.error')));
     } finally {
       setRevoking(false);
     }

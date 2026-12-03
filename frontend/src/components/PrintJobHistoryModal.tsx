@@ -40,6 +40,7 @@ import {
 } from '../utils/idempotencyAttempt';
 import { ModalOverlay } from './ModalOverlay';
 import { toast } from './Toast';
+import { apiErrorDetail } from '../utils/apiErrorDetail';
 
 interface PrintJobHistoryModalProps {
   printer: PhysicalPrinter;
@@ -222,9 +223,9 @@ export function PrintJobHistoryModal({ printer, onClose }: PrintJobHistoryModalP
       resetCreate();
       toast.success(t('printJobs.created'));
     },
-    onError: (error: any) => {
+    onError: (error: unknown) => {
       toast.error(
-        translateApiError(t, error?.response?.data?.detail, t('printJobs.createError')),
+        translateApiError(t, apiErrorDetail(error), t('printJobs.createError')),
       );
     },
   });
@@ -246,9 +247,9 @@ export function PrintJobHistoryModal({ printer, onClose }: PrintJobHistoryModalP
       clearIdempotencyAttempt(`fh:print-job:transition:${job.id}:${status}`);
       await queryClient.invalidateQueries({ queryKey: ['print-jobs', printer.id] });
     },
-    onError: (error: any) => {
+    onError: (error: unknown) => {
       toast.error(
-        translateApiError(t, error?.response?.data?.detail, t('printJobs.transitionError')),
+        translateApiError(t, apiErrorDetail(error), t('printJobs.transitionError')),
       );
     },
   });

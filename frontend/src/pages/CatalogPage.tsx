@@ -426,7 +426,7 @@ export const CatalogPage: React.FC = () => {
   if (filamentsError && !filamentsData) {
     // В embed-режиме (WebView плагина, DevTools нет) показываем техдетали ошибки.
     const axiosError = filamentsError as AxiosError<{ detail?: unknown }>;
-    let responseDetail = '';
+    let responseDetail: string;
     try {
       responseDetail = JSON.stringify(axiosError.response?.data ?? null);
     } catch {

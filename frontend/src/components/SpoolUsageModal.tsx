@@ -10,6 +10,7 @@ import type { SpoolUsageEvent } from '../types/api';
 import { ModalOverlay } from './ModalOverlay';
 import { toast } from './Toast';
 import { translateApiError } from '../utils/translateApiError';
+import { apiErrorDetail } from '../utils/apiErrorDetail';
 
 interface SpoolUsageModalProps {
   spool: UserSpool;
@@ -92,8 +93,8 @@ export const SpoolUsageModal: React.FC<SpoolUsageModalProps> = ({ spool, isOpen,
       queryClient.invalidateQueries({ queryKey: ['spools'] });
       queryClient.invalidateQueries({ queryKey: ['user-spools'] });
     },
-    onError: (error: any) => {
-      toast.error(translateApiError(t, error?.response?.data?.detail, t('common.error')));
+    onError: (error: unknown) => {
+      toast.error(translateApiError(t, apiErrorDetail(error), t('common.error')));
     },
   });
 

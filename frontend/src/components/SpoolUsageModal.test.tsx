@@ -38,7 +38,7 @@ const spool = {
   filament: { name: 'PLA' },
 } as UserSpool;
 
-function renderModal(event: Record<string, unknown>) {
+function renderModal() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -56,7 +56,7 @@ describe('SpoolUsageModal warnings', () => {
       remaining_weight_g: null, device_name: 'Printer', job_ref: null,
       created_at: '2026-09-19T10:00:00Z', meta: null,
     }]);
-    renderModal({});
+    renderModal();
     await screen.findByText('spoolUsage.source.print_estimate');
     expect(screen.queryByTitle('spoolUsage.revert')).not.toBeInTheDocument();
     expect(screen.getByText('≈30 spoolUsage.grams')).toBeInTheDocument();
@@ -73,7 +73,7 @@ describe('SpoolUsageModal warnings', () => {
       created_at: '2026-09-19T10:00:00Z',
       meta: { reported_weight_g: 20 },
     }]);
-    renderModal({});
+    renderModal();
 
     await screen.findByText('Printer');
     expect(screen.queryByText('spoolUsage.warnReported')).not.toBeInTheDocument();
@@ -90,7 +90,7 @@ describe('SpoolUsageModal warnings', () => {
       created_at: '2026-09-19T10:00:00Z',
       meta: { reported_weight_g: 25, balance_accounting: balanceAccounting },
     }]);
-    renderModal({});
+    renderModal();
 
     expect(await screen.findByText(key)).toBeInTheDocument();
     expect(screen.queryByText('spoolUsage.warnReported')).not.toBeInTheDocument();
@@ -103,7 +103,7 @@ describe('SpoolUsageModal warnings', () => {
       created_at: '2026-09-19T10:00:00Z',
       meta: { reported_weight_g: 25.04, balance_accounting: 'prorated_after_balance' },
     }]);
-    renderModal({});
+    renderModal();
 
     await screen.findByText('spoolUsage.proratedAfterBalance');
     expect(api.translate).toHaveBeenCalledWith('spoolUsage.proratedAfterBalance', {
@@ -123,7 +123,7 @@ describe('SpoolUsageModal warnings', () => {
         source_time_known: false,
       },
     }]);
-    renderModal({});
+    renderModal();
 
     expect(await screen.findByText('spoolUsage.needsReconciliationNoTime')).toBeInTheDocument();
   });
@@ -135,7 +135,7 @@ describe('SpoolUsageModal warnings', () => {
       created_at: '2026-09-19T10:00:00Z',
       meta: { consumption_kind: 'estimated', estimate_source: 'slicer_progress' },
     }]);
-    renderModal({});
+    renderModal();
 
     expect(await screen.findByText('Printer · spoolUsage.source.estimateSlicerProgress')).toBeInTheDocument();
     expect(screen.getByText('≈−30 spoolUsage.grams')).toBeInTheDocument();
@@ -153,7 +153,7 @@ describe('SpoolUsageModal warnings', () => {
         estimate_source: 'slicer_progress',
       },
     }]);
-    renderModal({});
+    renderModal();
 
     expect(await screen.findByText('≈−1.3 spoolUsage.grams')).toBeInTheDocument();
     expect(screen.getByText('→ 893.7 spoolUsage.grams')).toBeInTheDocument();
@@ -168,7 +168,7 @@ describe('SpoolUsageModal warnings', () => {
       created_at: '2026-09-19T17:37:00Z',
       meta: { reported_weight_g: 0.284, consumption_source: 'extruder_counter' },
     }]);
-    renderModal({});
+    renderModal();
 
     expect(await screen.findByText('−0.28 spoolUsage.grams')).toBeInTheDocument();
     expect(screen.getByText('→ 799.7 spoolUsage.grams')).toBeInTheDocument();
@@ -186,7 +186,7 @@ describe('SpoolUsageModal warnings', () => {
         estimate_source: 'slicer_progress',
       },
     }]);
-    renderModal({});
+    renderModal();
 
     expect(await screen.findByText('spoolUsage.warnEstimatedShortfall')).toBeInTheDocument();
     expect(screen.queryByText('spoolUsage.warnReported')).not.toBeInTheDocument();
@@ -208,7 +208,7 @@ describe('SpoolUsageModal warnings', () => {
       remaining_weight_g: 1000 - delta, device_name: 'Printer', job_ref: 'job-6',
       created_at: '2026-09-19T10:00:00Z', meta,
     }]);
-    renderModal({});
+    renderModal();
 
     await screen.findByText(/Printer · spoolUsage\.source\.estimateSlicerGcode/);
     expect(screen.queryByText('spoolUsage.estimatedApplied')).not.toBeInTheDocument();
@@ -225,7 +225,7 @@ describe('SpoolUsageModal warnings', () => {
         measured_remaining_g: 995,
       },
     }]);
-    renderModal({});
+    renderModal();
 
     expect(await screen.findByText('spoolUsage.source.opening_balance')).toBeInTheDocument();
     expect(screen.queryByText('spoolUsage.driftUnder')).not.toBeInTheDocument();

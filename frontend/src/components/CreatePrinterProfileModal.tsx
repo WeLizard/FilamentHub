@@ -942,7 +942,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
     }
     try {
       return JSON.parse(extraMetadata);
-    } catch (error) {
+    } catch {
       return null;
     }
   }, [extraMetadata]);
@@ -1189,7 +1189,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
       const formatted = JSON.stringify(JSON.parse(extraMetadata), null, 2);
       setExtraMetadata(formatted);
       setJsonError(null);
-    } catch (error) {
+    } catch {
       setJsonError(t('printerProfile.jsonFormatError'));
     }
   };

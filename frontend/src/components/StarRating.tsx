@@ -28,7 +28,7 @@ export const StarRating: React.FC<StarRatingProps> = ({
     }
   };
 
-  const handleMouseEnter = (value: number) => {
+  const handleMouseEnter = () => {
     if (!readonly) {
       // Можно добавить hover эффект
     }
@@ -45,7 +45,7 @@ export const StarRating: React.FC<StarRatingProps> = ({
             key={value}
             type="button"
             onClick={() => handleClick(value)}
-            onMouseEnter={() => handleMouseEnter(value)}
+            onMouseEnter={() => handleMouseEnter()}
             className={`${readonly ? 'cursor-default' : 'cursor-pointer hover:scale-110'} transition-transform ${sizeClasses[size]}`}
             disabled={readonly}
           >

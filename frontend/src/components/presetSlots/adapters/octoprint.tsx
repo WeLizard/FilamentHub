@@ -32,6 +32,7 @@ import type { AdapterViewContext, FeedAdapter } from './types';
 import { ordinaryTopologies } from './topology';
 import { isPairingAccessDenied, retryPairingStatusQuery } from '../pairingPolling';
 import { useNow } from '../../../utils/deviceLink';
+import { apiErrorDetail } from '../../../utils/apiErrorDetail';
 
 export function octoPrintPairingRefetchInterval(
   error: unknown,
@@ -120,8 +121,8 @@ function RoutingEditor({ printer, system, status, onClose, onRefresh }: RoutingE
       await onRefresh();
       toast.success(t('presetSlots.octoprint.routingSaved'));
       onClose();
-    } catch (err: any) {
-      toast.error(translateApiError(t, err?.response?.data?.detail, t('common.error')));
+    } catch (err) {
+      toast.error(translateApiError(t, apiErrorDetail(err), t('common.error')));
     } finally {
       setSaving(false);
     }
@@ -336,8 +337,8 @@ function BridgeConnectionStatus({ printer, system }: AdapterViewContext) {
         queryClient.invalidateQueries({ queryKey: ['physical-printers'] }),
       ]);
       toast.success(t('presetSlots.octoprint.disconnected'));
-    } catch (err: any) {
-      toast.error(translateApiError(t, err?.response?.data?.detail, t('common.error')));
+    } catch (err) {
+      toast.error(translateApiError(t, apiErrorDetail(err), t('common.error')));
     } finally {
       setRevoking(false);
     }
@@ -465,8 +466,8 @@ function BridgeSetup({ printer, system }: AdapterViewContext) {
         statusQuery.refetch(),
         queryClient.invalidateQueries({ queryKey: ['physical-printers'] }),
       ]);
-    } catch (err: any) {
-      toast.error(translateApiError(t, err?.response?.data?.detail, t('common.error')));
+    } catch (err) {
+      toast.error(translateApiError(t, apiErrorDetail(err), t('common.error')));
     } finally {
       setIssuing(false);
     }

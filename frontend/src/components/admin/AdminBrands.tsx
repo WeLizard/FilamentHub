@@ -16,6 +16,7 @@ import type { Brand, BrandInviteAdmin, BrandInviteBatchPreview, BrandInviteBatch
 import type { AxiosError } from 'axios';
 import { formatDateTime } from '../../utils/formatDate';
 import { countryName, sortedCountries } from '../../utils/countries';
+import { apiErrorDetail } from '../../utils/apiErrorDetail';
 
 type FilterType = 'all' | 'verified' | 'unverified';
 
@@ -722,8 +723,8 @@ export function AdminBrands() {
                         const updated = await adminAPI.uploadBrandLogo(editingBrand.id, file);
                         setEditLogoUrl(updated.logo_url || '');
                         queryClient.invalidateQueries({ queryKey: ['admin-brands'] });
-                      } catch (err: any) {
-                        setEditError(translateApiError(t, err?.response?.data?.detail, t('adminBrands.uploadError')));
+                      } catch (err) {
+                        setEditError(translateApiError(t, apiErrorDetail(err), t('adminBrands.uploadError')));
                       } finally {
                         setIsUploading(false);
                         if (fileInputRef.current) fileInputRef.current.value = '';

@@ -97,7 +97,7 @@ const getOrcaNumber = (
   }
   const normalized =
     typeof baseValue === 'string'
-      ? baseValue.replace(',', '.').replace(/[^0-9.\-]/g, '')
+      ? baseValue.replace(',', '.').replace(/[^0-9.-]/g, '')
       : baseValue;
   const parsed =
     typeof normalized === 'string' ? parseFloat(normalized) : Number(normalized);

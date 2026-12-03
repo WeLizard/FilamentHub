@@ -7,6 +7,7 @@ import { CheckCircle, XCircle, Loader, UserX } from 'lucide-react';
 import { authAPI } from '../api/client';
 import { translateApiError } from '../utils/translateApiError';
 import { PageBackground } from '../components/PageBackground';
+import { apiErrorDetail } from '../utils/apiErrorDetail';
 
 type PageState = 'loading' | 'verified' | 'rejected' | 'error';
 
@@ -38,8 +39,8 @@ export function VerifyEmailPage() {
 
     request
       .then(() => setState(disowning ? 'rejected' : 'verified'))
-      .catch((err: any) => {
-        const detail = err.response?.data?.detail;
+      .catch((err: unknown) => {
+        const detail = apiErrorDetail(err);
         setErrorMessage(translateApiError(t, detail, t('verifyEmail.errorFallback')));
         setState('error');
       });
