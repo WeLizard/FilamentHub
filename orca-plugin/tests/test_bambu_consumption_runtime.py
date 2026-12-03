@@ -48,6 +48,38 @@ def _events(plugin_module, state, report, desired, when, estimate=None):
     )
 
 
+def test_the_observer_loop_charges_a_print_it_watched(plugin_module, monkeypatch, tmp_path):
+    # The loop and the accounting were tested apart: every test of the loop
+    # replaced the accounting, every test of the accounting called it directly.
+    # The loop could stop calling it — a Bambu print charged to no spool — and
+    # the whole suite stayed green.
+    from .test_bambu_heartbeat import Harness
+
+    harness = Harness(plugin_module, monkeypatch, tmp_path, passes=3, usage_is_recorded=True)
+    monkeypatch.setattr(plugin_module, "read_bambu_consumption_file", lambda *_args: None)
+    monkeypatch.setattr(
+        plugin_module, "http_get_bridge_json",
+        lambda path, *_args: (200, json.dumps(_desired()).encode())
+        if path == "/printer-bridge/snapshot" else (404, b""),
+    )
+    reports = [_report("RUNNING", remaining=1000), _report("FINISH", remaining=985)]
+
+    def observe(_config):
+        return "SERIAL-2", reports.pop(0) if len(reports) > 1 else reports[0]
+
+    harness.runtime._stream_observation = observe
+    harness.run()
+
+    charged = [
+        (item["spool_id"], item["used_weight_g"])
+        for path, _when, batch in harness.posts if path == "/printer-bridge/usage-batches"
+        for event in batch["events"] for item in event["items"]
+    ]
+    assert charged[:1] == [(7, pytest.approx(15))]
+    # The same batch is sent again until the server takes it; it never grows.
+    assert all(entry == charged[0] for entry in charged)
+
+
 def test_late_assignment_starts_at_observed_baseline_and_finishes(plugin_module):
     state = {}
     assert _events(plugin_module, state, _report(remaining=995), {"slots": []},
@@ -101,6 +133,30 @@ def test_unknown_or_upward_remaining_does_not_charge(plugin_module, remaining):
     report["ams"]["ams"][0]["tray"][0]["remain_g"] = remaining
     assert _events(plugin_module, state, report, _desired(),
                    "2026-09-19T10:01:00+00:00") == []
+    # Nothing is reported while the job runs whatever was collected, so the
+    # amount is read where it is reported: at the end of the print.
+    finished = _report("FINISH", remaining=1000)
+    finished["ams"]["ams"][0]["tray"][0]["remain_g"] = remaining
+    events = _events(plugin_module, state, finished, _desired(),
+                     "2026-09-19T10:02:00+00:00")
+    charged = [item["used_weight_g"] for event in events for item in event["items"]]
+    assert charged == [] or charged == [pytest.approx(0)]
+
+
+def test_a_reading_that_rose_mid_print_takes_nothing_back(plugin_module):
+    # The spool sensor reads 990 g, then 995 g, then 985 g: fifteen grams left
+    # the spool, not ten and not twenty.
+    state = {}
+    _events(plugin_module, state, _report(remaining=1000), _desired(),
+            "2026-09-19T10:00:00+00:00")
+    for minute, remaining in ((1, 990), (2, 995)):
+        assert _events(plugin_module, state, _report(remaining=remaining), _desired(),
+                       "2026-09-19T10:0%d:00+00:00" % minute) == []
+    events = _events(plugin_module, state, _report("FINISH", remaining=985), _desired(),
+                     "2026-09-19T10:03:00+00:00")
+    assert [item["used_weight_g"] for event in events for item in event["items"]] == [
+        pytest.approx(15)
+    ]
 
 
 def test_tag_change_does_not_charge_interval_to_replacement_spool(plugin_module):

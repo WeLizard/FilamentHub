@@ -507,10 +507,12 @@ def test_books_that_fell_behind_the_server_take_its_number(watched):
     ]
 
 
-def test_a_link_the_site_revoked_is_dropped_by_the_watcher(watched):
+def test_a_link_the_site_revoked_is_dropped_by_the_watcher(watched, monkeypatch):
     plugin = watched.plugin
     watched.at("printing", 0.10)
-    plugin.http_get_bridge_json = lambda path, token: (401, b"")
+    # Through monkeypatch: the plugin module is shared by the whole file, and a
+    # plain assignment would leave every later test with a revoked link.
+    monkeypatch.setattr(plugin, "http_get_bridge_json", lambda path, token: (401, b""))
 
     watched.runtime.watch_once()
 

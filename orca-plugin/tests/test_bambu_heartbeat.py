@@ -9,7 +9,7 @@ SNAPSHOT = "/printer-bridge/snapshot"
 class Harness:
     """Runs the observer loop on a fake clock, one pass per 30 seconds."""
 
-    def __init__(self, plugin, monkeypatch, tmp_path, passes):
+    def __init__(self, plugin, monkeypatch, tmp_path, passes, usage_is_recorded=False):
         self.plugin = plugin
         self.clock = {"now": 1000.0, "waits": 0}
         self.posts = []
@@ -22,7 +22,8 @@ class Harness:
         )
         self.source_instance_id = plugin.load_bambu_config()["source_instance_id"]
         self.runtime = plugin.BambuBridgeRuntime()
-        monkeypatch.setattr(self.runtime, "_record_usage", lambda *_a, **_k: None)
+        if not usage_is_recorded:
+            monkeypatch.setattr(self.runtime, "_record_usage", lambda *_a, **_k: None)
         monkeypatch.setattr(plugin.time, "monotonic", lambda: self.clock["now"])
         monkeypatch.setattr(plugin, "http_get_bridge_json", lambda *_a: (404, b""))
         monkeypatch.setattr(plugin, "http_post_bridge_json", self.post)

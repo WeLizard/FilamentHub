@@ -796,6 +796,36 @@ def test_managed_local_bundle_reload_uses_the_native_preset_api(
     assert plugin_module.reload_managed_local_bundle_if_available() is True
     assert calls == [plugin_module.BUNDLE_ID]
 
+def test_the_preset_folder_is_registered_under_the_id_orcaslicer_is_asked_to_reload(
+    plugin_module, monkeypatch, tmp_path,
+):
+    # OrcaSlicer takes a folder under _local/ for a bundle only when
+    # bundle_metadata.json sits in it, and reloads it by its id. Every sync
+    # test replaces the writer of that file, so a wrong id — presets synced,
+    # nothing shown — went unseen by the whole suite.
+    plugin = plugin_module
+    monkeypatch.setattr(plugin, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(plugin, "resolve_user_preset_folder", lambda: "default")
+    reloaded = []
+    _install_native_bundle_reload(plugin, monkeypatch, reloaded.append)
+
+    plugin.ensure_bundle_metadata()
+
+    folder = Path(plugin.user_bundle_dir())
+    written = folder / "bundle_metadata.json"
+    metadata = json.loads(written.read_text(encoding="utf-8"))
+    assert folder.parent.name == "_local"
+    assert metadata["id"] == folder.name
+    assert metadata["name"] == plugin.BUNDLE_NAME
+    assert plugin.reload_managed_local_bundle_if_available() is True
+    assert reloaded == [metadata["id"]]
+
+    # A file that is already there is the host's and the person's: left alone.
+    written.write_text('{"id": "filamenthub", "name": "Kept"}', encoding="utf-8")
+    plugin.ensure_bundle_metadata()
+    assert json.loads(written.read_text(encoding="utf-8"))["name"] == "Kept"
+
+
 def test_managed_local_bundle_reload_rejected_by_host_is_not_reported_as_loaded(
     plugin_module, monkeypatch
 ):
