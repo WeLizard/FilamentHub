@@ -181,3 +181,86 @@ async def test_print_job_rejects_a_spool_owned_by_another_account(
     )
     assert response.status_code == 404
     assert response.json()["detail"]["code"] == "ERR_ACCESS_DENIED"
+
+
+@pytest.mark.asyncio
+async def test_another_account_cannot_read_change_or_use_what_is_not_its_own(
+    auth_client: AsyncClient,
+    db_session: AsyncSession,
+    auth_user,
+) -> None:
+    # Removing the owner check from the print-job service left every test
+    # green: a signed-in stranger could read a person's print history, close
+    # their running job and start a job on their printer.
+    from app.core.security import create_access_token
+    from app.models.user import User
+    from app.services.legal_acceptance_service import (
+        CURRENT_PERSONAL_DATA_CONSENT_VERSION,
+        CURRENT_TERMS_VERSION,
+    )
+
+    printer = await auth_client.post("/api/v1/physical-printers", json={"name": "Owner printer"})
+    printer_id = printer.json()["id"]
+    created = await auth_client.post(
+        "/api/v1/print-jobs",
+        json={
+            "idempotency_key": "owner-job-0001",
+            "title": "Owner job",
+            "physical_printer_id": printer_id,
+            "materials": [],
+        },
+    )
+    assert created.status_code == 201
+    job_id = created.json()["id"]
+
+    stranger = User(
+        email="print-history-stranger@example.com",
+        username="printhistorystranger",
+        password_hash="$2b$12$test",
+        active=True,
+        email_verified=True,
+        # An ordinary account in good standing: it must be turned away for not
+        # owning the job, not for an unsigned agreement.
+        terms_version_accepted=CURRENT_TERMS_VERSION,
+        personal_data_consent_version=CURRENT_PERSONAL_DATA_CONSENT_VERSION,
+    )
+    db_session.add(stranger)
+    await db_session.commit()
+    owner_authorization = auth_client.headers["Authorization"]
+    auth_client.headers["Authorization"] = (
+        f"Bearer {create_access_token({'sub': stranger.email})}"
+    )
+    try:
+        read = await auth_client.get(f"/api/v1/print-jobs/{job_id}")
+        assert read.status_code == 404
+        assert read.json()["detail"]["code"] == "ERR_PRINT_JOB_NOT_FOUND"
+
+        listed = await auth_client.get("/api/v1/print-jobs")
+        assert listed.status_code == 200
+        assert listed.json()["items"] == []
+
+        closed = await auth_client.post(
+            f"/api/v1/print-jobs/{job_id}/events",
+            json={"idempotency_key": "stranger-close-01", "status": "cancelled"},
+        )
+        assert closed.status_code == 404
+
+        on_foreign_printer = await auth_client.post(
+            "/api/v1/print-jobs",
+            json={
+                "idempotency_key": "stranger-job-0001",
+                "title": "On somebody else's printer",
+                "physical_printer_id": printer_id,
+                "materials": [],
+            },
+        )
+        assert on_foreign_printer.status_code == 404
+        assert on_foreign_printer.json()["detail"]["code"] == "ERR_ACCESS_DENIED"
+    finally:
+        auth_client.headers["Authorization"] = owner_authorization
+
+    # The owner's job is as it was.
+    untouched = await auth_client.get(f"/api/v1/print-jobs/{job_id}")
+    assert untouched.status_code == 200
+    assert untouched.json()["status"] == "prepared"
+    assert untouched.json()["physical_printer_id"] == printer_id
