@@ -172,5 +172,64 @@ class NormalizeOriginTest(unittest.TestCase):
         self.assertNotIn("local-key", repr(config))
 
 
+class RedirectTest(unittest.TestCase):
+    def test_a_redirect_never_carries_the_bridge_token_to_another_address(self) -> None:
+        # The printer's Moonraker, a captive portal or a hijacked router can
+        # answer with a redirect. Following it would hand the token in the
+        # request headers to whoever the redirect names.
+        import threading
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+
+        from filamenthub_edge.http import JsonHttpClient
+
+        seen_elsewhere: list[str | None] = []
+
+        class Elsewhere(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802
+                seen_elsewhere.append(self.headers.get("X-FilamentHub-Bridge-Token"))
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(b"{}")
+
+            def log_message(self, *_args) -> None:  # noqa: ANN002
+                return
+
+        elsewhere = HTTPServer(("127.0.0.1", 0), Elsewhere)
+
+        class Redirecting(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802
+                self.send_response(302)
+                self.send_header("Location", f"http://127.0.0.1:{elsewhere.server_port}/stolen")
+                self.end_headers()
+
+            def log_message(self, *_args) -> None:  # noqa: ANN002
+                return
+
+        redirecting = HTTPServer(("127.0.0.1", 0), Redirecting)
+        servers = [elsewhere, redirecting]
+        threads = [threading.Thread(target=server.serve_forever, daemon=True) for server in servers]
+        for thread in threads:
+            thread.start()
+        try:
+            client = JsonHttpClient(
+                f"http://127.0.0.1:{redirecting.server_port}", allow_http=True, timeout=5,
+            )
+            with self.assertRaises(HttpRequestError) as refused:
+                client.request(
+                    "GET", "/api/v1/anything",
+                    headers={"X-FilamentHub-Bridge-Token": "fhpb_fixture"},
+                )
+        finally:
+            for server in servers:
+                server.shutdown()
+                server.server_close()
+            for thread in threads:
+                thread.join(timeout=5)
+
+        self.assertEqual(refused.exception.status_code, 302)
+        self.assertEqual(seen_elsewhere, [])
+
+
 if __name__ == "__main__":
     unittest.main()
