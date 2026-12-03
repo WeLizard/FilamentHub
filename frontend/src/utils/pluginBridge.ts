@@ -134,6 +134,10 @@ function isOrcaDevMockEnabled(): boolean {
 }
 
 const DEV_MOCK_CAPABILITIES = new Set(['printer-setup-v1', 'printer-discovery-v1', 'bambu-local-v1']);
+// The stand-in answers as the real plugin does, or it hides what people meet:
+// no address for a printer it found (the address stays on the computer), and
+// "not found" when asked to probe anything but a Klipper connection.
+const DEV_MOCK_PROBED_PROVIDERS = new Set(['moonraker']);
 const devMockProbedRefs = new Set<string>();
 
 function devMockPrinterSetup(
@@ -148,7 +152,6 @@ function devMockPrinterSetup(
           connectionRef: 'dev-bambu-p2s',
           label: 'Bambu Lab P2S',
           provider: 'bambu',
-          host: '192.168.1.42',
           printerModel: 'Bambu Lab P2S',
           profileCount: 2,
           nozzles: ['0.4', '0.6'],
@@ -159,7 +162,6 @@ function devMockPrinterSetup(
           connectionRef: 'dev-voron-350',
           label: 'Voron 2.4 350',
           provider: 'moonraker',
-          host: 'http://voron.local:7125',
           printerModel: 'Voron 2.4 350',
           profileCount: 1,
           nozzles: ['0.4'],
@@ -170,8 +172,17 @@ function devMockPrinterSetup(
           connectionRef: 'dev-snapmaker-u1',
           label: 'Snapmaker U1',
           provider: 'moonraker',
-          host: 'http://snapmaker.local:7125',
           printerModel: 'Snapmaker U1',
+          profileCount: 1,
+          nozzles: ['0.4'],
+          physicalPrinterId: null,
+          source: 'profile',
+        },
+        {
+          connectionRef: 'dev-prusa-mk4s',
+          label: 'Prusa MK4S',
+          provider: 'prusalink',
+          printerModel: 'Original Prusa MK4S',
           profileCount: 1,
           nozzles: ['0.4'],
           physicalPrinterId: null,
@@ -187,20 +198,18 @@ function devMockPrinterSetup(
           source: 'profile',
         },
       ],
+      discoveryComplete: true,
     });
   }
   if (operation === 'probe') {
     const ref = payload.connectionRef ?? '';
+    const provider = ref === 'dev-bambu-p2s' ? 'bambu' : ref === 'dev-prusa-mk4s' ? 'prusalink' : 'moonraker';
+    if (!DEV_MOCK_PROBED_PROVIDERS.has(provider)) {
+      return Promise.resolve({ ok: false, code: 'connection_not_found', error: 'connection_not_found' });
+    }
     if (ref === 'dev-voron-350' && !devMockProbedRefs.has(ref)) {
       devMockProbedRefs.add(ref);
       return Promise.resolve({ ok: false, code: 'host_permission', error: 'host_permission' });
-    }
-    if (ref === 'dev-bambu-p2s') {
-      return Promise.resolve({
-        ok: true,
-        printerHostname: 'bambu-p2s',
-        probeId: `dev-probe-${ref}`,
-      });
     }
     if (ref === 'dev-snapmaker-u1') {
       return Promise.resolve({
