@@ -15,6 +15,7 @@ import type { WikiArticle, WikiArticleSummary, WikiCategory } from '../../types/
 import { toast } from '../Toast';
 import { ConfirmDeleteModal } from '../ConfirmDeleteModal';
 import { Dropdown } from '../Dropdown';
+import { apiErrorDetail } from '../../utils/apiErrorDetail';
 import { translateApiError } from '../../utils/translateApiError';
 import { AdminWikiModeration } from './AdminWikiModeration';
 
@@ -401,8 +402,8 @@ export function AdminWiki() {
 
   // ==================== Mutations ====================
 
-  const showMutationError = (error: any) => {
-    toast.error(translateApiError(t, error?.response?.data?.detail, t('adminWiki.operationError')));
+  const showMutationError = (error: unknown) => {
+    toast.error(translateApiError(t, apiErrorDetail(error), t('adminWiki.operationError')));
   };
 
   const createArticleMutation = useMutation({

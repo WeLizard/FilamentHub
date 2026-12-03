@@ -382,7 +382,7 @@ function DockerSection({ t }: { t: (key: string) => string }) {
 
       {data?.containers && data.containers.length > 0 && !isFetching && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-          {data.containers.map((c: any) => (
+          {data.containers.map((c: DockerContainer) => (
             <DockerCard key={c.name} c={c} />
           ))}
         </div>

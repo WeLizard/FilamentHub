@@ -58,6 +58,7 @@ vi.mock('../../Toast', () => ({
 }));
 
 import { bambuAdapter } from './bambu';
+import type { AdapterViewContext } from './types';
 
 const context = {
   printer: {
@@ -73,7 +74,7 @@ const context = {
   gates: [],
   spools: [],
   linkConfirmed: false,
-} as any;
+} as unknown as AdapterViewContext;
 
 function show(autoConnect: boolean, connectionRef?: string, setupContext = context) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -293,7 +294,7 @@ describe('Bambu setup', () => {
     };
     render(
       <QueryClientProvider client={client}>
-        {bambuAdapter.renderActions?.(actionContext)}
+        {bambuAdapter.renderActions?.(actionContext as unknown as AdapterViewContext)}
       </QueryClientProvider>,
     );
 

@@ -1,4 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+
+type RequestConfig = { headers: Record<string, unknown> } & Record<string, unknown>;
+type ApiInstance = Mock & {
+  get: Mock; post: Mock; put: Mock; patch: Mock; delete: Mock; interceptors: unknown;
+};
 
 const authMocks = vi.hoisted(() => ({
   getCsrfToken: vi.fn(() => null),
@@ -23,22 +28,23 @@ const authMocks = vi.hoisted(() => ({
 
 const axiosState = vi.hoisted(() => {
   const state: {
-    requestFulfilled: ((config: any) => any) | null;
-    responseRejected: ((error: any) => Promise<any>) | null;
-    apiInstance: any;
-    create: any;
-    post: any;
-    get: any;
+    requestFulfilled: ((config: RequestConfig) => RequestConfig) | null;
+    responseRejected: ((error: unknown) => Promise<unknown>) | null;
+    apiInstance: ApiInstance;
+    create: Mock;
+    post: Mock;
+    get: Mock;
   } = {
     requestFulfilled: null,
     responseRejected: null,
-    apiInstance: null,
+    apiInstance: null as unknown as ApiInstance,
     create: vi.fn(),
     post: vi.fn(),
     get: vi.fn(),
   };
 
-  const apiInstance: any = vi.fn((config: any) => Promise.resolve({ data: { ok: true }, config }));
+  const apiInstance = vi.fn((config: RequestConfig) =>
+    Promise.resolve({ data: { ok: true }, config })) as unknown as ApiInstance;
   apiInstance.get = vi.fn();
   apiInstance.post = vi.fn();
   apiInstance.put = vi.fn();
@@ -46,13 +52,13 @@ const axiosState = vi.hoisted(() => {
   apiInstance.delete = vi.fn();
   apiInstance.interceptors = {
     request: {
-      use: vi.fn((fulfilled: (config: any) => any) => {
+      use: vi.fn((fulfilled: (config: RequestConfig) => RequestConfig) => {
         state.requestFulfilled = fulfilled;
         return 0;
       }),
     },
     response: {
-      use: vi.fn((_: (response: any) => any, rejected: (error: any) => Promise<any>) => {
+      use: vi.fn((_: (response: unknown) => unknown, rejected: (error: unknown) => Promise<unknown>) => {
         state.responseRejected = rejected;
         return 0;
       }),

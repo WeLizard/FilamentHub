@@ -20,7 +20,7 @@ describe('auth.ts additional coverage', () => {
 
   it('persists tokens in cookie mode when embedded in Orca', async () => {
     mockEnv({ VITE_AUTH_WEB_MODE: 'cookie' });
-    (window as any).filamenthub = { sendLoginSuccess: vi.fn() };
+    (window as unknown as { filamenthub?: unknown }).filamenthub = { sendLoginSuccess: vi.fn() };
 
     const auth = await loadAuth();
     expect(auth.shouldPersistTokensLocally()).toBe(true);
@@ -43,7 +43,7 @@ describe('auth.ts additional coverage', () => {
 
   it('does not clear legacy local auth state for Orca in cookie mode', async () => {
     mockEnv({ VITE_AUTH_WEB_MODE: 'cookie' });
-    (window as any).filamenthub = { sendLoginSuccess: vi.fn() };
+    (window as unknown as { filamenthub?: unknown }).filamenthub = { sendLoginSuccess: vi.fn() };
 
     localStorage.setItem('access_token', 'keep-me');
     localStorage.setItem('refresh_token', 'keep-me-too');

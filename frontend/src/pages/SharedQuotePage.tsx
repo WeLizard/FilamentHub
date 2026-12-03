@@ -44,7 +44,7 @@ export const SharedQuotePage: React.FC = () => {
     }
   };
 
-  const CreateOwnCta = () => (
+  const createOwnCta = (
     <div className="mt-6 bg-white/5 border border-white/10 rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center gap-4">
       <Calculator className="w-8 h-8 text-purple-300 flex-shrink-0" />
       <div className="flex-1 min-w-0">
@@ -83,7 +83,7 @@ export const SharedQuotePage: React.FC = () => {
         <p className="text-gray-400">
           {isExpired ? t('sharedQuotePage.expiredText') : t('sharedQuotePage.notFoundText')}
         </p>
-        <CreateOwnCta />
+        {createOwnCta}
       </div>
     );
   }
@@ -106,7 +106,7 @@ export const SharedQuotePage: React.FC = () => {
         />
       </div>
 
-      <CreateOwnCta />
+      {createOwnCta}
     </div>
   );
 };

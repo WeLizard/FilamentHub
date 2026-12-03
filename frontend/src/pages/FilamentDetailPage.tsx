@@ -81,7 +81,7 @@ const PRESETS_PER_PAGE = 24;
 // Orca writes numbers as strings, sometimes as a one-element list, sometimes
 // with a comma for a decimal point.
 const getOrcaNumber = (
-  settings: Record<string, any> | null | undefined,
+  settings: Record<string, unknown> | null | undefined,
   key: string,
 ): number | null => {
   if (!settings) {

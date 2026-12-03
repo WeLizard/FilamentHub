@@ -14,6 +14,7 @@ vi.mock('./adapters', () => ({
   feedAdapterFor: mocks.feedAdapterFor,
 }));
 
+import type { PhysicalPrinter } from '../../api/client';
 import {
   assignmentDeliveryNotice,
   assignMaterialSlot,
@@ -35,7 +36,7 @@ const committedPrinter = {
       },
     }],
   }],
-} as any;
+} as unknown as PhysicalPrinter;
 
 describe('assignment delivery coordinator', () => {
   beforeEach(() => {

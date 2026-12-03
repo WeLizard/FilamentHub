@@ -52,7 +52,7 @@ describe('auth.ts', () => {
 
     it('detects the OrcaSlicer bridge by a native method', async () => {
       // The real C++ bridge injects native methods like importProfile.
-      (window as any).filamenthub = { importProfile: vi.fn() };
+      (window as unknown as { filamenthub?: unknown }).filamenthub = { importProfile: vi.fn() };
       const auth = await loadAuth();
       expect(auth.isOrcaEmbedded()).toBe(true);
     });
@@ -60,13 +60,13 @@ describe('auth.ts', () => {
     it('ignores a bare window.filamenthub stub without a native method', async () => {
       // App.tsx attaches a `navigate` helper to window.filamenthub in every
       // browser; that stub must NOT be mistaken for the embedded WebView.
-      (window as any).filamenthub = { navigate: vi.fn() };
+      (window as unknown as { filamenthub?: unknown }).filamenthub = { navigate: vi.fn() };
       const auth = await loadAuth();
       expect(auth.isOrcaEmbedded()).toBe(false);
     });
 
     it('detects the WeChat-style window.wx bridge', async () => {
-      (window as any).wx = { postMessage: vi.fn() };
+      (window as unknown as { wx?: unknown }).wx = { postMessage: vi.fn() };
       const auth = await loadAuth();
       expect(auth.isOrcaEmbedded()).toBe(true);
     });

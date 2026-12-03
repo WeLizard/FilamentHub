@@ -513,7 +513,7 @@ export interface Printer {
   description: string | null;
   image_url: string | null;
   default_materials: string[] | null;
-  extra_metadata: Record<string, any> | null;
+  extra_metadata: Record<string, unknown> | null;
   active: boolean;
   created_at: string;
   updated_at: string;
@@ -536,8 +536,8 @@ export interface PrinterProfile {
   printable_area: Record<string, number> | string[] | null;
   printable_height_mm: number | null;
   default_print_profile_slug: string | null;
-  orcaslicer_settings: Record<string, any>;
-  extra_metadata: Record<string, any> | null;
+  orcaslicer_settings: Record<string, unknown>;
+  extra_metadata: Record<string, unknown> | null;
   start_gcode: string | null;
   end_gcode: string | null;
   notes: string | null;
@@ -585,8 +585,8 @@ export interface PrintProfile {
   configuration_links_resolved?: boolean;
   compatible_printers: string[] | null;
   compatible_filaments: string[] | null;
-  orcaslicer_settings: Record<string, any>;
-  extra_metadata: Record<string, any> | null;
+  orcaslicer_settings: Record<string, unknown>;
+  extra_metadata: Record<string, unknown> | null;
   notes: string | null;
   printer_links: PrintProfilePrinterLink[];
   filament_links: PrintProfileFilamentLink[];
@@ -633,7 +633,7 @@ export interface Preset {
   fan_speed: number | null;
   retraction_length: number | null;
   retraction_speed: number | null;
-  orcaslicer_settings: Record<string, any> | null; // Расширенные параметры OrcaSlicer в формате JSON
+  orcaslicer_settings: Record<string, unknown> | null; // Расширенные параметры OrcaSlicer в формате JSON
   rating: number | null;
   success_rate: number | null; // Процент успешных печатей (0-100)
   usage_count: number;
@@ -1577,7 +1577,7 @@ export interface Notification {
   title: string;
   message: string;
   link: string | null;
-  extra_data: Record<string, any> | null;
+  extra_data: Record<string, unknown> | null;
   read: boolean;
   read_at: string | null;
   created_at: string;

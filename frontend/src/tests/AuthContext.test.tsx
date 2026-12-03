@@ -19,7 +19,7 @@ const workstationKeyMocks = vi.hoisted(() => ({
 
 const authUtilsMocks = vi.hoisted(() => ({
   getRefreshToken: vi.fn(() => 'refresh-token'),
-  getToken: vi.fn(() => null),
+  getToken: vi.fn((): string | null => null),
   getCsrfToken: vi.fn((): string | null => null),
   hasSessionCandidate: vi.fn(() => false),
   isCookieAuthMode: vi.fn(() => false),
@@ -412,7 +412,7 @@ describe('AuthContext', () => {
   it('cannot restore a delayed bootstrap response after logout', async () => {
     authUtilsMocks.isCookieAuthMode.mockReturnValue(true);
     authUtilsMocks.getCsrfToken.mockReturnValue('csrf-session-hint');
-    const oldMe = deferred<any>();
+    const oldMe = deferred<unknown>();
     authApiMocks.me.mockReturnValue(oldMe.promise);
     authApiMocks.logout.mockResolvedValue(undefined);
     render(<AuthProvider><AuthProbe /></AuthProvider>);
@@ -444,7 +444,7 @@ describe('AuthContext', () => {
 
   it('does not report a late plugin capability after logout', async () => {
     pluginBridgeMocks.isPluginEmbed.mockReturnValue(true);
-    const capability = deferred<any>();
+    const capability = deferred<unknown>();
     authApiMocks.me.mockResolvedValue({ id: 7, email: 'old@example.com' });
     authApiMocks.createPluginSession.mockReturnValue(capability.promise);
     authApiMocks.logout.mockResolvedValue(undefined);
@@ -478,7 +478,7 @@ describe('AuthContext', () => {
     authApiMocks.me.mockResolvedValue({ id: 7, email: 'old@example.com' });
     render(<AuthProvider><AuthProbe /></AuthProvider>);
     await waitFor(() => expect(currentAuth.user?.id).toBe(7));
-    const old = deferred<any>();
+    const old = deferred<unknown>();
     authApiMocks.me.mockReturnValueOnce(old.promise);
     const pending = currentAuth.refreshUser();
     authApiMocks.me.mockResolvedValue({ id: 8, email: 'new@example.com' });
@@ -494,7 +494,7 @@ describe('AuthContext', () => {
   });
 
   it('does not establish a superseded login after logout', async () => {
-    const login = deferred<any>();
+    const login = deferred<unknown>();
     authApiMocks.login.mockReturnValue(login.promise);
     authApiMocks.logout.mockResolvedValue(undefined);
     render(<AuthProvider><AuthProbe /></AuthProvider>);
@@ -512,7 +512,7 @@ describe('AuthContext', () => {
     authApiMocks.me.mockResolvedValue({ id: 7, email: 'a@example.com' });
     render(<AuthProvider><AuthProbe /></AuthProvider>);
     await waitFor(() => expect(currentAuth.user?.id).toBe(7));
-    const old = deferred<any>();
+    const old = deferred<unknown>();
     authApiMocks.me.mockReturnValueOnce(old.promise).mockResolvedValueOnce({ id: 8, email: 'b@example.com' });
     const pending = currentAuth.refreshUser();
     await act(async () => { await currentAuth.refreshUser(); });
@@ -542,7 +542,7 @@ describe('AuthContext', () => {
     render(<AuthProvider><AuthProbe /></AuthProvider>);
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 150)); });
     expect(authApiMocks.me).not.toHaveBeenCalled();
-    authUtilsMocks.getToken.mockReturnValue('injected-orca-token' as any);
+    authUtilsMocks.getToken.mockReturnValue('injected-orca-token');
     await waitFor(() => expect(currentAuth.user?.id).toBe(7));
     expect(authApiMocks.me).toHaveBeenCalledOnce();
   });

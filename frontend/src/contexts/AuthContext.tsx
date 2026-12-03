@@ -408,31 +408,25 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   const register = async (data: RegistrationPayload) => {
     const operation = beginIdentityChange();
+    // Регистрация сразу отдаёт сессию: отдельный вход следом заставлял сервер
+    // второй раз проверять тот же пароль.
+    const tokenData = await authAPI.register(data);
+
     try {
-      // Регистрация сразу отдаёт сессию: отдельный вход следом заставлял сервер
-      // второй раз проверять тот же пароль.
-      const tokenData = await authAPI.register(data);
-
-      try {
-        await establishSession(tokenData, operation);
-      } catch (sessionError) {
-        if (operation !== epoch.current) throw sessionError;
-        console.warn('Session after registration failed', { status: apiErrorStatus(sessionError) });
-        removeToken();
-        const error = new Error('Registration succeeded but the session could not be opened') as Error & {
-          registrationSucceeded: true;
-          cause?: unknown;
-        };
-        error.registrationSucceeded = true;
-        error.cause = sessionError;
-        throw error;
-      }
-
-      return;
-    } catch (error) {
-      // Пробрасываем ошибку дальше для обработки в компоненте
+      await establishSession(tokenData, operation);
+    } catch (sessionError) {
+      if (operation !== epoch.current) throw sessionError;
+      console.warn('Session after registration failed', { status: apiErrorStatus(sessionError) });
+      removeToken();
+      const error = new Error('Registration succeeded but the session could not be opened') as Error & {
+        registrationSucceeded: true;
+        cause?: unknown;
+      };
+      error.registrationSucceeded = true;
+      error.cause = sessionError;
       throw error;
     }
+
   };
 
   const acceptLegalDocuments = async (data: LegalAcceptancePayload): Promise<User> => {

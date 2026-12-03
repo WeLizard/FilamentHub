@@ -106,7 +106,7 @@ describe('account request lifecycle', () => {
     const caller = new AbortController();
     const add = vi.spyOn(caller.signal, 'addEventListener');
     const remove = vi.spyOn(caller.signal, 'removeEventListener');
-    const response = deferred<any>();
+    const response = deferred<unknown>();
     state.adapter.mockImplementation((config) => {
       config.signal?.addEventListener('abort', () => response.reject(new CanceledError(undefined, config)), { once: true });
       return response.promise;
@@ -129,7 +129,7 @@ describe('account request lifecycle', () => {
     ['patch', '/private-mutation'], ['get', '/auth/oauth/google/url'],
   ])('waits for the actual %s %s response across an identity boundary', async (method, url) => {
     const { beginAuthSessionTransition } = await load();
-    const response = deferred<any>();
+    const response = deferred<unknown>();
     state.adapter.mockReturnValue(response.promise);
     const settled = vi.fn();
     const result = state.api!.request({ method, url }).catch((error) => error).then(settled);
@@ -489,7 +489,7 @@ describe('account request lifecycle', () => {
 
   it('rejects a late success before an old mutation can run cache-updating callbacks', async () => {
     const { beginAuthSessionTransition } = await load();
-    const response = deferred<any>();
+    const response = deferred<unknown>();
     state.adapter.mockReturnValue(response.promise);
     const onSuccess = vi.fn();
     const request = state.api!.patch('/private-mutation', {}).then(onSuccess).catch((error) => error);

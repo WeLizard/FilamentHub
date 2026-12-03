@@ -24,7 +24,7 @@ const { recommendationState } = vi.hoisted(() => ({
       isOptionsError: false,
       isLoadingRecommendation: false,
       isRecommendationError: false,
-    } as any,
+    } as Record<string, unknown>,
   },
 }));
 

@@ -586,7 +586,7 @@ const KNOWN_ORCA_MACHINE_SETTING_KEYS = new Set<string>([
 
 const EXTRA_METADATA_ONLY_KEY_SET = new Set<string>(EXTRA_METADATA_ONLY_KEYS);
 
-const sanitizeMachineSettings = (settings: Record<string, any>): Record<string, any> => {
+const sanitizeMachineSettings = (settings: Record<string, unknown>): Record<string, unknown> => {
   const next = { ...settings };
 
   Object.keys(LEGACY_TO_ORCA_SETTING_ALIASES).forEach((legacyKey) => {
@@ -600,12 +600,12 @@ const sanitizeMachineSettings = (settings: Record<string, any>): Record<string, 
   return next;
 };
 
-const extractMachineSettingsFromExtraMetadata = (extraMetadata: Record<string, any> | null | undefined): Record<string, any> => {
+const extractMachineSettingsFromExtraMetadata = (extraMetadata: Record<string, unknown> | null | undefined): Record<string, unknown> => {
   if (!extraMetadata || typeof extraMetadata !== 'object') {
     return {};
   }
 
-  const extracted: Record<string, any> = {};
+  const extracted: Record<string, unknown> = {};
 
   Object.entries(extraMetadata).forEach(([key, value]) => {
     if (
@@ -628,9 +628,9 @@ const extractMachineSettingsFromExtraMetadata = (extraMetadata: Record<string, a
 };
 
 const mergeCompatibilityExtraMetadata = (
-  extraMetadata: Record<string, any> | null | undefined,
-  orcaSettings: Record<string, any> | null | undefined,
-): Record<string, any> => {
+  extraMetadata: Record<string, unknown> | null | undefined,
+  orcaSettings: Record<string, unknown> | null | undefined,
+): Record<string, unknown> => {
   const merged = { ...(extraMetadata ?? {}) };
   const settings = orcaSettings ?? {};
 
@@ -704,7 +704,7 @@ const getProfileNotesValue = (profileLike: PrinterProfile | null | undefined): s
   return profileLike?.notes || '';
 };
 
-const buildInitialMachineSettings = (profileLike: PrinterProfile | null | undefined): Record<string, any> => {
+const buildInitialMachineSettings = (profileLike: PrinterProfile | null | undefined): Record<string, unknown> => {
   const settings = sanitizeMachineSettings({
     ...extractMachineSettingsFromExtraMetadata(profileLike?.extra_metadata),
     ...(profileLike?.orcaslicer_settings ?? {}),
@@ -722,8 +722,8 @@ const buildInitialMachineSettings = (profileLike: PrinterProfile | null | undefi
         ? profileLike?.printable_area
         : profileLike?.printable_area
           ? {
-              x: Number((profileLike.printable_area as Record<string, any>).x),
-              y: Number((profileLike.printable_area as Record<string, any>).y),
+              x: Number((profileLike.printable_area as Record<string, unknown>).x),
+              y: Number((profileLike.printable_area as Record<string, unknown>).y),
             }
           : null,
     );
@@ -896,7 +896,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
   const [nozzleDiameters, setNozzleDiameters] = useState<string[]>([]);
   const [newNozzleDiameter, setNewNozzleDiameter] = useState('');
   const [notes, setNotes] = useState('');
-  const [machineSettings, setMachineSettings] = useState<Record<string, any>>({});
+  const [machineSettings, setMachineSettings] = useState<Record<string, unknown>>({});
   const [extraMetadata, setExtraMetadata] = useState('');
   const [jsonError, setJsonError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -1320,14 +1320,14 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
       return;
     }
 
-    let rawExtraMetadataObj: Record<string, any> = {};
+    let rawExtraMetadataObj: Record<string, unknown> = {};
     if (extraMetadata.trim()) {
       try {
         const parsedExtraMetadata = JSON.parse(extraMetadata);
         if (!parsedExtraMetadata || typeof parsedExtraMetadata !== 'object' || Array.isArray(parsedExtraMetadata)) {
           throw new Error('extra_metadata must be an object');
         }
-        rawExtraMetadataObj = parsedExtraMetadata as Record<string, any>;
+        rawExtraMetadataObj = parsedExtraMetadata as Record<string, unknown>;
         setJsonError(null);
       } catch (error) {
         console.error('Invalid extra metadata JSON', error);

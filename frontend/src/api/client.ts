@@ -1909,11 +1909,6 @@ export const qrAPI = {
     return response.data;
   },
 
-  // Получить пресет по QR-коду
-  getPreset: async (shortCode: string): Promise<any> => {
-    const response = await api.get(`/qr/${shortCode}/preset`);
-    return response.data;
-  },
 };
 
 // Presets API
@@ -2025,7 +2020,7 @@ export const presetsAPI = {
     fan_speed?: number;
     retraction_length?: number;
     retraction_speed?: number;
-    orcaslicer_settings?: Record<string, any> | null; // Расширенные параметры OrcaSlicer
+    orcaslicer_settings?: Record<string, unknown> | null; // Расширенные параметры OrcaSlicer
     printer_ids?: number[]; // Tested-on printer IDs; recommendation evidence, not restrictions.
   }) => {
     const response = await api.post<Preset>('/presets/', data);
@@ -2044,7 +2039,7 @@ export const presetsAPI = {
     fan_speed?: number;
     retraction_length?: number;
     retraction_speed?: number;
-    orcaslicer_settings?: Record<string, any> | null;
+    orcaslicer_settings?: Record<string, unknown> | null;
     printer_ids?: number[]; // Tested-on printer IDs; recommendation evidence, not restrictions.
   }) => {
     const response = await api.post<Preset>('/presets/official', data);
@@ -2151,8 +2146,8 @@ export type PresetVersionListItem = {
 };
 
 export type PresetVersionDetail = PresetVersionListItem & {
-  snapshot_orcaslicer_settings: Record<string, any> | null;
-  snapshot_structured: Record<string, any>;
+  snapshot_orcaslicer_settings: Record<string, unknown> | null;
+  snapshot_structured: Record<string, unknown>;
 };
 
 export type PresetVersionDiffChange = {
@@ -2228,8 +2223,8 @@ type CreatePrinterProfilePayload = {
   printable_area?: Record<string, number> | string[] | null;
   printable_height_mm?: number | null;
   nozzle_diameters?: number[] | null;
-  orcaslicer_settings?: Record<string, any> | null;
-  extra_metadata?: Record<string, any> | null;
+  orcaslicer_settings?: Record<string, unknown> | null;
+  extra_metadata?: Record<string, unknown> | null;
   start_gcode?: string | null;
   end_gcode?: string | null;
   notes?: string | null;
@@ -2331,8 +2326,8 @@ type CreatePrintProfilePayload = {
   printer_profile_ids?: number[] | null;
   compatible_printers?: string[] | null;
   compatible_filaments?: string[] | null;
-  orcaslicer_settings?: Record<string, any>;
-  extra_metadata?: Record<string, any> | null;
+  orcaslicer_settings?: Record<string, unknown>;
+  extra_metadata?: Record<string, unknown> | null;
   notes?: string | null;
 };
 
@@ -2928,7 +2923,7 @@ export const adminAPI = {
     max_extruder_temp?: number;
     max_bed_temp?: number;
     default_materials?: string[];
-    extra_metadata?: Record<string, any>;
+    extra_metadata?: Record<string, unknown>;
     image_url?: string;
   }): Promise<Printer> => {
     const response = await api.post<Printer>('/admin/printers', data);
@@ -2953,7 +2948,7 @@ export const adminAPI = {
     max_extruder_temp?: number;
     max_bed_temp?: number;
     default_materials?: string[];
-    extra_metadata?: Record<string, any>;
+    extra_metadata?: Record<string, unknown>;
     image_url?: string;
     active?: boolean;
   }): Promise<Printer> => {
@@ -3440,7 +3435,7 @@ export const adminAPI = {
     table_name: string;
     schema_name: string;
     columns: string[];
-    rows: Array<Record<string, any>>;
+    rows: Array<Record<string, unknown>>;
     total: number;
     page: number;
     size: number;
@@ -3454,8 +3449,8 @@ export const adminAPI = {
   updateTableData: async (
     tableName: string,
     data: {
-      primary_key: Record<string, any>;
-      data: Record<string, any>;
+      primary_key: Record<string, unknown>;
+      data: Record<string, unknown>;
     },
     schemaName?: string
   ): Promise<{ success: boolean; message: string }> => {
@@ -3467,7 +3462,7 @@ export const adminAPI = {
 
   deleteTableData: async (
     tableName: string,
-    primaryKey: Record<string, any>,
+    primaryKey: Record<string, unknown>,
     schemaName?: string
   ): Promise<{ success: boolean; message: string }> => {
     const response = await api.delete(`/admin/database/tables/${tableName}/data`, {

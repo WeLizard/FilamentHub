@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react';
+import { createElement, type ComponentType } from 'react';
 import {
   BookOpen,
   Box,
@@ -93,6 +93,6 @@ export function resolveWikiCategoryIcon(name: string | null): WikiIconComponent 
 }
 
 export function WikiCategoryIcon({ name, className }: { name: string | null; className?: string }) {
-  const Icon = resolveWikiCategoryIcon(name);
-  return <Icon className={className} />;
+  // The icon is looked up in fixed tables, never created here.
+  return createElement(resolveWikiCategoryIcon(name), { className });
 }

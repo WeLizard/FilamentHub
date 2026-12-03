@@ -5354,14 +5354,14 @@ const PresetCard: React.FC<PresetCardProps> = ({
                   {t('profilePage.awaitingModeration')}
                 </span>
               )}
-              {preset.orcaslicer_settings?.orphaned && (
+              {Boolean(preset.orcaslicer_settings?.orphaned) && (
                 <span className="px-2 py-0.5 bg-purple-600/30 rounded text-purple-300 text-xs font-medium whitespace-nowrap" title={t('profilePage.orphanedTooltip')}>
                   {t('profilePage.orphaned')}
                 </span>
               )}
-              {preset.orcaslicer_settings?.enrichment && (
+              {Boolean(preset.orcaslicer_settings?.enrichment) && (
                 <span className="px-2 py-0.5 bg-cyan-600/20 rounded text-cyan-400 text-xs whitespace-nowrap">
-                  {t('profilePage.materialDetected', { type: (preset.orcaslicer_settings.enrichment as Record<string, unknown>).material_type as string })}
+                  {t('profilePage.materialDetected', { type: (preset.orcaslicer_settings?.enrichment as Record<string, unknown>).material_type as string })}
                 </span>
               )}
               {preset.is_weighted && (

@@ -1733,7 +1733,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
     },
   });
 
-  const useExistingFilamentFromSuggestion = (suggestion: DuplicateFilamentSuggestion) => {
+  const applyExistingFilamentFromSuggestion = (suggestion: DuplicateFilamentSuggestion) => {
     if (!materialOnly) {
       void presetsAPI.recordDraftEvent('duplicate_prevented').catch(() => undefined);
     }
@@ -1760,7 +1760,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
       fan_speed?: number;
       retraction_length?: number;
       retraction_speed?: number;
-      orcaslicer_settings?: Record<string, any> | null;
+      orcaslicer_settings?: Record<string, unknown> | null;
       printer_ids?: number[];
     }) => officialContext
       ? presetsAPI.createOfficial({
@@ -1885,9 +1885,9 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
 
   // Функция для построения JSON расширенных параметров из UI полей
   // Собирает ВСЕ параметры OrcaSlicer по всем вкладкам
-  const buildOrcaslicerSettings = (filamentColorHex?: string | null): Record<string, any> | null => {
+  const buildOrcaslicerSettings = (filamentColorHex?: string | null): Record<string, unknown> | null => {
     const sourceSettings = cloneOrcaSettings(preset?.orcaslicer_settings);
-    const settings: Record<string, any> = { ...sourceSettings };
+    const settings: Record<string, unknown> = { ...sourceSettings };
 
     // Вспомогательная функция для добавления параметра
     const addParam = (key: string, value: string | number | string[] | null | undefined) => {
@@ -2615,7 +2615,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
               </p>
               <button
                 type="button"
-                onClick={() => useExistingFilamentFromSuggestion(duplicateFilamentSuggestion)}
+                onClick={() => applyExistingFilamentFromSuggestion(duplicateFilamentSuggestion)}
                 className="mt-3 px-3 py-2 bg-yellow-500/30 hover:bg-yellow-500/40 border border-yellow-400/40 rounded-lg text-yellow-100 transition-all"
               >
                 {t('presetModal.useExistingFilament')}
