@@ -42,24 +42,32 @@ export async function signIn(page: Page): Promise<void> {
   await expect(page.getByRole('button', { name: 'Выйти' })).toBeVisible();
 }
 
-/** What the site keeps about the signed-in person in this browser. */
-async function stored(page: Page, name: string): Promise<string> {
-  const state = await page.context().storageState();
-  const value = state.origins
-    .flatMap((origin) => origin.localStorage)
-    .find((entry) => entry.name === name)?.value;
-  if (!value) throw new Error('This browser is not signed in: the "session" setup has not run.');
-  return value;
-}
-
-/** Ask the backend as the person signed in to this browser, past the screens. */
+/**
+ * Ask the backend as the person signed in to this browser, past the screens.
+ * The session is the browser's cookies; a change also needs the token the
+ * site echoes from its readable cookie.
+ */
 async function backend(page: Page, method: 'get' | 'delete', path: string) {
-  const token = await stored(page, 'access_token');
+  const cookies = await page.context().cookies();
+  const csrf = cookies.find((cookie) => cookie.name === 'fh_csrf_token')?.value;
+  if (!csrf) throw new Error('This browser is not signed in: the "session" setup has not run.');
   const response = await page.request[method](`/api/v1/${path}`, {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: { 'X-CSRF-Token': csrf },
   });
   expect(response.ok(), `${method} ${path} answered ${response.status()}`).toBeTruthy();
   return response;
+}
+
+/**
+ * Whether the server still takes this browser for a signed-in person. A header
+ * that says "Sign in" proves nothing by itself: the cookies are what counts.
+ */
+export async function serverSessionIsOpen(page: Page): Promise<boolean> {
+  const answer = await page.context().request.get('/api/v1/auth/me');
+  if (answer.status() !== 200 && answer.status() !== 401) {
+    throw new Error(`/auth/me answered ${answer.status()}`);
+  }
+  return answer.status() === 200;
 }
 
 /**
@@ -79,7 +87,8 @@ export async function emptyAccount(page: Page): Promise<void> {
 export async function presetsOnBackend(
   page: Page,
 ): Promise<{ id: number; name: string; extruder_temp: number; bed_temp: number }[]> {
-  const mine = `presets/?user_id=${await stored(page, 'user_id')}&size=100`;
+  const me = (await (await backend(page, 'get', 'auth/me')).json()) as { id: number };
+  const mine = `presets/?user_id=${me.id}&size=100`;
   return ((await (await backend(page, 'get', mine)).json()) as { items: never[] }).items;
 }
 

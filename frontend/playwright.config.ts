@@ -58,7 +58,10 @@ export default defineConfig({
     // http://localhost and falls back to this address.
     command: `npx vite --port ${port} --strictPort --host 127.0.0.1`,
     url: `http://127.0.0.1:${port}`,
-    env: { VITE_PROXY_TARGET: api },
+    // "dual" is how the live site is built: the browser holds the session in
+    // cookies it cannot read. Vite's default (tokens in localStorage) would
+    // walk a sign-in and sign-out no visitor of the site goes through.
+    env: { VITE_PROXY_TARGET: api, VITE_AUTH_WEB_MODE: 'dual' },
     reuseExistingServer: true,
     timeout: 120_000,
   },

@@ -2,8 +2,8 @@
 
 import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { AUTH_SESSION_EXPIRED_EVENT, authAPI, beginAuthSessionTransition, withAuthSessionLock, workstationKeyAPI } from '../api/client';
-import { getRefreshToken, getToken, hasSessionCandidate, isOrcaEmbedded, removeToken, setRefreshToken, setToken, setUserId, shouldPersistTokensLocally } from '../utils/auth';
+import { AUTH_SESSION_EXPIRED_EVENT, authAPI, beginAuthSessionTransition, finishPendingLogout, withAuthSessionLock, workstationKeyAPI } from '../api/client';
+import { clearLogoutPending, getRefreshToken, getToken, hasSessionCandidate, isLogoutPending, isOrcaEmbedded, removeToken, setRefreshToken, setToken, setUserId, shouldPersistTokensLocally } from '../utils/auth';
 import { isPluginEmbed, reportLogoutToPlugin, reportPluginSessionToPlugin, reportWorkstationKeyToPlugin, subscribeToPluginAuthRestore, subscribeToPluginLogout, subscribeToWorkstationKeyState } from '../utils/pluginBridge';
 import type { LegalAcceptancePayload, RegistrationPayload, Token, User } from '../types/api';
 import { apiErrorStatus, asApiError } from '../utils/apiErrorDetail';
@@ -109,7 +109,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       clearAccountQueries();
     }
     currentUser.current = nextUser;
-    if (nextUser) setUnauthenticatedReason(null);
+    if (nextUser) {
+      setUnauthenticatedReason(null);
+      // A new sign-in replaced the session an unfinished sign-out was about.
+      clearLogoutPending();
+    }
     setUser(nextUser);
   };
   const beginIdentityChange = () => {
@@ -167,6 +171,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     const operation = epoch.current;
     const isCurrent = () => !cancelled && operation === epoch.current;
     const loadUser = async () => {
+      // The previous page may have gone away between "Sign out" and the server's
+      // answer. This page finishes the sign-out and does not ask who is signed
+      // in: the server would still name the person who asked to leave.
+      const signOutUnfinished = isLogoutPending();
+      void finishPendingLogout();
       const embeddedOrca = isOrcaEmbedded();
       const waitForEmbeddedToken = async (): Promise<string | null> => {
         if (!embeddedOrca) {
@@ -194,7 +203,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       // который может выполниться чуть позже React mount
       const token = await waitForEmbeddedToken();
       if (!isCurrent()) return;
-      if (token || hasSessionCandidate()) {
+      if (!signOutUnfinished && (token || hasSessionCandidate())) {
         try {
           const userData = await authAPI.me();
           if (!isCurrent()) return;
@@ -440,19 +449,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const logout = async () => {
     setUnauthenticatedReason(null);
     const operation = beginIdentityChange();
-    if (isPluginEmbed()) {
-      await revokeWorkstationKey();
-    }
-    // Серверная инвалидация токенов (best-effort — не блокируем UI при ошибке)
-    try {
-      const refreshToken = getRefreshToken();
-      await authAPI.logout(refreshToken);
-    } catch {
-      // Сервер недоступен или токен уже истёк — всё равно выходим локально
-    }
-    if (operation !== epoch.current) return;
-    removeToken();
-    // Уведомляем C++ (OrcaSlicer) о logout — очистить токен в AppConfig
+    // The key id is read before the slicer is told to forget the account.
+    const workstationKeyRevoked = isPluginEmbed() ? revokeWorkstationKey() : Promise.resolve();
+    // OrcaSlicer and the plugin keep their own copy of the session and hand it
+    // back to the next page. They forget it now, not after the server answers:
+    // a panel closed in between would otherwise open signed in again.
     try {
       if (typeof window !== 'undefined' && window.wx?.postMessage) {
         window.wx.postMessage(JSON.stringify({ command: 'logout' }));
@@ -460,8 +461,18 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     } catch {
       // Не в контексте OrcaSlicer — игнорируем
     }
-    // В iframe плагина — плагин удаляет сохранённые токены
     reportLogoutToPlugin();
+    await workstationKeyRevoked;
+    // Серверная инвалидация токенов (best-effort — не блокируем UI при ошибке)
+    try {
+      const refreshToken = getRefreshToken();
+      await authAPI.logout(refreshToken);
+    } catch {
+      // The server could not be asked: the sign-out stays marked as unfinished
+      // and the next page load completes it. Locally the person is out now.
+    }
+    if (operation !== epoch.current) return;
+    removeToken();
   };
 
   const refreshUser = async () => {

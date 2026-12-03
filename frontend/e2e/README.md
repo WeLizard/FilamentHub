@@ -33,13 +33,16 @@ npm run e2e:update                        # accept new pictures after a delibera
 
 The run starts its own Vite server on `http://localhost:5173` (an address the
 backend lets the live printer channel through from) and stops it afterwards.
+The server is started the way the live site is built: the session lives in
+cookies the page cannot read (`VITE_AUTH_WEB_MODE=dual`). A Vite server already
+listening on that port is reused as it is — make sure it runs in the same mode.
 The scenarios go one at a time: one account, one worker.
 
 ## What is covered
 
 | File | Journey |
 | --- | --- |
-| `sign-in.e2e.ts` | Sign in, own profile, sign out; a wrong password; sign out through the account menu of the OrcaSlicer panel |
+| `sign-in.e2e.ts` | Sign in, own profile; a sign-out whose request never reached the server is finished by the next page; a wrong password; sign out through the account menu of the OrcaSlicer panel and close it at once — the server still closes the session |
 | `spools.e2e.ts` | Add a spool from the catalogue through the material filter, write filament off by hand, usage history, remove; writing off more than is left |
 | `presets.e2e.ts` | Write a filament profile by hand, see it in the profile with the numbers typed, remove it |
 | `printer-wizard.e2e.ts` | Printers found through OrcaSlicer, permission, which printer was reached and which was never asked, material system, saved printers |
@@ -60,7 +63,8 @@ The scenarios go one at a time: one account, one worker.
 - Files are named `*.e2e.ts`, so vitest does not pick them up.
 - A scenario starts from an empty account (`emptyAccount`) and leaves it empty.
 - What a screen claims about data is checked against the backend too
-  (`spoolsOnBackend`, `printersOnBackend`).
+  (`spoolsOnBackend`, `printersOnBackend`). The same goes for the session: a
+  header that says "Sign in" is checked with `serverSessionIsOpen`.
 - The backend takes five sign-ins a minute from one address. The scenarios sign
   in four times per run; a second run right after the first waits a minute once.
 - Pictures live in `e2e/snapshots`. Parts that differ between databases (a

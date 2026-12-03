@@ -29,10 +29,15 @@ const authUtilsMocks = vi.hoisted(() => ({
   setToken: vi.fn(),
   setUserId: vi.fn(),
   shouldPersistTokensLocally: vi.fn(() => true),
+  isLogoutPending: vi.fn(() => false),
+  clearLogoutPending: vi.fn(),
 }));
+
+const finishPendingLogout = vi.hoisted(() => vi.fn(async () => undefined));
 
 vi.mock('../api/client', () => ({
   authAPI: authApiMocks,
+  finishPendingLogout,
   AUTH_SESSION_EXPIRED_EVENT: 'authSessionExpired',
   beginAuthSessionTransition: vi.fn(),
   withAuthSessionLock: (operation: () => Promise<unknown>) => operation(),
@@ -111,6 +116,8 @@ describe('AuthContext', () => {
     authUtilsMocks.isOrcaEmbedded.mockReturnValue(false);
     authUtilsMocks.shouldPersistTokensLocally.mockReturnValue(true);
     authUtilsMocks.getCsrfToken.mockReturnValue(null);
+    authUtilsMocks.isLogoutPending.mockReturnValue(false);
+    finishPendingLogout.mockImplementation(async () => undefined);
     authUtilsMocks.hasSessionCandidate.mockImplementation(() => Boolean(authUtilsMocks.getToken())
       || (authUtilsMocks.isCookieAuthMode() && !authUtilsMocks.isOrcaEmbedded()
         && Boolean(authUtilsMocks.getCsrfToken())));
@@ -363,6 +370,51 @@ describe('AuthContext', () => {
 
     await act(async () => { await currentAuth.logout(); });
     expect(workstationKeyMocks.revoke).toHaveBeenCalledWith(31);
+  });
+
+  it('finishes an interrupted sign-out and does not pick the session up again', async () => {
+    // The cookies are still there and the server would still name the person.
+    authUtilsMocks.hasSessionCandidate.mockReturnValue(true);
+    authUtilsMocks.isLogoutPending.mockReturnValue(true);
+    // Whether the server has closed the session by now or could not be reached,
+    // this page does not ask who is signed in.
+    finishPendingLogout.mockImplementation(async () => {
+      authUtilsMocks.isLogoutPending.mockReturnValue(false);
+    });
+    authApiMocks.me.mockResolvedValue({ id: 7, email: 'user@example.com' });
+    render(<AuthProvider><AuthProbe /></AuthProvider>);
+    await waitFor(() => expect(currentAuth.isLoading).toBe(false));
+    expect(finishPendingLogout).toHaveBeenCalledOnce();
+    expect(authApiMocks.me).not.toHaveBeenCalled();
+    expect(currentAuth.isAuthenticated).toBe(false);
+    expect(currentAuth.unauthenticatedReason).toBeNull();
+  });
+
+  it('drops the unfinished sign-out once somebody signs in', async () => {
+    authApiMocks.me.mockResolvedValue({ id: 7, email: 'user@example.com' });
+    render(<AuthProvider><AuthProbe /></AuthProvider>);
+    await waitFor(() => expect(currentAuth.isLoading).toBe(false));
+    expect(authUtilsMocks.clearLogoutPending).not.toHaveBeenCalled();
+    await act(async () => { await currentAuth.loginWithToken('new-session'); });
+    expect(authUtilsMocks.clearLogoutPending).toHaveBeenCalled();
+  });
+
+  it('has OrcaSlicer forget the account before the server answers', async () => {
+    pluginBridgeMocks.isPluginEmbed.mockReturnValue(true);
+    authApiMocks.me.mockResolvedValue({ id: 7, email: 'user@example.com' });
+    authApiMocks.createPluginSession.mockResolvedValue({ plugin_token: 'capability', expires_in: 1800 });
+    const answer = deferred<undefined>();
+    authApiMocks.logout.mockReturnValue(answer.promise);
+    render(<AuthProvider><AuthProbe /></AuthProvider>);
+    await waitFor(() => expect(currentAuth.isLoading).toBe(false));
+    await act(async () => { await currentAuth.loginWithToken('account-a'); });
+    let signOut!: Promise<void>;
+    await act(async () => { signOut = currentAuth.logout(); });
+    await waitFor(() => expect(authApiMocks.logout).toHaveBeenCalledOnce());
+    // The panel may be closed right now: the plugin must not hand the session back.
+    expect(pluginBridgeMocks.reportLogoutToPlugin).toHaveBeenCalledOnce();
+    await act(async () => { answer.resolve(undefined); await signOut; });
+    expect(pluginBridgeMocks.reportLogoutToPlugin).toHaveBeenCalledOnce();
   });
 
   it('does not probe an anonymous cookie browser without a session hint', async () => {

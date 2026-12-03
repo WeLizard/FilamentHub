@@ -109,6 +109,23 @@ export const removeToken = (): void => {
   removeUserId();
 };
 
+// A sign-out is not over until the server has closed the session: the browser
+// cannot delete the HttpOnly cookies itself. The mark is written the moment the
+// person signs out and removed when the server confirms, so a page that was
+// reloaded or closed in between finishes the sign-out on its next load instead
+// of quietly bringing the person back.
+const LOGOUT_PENDING_KEY = 'fh_logout_pending';
+
+export const markLogoutPending = (): void => {
+  safeStorage.set(LOGOUT_PENDING_KEY, '1');
+};
+
+export const isLogoutPending = (): boolean => safeStorage.get(LOGOUT_PENDING_KEY) === '1';
+
+export const clearLogoutPending = (): void => {
+  safeStorage.remove(LOGOUT_PENDING_KEY);
+};
+
 export const isAuthenticated = (): boolean => {
   return !!getToken();
 };

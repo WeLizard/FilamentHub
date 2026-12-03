@@ -1,25 +1,36 @@
 import { expect, test } from '@playwright/test';
 
-import { account, inRussian, signIn, submitSignIn } from './support';
+import { account, inRussian, serverSessionIsOpen, signIn, submitSignIn } from './support';
 
 test.beforeEach(async ({ page }) => inRussian(page));
 
-test('a person signs in, sees their own profile and signs out', async ({ page }) => {
+test('a person signs in, sees their own profile and signs out for good', async ({ page }) => {
   await signIn(page);
 
   await page.goto('/profile');
   await expect(page.getByRole('main').getByText(account.username, { exact: true })).toBeVisible();
+  expect(await serverSessionIsOpen(page)).toBe(true);
 
-  // Signed out, the profile is no longer shown to whoever opens the page next.
-  // The header offers to sign in before the server has closed the session
-  // (follow-up AUTH-LOGOUT-RACE), so the scenario waits for the server's answer.
-  const closed = page.waitForResponse((response) => response.url().includes('/auth/logout'));
+  // The worst moment to lose the connection: the request that closes the
+  // session never reaches the server. The header says "Sign in" at once, yet
+  // the browser still holds cookies the server accepts.
+  await page.route('**/api/v1/auth/logout', (route) => route.abort(), { times: 1 });
+  const lost = page.waitForEvent('requestfailed', (request) => request.url().includes('/auth/logout'));
   await page.getByRole('button', { name: 'Выйти' }).click();
-  expect((await closed).status()).toBe(204);
   await expect(page.getByRole('button', { name: 'Войти' }).first()).toBeVisible();
+  await lost;
+  expect(await serverSessionIsOpen(page)).toBe(true);
+
+  // Whoever opens the site in this browser next must not find the person
+  // signed in: the page finishes the sign-out and does not pick the session up.
   await page.goto('/profile');
   await expect(page.getByRole('button', { name: 'Войти' }).first()).toBeVisible();
   await expect(page.getByText(account.username, { exact: true })).toBeHidden();
+  await expect.poll(() => serverSessionIsOpen(page)).toBe(false);
+  // The person left on their own: the page asks to sign in and does not claim
+  // that a session ran out.
+  await expect(page.getByRole('heading', { name: 'Требуется вход в аккаунт' })).toBeVisible();
+  await expect(page.getByText('Сессия истекла')).toBeHidden();
 });
 
 test('a wrong password is refused and nobody is signed in', async ({ page }) => {
@@ -56,7 +67,14 @@ test('inside OrcaSlicer the account name opens the menu that signs out', async (
   // pace and must not get into them.
   await expect(panel).toHaveScreenshot('orca-panel.png');
   await expect(menu).toHaveScreenshot('orca-panel-account-menu.png');
+  const asked = page.waitForRequest((request) => request.url().includes('/auth/logout'));
   await menu.getByRole('menuitem', { name: 'Выйти' }).click();
 
   await expect(panel.getByRole('button', { name: 'Войти' })).toBeVisible();
+
+  // The panel says "Sign in" before the server has answered. Closing it right
+  // then must not leave the session open on the server.
+  await asked;
+  await page.close();
+  await expect.poll(() => serverSessionIsOpen(page)).toBe(false);
 });

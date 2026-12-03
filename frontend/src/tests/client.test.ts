@@ -24,6 +24,9 @@ const authMocks = vi.hoisted(() => ({
     localStorage.setItem('refresh_token', token);
   }),
   shouldPersistTokensLocally: vi.fn(() => true),
+  markLogoutPending: vi.fn(),
+  isLogoutPending: vi.fn(() => false),
+  clearLogoutPending: vi.fn(),
 }));
 
 const axiosState = vi.hoisted(() => {

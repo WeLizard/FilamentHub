@@ -9,7 +9,7 @@ import type { FilamentColorVariant } from '../types/api';
 import type { FilamentCorrectionList, FilamentCorrectionResolution, FilamentCorrectionRequest, FilamentCorrectionStatus } from '../types/api';
 import type { CatalogCurationInput, CatalogCurationList, CatalogQuoteCheckReport, CatalogCurationPreview, CatalogCurationProposal, CatalogCurationServiceAccount, CatalogCurationServiceAccountCreated, CatalogCurationServiceAccountList } from '../types/api';
 import type { AccessibleBrand, AdminUserListResponse, AuthMethods, Brand, BrandDuplicatePair, BrandMergePreview, BrandRatingStats, FilamentMergeCandidatesResponse, FilamentDuplicateReviewList, BrandUsage, BrandCountryCell, BrandRepresentative, BrandRepresentativeInvite, BrandRequest, BrandRequestStatus, BrandTeamInvite, BrandTeamRole, BrandTeamWorkspace, Filament, FilamentAdditive, FilamentPackaging, FilamentPropertyClaim, FilamentLine, FilamentImportPreviewResult, FilamentImportResult, FilamentListResponse, FilamentPalettePayload, BrandInvitePublic, BrandInviteAdmin, BrandInviteAcceptResult, BrandInviteBatchPreview, BrandInviteBatchSendResult, FilamentAvailability, CountryAvailability, FilamentCountryCell, FilamentVisualSettings, FilamentReview, FilamentRatingStats, Notification, NotificationFeedResponse, NotificationListResponse, DeletedPresetDecisionFeedResponse, Preset, RecommendedPreset, RecommendedForPrinterResponse, Printer, PrinterProfile, PrintProfile, PrinterRequest, User, Token, RefreshTokenRequest, RefreshTokenResponse, ListResponse, AccountDeletionStats, UserSavedPreset, CalculatorEstimateRequest, CalculatorEstimateResponse, CalculatorProfileResponse, CalculatorProfileUpdate, Feedback, FeedbackDetail, FeedbackListResponse, FeedbackType, PluginDownloadsResponse, WikiCategory, WikiCategoryListResponse, WikiArticle, WikiArticleListResponse, WikiArticleTranslation, WikiFeedbackStats, WikiFeedbackCreate, WikiFeedback, WikiGuideProgressResponse, WikiLanguage, WikiMediaAsset, WikiReviewVerdict, WikiRevision, WikiRevisionListResponse, WikiPublicRevisionListResponse, WikiRevisionStatus, WikiSpace, WikiSpaceKey, EmailThreadDetail, EmailThreadListResponse, EmailThreadStatus, EmailMessage, EmailSenderProfile, EmailLanguage, NotificationCampaignAudience, NotificationCampaignHistoryResponse, NotificationCampaignPreview, NotificationCampaignSendResult, LegalAcceptancePayload, LegalDocument, LegalDocumentType, LegalPack, LegalRequirements, RegistrationPayload, SpoolUsageEvent, OrcaSliceReport, OrcaSliceReportAccepted, OrcaSliceReportInput, OrcaPresetScope, OrcaSchemaObservation, OrcaSchemaObservationListResponse, OrcaSchemaObservationStatus, UnreadCommunicationsCount, CatalogImportDraft, CatalogImportPreview, CatalogImportApplyResponse, CatalogImportHistory } from '../types/api';
-import { getCsrfToken, getRefreshToken, getToken, isCookieAuthMode, isJwtAuthMode, isOrcaEmbedded, removeToken, setRefreshToken, setToken, shouldPersistTokensLocally } from '../utils/auth';
+import { clearLogoutPending, getCsrfToken, getRefreshToken, getToken, isCookieAuthMode, isJwtAuthMode, isLogoutPending, isOrcaEmbedded, markLogoutPending, removeToken, setRefreshToken, setToken, shouldPersistTokensLocally } from '../utils/auth';
 import { isPluginEmbed, reportPluginSessionToPlugin } from '../utils/pluginBridge';
 import { downloadBlob } from '../utils/download';
 import { currentRequestLanguage } from '../utils/requestLanguage';
@@ -223,16 +223,26 @@ export function withAuthSessionLock<T>(operation: () => Promise<T>): Promise<T> 
   return result;
 }
 
+const responseStatus = (error: unknown): number | undefined =>
+  (error as { response?: { status?: number } })?.response?.status;
+
+/** Whether this page holds anything a refresh could be attempted with. */
+function canAttemptSessionRefresh(requestedRefreshToken?: string | null): boolean {
+  return Boolean(getRefreshToken() || requestedRefreshToken
+    || (canUseCookieSession() && getCsrfToken()));
+}
+
 async function performSessionRefresh(
   requestedRefreshToken?: string | null,
   generation = authGeneration,
+  announceExpiry = true,
 ): Promise<RefreshTokenResponse> {
   const cookieSessionAvailable = canUseCookieSession();
   const persistedRefreshToken = getRefreshToken();
   // Re-read storage only after acquiring the cross-tab lock.  Another tab may
   // have rotated the family while this caller was waiting.
   const refreshToken = persistedRefreshToken || requestedRefreshToken || null;
-  if (!refreshToken && !(cookieSessionAvailable && getCsrfToken())) {
+  if (!canAttemptSessionRefresh(requestedRefreshToken)) {
     throw new Error('No refresh token available');
   }
 
@@ -255,7 +265,7 @@ async function performSessionRefresh(
   ).catch((error: unknown) => {
     const sameLocalSession = !JWT_AUTH_MODE || !shouldPersistTokensLocally()
       || getRefreshToken() === refreshToken;
-    if ((error as { response?: { status?: number } })?.response?.status === 401 && sameLocalSession) {
+    if (announceExpiry && responseStatus(error) === 401 && sameLocalSession) {
       expireAuthSession(generation, true);
     }
     throw error;
@@ -285,6 +295,73 @@ async function performSessionRefresh(
   }
 
   return response.data;
+}
+
+function postLogout(requestedRefreshToken?: string | null) {
+  const cookieSessionAvailable = canUseCookieSession();
+  const refreshToken = getRefreshToken() || requestedRefreshToken || null;
+  const accessToken = getToken();
+  const headers: Record<string, string> = {};
+  if (accessToken && JWT_AUTH_MODE) {
+    headers.Authorization = `Bearer ${accessToken}`;
+  } else if (cookieSessionAvailable) {
+    const csrfToken = getCsrfToken();
+    if (csrfToken) headers[CSRF_HEADER_NAME] = csrfToken;
+  }
+  return axios.post(
+    `${API_BASE_URL}/auth/logout`,
+    refreshToken ? { refresh_token: refreshToken } : undefined,
+    {
+      baseURL: '',
+      // The browser finishes a keepalive request after the page is reloaded
+      // or its tab is closed; an ordinary one is dropped with the page.
+      adapter: 'fetch',
+      fetchOptions: { keepalive: true },
+      // Unlike XMLHttpRequest, fetch drops same-origin cookies when this is
+      // `false`; left unset it sends them, as every other request here does.
+      withCredentials: cookieSessionAvailable || undefined,
+      headers,
+    },
+  );
+}
+
+/**
+ * Have the server close the session. Returns once it is closed or there is
+ * nothing left to close; throws when the server could not be asked.
+ */
+async function closeServerSession(requestedRefreshToken?: string | null): Promise<void> {
+  try {
+    await postLogout(requestedRefreshToken);
+    return;
+  } catch (error) {
+    if (responseStatus(error) !== 401) throw error;
+  }
+  // The server refuses a sign-out without a live access token, while the
+  // refresh token may still reopen the session (a laptop that just woke up, a
+  // tab reopened the next day). Renew once, without announcing an expired
+  // session to the person who is leaving, and ask again.
+  if (!canAttemptSessionRefresh(requestedRefreshToken)) return;
+  try {
+    await performSessionRefresh(requestedRefreshToken, authGeneration, false);
+  } catch (error) {
+    if (responseStatus(error) === 401) return;
+    throw error;
+  }
+  await postLogout(requestedRefreshToken);
+}
+
+/**
+ * Finish a sign-out that an earlier page started and did not see through.
+ * Call before asking the server who is signed in. If the server cannot be
+ * reached the mark stays, and the caller must treat the person as signed out.
+ */
+export async function finishPendingLogout(): Promise<void> {
+  if (!isLogoutPending()) return;
+  try {
+    await authAPI.logout();
+  } catch {
+    // Still pending: the next page load tries again.
+  }
 }
 
 /** One refresh request per page and, where supported, one at a time per browser profile. */
@@ -618,27 +695,13 @@ export const authAPI = {
   },
 
   logout: async (refreshToken?: string | null) => {
+    // Written before anything asynchronous, so that a page which goes away
+    // before the server answers leaves a trace for the next one.
+    markLogoutPending();
     await withAuthSessionLock(async () => {
-      const cookieSessionAvailable = canUseCookieSession();
-      const currentRefreshToken = getRefreshToken() || refreshToken || null;
-      const accessToken = getToken();
-      const headers: Record<string, string> = {};
-      if (accessToken && JWT_AUTH_MODE) {
-        headers.Authorization = `Bearer ${accessToken}`;
-      } else if (cookieSessionAvailable) {
-        const csrfToken = getCsrfToken();
-        if (csrfToken) headers[CSRF_HEADER_NAME] = csrfToken;
-      }
       try {
-        await axios.post(
-          `${API_BASE_URL}/auth/logout`,
-          currentRefreshToken ? { refresh_token: currentRefreshToken } : undefined,
-          {
-            baseURL: '',
-            withCredentials: cookieSessionAvailable,
-            headers,
-          },
-        );
+        await closeServerSession(refreshToken);
+        clearLogoutPending();
       } finally {
         // Keep local removal inside the same lock so another tab cannot begin
         // a refresh between the server response and the logout UI update.

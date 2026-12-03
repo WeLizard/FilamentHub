@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({
   access: 'access-a' as string | null, refresh: 'refresh-a' as string | null,
   cookie: false, csrf: null as string | null, plugin: false,
   remove: vi.fn(),
+  logoutPending: false,
 }));
 
 vi.mock('axios', async (importOriginal) => {
@@ -31,6 +32,9 @@ vi.mock('../utils/auth', () => ({
   setToken: (token: string) => { state.access = token; },
   setRefreshToken: (token: string) => { state.refresh = token; },
   removeToken: () => { state.remove(); state.access = null; state.refresh = null; },
+  markLogoutPending: () => { state.logoutPending = true; },
+  isLogoutPending: () => state.logoutPending,
+  clearLogoutPending: () => { state.logoutPending = false; },
 }));
 vi.mock('../utils/pluginBridge', () => ({
   isPluginEmbed: () => state.plugin, reportPluginSessionToPlugin: state.reportPlugin,
@@ -57,6 +61,7 @@ describe('account request lifecycle', () => {
     state.adapter.mockReset(); state.post.mockReset();
     state.access = 'access-a'; state.refresh = 'refresh-a';
     state.cookie = false; state.csrf = null; state.plugin = false;
+    state.logoutPending = false;
   });
 
   it.each(['get', 'head'])('aborts an unsignalled %s transport at the identity boundary', async (method) => {
@@ -547,6 +552,80 @@ describe('account request lifecycle', () => {
     expect(await result).toMatchObject({ name: 'StaleRefreshResponseError' });
     expect(state.reportPlugin).not.toHaveBeenCalled();
     expect(state.adapter).toHaveBeenCalledOnce();
+  });
+
+  it('marks the sign-out as unfinished until the server has closed the session', async () => {
+    const { authAPI } = await load();
+    const response = deferred<{ data: null }>();
+    state.post.mockReturnValue(response.promise);
+    const logout = authAPI.logout();
+    // Set before anything asynchronous: a page that goes away now leaves the mark behind.
+    expect(state.logoutPending).toBe(true);
+    await until(() => state.post.mock.calls.length === 1);
+    // The request must outlive a reload or a closed tab.
+    expect(state.post.mock.calls[0][2]).toMatchObject({ adapter: 'fetch', fetchOptions: { keepalive: true } });
+    expect(state.logoutPending).toBe(true);
+    response.resolve({ data: null });
+    await logout;
+    expect(state.logoutPending).toBe(false);
+  });
+
+  it('keeps the sign-out unfinished when the server could not be asked', async () => {
+    const { authAPI } = await load();
+    state.post.mockRejectedValue(new Error('offline'));
+    await expect(authAPI.logout()).rejects.toThrow('offline');
+    expect(state.logoutPending).toBe(true);
+    expect(state.remove).toHaveBeenCalledOnce();
+  });
+
+  it('renews a run-out access token quietly so the server can still close the session', async () => {
+    const { authAPI, AUTH_SESSION_EXPIRED_EVENT } = await load();
+    const expired = vi.fn();
+    window.addEventListener(AUTH_SESSION_EXPIRED_EVENT, expired);
+    try {
+      state.post
+        .mockRejectedValueOnce({ response: { status: 401 } })
+        .mockResolvedValueOnce(refreshed)
+        .mockResolvedValueOnce({ data: null });
+      await authAPI.logout();
+      expect(state.post.mock.calls.map(([url]) => url)).toEqual([
+        '/api/v1/auth/logout', '/api/v1/auth/refresh', '/api/v1/auth/logout',
+      ]);
+      // The second request closes the renewed session, not the one that ran out.
+      expect(state.post.mock.calls[2][1]).toEqual({ refresh_token: 'refresh-new' });
+      expect(state.post.mock.calls[2][2].headers.Authorization).toBe('Bearer access-new');
+      expect(state.logoutPending).toBe(false);
+      expect(expired).not.toHaveBeenCalled();
+    } finally { window.removeEventListener(AUTH_SESSION_EXPIRED_EVENT, expired); }
+  });
+
+  it('treats a session the server no longer knows as closed, without announcing an expiry', async () => {
+    const { authAPI, AUTH_SESSION_EXPIRED_EVENT } = await load();
+    const expired = vi.fn();
+    window.addEventListener(AUTH_SESSION_EXPIRED_EVENT, expired);
+    try {
+      state.post.mockRejectedValue({ response: { status: 401 } });
+      await authAPI.logout();
+      expect(state.post).toHaveBeenCalledTimes(2);
+      expect(state.logoutPending).toBe(false);
+      expect(expired).not.toHaveBeenCalled();
+    } finally { window.removeEventListener(AUTH_SESSION_EXPIRED_EVENT, expired); }
+  });
+
+  it('finishes an unfinished sign-out on the next page and asks nothing when there is none', async () => {
+    const { finishPendingLogout } = await load();
+    state.post.mockResolvedValue({ data: null });
+    await finishPendingLogout();
+    expect(state.post).not.toHaveBeenCalled();
+    state.logoutPending = true;
+    await finishPendingLogout();
+    expect(state.post.mock.calls.map(([url]) => url)).toEqual(['/api/v1/auth/logout']);
+    expect(state.logoutPending).toBe(false);
+    // Unreachable server: no error for the caller, the mark stays for the next load.
+    state.logoutPending = true;
+    state.post.mockRejectedValue(new Error('offline'));
+    await expect(finishPendingLogout()).resolves.toBeUndefined();
+    expect(state.logoutPending).toBe(true);
   });
 
   it('serializes external token restoration and login behind pending logout', async () => {
