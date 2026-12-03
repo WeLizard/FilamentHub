@@ -12,6 +12,8 @@ export interface Brand {
   website: string | null;
   logo_url: string | null;
   logo_bg: string | null; // фон под лого (для прозрачных PNG/SVG)
+  readonly logo_display_url?: string | null;
+  readonly logo_display_bg?: string | null;
   verified: boolean;
   name_correction_available: boolean;
   name_corrected_at: string | null;
@@ -1164,6 +1166,8 @@ export interface CatalogBrandGroup {
   slug: string;
   logo_url: string | null;
   logo_bg: string | null;
+  readonly logo_display_url?: string | null;
+  readonly logo_display_bg?: string | null;
   verified: boolean;
   materials_count: number;
   /** Largest material families first. */

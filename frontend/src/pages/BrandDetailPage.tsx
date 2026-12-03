@@ -135,7 +135,6 @@ export const BrandDetailPage: React.FC = () => {
   const [materialTypeFilter, setMaterialTypeFilter] = useState<string | null>(
     () => searchParams.get('material') || null,
   );
-  const [isBrandLogoVisible, setIsBrandLogoVisible] = useState(false);
   const readerCountry = useReaderCountry();
   const { user } = useAuth();
   // The brand's own description, links and shops follow the reader's country;
@@ -223,10 +222,6 @@ export const BrandDetailPage: React.FC = () => {
   });
 
   useEffect(() => {
-    setIsBrandLogoVisible(Boolean(brand?.logo_url));
-  }, [brand?.logo_url]);
-
-  useEffect(() => {
     if (brand && identifier !== brand.slug) {
       navigate(`/brands/${brand.slug}`, { replace: true });
     }
@@ -299,13 +294,14 @@ export const BrandDetailPage: React.FC = () => {
         <div className="flex flex-col md:flex-row items-start md:items-center gap-6">
           {/* Логотип (если есть) */}
           <BrandLogoFrame
-            src={isBrandLogoVisible ? brand.logo_url : null}
+            src={brand.logo_url}
+            preparedSrc={brand.logo_display_url}
+            preparedBackgroundColor={brand.logo_display_bg}
             alt={brand.name}
             backgroundColor={brand.logo_bg}
             size="hero"
             fallback={<Building2 className="h-12 w-12 text-purple-400" />}
             fallbackBackgroundClassName="bg-purple-500/20"
-            onError={() => setIsBrandLogoVisible(false)}
           />
 
           {/* Информация о бренде */}

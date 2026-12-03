@@ -50,6 +50,37 @@ def test_managed_wiki_media_is_never_served_by_the_public_uploads_mount(tmp_path
     assert response.status_code == 404
 
 
+@pytest.mark.parametrize("path", [
+    "brand_logo_internal/source.svg",
+    "%62rand_logo_internal/source.svg",
+    "BRAND_LOGO_INTERNAL/source.svg",
+    "brand_logos/%2e%2e/brand_logo_internal/source.svg",
+])
+def test_original_logo_processing_data_is_private(tmp_path, path):
+    internal = tmp_path / "brand_logo_internal"
+    internal.mkdir()
+    (internal / "source.svg").write_bytes(b"private")
+    mixed_case = tmp_path / "BRAND_LOGO_INTERNAL"
+    mixed_case.mkdir(exist_ok=True)
+    (mixed_case / "source.svg").write_bytes(b"private")
+    (tmp_path / "brand_logos").mkdir()
+    static_app = Starlette()
+    static_app.mount("/uploads", PublicStaticFiles(directory=tmp_path))
+    with TestClient(static_app) as client:
+        assert client.get(f"/uploads/{path}").status_code == 404
+
+
+@pytest.mark.parametrize("directory", ["brands", "brand_logos"])
+def test_legacy_svg_does_not_become_a_public_same_origin_document(tmp_path, directory):
+    target = tmp_path / directory
+    target.mkdir()
+    (target / "original.svg").write_bytes(b"<svg/>")
+    static_app = Starlette()
+    static_app.mount("/uploads", PublicStaticFiles(directory=tmp_path))
+    with TestClient(static_app) as client:
+        assert client.get(f"/uploads/{directory}/original.svg").status_code == 404
+
+
 @pytest.mark.parametrize("directory", ["avatars", "brand_logos"])
 @pytest.mark.parametrize("method", ["GET", "HEAD"])
 def test_versioned_public_images_are_immutable(tmp_path, directory: str, method: str):

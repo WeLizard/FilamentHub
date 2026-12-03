@@ -767,6 +767,8 @@ class CatalogBrandGroup(BaseModel):
     slug: str
     logo_url: str | None = None
     logo_bg: str | None = None
+    logo_display_url: str | None = None
+    logo_display_bg: str | None = None
     verified: bool = False
     materials_count: int
     # Largest families first: the card shows what the brand mostly makes.

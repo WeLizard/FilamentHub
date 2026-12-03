@@ -1269,13 +1269,14 @@ export const brandsAPI = {
     );
     return response.data;
   },
-  list: async (params?: { page?: number; size?: number; active_only?: boolean; search?: string }) => {
-    const response = await api.get<ListResponse<Brand>>('/brands/', { params });
+  list: async (params?: { page?: number; size?: number; active_only?: boolean; search?: string }, signal?: AbortSignal) => {
+    const response = await api.get<ListResponse<Brand>>('/brands/', { params, signal });
     return response.data;
   },
 
-  get: async (identifier: number | string, includeEmployeesCount?: boolean, country?: string) => {
+  get: async (identifier: number | string, includeEmployeesCount?: boolean, country?: string, signal?: AbortSignal) => {
     const response = await api.get<Brand>(`/brands/${encodeURIComponent(String(identifier))}`, {
+      signal,
       params: {
         ...(includeEmployeesCount ? { include_employees_count: true } : {}),
         // Страна обязана быть в адресе: общий кеш каталога ключуется вместе со

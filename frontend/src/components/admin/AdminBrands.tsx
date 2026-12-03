@@ -43,10 +43,14 @@ export function AdminBrands() {
   const [editDescription, setEditDescription] = useState('');
   const [editWebsite, setEditWebsite] = useState('');
   const [editLogoUrl, setEditLogoUrl] = useState('');
+  const [uploadedBrandLogo, setUploadedBrandLogo] = useState<Brand | null>(null);
   const [editLogoBg, setEditLogoBg] = useState('');
   const [editError, setEditError] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const displaySource = editLogoUrl.trim();
+  const displayLogo = uploadedBrandLogo?.id === editingBrand?.id && uploadedBrandLogo?.logo_url === displaySource
+    ? uploadedBrandLogo : editingBrand?.logo_url === displaySource ? editingBrand : null;
 
   // Приглашение бренда
   const [showInviteModal, setShowInviteModal] = useState(false);
@@ -721,6 +725,7 @@ export function AdminBrands() {
                       setEditError(null);
                       try {
                         const updated = await adminAPI.uploadBrandLogo(editingBrand.id, file);
+                        setUploadedBrandLogo(updated);
                         setEditLogoUrl(updated.logo_url || '');
                         queryClient.invalidateQueries({ queryKey: ['admin-brands'] });
                       } catch (err) {
@@ -749,6 +754,8 @@ export function AdminBrands() {
                   <div className="mt-2 flex items-center space-x-3">
                     <BrandLogoFrame
                       src={editLogoUrl}
+                      preparedSrc={displayLogo?.logo_display_url}
+                      preparedBackgroundColor={displayLogo?.logo_display_bg}
                       alt={editName || editingBrand.name}
                       backgroundColor={editLogoBg}
                       size="thumbnail"

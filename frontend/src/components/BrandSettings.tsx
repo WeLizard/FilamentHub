@@ -203,8 +203,15 @@ export const BrandSettings: React.FC<BrandSettingsProps> = ({ brand }) => {
     if (!file) return;
     setUploading(true);
     try {
-      await brandsAPI.uploadLogo(brand.id, file);
-      queryClient.invalidateQueries({ queryKey: ['brand'] });
+      const updated = await brandsAPI.uploadLogo(brand.id, file);
+      const brandQuery = { queryKey: ['brand', brand.id] };
+      await queryClient.cancelQueries(brandQuery);
+      queryClient.setQueriesData<Brand>(brandQuery, (current) => current && ({
+        ...current,
+        logo_url: updated.logo_url,
+        logo_display_url: updated.logo_display_url,
+        logo_display_bg: updated.logo_display_bg,
+      }));
       toast.success(t('brandSettings.logoUpdated'));
     } catch (error) {
       fail(error, 'brandSettings.saveFailed');
@@ -235,6 +242,8 @@ export const BrandSettings: React.FC<BrandSettingsProps> = ({ brand }) => {
           {brand.logo_url && (
             <BrandLogoFrame
               src={brand.logo_url}
+              preparedSrc={brand.logo_display_url}
+              preparedBackgroundColor={brand.logo_display_bg}
               alt={brand.name}
               backgroundColor={logoBg}
               size="settings"
@@ -279,7 +288,7 @@ export const BrandSettings: React.FC<BrandSettingsProps> = ({ brand }) => {
                     <Upload className="h-4 w-4" />
                   )}
                   <span className="text-sm">{t('brandProfile.uploadLogo')}</span>
-                  <input type="file" accept="image/*" className="hidden" onChange={uploadLogo} />
+                  <input type="file" accept=".png,.jpg,.jpeg,.bmp,.webp" className="hidden" onChange={uploadLogo} />
                 </label>
                 {brand.logo_url && canEditCommon && (
                   <button

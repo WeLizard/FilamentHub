@@ -73,6 +73,7 @@ from app.schemas.filament import (
     main_packaging_values,
     normalize_ral_code,
 )
+from app.services.brand_logo_assets import read_logo_display
 from app.services.catalog_color_groups import (
     MULTICOLOR_COLOR_TYPES,
     FilamentColorGroup,
@@ -575,6 +576,23 @@ async def _catalog_brand_page(
         for brand_id, base, count in family_rows:
             families.setdefault(brand_id, []).append(CatalogBrandFamily(base=base, count=count))
 
+    groups = []
+    for brand, materials in rows:
+        display = read_logo_display(brand.logo_url)
+        groups.append(
+            CatalogBrandGroup(
+                id=brand.id,
+                name=brand.name,
+                slug=brand.slug,
+                logo_url=brand.logo_url,
+                logo_bg=brand.logo_bg,
+                logo_display_url=display.url if display else None,
+                logo_display_bg=display.background if display else None,
+                verified=bool(brand.verified),
+                materials_count=int(materials),
+                families=families.get(brand.id, []),
+            )
+        )
     return FilamentListResponse(
         items=[],
         total=brand_total,
@@ -582,19 +600,7 @@ async def _catalog_brand_page(
         size=size,
         pages=(brand_total + size - 1) // size if brand_total else 0,
         materials_total=materials_total,
-        brand_groups=[
-            CatalogBrandGroup(
-                id=brand.id,
-                name=brand.name,
-                slug=brand.slug,
-                logo_url=brand.logo_url,
-                logo_bg=brand.logo_bg,
-                verified=bool(brand.verified),
-                materials_count=int(materials),
-                families=families.get(brand.id, []),
-            )
-            for brand, materials in rows
-        ],
+        brand_groups=groups,
     )
 
 

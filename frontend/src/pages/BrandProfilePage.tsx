@@ -327,7 +327,6 @@ export const BrandProfilePage: React.FC<BrandProfilePageProps> = ({
   const [importPreviewNeedsReview, setImportPreviewNeedsReview] = useState(false);
   const [importResult, setImportResult] = useState<FilamentImportResult | null>(null);
   const [importModalError, setImportModalError] = useState<string | null>(null);
-  const [isBrandLogoVisible, setIsBrandLogoVisible] = useState(false);
   const [isBrandSwitcherOpen, setIsBrandSwitcherOpen] = useState(false);
   const [isAddingBrand, setIsAddingBrand] = useState(Boolean(initialClaimBrandId));
   const brandSwitcherRef = useRef<HTMLDivElement>(null);
@@ -540,10 +539,6 @@ export const BrandProfilePage: React.FC<BrandProfilePageProps> = ({
     queryFn: () => brandsAPI.getAnalytics(user!.brand_id!),
     enabled: !!user?.brand_id && brandTab === 'analytics',
   });
-
-  useEffect(() => {
-    setIsBrandLogoVisible(Boolean(brandData?.logo_url));
-  }, [brandData?.logo_url]);
 
   // Мутация для удаления материала
   const deleteFilamentMutation = useMutation({
@@ -935,13 +930,14 @@ export const BrandProfilePage: React.FC<BrandProfilePageProps> = ({
                 data-brand-profile-title-row
               >
                 <BrandLogoFrame
-                  src={isBrandLogoVisible ? brandData.logo_url : null}
+                  src={brandData.logo_url}
+                  preparedSrc={brandData.logo_display_url}
+                  preparedBackgroundColor={brandData.logo_display_bg}
                   alt={brandData.name}
                   backgroundColor={brandData.logo_bg}
                   size="cabinet"
                   fallback={<Factory className="h-6 w-6 text-white md:h-7 md:w-7" />}
-                  fallbackBackgroundClassName="bg-gradient-to-r from-green-500 to-emerald-500"
-                  onError={() => setIsBrandLogoVisible(false)}
+                  fallbackBackgroundClassName="bg-emerald-500/20"
                 />
                 {brandData.verified && (
                   <span
@@ -2173,6 +2169,8 @@ export const BrandProfilePage: React.FC<BrandProfilePageProps> = ({
                   {profileLogoUrl && (
                     <BrandLogoFrame
                       src={profileLogoUrl}
+                      preparedSrc={profileLogoUrl.trim() === brandData.logo_url ? brandData.logo_display_url : null}
+                      preparedBackgroundColor={brandData.logo_display_bg}
                       alt={profileName || brandData.name}
                       backgroundColor={profileLogoBg}
                       size="preview"

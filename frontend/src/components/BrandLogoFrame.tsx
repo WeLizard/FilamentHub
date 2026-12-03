@@ -1,9 +1,11 @@
-import type { ReactNode, SyntheticEvent } from 'react';
+import { useState, type ImgHTMLAttributes, type ReactNode, type SyntheticEvent } from 'react';
 
 type BrandLogoFrameSize = 'cabinet' | 'hero' | 'preview' | 'settings' | 'thumbnail';
 
 interface BrandLogoFrameProps {
   src?: string | null;
+  preparedSrc?: string | null;
+  preparedBackgroundColor?: string | null;
   alt: string;
   backgroundColor?: string | null;
   size?: BrandLogoFrameSize;
@@ -12,24 +14,16 @@ interface BrandLogoFrameProps {
   position?: 'relative' | 'absolute';
   className?: string;
   loading?: 'eager' | 'lazy';
+  referrerPolicy?: ImgHTMLAttributes<HTMLImageElement>['referrerPolicy'];
   onError?: (event: SyntheticEvent<HTMLImageElement>) => void;
 }
 
 const frameSizeClasses: Record<BrandLogoFrameSize, string> = {
-  cabinet:
-    'min-h-11 min-w-11 max-w-14 p-1 md:min-h-14 md:min-w-14 md:max-w-[14rem] md:p-1.5',
-  hero: 'min-h-24 min-w-24 max-w-full p-3',
-  preview: 'min-h-16 min-w-16 max-w-56 p-2.5',
-  settings: 'min-h-28 min-w-28 max-w-64 p-3',
-  thumbnail: 'min-h-10 min-w-10 max-w-28 p-1.5',
-};
-
-const imageSizeClasses: Record<BrandLogoFrameSize, string> = {
-  cabinet: 'max-h-8 max-w-12 md:max-h-10 md:max-w-[12rem]',
-  hero: 'max-h-16 max-w-56 sm:max-w-[20rem]',
-  preview: 'max-h-11 max-w-48',
-  settings: 'max-h-20 max-w-56',
-  thumbnail: 'max-h-7 max-w-24',
+  cabinet: 'h-12 w-32 p-2 md:h-14 md:w-40',
+  hero: 'h-24 w-56 p-3 sm:w-72',
+  preview: 'h-16 w-36 p-2',
+  settings: 'h-28 w-48 p-3',
+  thumbnail: 'h-12 w-32 p-2',
 };
 
 const positionClasses = {
@@ -37,8 +31,14 @@ const positionClasses = {
   absolute: 'absolute',
 } as const;
 
-export function BrandLogoFrame({
+export function BrandLogoFrame(props: BrandLogoFrameProps) {
+  return <LogoImage key={JSON.stringify([props.src, props.preparedSrc])} {...props} />;
+}
+
+function LogoImage({
   src,
+  preparedSrc,
+  preparedBackgroundColor,
   alt,
   backgroundColor,
   size = 'preview',
@@ -47,34 +47,47 @@ export function BrandLogoFrame({
   position = 'relative',
   className = '',
   loading = size === 'hero' || size === 'cabinet' ? 'eager' : 'lazy',
+  referrerPolicy,
   onError,
 }: BrandLogoFrameProps) {
-  const hasLogo = Boolean(src);
+  const [failedDisplay, setFailedDisplay] = useState(false);
+  const [failedSource, setFailedSource] = useState(false);
+  const usePrepared = Boolean(preparedSrc && !failedDisplay);
+  const displayedSrc = usePrepared ? preparedSrc : (!failedSource ? src : null);
+  const displayedBg = backgroundColor || (usePrepared ? preparedBackgroundColor : null);
+
+  const handleError = (event: SyntheticEvent<HTMLImageElement>) => {
+    if (usePrepared && src && src !== preparedSrc) {
+      setFailedDisplay(true);
+      return;
+    }
+    setFailedDisplay(true);
+    setFailedSource(true);
+    onError?.(event);
+  };
 
   return (
     <div
-      className={`${positionClasses[position]} isolate inline-flex h-fit box-border shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-white/15 shadow-lg shadow-black/20 ring-1 ring-inset ring-white/10 ${frameSizeClasses[size]} ${
-        hasLogo ? 'bg-white/10' : fallbackBackgroundClassName
+      className={`${positionClasses[position]} inline-flex box-border max-w-full shrink-0 items-center justify-center overflow-hidden rounded-md ${frameSizeClasses[size]} ${
+        displayedSrc ? 'bg-white/10' : fallbackBackgroundClassName
       } ${className}`}
-      style={hasLogo && backgroundColor ? { backgroundColor } : undefined}
+      style={displayedSrc && displayedBg ? { backgroundColor: displayedBg } : undefined}
       data-brand-logo-frame
     >
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-0 bg-gradient-to-br from-white/15 via-transparent to-black/15"
-      />
-      {hasLogo ? (
+      {displayedSrc ? (
         <img
-          src={src!}
+          key={displayedSrc}
+          src={displayedSrc}
           alt={alt}
           loading={loading}
           decoding="async"
+          referrerPolicy={referrerPolicy}
           fetchPriority={size === 'hero' ? 'high' : undefined}
-          className={`relative z-10 block h-auto w-auto object-contain drop-shadow-sm ${imageSizeClasses[size]}`}
-          onError={onError}
+          className="block h-full w-full object-contain"
+          onError={handleError}
         />
       ) : (
-        <span className="relative z-10 flex items-center justify-center">{fallback}</span>
+        <span className="flex items-center justify-center">{fallback}</span>
       )}
     </div>
   );

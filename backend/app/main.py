@@ -2,6 +2,7 @@
 
 import asyncio
 import mimetypes
+import posixpath
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
@@ -21,6 +22,7 @@ from app.core.field_encryption import FieldDecryptionError
 from app.core.limiter import limiter
 from app.middleware.catalogue_cache import CatalogueCacheMiddleware
 from app.middleware.maintenance import MaintenanceMiddleware
+from app.services.brand_logo_assets import LOCAL_LOGO_PREFIXES, PRIVATE_LOGO_DIR
 from app.services.file_service import ensure_upload_dir_compatibility, get_upload_root_dir
 from app.services.maintenance_service import get_maintenance_info
 from app.services.request_region_service import geoip_database_health
@@ -122,6 +124,12 @@ async def _start_background_tasks(application: FastAPI) -> None:
         name="verified-brand-qr-repair",
     )
 
+    from app.services.brand_logo_worker import run_brand_logo_worker
+
+    application.state.brand_logo_task = asyncio.create_task(
+        run_brand_logo_worker(AsyncSessionLocal), name="brand-logo-preparation"
+    )
+
     application.state.provisional_account_sweeper_task = asyncio.create_task(
         run_provisional_account_sweeper(AsyncSessionLocal),
         name="provisional-account-sweeper",
@@ -213,6 +221,7 @@ async def _repair_verified_qr_codes(session_factory) -> None:
 
 async def _stop_background_tasks(application: FastAPI) -> None:
     for name in (
+        "brand_logo_task",
         "provisional_account_sweeper_task",
         "auth_state_sweeper_task",
         "gcode_artifact_sweeper_task",
@@ -273,6 +282,7 @@ class PublicStaticFiles(StaticFiles):
     """
 
     _protected_prefixes = (
+        f"{PRIVATE_LOGO_DIR}/",
         "brand_requests/",
         "printer_requests/",
         "database_dumps/",
@@ -286,8 +296,12 @@ class PublicStaticFiles(StaticFiles):
     )
 
     async def get_response(self, path: str, scope):
-        normalized_path = path.replace("\\", "/").lstrip("/")
-        if normalized_path.startswith(self._protected_prefixes):
+        normalized_path = posixpath.normpath("/" + path.replace("\\", "/").lstrip("/")).lstrip("/").casefold()
+        if (normalized_path + "/").startswith(self._protected_prefixes):
+            raise StarletteHTTPException(status_code=404)
+        if ("/uploads/" + normalized_path).startswith(LOCAL_LOGO_PREFIXES) and not normalized_path.lower().endswith(
+            (".png", ".jpg", ".jpeg", ".bmp", ".webp")
+        ):
             raise StarletteHTTPException(status_code=404)
         response = await super().get_response(path, scope)
         if response.status_code == 200 and normalized_path.startswith(self._immutable_prefixes):

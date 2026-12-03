@@ -1,5 +1,6 @@
 """Validation and normalization helpers for uploaded files."""
 
+import base64
 import json
 import logging
 import shutil
@@ -7,9 +8,11 @@ import uuid
 from datetime import datetime, timedelta
 from io import BytesIO
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from fastapi import UploadFile, status
+from fastapi import HTTPException, UploadFile, status
 from PIL import Image, ImageOps, UnidentifiedImageError
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
 from app.core.errors import (
@@ -21,6 +24,9 @@ from app.core.errors import (
     ERR_MAX_FILES_EXCEEDED,
     raise_error,
 )
+
+if TYPE_CHECKING:
+    from app.services.brand_logo_assets import PreparedLogo
 
 logger = logging.getLogger(__name__)
 
@@ -165,7 +171,7 @@ def normalize_brand_logo_upload(content: bytes, file_ext: str) -> tuple[bytes, s
         pixel_budget=MAX_BRAND_LOGO_SOURCE_PIXELS,
         context="Rejected invalid brand logo upload",
     )
-    has_alpha = "A" in image.getbands() or (image.mode == "P" and "transparency" in image.info)
+    has_alpha = "A" in image.getbands() or "transparency" in image.info
     converted = image.convert("RGBA" if has_alpha else "RGB")
     if max(converted.size) > MAX_BRAND_LOGO_EDGE:
         converted.thumbnail(
@@ -199,8 +205,8 @@ def normalize_brand_logo_upload(content: bytes, file_ext: str) -> tuple[bytes, s
     )
 
 
-async def save_brand_logo(file: UploadFile, brand_id: int) -> str:
-    """Validate and persist a normalized brand logo, returning its public URL."""
+async def prepare_brand_logo_upload(file: UploadFile) -> tuple[bytes, str, "PreparedLogo", bytes]:
+    """Validate a source without publishing it before the permission recheck."""
     allowed_ext = BRAND_LOGO_ALLOWED_EXTENSIONS
     file_ext = Path(file.filename or "").suffix.lower()
     if file_ext not in allowed_ext:
@@ -210,29 +216,65 @@ async def save_brand_logo(file: UploadFile, brand_id: int) -> str:
             {"ext": file_ext, "allowed": ", ".join(sorted(allowed_ext))},
         )
 
-    content = await file.read()
     max_size = 2 * 1024 * 1024
+    content = await file.read(max_size + 1)
     if len(content) > max_size:
         raise_error(
             status.HTTP_400_BAD_REQUEST,
             ERR_FILE_SIZE_EXCEEDED,
             {"size_mb": f"{len(content) / (1024 * 1024):.2f}", "max_mb": "2"},
         )
-    content, stored_ext = normalize_brand_logo_upload(content, file_ext)
+    from app.services.brand_logo_assets import PreparedLogo
+    from app.services.brand_logo_process import UPLOAD_LOCK_WAIT, LogoProcessingBusy, run_logo_child
 
-    base_upload_dir = get_upload_root_dir()
-    logo_dir = base_upload_dir / "brand_logos"
-    logo_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        result = await run_logo_child(
+            {'upload': base64.b64encode(content).decode(), 'extension': file_ext},
+            get_upload_root_dir(), lock_wait=UPLOAD_LOCK_WAIT,
+        )
+    except (TimeoutError, LogoProcessingBusy, OSError, ValueError):
+        raise_error(status.HTTP_503_SERVICE_UNAVAILABLE, ERR_FILE_SAVE_FAILED)
+    if 'error' in result:
+        raise HTTPException(status_code=result['status'], detail=result['error'])
+    return (
+        base64.b64decode(result['normalized'], validate=True), result['extension'],
+        PreparedLogo(base64.b64decode(result['webp'], validate=True), result['background']), content,
+    )
+
+
+def _prepare_brand_logo(content: bytes, file_ext: str) -> tuple[bytes, str, "PreparedLogo"]:
+    from app.services.brand_logo_assets import prepare_logo
+
+    normalized, stored_ext = normalize_brand_logo_upload(content, file_ext)
+    try:
+        prepared = prepare_logo(content, file_ext)
+    except ValueError:
+        raise_error(status.HTTP_400_BAD_REQUEST, ERR_FILE_CONTENT_MISMATCH, {"ext": file_ext})
+    return normalized, stored_ext, prepared
+
+
+def persist_brand_logo(brand_id: int, upload: tuple[bytes, str, "PreparedLogo", bytes]) -> str:
+    """Store the compatible source URL and its prepared presentation copy."""
+    from app.services.brand_logo_assets import atomic_write, save_logo_display
+
+    content, stored_ext, prepared, original = upload
+    root = get_upload_root_dir()
+    logo_dir = root / "brand_logos"
     file_name = f"{brand_id}_{uuid.uuid4().hex[:8]}{stored_ext}"
     file_path = (logo_dir / file_name).resolve()
 
-    if not str(file_path).startswith(str(logo_dir.resolve())):
+    if file_path.parent != logo_dir.resolve():
         raise_error(status.HTTP_400_BAD_REQUEST, ERR_INVALID_FILE_PATH)
 
-    with open(file_path, "wb") as f:
-        f.write(content)
+    source_url = f"/uploads/brand_logos/{file_name}"
+    atomic_write(file_path, content)
+    save_logo_display(source_url, prepared, root=root, original=original)
+    return source_url
 
-    return f"/uploads/brand_logos/{file_name}"
+
+async def save_brand_logo(file: UploadFile, brand_id: int) -> str:
+    upload = await prepare_brand_logo_upload(file)
+    return await run_in_threadpool(persist_brand_logo, brand_id, upload)
 
 
 def normalize_avatar_upload(content: bytes, file_ext: str, size: int = 256) -> tuple[bytes, str]:

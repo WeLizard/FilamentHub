@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ChevronDown, ChevronRight, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -24,6 +25,8 @@ import {
   type CellEdit, type ProposalRow,
 } from '../../../utils/catalogProposalEdit';
 import { countryName, sortedCountries } from '../../../utils/countries';
+import { findSavedBrand } from '../../../utils/catalogProposalBrand';
+import { BrandLogoFrame } from '../../BrandLogoFrame';
 import { FilamentFeaturesEditor } from '../../FilamentFeaturesEditor';
 import {
   COMPOUND_FIELDS, FEATURE_FIELDS, ITEMIZED_FIELDS, PROPOSAL_FIELDS, SHEET_GROUPS, TECHNICAL_KEYS, fieldSpec, rangeFor, unitOf,
@@ -107,7 +110,6 @@ export function VariantEditor({
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
   const [confirmRemove, setConfirmRemove] = useState<number | null>(null);
   const [newCountry, setNewCountry] = useState('');
-  const [failedLogo, setFailedLogo] = useState('');
   const label = (field: string) => field === 'enabled'
     ? t('adminCatalogImport.curation.includeRecord')
     : t(`adminCatalogImport.curation.fieldNames.${field}`, { defaultValue: field.replaceAll('_', ' ') });
@@ -282,6 +284,16 @@ export function VariantEditor({
     ? sortTechnicalProperties(row.technical_properties as FilamentTechnicalProperty[]) : [];
   const unnamedTitle = cellText(row.name) || key;
   const logoUrl = sheet === 'brands' ? cellText(row.logo_url) : '';
+  const brandReference = cellText(row.existing_brand).trim();
+  const brandSlug = cellText(row.slug).trim();
+  const brandName = cellText(row.name).trim();
+  const savedBrand = useQuery({
+    queryKey: ['catalog-proposal-logo-brand', brandReference, brandSlug, brandName],
+    queryFn: ({ signal }) => findSavedBrand(brandReference, brandSlug, brandName, signal),
+    enabled: Boolean(logoUrl && (brandReference || brandSlug || brandName)),
+    retry: false,
+  }).data;
+  const displayLogo = savedBrand?.logo_url === logoUrl ? savedBrand : null;
 
   const marketTable = () => {
     if (!child) return null;
@@ -391,15 +403,18 @@ export function VariantEditor({
           </button>}
         </div>
         <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
-          {sheet === 'brands' && (logoUrl && logoUrl !== failedLogo
-            ? <div className="flex h-14 w-36 shrink-0 items-center justify-center rounded-lg border border-white/10 p-1.5"
-              style={{ backgroundColor: cellText(row.logo_bg) || 'transparent' }}>
-              <img src={logoUrl} alt={cellText(row.name)} referrerPolicy="no-referrer"
-                className="max-h-full max-w-full object-contain" onError={() => setFailedLogo(logoUrl)} />
-            </div>
-            : <div className="flex h-14 w-36 shrink-0 items-center justify-center rounded-lg border border-dashed border-white/25 px-2 text-center text-xs text-gray-400">
+          {sheet === 'brands' && <BrandLogoFrame
+            src={logoUrl}
+            preparedSrc={displayLogo?.logo_display_url}
+            preparedBackgroundColor={displayLogo?.logo_display_bg}
+            backgroundColor={cellText(row.logo_bg)}
+            alt={cellText(row.name)}
+            size="thumbnail"
+            referrerPolicy="no-referrer"
+            fallback={<span className="text-center text-xs text-gray-400">
               {t(logoUrl ? 'adminCatalogImport.curation.logoBroken' : 'adminCatalogImport.curation.noLogo')}
-            </div>)}
+            </span>}
+          />}
           {'name' in row
             ? <div className="min-w-0 w-full max-w-md">
               <div className="mb-1 flex items-center gap-1 text-xs text-gray-400">

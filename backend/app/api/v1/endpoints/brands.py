@@ -52,7 +52,8 @@ from app.services.catalog_duplicates import (
 )
 from app.services.country_market import apply_brand_cell, brand_cell_for, brand_markets
 from app.services.file_service import (
-    save_brand_logo,
+    persist_brand_logo,
+    prepare_brand_logo_upload,
 )
 from app.services.territorial_access import (
     active_grants_for,
@@ -439,17 +440,22 @@ async def upload_brand_logo(
     if not brand:
         raise_error(404, ERR_BRAND_NOT_FOUND)
 
-    is_admin = current_user.role == UserRole.ADMIN
-    is_employee = await can_edit_brand_common(db, current_user, brand_id)
-    # Логотипа либо нет, либо он есть: пустое место заполняет любой держатель
-    # права, заменяет существующий — только тот, кто ведёт общий слой.
-    may_fill_gap = (
-        not brand.logo_url and bool(await active_grants_for(db, current_user, brand_id))
-    )
-    if not is_admin and not is_employee and not may_fill_gap:
-        raise_error(403, ERR_NO_PERMISSION)
+    async def require_logo_access(current: Brand) -> None:
+        if current_user.role == UserRole.ADMIN or await can_edit_brand_common(db, current_user, brand_id):
+            return
+        if current.logo_url or not await active_grants_for(db, current_user, brand_id):
+            raise_error(403, ERR_NO_PERMISSION)
 
-    brand.logo_url = await save_brand_logo(file, brand_id)
+    await require_logo_access(brand)
+    upload = await prepare_brand_logo_upload(file)
+    result = await db.execute(
+        select(Brand).where(Brand.id == brand_id).with_for_update().execution_options(populate_existing=True)
+    )
+    brand = result.scalar_one_or_none()
+    if not brand:
+        raise_error(404, ERR_BRAND_NOT_FOUND)
+    await require_logo_access(brand)
+    brand.logo_url = persist_brand_logo(brand_id, upload)
     await db.commit()
     await db.refresh(brand)
 

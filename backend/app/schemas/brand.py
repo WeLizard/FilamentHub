@@ -3,7 +3,9 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.services.brand_logo_assets import read_logo_display
 
 
 class BrandBase(BaseModel):
@@ -49,6 +51,8 @@ class BrandResponse(BrandBase):
     """Schema for Brand response."""
 
     id: int
+    logo_display_url: str | None = None
+    logo_display_bg: str | None = None
     active: bool
     name_correction_available: bool = False
     name_corrected_at: datetime | None = None
@@ -63,6 +67,13 @@ class BrandResponse(BrandBase):
     )
 
     model_config = ConfigDict(from_attributes=True)
+
+    @model_validator(mode="after")
+    def populate_logo_display(self):
+        display = read_logo_display(self.logo_url)
+        self.logo_display_url = display.url if display else None
+        self.logo_display_bg = display.background if display else None
+        return self
 
 
 class BrandListResponse(BaseModel):

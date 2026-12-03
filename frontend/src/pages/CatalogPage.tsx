@@ -781,6 +781,8 @@ function CatalogBrandLogo({ group }: { group: CatalogBrandGroup }) {
   return (
     <BrandLogoFrame
       src={group.logo_url}
+      preparedSrc={group.logo_display_url}
+      preparedBackgroundColor={group.logo_display_bg}
       alt=""
       backgroundColor={group.logo_bg}
       size="thumbnail"

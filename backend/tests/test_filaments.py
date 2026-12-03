@@ -132,13 +132,19 @@ async def test_identity_search_ranks_exact_matches_before_pagination(
 
 @pytest.mark.asyncio
 async def test_brand_view_counts_only_what_the_filters_let_through(
-    client: AsyncClient, db_session: AsyncSession
+    client: AsyncClient, db_session: AsyncSession, tmp_path, monkeypatch
 ):
     """The brand view must count under the reader's filters: a brand with no
     matching material would otherwise be a card that opens onto nothing."""
     zeta = Brand(name="Zeta", slug="zeta")
-    alpha = Brand(name="alpha", slug="alpha")
+    from app.services import file_service
+    from app.services.brand_logo_assets import PreparedLogo, save_logo_display
+
+    monkeypatch.setattr(file_service, 'get_upload_root_dir', lambda: tmp_path)
+    alpha = Brand(name="alpha", slug="alpha", logo_url="https://brand.example/logo.png", logo_bg="#abc123")
     petg_only = Brand(name="Mid", slug="mid")
+    display = save_logo_display(alpha.logo_url, PreparedLogo(b'test prepared image', '#202329'))
+    assert display is not None
     db_session.add_all([zeta, alpha, petg_only])
     await db_session.flush()
     db_session.add_all(
@@ -169,6 +175,10 @@ async def test_brand_view_counts_only_what_the_filters_let_through(
     everything = (await client.get("/api/v1/filaments/", params={"group_by": "brand"})).json()
     alpha_card = everything["brand_groups"][0]
     assert alpha_card["slug"] == "alpha"
+    assert alpha_card["logo_url"] == alpha.logo_url
+    assert alpha_card["logo_bg"] == "#abc123"
+    assert alpha_card["logo_display_url"] == display.url
+    assert alpha_card["logo_display_bg"] == "#202329"
     assert alpha_card["families"] == [
         {"base": "PLA", "count": 2},
         {"base": "PETG", "count": 1},

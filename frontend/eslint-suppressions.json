@@ -345,14 +345,9 @@
       "count": 1
     }
   },
-  "src/pages/BrandDetailPage.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/pages/BrandProfilePage.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 3
+      "count": 2
     }
   },
   "src/pages/CalculatorPage.tsx": {

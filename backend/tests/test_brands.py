@@ -194,6 +194,9 @@ async def test_admin_brand_logo_accepts_bmp_and_rejects_disguised_bmp(
     assert shared_route.status_code == 200
     shared_url = shared_route.json()["logo_url"]
     assert shared_url.startswith("/uploads/brand_logos/") and shared_url.endswith(".webp")
+    display_url = shared_route.json()["logo_display_url"]
+    assert display_url.startswith("/uploads/brand_logos/presentation-")
+    assert display_url != shared_url
     shared_path = tmp_path / "brand_logos" / shared_url.rsplit("/", 1)[-1]
     with Image.open(shared_path) as stored:
         assert stored.format == "WEBP"
@@ -206,6 +209,7 @@ async def test_admin_brand_logo_accepts_bmp_and_rejects_disguised_bmp(
     assert bad.json()["detail"]["code"] == "ERR_FILE_CONTENT_MISMATCH"
     unchanged = await admin_client.get(f"/api/v1/brands/{brand.id}")
     assert unchanged.json()["logo_url"] == shared_url
+    assert unchanged.json()["logo_display_url"] == display_url
 
     active_svg = await admin_client.post(
         f"/api/v1/admin/brands/{brand.id}/logo",
