@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import {
   ArrowLeft,
   ArrowUpRight,
   BookOpen,
   Bug,
+  ChevronDown,
   Globe,
   LogOut,
   Package,
@@ -20,12 +21,16 @@ import {
   openSitePathInBrowser,
 } from '../utils/pluginBridge';
 import { openProblemReport } from '../utils/problemReport';
+import { useClickOutside } from '../hooks/useClickOutside';
 import { usePluginDeveloperMode } from '../hooks/usePluginDeveloperMode';
 import { toast } from './Toast';
 
 interface OrcaPluginToolbarProps {
   authenticated: boolean;
-  accountLabel: string | null;
+  /** The signed-in person's name: it opens the account menu. */
+  accountName: string | null;
+  /** The preset counter shown next to the name; it is not part of the menu button. */
+  accountStats: string | null;
   onLogin: () => void;
   onLogout: () => void;
 }
@@ -64,9 +69,79 @@ function readPluginReturnTarget(state: unknown): InternalRoute | null {
   };
 }
 
+/** The signed-in account in the panel: its name opens the menu with Sign out. */
+function AccountMenu({ label, onLogout }: { label: string; onLogout: () => void }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const logoutRef = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
+
+  const close = useCallback(() => setOpen(false), []);
+  useClickOutside({ ref: rootRef, isOpen: open, onClose: close });
+
+  useEffect(() => {
+    if (open) logoutRef.current?.focus();
+  }, [open]);
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!open || event.key !== 'Escape') return;
+    event.stopPropagation();
+    close();
+    buttonRef.current?.focus();
+  };
+
+  return (
+    <div ref={rootRef} className="relative flex min-w-0" onKeyDown={onKeyDown}>
+      <button
+        ref={buttonRef}
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        className={`inline-flex min-h-9 min-w-0 items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-semibold text-white transition-colors ${
+          open ? 'border-white/25 bg-white/10' : 'border-white/15 hover:border-white/25 hover:bg-white/10'
+        }`}
+      >
+        <span className="truncate">{label}</span>
+        <ChevronDown
+          aria-hidden="true"
+          className={`h-4 w-4 shrink-0 opacity-70 transition-transform ${open ? 'rotate-180' : ''}`}
+        />
+      </button>
+
+      {open && (
+        <div
+          id={menuId}
+          role="menu"
+          aria-label={label}
+          className="absolute left-0 top-full z-10 mt-1 min-w-[max(100%,11rem)] rounded-md border border-white/15 bg-slate-950 py-1 shadow-xl"
+        >
+          <button
+            ref={logoutRef}
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              close();
+              onLogout();
+            }}
+            className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-medium text-gray-200 transition-colors hover:bg-white/10 focus-visible:bg-white/10 focus-visible:outline-none"
+          >
+            <LogOut aria-hidden="true" className="h-4 w-4" />
+            {t('layout.nav_logout')}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function OrcaPluginToolbar({
   authenticated,
-  accountLabel,
+  accountName,
+  accountStats,
   onLogin,
   onLogout,
 }: OrcaPluginToolbarProps) {
@@ -203,19 +278,25 @@ export function OrcaPluginToolbar({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={authenticated ? undefined : onLogin}
-            disabled={authenticated}
-            className="inline-flex min-h-9 min-w-0 items-center rounded-md border border-white/15 px-3 py-1.5 text-sm font-semibold text-white disabled:cursor-default disabled:border-transparent"
-          >
-            <span className="truncate">{accountLabel || t('layout.nav_login')}</span>
-          </button>
-
-          {authenticated && (
-            <button type="button" onClick={onLogout} className={buttonClass()}>
-              <LogOut className="h-4 w-4" />
-              {t('layout.nav_logout')}
+          {authenticated ? (
+            <>
+              <AccountMenu label={accountName || t('layout.nav_profile')} onLogout={onLogout} />
+              {accountStats && (
+                <span
+                  data-testid="orca-plugin-account-stats"
+                  className="shrink-0 whitespace-nowrap px-1 text-sm font-medium text-gray-300"
+                >
+                  {accountStats}
+                </span>
+              )}
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={onLogin}
+              className="inline-flex min-h-9 min-w-0 items-center rounded-md border border-white/15 px-3 py-1.5 text-sm font-semibold text-white"
+            >
+              <span className="truncate">{t('layout.nav_login')}</span>
             </button>
           )}
 

@@ -177,7 +177,7 @@ describe('Layout', () => {
     expect(screen.queryByText('layout.beta.badge')).not.toBeInTheDocument();
   });
 
-  it('keeps the account and logout controls together on the left of the Orca toolbar', () => {
+  it('keeps the account name, with sign-out in its menu, on the left of the Orca toolbar', () => {
     authState.user = { id: 7, username: 'return-user', role: 'user' };
     pluginBridgeState.embed = true;
     pluginBridgeState.direct = true;
@@ -193,8 +193,12 @@ describe('Layout', () => {
 
     const accountGroup = screen.getByTestId('orca-plugin-account-group');
     expect(accountGroup).toHaveClass('mr-auto');
-    expect(accountGroup).toContainElement(screen.getByText('return-user'));
-    expect(accountGroup).toContainElement(screen.getByRole('button', { name: /layout.nav_logout/ }));
+    const account = screen.getByRole('button', { name: 'return-user' });
+    expect(accountGroup).toContainElement(account);
+    // Sign-out has no button of its own: it is the item of the account menu.
+    expect(screen.queryByText(/layout.nav_logout/)).not.toBeInTheDocument();
+    fireEvent.click(account);
+    expect(accountGroup).toContainElement(screen.getByRole('menuitem', { name: /layout.nav_logout/ }));
     expect(accountGroup.nextElementSibling).toBe(screen.getByRole('button', { name: /layout.plugin_nav_spools/ }));
     expect(screen.getByRole('button', { name: /layout.nav_catalog/ })).toBeInTheDocument();
   });

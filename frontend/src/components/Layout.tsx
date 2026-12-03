@@ -165,10 +165,11 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
     queryFn: ({ signal }) => authAPI.getPresetsStats(signal),
     enabled: pluginEmbed && !!user,
   });
+  const pluginPresetsLabel = pluginPresetStats
+    ? t('layout.pluginPresetsStats', { total: pluginPresetStats.total_presets, synced: pluginPresetStats.synced_presets })
+    : null;
   const pluginAccountLabel = user
-    ? `${user.username}${pluginPresetStats
-      ? ` · ${t('layout.pluginPresetsStats', { total: pluginPresetStats.total_presets, synced: pluginPresetStats.synced_presets })}`
-      : ''}`
+    ? `${user.username}${pluginPresetsLabel ? ` · ${pluginPresetsLabel}` : ''}`
     : null;
   useEffect(() => {
     if (!pluginEmbed) {
@@ -195,7 +196,8 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
       {directPluginHost && (
         <OrcaPluginToolbar
           authenticated={Boolean(user)}
-          accountLabel={pluginAccountLabel}
+          accountName={user?.username ?? null}
+          accountStats={user ? pluginPresetsLabel : null}
           onLogin={() => setIsAuthModalOpen(true)}
           onLogout={handleLogout}
         />

@@ -30,6 +30,7 @@ function LocationProbe() {
 
 function renderToolbar(initialEntry: string, initialState?: unknown) {
   const url = new URL(initialEntry, 'http://localhost');
+  const onLogout = vi.fn();
   render(
     <MemoryRouter
       initialEntries={[{
@@ -41,14 +42,49 @@ function renderToolbar(initialEntry: string, initialState?: unknown) {
     >
       <OrcaPluginToolbar
         authenticated
-        accountLabel="account"
+        accountName="account"
+        accountStats="presets: 4"
         onLogin={vi.fn()}
-        onLogout={vi.fn()}
+        onLogout={onLogout}
       />
       <LocationProbe />
     </MemoryRouter>,
   );
+  return { onLogout };
 }
+
+describe('OrcaPluginToolbar account menu', () => {
+  // Sign out has no button of its own: if the menu stops opening, nobody can
+  // leave the account inside OrcaSlicer.
+  it('signs out through the menu the account name opens', () => {
+    const { onLogout } = renderToolbar('/embed?tab=spools#bridge-session=abc123');
+
+    expect(screen.queryByText('layout.nav_logout')).not.toBeInTheDocument();
+
+    // The counter stands next to the name; the button is the name alone.
+    expect(screen.getByTestId('orca-plugin-account-stats')).toHaveTextContent('presets: 4');
+
+    fireEvent.click(screen.getByRole('button', { name: 'account' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'layout.nav_logout' }));
+
+    expect(onLogout).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('closes on Escape and on a click elsewhere without signing out', () => {
+    const { onLogout } = renderToolbar('/embed?tab=spools#bridge-session=abc123');
+    const account = screen.getByRole('button', { name: 'account' });
+
+    fireEvent.click(account);
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+    fireEvent.click(account);
+    fireEvent.mouseDown(screen.getByTestId('location'));
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(onLogout).not.toHaveBeenCalled();
+  });
+});
 
 describe('OrcaPluginToolbar inventory navigation', () => {
   it('places My Spools first and preserves the plugin bridge hash when opening the inventory', () => {
@@ -126,7 +162,8 @@ describe('OrcaPluginToolbar inventory navigation', () => {
       <MemoryRouter initialEntries={['/embed']}>
         <OrcaPluginToolbar
           authenticated={false}
-          accountLabel={null}
+          accountName={null}
+          accountStats={null}
           onLogin={vi.fn()}
           onLogout={vi.fn()}
         />
