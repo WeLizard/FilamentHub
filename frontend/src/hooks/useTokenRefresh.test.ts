@@ -66,6 +66,19 @@ describe('useTokenRefresh', () => {
     });
 
     expect(mocks.refresh).toHaveBeenCalledWith('old-refresh');
+    expect(mocks.refresh).toHaveBeenCalledTimes(1);
+
+    // The renewed token expires too: the next renewal is already on the clock.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(mocks.refresh).toHaveBeenCalledTimes(2);
+
+    // Signed out or the page gone: nothing is renewed any more.
     unmount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(mocks.refresh).toHaveBeenCalledTimes(2);
   });
 });

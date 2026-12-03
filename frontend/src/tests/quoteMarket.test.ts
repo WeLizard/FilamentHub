@@ -48,32 +48,3 @@ describe('what each market shows', () => {
     expect(rules.showTaxLine).toBe(true);
   });
 });
-
-describe('splitting a gross total into net and tax', () => {
-  const split = (gross: number, ratePercent: number) => {
-    const tax = gross - gross / (1 + ratePercent / 100);
-    return { net: gross - tax, tax };
-  };
-
-  it('adds back up to what the customer pays', () => {
-    const { net, tax } = split(1200, 20);
-
-    expect(net + tax).toBeCloseTo(1200, 6);
-    expect(net).toBeCloseTo(1000, 6);
-    expect(tax).toBeCloseTo(200, 6);
-  });
-
-  it('handles a rate that is not a round number', () => {
-    const { net, tax } = split(1130, 13);
-
-    expect(net + tax).toBeCloseTo(1130, 6);
-    expect(net).toBeCloseTo(1000, 6);
-  });
-
-  it('leaves the total alone when there is no tax', () => {
-    const { net, tax } = split(500, 0);
-
-    expect(net).toBe(500);
-    expect(tax).toBe(0);
-  });
-});

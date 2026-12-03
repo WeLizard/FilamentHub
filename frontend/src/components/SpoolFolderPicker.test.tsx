@@ -36,5 +36,31 @@ describe('SpoolFolderPicker', () => {
     fireEvent.click(screen.getByRole('checkbox'));
 
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: spoolQueryKeys.collections(1) }));
+    // This spool, into this folder: the counters are refreshed for a change that was made.
+    expect(api.updateCollectionMembers).toHaveBeenCalledWith(5, { add: [9] });
+
+    fireEvent.click(screen.getByRole('checkbox'));
+    await waitFor(() => expect(api.updateCollectionMembers).toHaveBeenLastCalledWith(5, { remove: [9] }));
+  });
+
+  it('takes the tick back when the server refuses', async () => {
+    api.updateCollectionMembers.mockReset();
+    api.updateCollectionMembers.mockRejectedValue(new Error('refused'));
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SpoolFolderPicker
+          spool={{ id: 9, filament: null, extra: null, collection_ids: [] } as unknown as UserSpool}
+          collections={[{ id: 5, name: 'Blue', spool_count: 0 }]}
+          userId={1}
+          onClose={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('checkbox'));
+
+    // The spool is not in the folder, and the screen must not say it is.
+    await waitFor(() => expect(api.updateCollectionMembers).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole('checkbox')).not.toBeChecked());
   });
 });

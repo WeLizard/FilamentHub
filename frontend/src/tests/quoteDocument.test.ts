@@ -66,6 +66,12 @@ const render = (
   taxDisclosure,
 });
 
+/** Which tax lines the document's totals carry, by their markers. */
+const taxRows = (html: string): string[] => Array.from(
+  new DOMParser().parseFromString(html, 'text/html').querySelectorAll('[data-quote-total-kind]'),
+  (row) => row.getAttribute('data-quote-total-kind') ?? '',
+).filter((kind) => kind !== 'total');
+
 describe('new quote documents', () => {
   it('builds the document when a profile saved by an older version lacks newer fields', () => {
     const html = render('ru', {
@@ -129,7 +135,7 @@ describe('new quote documents', () => {
   it('does not infer a tax disclosure from currency or a calculator rate alone', () => {
     const html = render('ru', { currency: 'RUB' }, 20);
 
-    expect(html).not.toContain('Налог включён');
+    expect(taxRows(html)).toEqual([]);
     expect(html).not.toContain('НДС');
   });
 
@@ -154,38 +160,39 @@ describe('new quote documents', () => {
     expect(html).not.toContain('Tax included in total');
   });
 
-  it('shows the unified code in China and omits optional registration and bank details when blank', () => {
-    const html = render('en', {
-      quoteMarket: 'cn',
-      currency: 'CNY',
-      sellerInn: '',
-      sellerRegistrationId: '',
-      sellerTaxCode: '',
-      sellerBankDetails: '',
-    });
+  it('shows the seller tax number in China and omits registration and bank details left blank', () => {
+    // The customer's own tax number carries the same label, so it is left out here.
+    const blank = { sellerRegistrationId: '', sellerTaxCode: '', sellerBankDetails: '', buyerInn: '' };
+    const taxIdLabel = translator('en')('profilePage.calculator.quoteSellerTaxIdGeneric');
+    const filled = render('en', { quoteMarket: 'cn', currency: 'CNY', sellerInn: '91310000X', ...blank });
+    const empty = render('en', { quoteMarket: 'cn', currency: 'CNY', sellerInn: '', ...blank });
 
-    expect(html).not.toContain('Unified social credit code');
-    expect(html).not.toContain('Company registration number');
-    expect(html).not.toContain('Bank details');
+    expect(filled).toContain(`${taxIdLabel}: 91310000X`);
+    expect(empty).not.toContain(`${taxIdLabel}:`);
+    for (const html of [filled, empty]) {
+      expect(html).not.toContain(translator('en')('profilePage.calculator.quoteSellerRegistrationIdGeneric'));
+      expect(html).not.toContain('Bank details');
+    }
   });
 
   it.each([
-    ['en', 'intl', 'EUR', 'Includes VAT:', 'Includes VAT:'],
-    ['zh', 'cn', 'CNY', '其中增值税:', '其中增值税:'],
-  ] as const)('uses an explicit tax label for %s independent of currency', (language, quoteMarket, currency, taxLabel, includedLabel) => {
+    ['en', 'intl', 'EUR', 'Includes VAT:'],
+    ['zh', 'cn', 'CNY', '其中增值税:'],
+  ] as const)('uses an explicit tax label for %s independent of currency', (language, quoteMarket, currency, taxLabel) => {
     const html = render(language, { quoteMarket, currency }, 20, {
       kind: 'vat', mode: 'included', amount: 200, netAmount: 1000,
     });
 
+    // The tax is shown as part of the total: one line, with its amount.
+    expect(taxRows(html)).toEqual(['included-tax']);
     expect(html).toContain(taxLabel);
-    expect(html).toContain(includedLabel);
+    expect(html).toContain('200.00');
   });
 
   it('does not invent a tax row when no rate is set', () => {
     const html = render('en', { quoteMarket: 'intl', currency: 'EUR' });
 
-    expect(html).not.toContain('Subtotal before tax');
-    expect(html).not.toContain('Tax 0%');
+    expect(taxRows(html)).toEqual([]);
     expect(html).toContain('1200.00');
     expect(html).toContain('data-quote-totals');
     expect(html).not.toMatch(/<tfoot[\s\S]*?data-quote-total-kind="total"/);

@@ -49,11 +49,15 @@ describe('InboundHtmlMessage', () => {
     const frame = container.querySelector('iframe');
     const sandbox = frame?.getAttribute('sandbox');
 
-    // Mail comes from strangers. Granting allow-scripts here would turn every
-    // received letter into arbitrary code running in the admin panel.
-    expect(sandbox).toBeDefined();
-    expect(sandbox).not.toContain('allow-scripts');
-    expect(sandbox).not.toContain('allow-top-navigation');
+    // Mail comes from strangers, and the letter goes into the frame as it is:
+    // the sandbox is the whole barrier. Everything it grants is named here, so
+    // one more permission — scripts, forms, modal dialogs, leaving the frame —
+    // is a deliberate change of this list and not a slip.
+    expect(new Set(sandbox?.split(' '))).toEqual(new Set([
+      'allow-same-origin',
+      'allow-popups',
+      'allow-popups-to-escape-sandbox',
+    ]));
     await waitFor(() => expect(frame?.style.height).toBe('24px'));
   });
 

@@ -162,6 +162,16 @@ describe('buildEstimateRequest with a chosen machine', () => {
     expect(request.amortization_rate_per_hour).toBe(16);
   });
 
+  it('never bills a negative hour when the rate is set under wear and power', () => {
+    // An hourly rate of 10 against 16 of wear and 2.1 of power: the part of
+    // the hour billed on its own line is nothing, not minus 8.1 — a negative
+    // line would quietly make the order cheaper than its own costs.
+    const request = buildEstimateRequest({ ...form, printingRatePerHour: 10 }, [], [], [], null);
+
+    expect(request.printing_rate_per_hour).toBe(0);
+    expect(request.amortization_rate_per_hour).toBe(16);
+  });
+
   it('uses the resolved account fallback for a machine nobody has set up', () => {
     const accountFallback = economics({
       configured: false,
