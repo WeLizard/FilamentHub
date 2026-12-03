@@ -79,8 +79,11 @@ export function SpoolMaterialPicker({
     staleTime: 60_000,
   });
 
+  // The material buttons narrow the catalogue on the server: narrowing only the
+  // loaded page showed "no matches" for PLA while the first page was all ABS.
+  const materialBase = materialFilter === 'ALL' ? undefined : materialFilter;
   const catalog = useQuery({
-    queryKey: ['spool-material-search', search],
+    queryKey: ['spool-material-search', search, materialBase ?? null],
     queryFn: ({ signal }) =>
       filamentsAPI.list(
         {
@@ -89,6 +92,7 @@ export function SpoolMaterialPicker({
           size: 40,
           search: search || undefined,
           search_mode: 'identity',
+          material_base: materialBase,
         },
         { signal },
       ),
@@ -119,12 +123,13 @@ export function SpoolMaterialPicker({
 
   const materialPills = useMemo(() => {
     const found = new Set<string>(DEFAULT_MATERIAL_PILLS);
+    if (materialFilter !== 'ALL') found.add(materialFilter);
     rankedMatches.forEach(({ item }) => {
       const mat = (item.base_material_type || item.material_type || '').trim().toUpperCase();
       if (mat && mat.length <= 12) found.add(mat);
     });
     return Array.from(found).slice(0, 7);
-  }, [rankedMatches]);
+  }, [rankedMatches, materialFilter]);
 
   const filteredMatches = useMemo(() => {
     if (materialFilter === 'ALL') return rankedMatches;

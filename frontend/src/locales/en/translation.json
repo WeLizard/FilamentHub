@@ -5552,7 +5552,7 @@
       "edit": "Edit",
       "use": "Consume",
       "delete": "Delete",
-      "deleteConfirm": "Remove this printer's material system? The slots go away, the spools in them return to storage, and the key stops working. The printer itself stays.",
+      "deleteConfirm": "Delete this spool?",
       "invalidInitialWeight": "Initial weight must be greater than 0.",
       "invalidUsedWeight": "Used weight cannot be negative.",
       "usedGreaterThanInitial": "Used weight cannot exceed initial weight.",

@@ -5527,7 +5527,7 @@
       "edit": "编辑",
       "use": "消耗",
       "delete": "删除",
-      "deleteConfirm": "删除这台打印机的供料系统？槽位将消失，其中的料盘退回库存，密钥失效。打印机本身保留。",
+      "deleteConfirm": "删除此线轴？",
       "invalidInitialWeight": "初始重量必须大于0。",
       "invalidUsedWeight": "已使用重量不能为负。",
       "usedGreaterThanInitial": "已使用重量不能超过初始重量。",
