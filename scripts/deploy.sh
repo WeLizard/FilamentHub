@@ -429,28 +429,36 @@ image_label() {
 }
 
 # Downloads and checks the images CI published for TARGET_REVISION while the
-# current containers keep serving. Nothing in service changes here.
+# current containers keep serving. Nothing in service changes here. Returns
+# non-zero with the reason when they cannot be used; deploy then builds here.
 fetch_release_images() {
     local service ref revision expected built
 
     info "Downloading the images CI built and checked for this commit..."
     for service in backend frontend; do
         ref="$(release_image_ref "$service")"
-        docker pull --quiet "$ref" >/dev/null \
-            || fail "Could not download $ref. If CI for this commit is still running or red, wait for it or fix it. If access is denied, log this server in once: docker login ghcr.io (a GitHub token with read:packages only). Nothing has been changed."
+        if ! docker pull --quiet "$ref" >/dev/null; then
+            warn "  Could not download $ref (not published yet, or the package is not public and this server is not logged in to ghcr.io)."
+            return 1
+        fi
         revision="$(image_label "$ref" org.filamenthub.revision)"
-        [[ "$revision" == "$TARGET_REVISION" ]] \
-            || fail "$ref was built from ${revision:-an unknown revision}, not $TARGET_REVISION. Nothing has been changed."
+        if [[ "$revision" != "$TARGET_REVISION" ]]; then
+            warn "  $ref was built from ${revision:-an unknown revision}, not $TARGET_REVISION."
+            return 1
+        fi
         success "  $service: $ref"
     done
 
-    expected="$(frontend_build_args)" \
-        || fail "Could not read the site build settings from docker-compose.yml and .env. Nothing has been changed."
+    if ! expected="$(frontend_build_args)"; then
+        warn "  Could not read the site build settings from docker-compose.yml and .env."
+        return 1
+    fi
     built="$(image_label "$(release_image_ref frontend)" org.filamenthub.frontend-build-args)"
     if [[ "$built" != "$expected" ]]; then
         warn "  site built by CI with: ${built:-no recorded settings}"
         warn "  this server's .env has: $expected"
-        fail "The site image was built with other VITE_* settings than this server uses. Set the GitHub repository variables of the same names to the server's values and rerun CI for this commit, or deploy with --build-on-server. Nothing has been changed."
+        warn "  The site image was built with other VITE_* settings than this server uses (GitHub repository variables of the same names)."
+        return 1
     fi
     success "  site build settings match this server's .env"
 }
@@ -690,9 +698,15 @@ deploy() {
 
     resolve_target
     check_required_certificates
-    # Before the backup and before anything is switched: a missing image, no
-    # registry access or a site built with other settings stops here.
-    [[ "$BUILD_ON_SERVER" == true ]] || fetch_release_images
+    # Before the backup and before anything is switched. When CI's images
+    # cannot be used, the release is built here as it always was: the owner
+    # only runs the console, so a registry problem must not stop a release.
+    if [[ "$BUILD_ON_SERVER" != true ]] && ! fetch_release_images; then
+        warn "Using CI's images is not possible for this release; building on this server instead."
+        BUILD_ON_SERVER=true
+        printf 'Rebuild: %s
+' "$(services_to_build | paste -sd ' ' - | sed 's/^$/nothing/')"
+    fi
     if [[ "$DRY_RUN" == true ]]; then
         success "Dry run complete. No backup, Git update, build, migration or restart was performed."
         return 0

@@ -330,7 +330,7 @@ docker() {
                     self.assertEqual(result.stdout.strip(), expected)
 
 
-    def test_release_uses_the_images_ci_built_and_stops_before_the_backup_otherwise(self) -> None:
+    def test_release_uses_the_images_ci_built_and_otherwise_builds_on_the_server(self) -> None:
         bash = _git_bash()
         if bash is None:
             self.skipTest("needs Git Bash")
@@ -348,7 +348,7 @@ fail() { echo "$*" >&2; exit 1; }
 event() { echo "EVENT $*"; }
 resolve_target() { :; }
 check_required_certificates() { :; }
-fetch_release_images() { event fetch; [[ "$FETCH_FAILS" == false ]] || fail "image refused"; }
+fetch_release_images() { event fetch; [[ "$FETCH_FAILS" == false ]]; }
 use_release_image() { event "use $1"; }
 confirm_deploy() { :; }
 create_backup() { event backup; }
@@ -391,8 +391,13 @@ docker() {
         )
         # The readiness check downloads and checks them too.
         self.assertEqual(events(build_on_server=False, dry_run=True), (["fetch"], 0))
-        # A missing image, no registry access or other site settings: nothing happens.
-        self.assertEqual(events(build_on_server=False, fetch_fails=True), (["fetch"], 1))
+        # A missing image, no registry access or other site settings: the
+        # release is built here as before, still after the checks and backup.
+        self.assertEqual(
+            events(build_on_server=False, fetch_fails=True),
+            (["fetch", "backup", "keep", "build backend", "build frontend", "migrate", "switch"], 0),
+        )
+        self.assertEqual(events(build_on_server=False, dry_run=True, fetch_fails=True), (["fetch"], 0))
         # The fallback builds on the server and never asks the registry.
         self.assertEqual(
             events(build_on_server=True),
@@ -414,9 +419,8 @@ set -Eeuo pipefail
 IMAGE_REGISTRY=ghcr.io/welizard
 TARGET_REVISION={target}
 info() {{ :; }}
-warn() {{ :; }}
+warn() {{ echo "WARN $*"; }}
 success() {{ :; }}
-fail() {{ echo "FAIL $*"; exit 1; }}
 python3() {{ "$PYTHON" "$@"; }}
 docker() {{
     echo "DOCKER $*" >> "$LOG"
@@ -485,7 +489,7 @@ docker() {{
 
         result, _ = fetch(pull_fails=True)
         self.assertEqual(result.returncode, 1)
-        self.assertIn("docker login ghcr.io", result.stdout)
+        self.assertIn("not public", result.stdout)
 
     def test_ci_publishes_the_images_deploy_looks_for(self) -> None:
         bash = _git_bash()
