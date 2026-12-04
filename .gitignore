@@ -216,6 +216,7 @@ backend/distributions/plugins/
 /scripts/release.ps1
 /scripts/publish-plugin-release.ps1
 /scripts/publish-plugin-releases.ps1
+/scripts/owner-console-github.ps1
 /scripts/orca_plugin_catalog.py
 /scripts/requirements-orca-release.txt
 /scripts/tests/test_owner_console_safety.py
