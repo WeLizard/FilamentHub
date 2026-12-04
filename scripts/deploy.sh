@@ -24,6 +24,11 @@ PUBLIC_HEALTH_HOSTS="${PUBLIC_HEALTH_HOSTS:-filamenthub.ru filamenthub.club}"
 CERTBOT_LIVE_DIR="${CERTBOT_LIVE_DIR:-$PROJECT_DIR/certbot/conf/live}"
 REQUIRED_CERTIFICATE_HOSTS="${REQUIRED_CERTIFICATE_HOSTS:-filamenthub.ru filamenthub.club}"
 PREVIOUS_IMAGE_TAG="previous"
+# CI builds both images from every commit on main and publishes them here as
+# <registry>/filamenthub-<service>:sha-<commit>. The server runs exactly what
+# CI built and checked; building here is the fallback (--build-on-server).
+IMAGE_REGISTRY="${IMAGE_REGISTRY:-ghcr.io/welizard}"
+BUILD_ON_SERVER=false
 DEPLOY_STATE_FILE="${DEPLOY_STATE_FILE:-$PROJECT_DIR/.last-deploy-state}"
 BACKUP_DIR="${BACKUP_DIR:-$PROJECT_DIR/backups}"
 BACKUP_KEY="${BACKUP_PUBLIC_KEY:-$PROJECT_DIR/backup-key.pub.asc}"
@@ -45,7 +50,7 @@ fail() { printf "%b\n" "${RED}$*${NC}" >&2; exit 1; }
 usage() {
     cat <<'EOF'
 Usage:
-  bash scripts/deploy.sh [--revision <commit>] [--yes] [--dry-run] [--rebuild-all]
+  bash scripts/deploy.sh [--revision <commit>] [--yes] [--dry-run] [--build-on-server] [--rebuild-all]
   bash scripts/deploy.sh --rollback [--yes]
   bash scripts/deploy.sh --status
   bash scripts/deploy.sh --backup-only
@@ -56,9 +61,13 @@ Options:
                     present on origin/main. Default: origin/main.
   --yes             Skip the server-side confirmation. Use only after an
                     owner-side preflight and exact-SHA confirmation.
-  --dry-run         Fetch and validate the target without changing anything.
-  --rebuild-all     Rebuild both images even if their code is unchanged, e.g.
-                    after changing VITE_* build arguments in the server .env.
+  --dry-run         Fetch and validate the target and download its images
+                    without changing the running site.
+  --build-on-server Build the images here instead of using the ones CI
+                    published, e.g. while the registry is unreachable. Only
+                    images built from other code are rebuilt.
+  --rebuild-all     Build both images here even if their code is unchanged.
+                    Implies --build-on-server.
   --rollback        Put the images kept before the last release back in service.
                     Requires the kept backend's Alembic head to match the database.
   --status          Show container, migration and public health status.
@@ -284,6 +293,7 @@ prune_superseded_docker_artifacts() {
     local retention="${BUILD_CACHE_RETENTION:-336h}"
 
     info "Removing superseded deployment images and expired build cache..."
+    forget_registry_image_names
     if ! docker image prune -f; then
         warn "Could not remove dangling deployment images; production remains healthy."
     fi
@@ -386,11 +396,80 @@ resolve_target() {
 
     printf 'Current: %s\nTarget : %s\n' "$PREVIOUS_REVISION" "$TARGET_REVISION"
     if [[ "$PREVIOUS_REVISION" == "$TARGET_REVISION" ]]; then
-        warn "The requested revision is already checked out; only images built from another revision are rebuilt (--rebuild-all forces both)."
+        warn "The requested revision is already checked out."
     else
         git log --oneline --no-decorate "$PREVIOUS_REVISION..$TARGET_REVISION" | sed 's/^/  /'
     fi
-    printf 'Rebuild: %s\n' "$(services_to_build | paste -sd ' ' - | sed 's/^$/nothing/')"
+    if [[ "$BUILD_ON_SERVER" == true ]]; then
+        printf 'Images : built on this server\nRebuild: %s\n' \
+            "$(services_to_build | paste -sd ' ' - | sed 's/^$/nothing/')"
+    else
+        printf 'Images : %s/filamenthub-{backend,frontend}:sha-%s, built by CI\n' \
+            "$IMAGE_REGISTRY" "$TARGET_REVISION"
+    fi
+}
+
+release_image_ref() {
+    printf '%s/filamenthub-%s:sha-%s' "$IMAGE_REGISTRY" "$1" "$TARGET_REVISION"
+}
+
+# VITE_* values are compiled into the site, so CI builds it with the values the
+# server's .env holds (GitHub repository variables) and records them in a label.
+# Same format on both sides: NAME=value pairs sorted by name, joined with ";".
+frontend_build_args() {
+    docker compose config --format json frontend | python3 -c '
+import json, sys
+args = json.load(sys.stdin)["services"]["frontend"]["build"].get("args") or {}
+print(";".join(name + "=" + (args[name] or "") for name in sorted(args)))
+'
+}
+
+image_label() {
+    docker image inspect --format "{{ index .Config.Labels \"$2\" }}" "$1"
+}
+
+# Downloads and checks the images CI published for TARGET_REVISION while the
+# current containers keep serving. Nothing in service changes here.
+fetch_release_images() {
+    local service ref revision expected built
+
+    info "Downloading the images CI built and checked for this commit..."
+    for service in backend frontend; do
+        ref="$(release_image_ref "$service")"
+        docker pull --quiet "$ref" >/dev/null \
+            || fail "Could not download $ref. If CI for this commit is still running or red, wait for it or fix it. If access is denied, log this server in once: docker login ghcr.io (a GitHub token with read:packages only). Nothing has been changed."
+        revision="$(image_label "$ref" org.filamenthub.revision)"
+        [[ "$revision" == "$TARGET_REVISION" ]] \
+            || fail "$ref was built from ${revision:-an unknown revision}, not $TARGET_REVISION. Nothing has been changed."
+        success "  $service: $ref"
+    done
+
+    expected="$(frontend_build_args)" \
+        || fail "Could not read the site build settings from docker-compose.yml and .env. Nothing has been changed."
+    built="$(image_label "$(release_image_ref frontend)" org.filamenthub.frontend-build-args)"
+    if [[ "$built" != "$expected" ]]; then
+        warn "  site built by CI with: ${built:-no recorded settings}"
+        warn "  this server's .env has: $expected"
+        fail "The site image was built with other VITE_* settings than this server uses. Set the GitHub repository variables of the same names to the server's values and rerun CI for this commit, or deploy with --build-on-server. Nothing has been changed."
+    fi
+    success "  site build settings match this server's .env"
+}
+
+use_release_image() {
+    info "Putting the $1 image CI built from this commit in place of the current one (containers switch later)..."
+    docker tag "$(release_image_ref "$1")" "filamenthub-$1:latest"
+}
+
+# The registry names are only a way in; the release lives on as :latest and
+# :previous. Dropping them lets the cleanup below remove superseded images.
+forget_registry_image_names() {
+    local refs ref
+
+    refs="$(docker image ls --format '{{.Repository}}:{{.Tag}}' \
+        --filter "reference=$IMAGE_REGISTRY/filamenthub-*")" || refs=""
+    for ref in $refs; do
+        docker image rm "$ref" >/dev/null || warn "Could not drop the image name $ref; production remains healthy."
+    done
 }
 
 image_revision() {
@@ -611,6 +690,9 @@ deploy() {
 
     resolve_target
     check_required_certificates
+    # Before the backup and before anything is switched: a missing image, no
+    # registry access or a site built with other settings stops here.
+    [[ "$BUILD_ON_SERVER" == true ]] || fetch_release_images
     if [[ "$DRY_RUN" == true ]]; then
         success "Dry run complete. No backup, Git update, build, migration or restart was performed."
         return 0
@@ -624,12 +706,17 @@ deploy() {
 
     tag_release_images
 
-    planned_builds="$(services_to_build)"
-    # Sequential, backend first, to keep peak VDS memory bounded.
-    build_service_if_needed backend "$planned_builds"
-    build_service_if_needed frontend "$planned_builds"
+    if [[ "$BUILD_ON_SERVER" == true ]]; then
+        planned_builds="$(services_to_build)"
+        # Sequential, backend first, to keep peak VDS memory bounded.
+        build_service_if_needed backend "$planned_builds"
+        build_service_if_needed frontend "$planned_builds"
+    else
+        use_release_image backend
+        use_release_image frontend
+    fi
 
-    info "Checking the migration graph in the newly built backend image..."
+    info "Checking the migration graph in the new backend image..."
     migration_heads="$(docker compose run --rm --no-deps --entrypoint alembic backend heads)"
     printf '%s\n' "$migration_heads" | sed 's/^/  /'
     target_head="$(parse_alembic_head <<<"$migration_heads")" \
@@ -698,8 +785,13 @@ while (( $# > 0 )); do
             DRY_RUN=true
             shift
             ;;
+        --build-on-server)
+            BUILD_ON_SERVER=true
+            shift
+            ;;
         --rebuild-all)
             REBUILD_ALL=true
+            BUILD_ON_SERVER=true
             shift
             ;;
         --rollback)

@@ -178,15 +178,93 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      # Built the way the server builds it: Dockerfile.prod with frontend/ alone
-      # as the context. A file outside frontend/ (a test importing
-      # contracts/plugin-bridge.json) passed a build from the whole checkout and
-      # broke the 2026-12-04 deploy.
-      - name: Type-check + production build (as the server builds it)
-        run: docker build --file Dockerfile.prod --target builder --build-arg VITE_AUTH_WEB_MODE=dual .
+      # The production image itself is built by the images job below.
+      - name: Type-check + production build
+        run: npm run build
 
       - name: Tests (vitest)
         run: npm test
+
+  # The images production runs. Built here from every commit, with each
+  # service's own folder as the context exactly as docker-compose.yml builds it
+  # (on 2026-12-04 a test importing a file outside frontend/ passed a build
+  # from the whole checkout and broke the deploy). On main they are published
+  # as ghcr.io/<owner>/filamenthub-<service>:sha-<commit>; scripts/deploy.sh
+  # downloads them, so the server runs what this run built. Always both
+  # services: a green run promises both images for its commit.
+  images:
+    name: Production image (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [backend, frontend]
+    env:
+      PUBLISH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: docker/setup-buildx-action@v4
+
+      # VITE_* values are compiled into the site. They come from repository
+      # variables holding the production .env values; deploy.sh compares the
+      # recorded label with the server's .env and stops on a difference.
+      # The names must match the frontend build args in docker-compose.yml.
+      - name: Image name, labels and build arguments
+        id: settings
+        shell: bash
+        env:
+          SERVICE: ${{ matrix.service }}
+          VITE_AUTH_CSRF_COOKIE_NAME: ${{ vars.VITE_AUTH_CSRF_COOKIE_NAME }}
+          VITE_AUTH_CSRF_HEADER_NAME: ${{ vars.VITE_AUTH_CSRF_HEADER_NAME }}
+          VITE_AUTH_WEB_MODE: ${{ vars.VITE_AUTH_WEB_MODE }}
+          VITE_RECAPTCHA_SITE_KEY: ${{ vars.VITE_RECAPTCHA_SITE_KEY }}
+        run: |
+          set -euo pipefail
+          args=""
+          if [[ "$SERVICE" == frontend ]]; then
+            args="$(for name in VITE_AUTH_CSRF_COOKIE_NAME VITE_AUTH_CSRF_HEADER_NAME VITE_AUTH_WEB_MODE VITE_RECAPTCHA_SITE_KEY; do
+              printf '%s=%s\n' "$name" "${!name}"
+            done | LC_ALL=C sort)"
+          fi
+          {
+            echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/filamenthub-$SERVICE:sha-$GITHUB_SHA"
+            echo 'labels<<FH_EOF'
+            echo "org.filamenthub.revision=$GITHUB_SHA"
+            echo "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+            if [[ -n "$args" ]]; then
+              echo "org.filamenthub.frontend-build-args=$(paste -sd ';' - <<<"$args")"
+            fi
+            echo FH_EOF
+            echo 'args<<FH_EOF'
+            [[ -z "$args" ]] || printf '%s\n' "$args"
+            echo FH_EOF
+          } >> "$GITHUB_OUTPUT"
+          [[ -z "$args" ]] || printf 'Site build settings:\n%s\n' "$args"
+
+      - name: Login to GitHub Container Registry
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build (published on main)
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.service }}
+          file: ${{ matrix.service }}/Dockerfile.prod
+          push: ${{ env.PUBLISH == 'true' }}
+          provenance: false
+          tags: ${{ steps.settings.outputs.image }}
+          labels: ${{ steps.settings.outputs.labels }}
+          build-args: ${{ steps.settings.outputs.args }}
+          cache-from: type=gha,scope=image-${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=image-${{ matrix.service }}
 
   edge-agent:
     name: Edge (lint + tests + image)
