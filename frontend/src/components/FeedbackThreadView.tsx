@@ -81,14 +81,17 @@ export function FeedbackThreadView({
   });
 
   const replyMutation = useMutation({
-    mutationFn: () => {
+    // The reply is handed over at the moment of sending. Reading it from the
+    // component here would send what the previous render held: a picture
+    // attached an instant before the click would be left behind.
+    mutationFn: (draft: { message: string; images: File[]; pluginLog: string | null; idempotencyKey: string }) => {
       const payload = {
-        message: message.trim(),
-        idempotency_key: idempotencyKey,
-        ...(pluginLog ? { plugin_log: pluginLog } : {}),
+        message: draft.message.trim(),
+        idempotency_key: draft.idempotencyKey,
+        ...(draft.pluginLog ? { plugin_log: draft.pluginLog } : {}),
       };
-      return images.length
-        ? feedbackAPI.replyWithImages(feedbackId, { ...payload, images })
+      return draft.images.length
+        ? feedbackAPI.replyWithImages(feedbackId, { ...payload, images: draft.images })
         : feedbackAPI.reply(feedbackId, payload);
     },
     onSuccess: (updatedFeedback) => {
@@ -115,6 +118,9 @@ export function FeedbackThreadView({
 
   const canSend = Boolean(message.trim() || images.length || pluginLog)
     && !replyMutation.isPending && !logCapture.isPending;
+  const sendReply = () => {
+    if (canSend) replyMutation.mutate({ message, images, pluginLog, idempotencyKey });
+  };
   const imageIntake = useFeedbackImages(images, setImages, replyMutation.isPending);
 
   const latestMessageId = feedbackQuery.data?.messages.at(-1)?.id;
@@ -268,9 +274,7 @@ export function FeedbackThreadView({
             <form
               onSubmit={(event) => {
                 event.preventDefault();
-                if (canSend) {
-                  replyMutation.mutate();
-                }
+                sendReply();
               }}
               className={compact ? "flex min-h-0 flex-col gap-2" : "space-y-3"}
             >
@@ -286,7 +290,7 @@ export function FeedbackThreadView({
                   onKeyDown={(event) => {
                     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && canSend) {
                       event.preventDefault();
-                      replyMutation.mutate();
+                      sendReply();
                     }
                   }}
                   rows={compact ? 2 : inDialog ? 3 : 4}

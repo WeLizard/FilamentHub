@@ -95,6 +95,32 @@ describe('feedback thread image reply', () => {
     expect(mocks.reply).not.toHaveBeenCalled();
   });
 
+  it('keeps the picture when Send is pressed the instant it appears', async () => {
+    const { container } = mount();
+    await screen.findByRole('button', { name: /feedback.attachImages/ });
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const image = new File(['png'], 'setup.png', { type: 'image/png' });
+    // Press Send in the same tick the preview gets into the page, before
+    // anything else has had a chance to run.
+    let pressed = false;
+    const preview = new MutationObserver(() => {
+      if (pressed || !screen.queryByRole('img', { name: 'setup.png' })) return;
+      pressed = true;
+      fireEvent.click(screen.getByRole('button', { name: /feedbackThread.send$/ }));
+    });
+    preview.observe(container, { childList: true, subtree: true });
+    fireEvent.change(input, { target: { files: [image] } });
+    await waitFor(() => expect(pressed).toBe(true));
+    preview.disconnect();
+
+    await waitFor(() => expect(mocks.replyWithImages).toHaveBeenCalledWith(17, {
+      message: '',
+      idempotency_key: expect.any(String),
+      images: [image],
+    }));
+    expect(mocks.reply).not.toHaveBeenCalled();
+  });
+
   it('captures a fresh log each time and sends it to the selected conversation', async () => {
     mocks.capture.mockResolvedValueOnce('first capture').mockResolvedValueOnce('fresh capture after retry');
     mount(true);

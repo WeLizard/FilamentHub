@@ -230,10 +230,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      # The OrcaSlicer plugin needs Python 3.12 (orca-plugin/pyproject.toml) and
+      # both plugins are released from 3.12: test them on what they ship from.
       - name: Setup Python
         uses: actions/setup-python@v6
         with:
-          python-version: '3.11'
+          python-version: '3.12'
           cache: pip
           cache-dependency-path: |
             orca-plugin/pyproject.toml
