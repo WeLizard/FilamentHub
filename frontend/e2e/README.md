@@ -46,6 +46,7 @@ The scenarios go one at a time: one account, one worker.
 | `spools.e2e.ts` | Add a spool from the catalogue through the material filter, write filament off by hand, usage history, remove; writing off more than is left |
 | `presets.e2e.ts` | Write a filament profile by hand, see it in the profile with the numbers typed, remove it |
 | `printer-wizard.e2e.ts` | Printers found through OrcaSlicer, permission, which printer was reached and which was never asked, material system, saved printers |
+| `calculator.e2e.ts` | Plain and gzip G-code from 512 KiB to 64 MiB: the real API receives compact metadata without moves or printer scripts; time, weight, temperatures and object count survive |
 
 ## What is not covered, and why
 
