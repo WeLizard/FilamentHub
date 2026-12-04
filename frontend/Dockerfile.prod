@@ -1,3 +1,7 @@
+# check=skip=SecretsUsedInArgOrEnv
+# The VITE_* build arguments below are public: they are compiled into the
+# site every visitor downloads. The check flags them only for AUTH/KEY in
+# their names.
 # Multi-stage build for production
 FROM node:20-alpine AS builder
 
