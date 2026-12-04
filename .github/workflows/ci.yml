@@ -178,8 +178,12 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - name: Type-check + production build
-        run: npm run build
+      # Built the way the server builds it: Dockerfile.prod with frontend/ alone
+      # as the context. A file outside frontend/ (a test importing
+      # contracts/plugin-bridge.json) passed a build from the whole checkout and
+      # broke the 2026-12-04 deploy.
+      - name: Type-check + production build (as the server builds it)
+        run: docker build --file Dockerfile.prod --target builder --build-arg VITE_AUTH_WEB_MODE=dual .
 
       - name: Tests (vitest)
         run: npm test

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import contract from '../../../contracts/plugin-bridge.json';
+// Read as text: the site is built from frontend/ alone, where the contract
+// is absent, and the build type-checks the tests too.
+import contractText from '../../../contracts/plugin-bridge.json?raw';
 import { adapterForConnection } from '../components/presetSlots/adapters';
 import {
   candidateToDraft,
@@ -15,7 +17,13 @@ import { requestPrinterSetup, type PrinterSetupCandidate } from './pluginBridge'
 // nothing beyond it. On 2026-12-02 the page probed every printer the plugin
 // listed and asked for addresses the plugin never sends, while the dev
 // stand-in for the plugin answered the way the page hoped.
-const setup = contract.printer_setup;
+interface PluginBridgeContract {
+  printer_setup: {
+    candidate: { required: string[]; optional: string[]; providers: string[]; sources: string[] };
+    probe: { providers: string[]; not_found_code: string };
+  };
+}
+const setup = (JSON.parse(contractText) as PluginBridgeContract).printer_setup;
 const declaredFields = new Set([...setup.candidate.required, ...setup.candidate.optional]);
 
 /** A found printer exactly as the contract allows it, and nothing more. */
