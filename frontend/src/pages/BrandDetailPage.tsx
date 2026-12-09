@@ -69,19 +69,25 @@ const BrandFilamentCard: React.FC<BrandFilamentCardProps> = ({ filament, onClick
         </div>
       </div>
 
-      <FilamentPreview
-        colorHex={filament.color_hex || '#FFFFFF'}
-        visualSettings={filament.visual_settings}
-        size="small"
-        className="shrink-0 origin-right scale-75"
-      />
+      {/* The medium rod scaled to 0.75 inside a 10rem column (its own box is 213px
+          wide, so it centres over the column), with the colour written under it. */}
+      <div className="flex w-40 shrink-0 flex-col items-center">
+        <FilamentPreview
+          colorHex={filament.color_hex || '#FFFFFF'}
+          visualSettings={filament.visual_settings}
+          size="medium"
+          className="shrink-0 origin-center scale-75"
+        />
+        <p className="-mt-1 w-full truncate text-center text-xs text-gray-300">
+          {filament.color_name || filament.color_hex || '—'}
+        </p>
+      </div>
     </div>
 
     <div className={`mt-auto flex min-w-0 items-end justify-between gap-3 pt-3 ${filament.qr_code ? 'pr-12' : ''}`}>
       <div className="min-w-0 text-xs text-gray-300">
-        <p className="truncate">{filament.color_name || filament.color_hex || '—'}</p>
         {filament.ral_code && (
-          <p className="mt-0.5 font-mono text-[10px] text-gray-500">RAL {filament.ral_code}</p>
+          <p className="font-mono text-[10px] text-gray-500">RAL {filament.ral_code}</p>
         )}
       </div>
       <FilamentHandlingBadges
@@ -103,7 +109,8 @@ const BrandFilamentCard: React.FC<BrandFilamentCardProps> = ({ filament, onClick
 );
 
 const BRAND_PAGE_SIZE = 48;
-const CARD_GRID = 'grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4';
+// As many columns as fit at 20rem or wider, so the count follows the room the page has.
+const CARD_GRID = 'grid grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] gap-4';
 const BRAND_GROUPINGS = ['none', 'family', 'line'] as const;
 type BrandGrouping = (typeof BRAND_GROUPINGS)[number];
 
