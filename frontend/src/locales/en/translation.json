@@ -3864,7 +3864,7 @@
       "transition": "Transition",
       "transitionHint": "Transition color: manufacturer changes spool color, part of old color remains on new spool",
       "thermochromic": "Thermochromic",
-      "thermochromicHint": "Thermochromic: changes color when heated (210-230°C)",
+      "thermochromicHint": "Thermochromic: the color changes with temperature",
       "four": "Four-color"
     },
     "colorNamePlaceholder": "e.g. Red, Blue, Green",
@@ -4060,7 +4060,7 @@
     "colorTransition": "Transition",
     "colorTransitionHint": "Transition color: manufacturer changes color on spool, part of old color remains on new spool",
     "colorThermochromic": "Thermochromic",
-    "colorThermochromicHint": "Thermochromic: changes color when heated (210-230°C)",
+    "colorThermochromicHint": "Thermochromic: the color changes with temperature",
     "colors": "Colors",
     "clickToSelectColor": "Click to select color",
     "surfaceType": "Surface type",

@@ -3843,7 +3843,7 @@
       "transition": "过渡",
       "transitionHint": "过渡颜色：制造商改变线轴颜色，旧颜色的一部分保留在新线轴上",
       "thermochromic": "温变色",
-      "thermochromicHint": "温变色：加热时改变颜色（210-230°C）",
+      "thermochromicHint": "温变色：颜色随温度变化",
       "four": "四色"
     },
     "colorNamePlaceholder": "例如 红色、蓝色、绿色",
@@ -4039,7 +4039,7 @@
     "colorTransition": "过渡",
     "colorTransitionHint": "过渡颜色：制造商在线轴上变色，新线轴中保留一些旧颜色",
     "colorThermochromic": "感温变色",
-    "colorThermochromicHint": "感温变色：加热时改变颜色（210-230°C）",
+    "colorThermochromicHint": "感温变色：颜色随温度变化",
     "colors": "颜色",
     "clickToSelectColor": "点击选择颜色",
     "surfaceType": "表面类型",
