@@ -48,7 +48,7 @@ import { toast } from '../components/Toast';
 import { PresetSyncToggle } from '../components/PresetSyncToggle';
 import { ViewPresetModal } from '../components/ViewPresetModal';
 import { FilamentPreview } from '../components/FilamentPreview';
-import { RodViewControls } from '../components/RodViewControls';
+import { RodHeatSlider, RodViewControls } from '../components/RodViewControls';
 import { useRodView } from '../hooks/useRodView';
 import { FilamentAdditionalProperties } from '../components/FilamentAdditionalProperties';
 import { SEOHead } from '../components/SEOHead';
@@ -746,6 +746,7 @@ export const FilamentDetailPage: React.FC = () => {
 
           <div className="flex shrink-0 items-center justify-between gap-3 md:ml-8 md:min-w-[22rem] md:justify-end md:gap-4">
             {(filament.color_hex || filament.visual_settings) && (
+              <div className="flex shrink-0 flex-col items-center gap-2">
               <div
                 className="shrink-0"
                 role="img"
@@ -770,6 +771,8 @@ export const FilamentDetailPage: React.FC = () => {
                     size="medium"
                   />
                 </div>
+              </div>
+              <RodHeatSlider view={rodView} />
               </div>
             )}
             <div className="flex min-w-0 flex-col items-end gap-1 text-right">
@@ -815,7 +818,7 @@ export const FilamentDetailPage: React.FC = () => {
           </div>
         </div>
 
-        <RodViewControls view={rodView} className="mb-4 md:mb-6" />
+        <RodViewControls view={rodView} withHeat={false} className="mb-4 md:mb-6" />
 
         {/* Детали материала */}
         <div className="mb-4 grid grid-cols-2 gap-3 md:mb-6 md:grid-cols-4 md:gap-6">
