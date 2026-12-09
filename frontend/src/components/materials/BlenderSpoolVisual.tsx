@@ -25,6 +25,12 @@ const ART = { x: 0.138, y: 0.135, w: 0.685, h: 0.729 } as const;
 const FULL_RES_SPOOL_PX = 350;
 /** The neutral renders are dim; this brings the colour close to the real spool. */
 const SPOOL_EXPOSURE = 1.7;
+/**
+ * Pauses before drawing again after a frame failed to load (a dropped request,
+ * a server restart): the flat icon stands in meanwhile, and stays if all fail.
+ */
+const RETRY_DELAYS_MS = [2000, 6000];
+const RETRYABLE_REASONS = new Set(['asset_unavailable', 'canvas_unavailable', 'render_failed']);
 
 /** Absolute box of the whole baked frame, placed so that the spool fills a `size`-wide art box. */
 function frameStyle(size: number) {
@@ -65,6 +71,7 @@ export function BlenderSpoolVisual({
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [visible, setVisible] = useState(false);
   const [unknownImgFailed, setUnknownImgFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [renderPhase, setRenderPhase] = useState<'loading' | 'ready' | 'fallback'>(() =>
     canUseBlenderAssets() ? 'loading' : 'fallback',
   );
@@ -99,10 +106,17 @@ export function BlenderSpoolVisual({
       return;
     }
     let cancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const fallBack = (retryable: boolean) => {
+      setRenderPhase('fallback');
+      const delay = retryable ? RETRY_DELAYS_MS[attempt] : undefined;
+      if (delay !== undefined) retryTimer = setTimeout(() => setAttempt(attempt + 1), delay);
+    };
     void loadBlenderAssets().then(async (api) => {
       if (cancelled) return;
       if (!api || !hostRef.current) {
-        setRenderPhase('fallback');
+        // The scripts did not load; the loader tries them again next time.
+        fallBack(!api);
         return;
       }
       const result = await api.render(hostRef.current, {
@@ -128,11 +142,15 @@ export function BlenderSpoolVisual({
             pointerEvents: 'none',
           });
         }
-        setRenderPhase(result.state === 'ready' ? 'ready' : 'fallback');
+        if (result.state === 'ready') setRenderPhase('ready');
+        else if (result.state !== 'superseded') fallBack(RETRYABLE_REASONS.has(result.reason ?? ''));
       }
     });
-    return () => { cancelled = true; };
-  }, [visible, isUnknown, color, remainingWeightG, fullWeightG, safePct, size]);
+    return () => {
+      cancelled = true;
+      clearTimeout(retryTimer);
+    };
+  }, [visible, isUnknown, color, remainingWeightG, fullWeightG, safePct, size, attempt]);
 
   if (isUnknown) {
     return (

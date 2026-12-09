@@ -8,7 +8,7 @@
   function image(path){
     const url=/^(data:|blob:|https?:|\/)/.test(path)?path:base+path;
     if(!images.has(url)){
-      images.set(url,new Promise((resolve,reject)=>{const img=new Image();img.decoding='async';img.onload=()=>resolve(img);img.onerror=()=>reject(new Error('asset_unavailable'));img.src=url;}));
+      images.set(url,new Promise((resolve,reject)=>{const img=new Image();img.decoding='async';img.onload=()=>resolve(img);img.onerror=()=>{images.delete(url);reject(new Error('asset_unavailable'));};img.src=url;}));
       if(images.size>28)images.delete(images.keys().next().value);
     }
     return images.get(url);
