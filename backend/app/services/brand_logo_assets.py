@@ -26,6 +26,12 @@ LOCAL_LOGO_PREFIXES = (PUBLIC_LOGO_PREFIX, '/uploads/brands/')
 LIGHT_BACKGROUND = '#f6f7f8'
 DARK_BACKGROUND = '#202329'
 VERSION = 'v3'
+# A logo saved as JPEG or with a soft edge has a card whose corners differ by a
+# few levels; within this distance they are still one canvas colour.
+CANVAS_TOLERANCE = 12
+# A source whose every pixel is at least this opaque has no see-through parts,
+# so a uniform card around the artwork is its own background, not padding.
+CANVAS_MIN_ALPHA = 192
 DISPLAY_FILE = re.compile(rf'presentation-{VERSION}-[0-9a-f]{{64}}\.webp\Z')
 
 
@@ -50,12 +56,16 @@ def _trim(image: Image.Image) -> Image.Image:
         if bounds != (0, 0, image.width, image.height):
             return image.crop(bounds)
 
-    # Crop only rectangular, exactly uniform exterior bands. Preserve every
-    # original pixel within the rectangle, including matching white details.
+    # Crop only rectangular, uniform exterior bands. Preserve every original
+    # pixel within the rectangle, including matching white details.
     border = _uniform_corners(image)
-    if border is None or border[3] != 255:
+    if border is None or border[3] < 255 - CANVAS_TOLERANCE:
         return image
-    bounds = ImageChops.difference(image, Image.new('RGBA', image.size, border)).getbbox(alpha_only=False)
+    difference = ImageChops.difference(image, Image.new('RGBA', image.size, border)).split()
+    strongest = difference[0]
+    for band in difference[1:]:
+        strongest = ImageChops.lighter(strongest, band)
+    bounds = strongest.point(lambda value: 255 if value > CANVAS_TOLERANCE else 0).getbbox()
     if bounds is None:
         return image
     left, top, right, bottom = bounds
@@ -65,10 +75,14 @@ def _trim(image: Image.Image) -> Image.Image:
 
 
 def _uniform_corners(image: Image.Image):
-    color = image.getpixel((0, 0))
-    return color if all(image.getpixel(point) == color for point in (
-        (0, image.height - 1), (image.width - 1, 0), (image.width - 1, image.height - 1),
-    )) else None
+    """The canvas colour when all four corners share it, up to compression noise."""
+    corners = [image.getpixel(point) for point in (
+        (0, 0), (0, image.height - 1), (image.width - 1, 0), (image.width - 1, image.height - 1),
+    )]
+    first = corners[0]
+    if any(max(abs(a - b) for a, b in zip(corner, first, strict=False)) > CANVAS_TOLERANCE for corner in corners):
+        return None
+    return tuple(round(sum(channel) / len(corners)) for channel in zip(*corners, strict=False))
 
 
 def _linear(channel: int) -> float:
@@ -76,15 +90,16 @@ def _linear(channel: int) -> float:
     return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
 
 
-def _background(image: Image.Image, *, opaque_source: bool) -> str:
+def _background(image: Image.Image, *, solid_source: bool) -> str:
     sample = image.copy()
     sample.thumbnail((64, 64), Image.Resampling.BOX)
-    # Preserve the built-in canvas when the image fills its rectangle.
-    if opaque_source:
-        edge = _uniform_corners(sample)
-        if edge is not None:
-            r, g, b, _ = edge
-            return f'#{r:02x}{g:02x}{b:02x}'
+    # Preserve the built-in canvas when the image fills its rectangle, also a
+    # slightly translucent card. A source with see-through parts (padding
+    # around a badge, cut-out lettering) has no canvas of its own.
+    edge = _uniform_corners(sample)
+    if edge is not None and solid_source and edge[3] >= CANVAS_MIN_ALPHA:
+        r, g, b, _ = edge
+        return f'#{r:02x}{g:02x}{b:02x}'
     luminances = sorted(
         0.2126 * _linear(r) + 0.7152 * _linear(g) + 0.0722 * _linear(b)
         for r, g, b, a in sample.getdata()
@@ -107,13 +122,15 @@ def prepare_logo(content: bytes, extension: str) -> PreparedLogo:
     trimmed = _trim(image)
     # A cropped opaque image's exterior pixels belong to the artwork. Use the
     # verified original canvas color instead of matching those newly cut edges.
-    opaque_source = image.getchannel('A').getextrema()[0] == 255
+    solid_source = image.getchannel('A').getextrema()[0] >= CANVAS_MIN_ALPHA
     canvas = _uniform_corners(image)
-    if trimmed.size != image.size and canvas and canvas[3] == 255:
+    # Only a source without see-through parts: a plate with cut-out lettering
+    # would hide the letters on a background of its own colour.
+    if trimmed.size != image.size and canvas and solid_source:
         r, g, b, _ = canvas
         background = f'#{r:02x}{g:02x}{b:02x}'
     else:
-        background = _background(trimmed, opaque_source=opaque_source)
+        background = _background(trimmed, solid_source=solid_source)
     trimmed.thumbnail((MAX_BRAND_LOGO_EDGE, MAX_BRAND_LOGO_EDGE), Image.Resampling.LANCZOS)
     for quality in (None, 88, 76):
         output = BytesIO()

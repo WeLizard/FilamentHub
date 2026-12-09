@@ -2130,7 +2130,7 @@
       "loadError": "Could not load the log. Retry"
     },
     "proposals": {
-      "description": "The agent prepares drafts; an administrator decides. Open replies, broadcasts and correction decisions in their own form: the proposal is accepted when the action is done.",
+      "description": "The agent prepares drafts; an administrator decides. Open replies, broadcasts and correction decisions in their own form: the proposal is accepted when the action is done. A brand logo is set with Accept; tick several to accept them at once.",
       "kind": "Kind",
       "allKinds": "All kinds",
       "status": "Status",
@@ -2142,7 +2142,8 @@
         "campaign": "Broadcast",
         "correction_resolution": "Correction decision",
         "orca_schema_placement": "Orca field placement",
-        "log_issue": "Log error"
+        "log_issue": "Log error",
+        "brand_logo": "Brand logo"
       },
       "statuses": {
         "pending": "Awaiting decision",
@@ -2163,6 +2164,11 @@
       "reject": "Reject",
       "rejectReason": "Reason: the agent reads it on its next run",
       "rejectConfirm": "Reject with reason",
+      "select": "Select proposal #{{id}}",
+      "selectPage": "Select all on this page ({{count}})",
+      "acceptSelected": "Accept selected ({{count}})",
+      "batchAccepted": "Proposals accepted: {{count}}",
+      "batchFailed": "Not accepted ({{count}}): {{ids}}. {{reason}}",
       "actionError": "Could not save the decision.",
       "payload": {
         "suggestedStatus": "The agent suggests the status: {{status}}",
@@ -2178,7 +2184,12 @@
         "field": "Field",
         "section": "Editor section",
         "valueType": "Type",
-        "default": "Default"
+        "default": "Default",
+        "proposedLogo": "Proposed",
+        "currentLogo": "Current",
+        "replacesLogo": "The brand already has a logo: accepting replaces it.",
+        "imageMissing": "The image was not kept: reject the proposal and the agent will send it again.",
+        "source": "Source"
       },
       "draft": {
         "title": "Agent draft #{{id}}",

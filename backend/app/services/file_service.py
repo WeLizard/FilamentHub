@@ -41,6 +41,7 @@ MAX_AVATAR_SOURCE_PIXELS = 25_000_000
 MAX_BRAND_LOGO_SOURCE_PIXELS = 25_000_000
 MAX_BRAND_LOGO_EDGE = 1024
 MAX_BRAND_LOGO_OUTPUT_BYTES = 512 * 1024
+MAX_BRAND_LOGO_UPLOAD_BYTES = 2 * 1024 * 1024
 MAX_WIKI_IMAGE_SOURCE_PIXELS = 25_000_000
 MAX_WIKI_IMAGE_EDGE = 2400
 MAX_WIKI_IMAGE_OUTPUT_BYTES = 2 * 1024 * 1024
@@ -216,9 +217,16 @@ async def prepare_brand_logo_upload(file: UploadFile) -> tuple[bytes, str, "Prep
             {"ext": file_ext, "allowed": ", ".join(sorted(allowed_ext))},
         )
 
-    max_size = 2 * 1024 * 1024
-    content = await file.read(max_size + 1)
-    if len(content) > max_size:
+    content = await file.read(MAX_BRAND_LOGO_UPLOAD_BYTES + 1)
+    return await prepare_brand_logo_bytes(content, file_ext)
+
+
+async def prepare_brand_logo_bytes(content: bytes, file_ext: str) -> tuple[bytes, str, "PreparedLogo", bytes]:
+    """Validate and prepare logo bytes in the isolated image process.
+
+    Returns the stored copy, its extension, the display copy and the original.
+    """
+    if len(content) > MAX_BRAND_LOGO_UPLOAD_BYTES:
         raise_error(
             status.HTTP_400_BAD_REQUEST,
             ERR_FILE_SIZE_EXCEEDED,

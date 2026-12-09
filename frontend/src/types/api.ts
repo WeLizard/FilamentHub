@@ -1533,7 +1533,7 @@ export interface AgentAccessLogList {
   total: number;
 }
 
-export type AgentProposalKind = 'feedback_reply' | 'campaign' | 'correction_resolution' | 'orca_schema_placement' | 'log_issue';
+export type AgentProposalKind = 'feedback_reply' | 'campaign' | 'correction_resolution' | 'orca_schema_placement' | 'log_issue' | 'brand_logo';
 export type AgentProposalStatus = 'pending' | 'accepted' | 'rejected' | 'superseded' | 'expired';
 
 export interface AgentFeedbackReplyPayload {
@@ -1571,6 +1571,13 @@ export interface AgentLogIssuePayload {
   suspected_cause?: string | null;
 }
 
+/** A logo the agent found; the image itself stays on the server until accepted. */
+export interface AgentBrandLogoPayload {
+  brand_name: string;
+  source_url?: string | null;
+  background?: string | null;
+}
+
 interface AgentProposalBase {
   id: number;
   status: AgentProposalStatus;
@@ -1586,6 +1593,11 @@ interface AgentProposalBase {
   target_label: string | null;
   reviewed_by_name: string | null;
   result_ref: string | null;
+  /** Brand logo only: the prepared image on the plate the site will use. */
+  preview_url?: string | null;
+  preview_background?: string | null;
+  current_logo_url?: string | null;
+  current_logo_background?: string | null;
 }
 
 export type AgentProposal = AgentProposalBase & (
@@ -1594,7 +1606,13 @@ export type AgentProposal = AgentProposalBase & (
   | { kind: 'correction_resolution'; payload: AgentCorrectionPayload }
   | { kind: 'orca_schema_placement'; payload: AgentOrcaPlacementPayload }
   | { kind: 'log_issue'; payload: AgentLogIssuePayload }
+  | { kind: 'brand_logo'; payload: AgentBrandLogoPayload }
 );
+
+export interface AgentProposalBatchResult {
+  accepted: number[];
+  failed: { id: number; code: string }[];
+}
 
 export interface AgentProposalList {
   items: AgentProposal[];

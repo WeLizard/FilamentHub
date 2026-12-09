@@ -42,7 +42,7 @@ class AgentProposal(Base):
         ),
         CheckConstraint(
             "kind IN ('feedback_reply', 'campaign', 'correction_resolution', "
-            "'orca_schema_placement', 'log_issue')",
+            "'orca_schema_placement', 'log_issue', 'brand_logo')",
             name="ck_agent_proposal_kind",
         ),
         CheckConstraint(

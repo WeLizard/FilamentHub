@@ -2114,7 +2114,7 @@
       "loadError": "无法加载日志。重试"
     },
     "proposals": {
-      "description": "代理准备草稿，由管理员决定。回复、群发和修正处理请在各自的表单中打开：操作完成后提议即被接受。",
+      "description": "代理准备草稿，由管理员决定。回复、群发和修正处理请在各自的表单中打开：操作完成后提议即被接受。品牌标志点击“接受”即可设置；勾选多个可一次接受。",
       "kind": "类型",
       "allKinds": "全部类型",
       "status": "状态",
@@ -2126,7 +2126,8 @@
         "campaign": "群发通知",
         "correction_resolution": "修正申请处理",
         "orca_schema_placement": "Orca 字段位置",
-        "log_issue": "日志错误"
+        "log_issue": "日志错误",
+        "brand_logo": "品牌标志"
       },
       "statuses": {
         "pending": "待决定",
@@ -2147,6 +2148,11 @@
       "reject": "拒绝",
       "rejectReason": "原因：代理下次运行时会读取",
       "rejectConfirm": "填写原因并拒绝",
+      "select": "选择提议 #{{id}}",
+      "selectPage": "全选本页（{{count}}）",
+      "acceptSelected": "接受所选（{{count}}）",
+      "batchAccepted": "已接受提议：{{count}}",
+      "batchFailed": "未接受（{{count}}）：{{ids}}。{{reason}}",
       "actionError": "无法保存决定。",
       "payload": {
         "suggestedStatus": "代理建议的状态：{{status}}",
@@ -2162,7 +2168,12 @@
         "field": "字段",
         "section": "编辑器分区",
         "valueType": "类型",
-        "default": "默认值"
+        "default": "默认值",
+        "proposedLogo": "建议",
+        "currentLogo": "当前",
+        "replacesLogo": "该品牌已有标志：接受后将被替换。",
+        "imageMissing": "图片未保存：请拒绝此提议，代理会重新发送。",
+        "source": "来源"
       },
       "draft": {
         "title": "代理草稿 #{{id}}",

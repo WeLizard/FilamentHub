@@ -4,6 +4,8 @@ Each kind has its own payload, validated with the same rules as the
 administrator's action it prepares, so an accepted draft never fails there.
 """
 
+import base64
+import binascii
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
@@ -13,7 +15,7 @@ from app.schemas.filament_correction import FilamentCorrectionResolve
 from app.schemas.notification_campaign import NotificationCampaignDraft
 
 ProposalKind = Literal[
-    "feedback_reply", "campaign", "correction_resolution", "orca_schema_placement", "log_issue"
+    "feedback_reply", "campaign", "correction_resolution", "orca_schema_placement", "log_issue", "brand_logo"
 ]
 ProposalStatus = Literal["pending", "accepted", "rejected", "superseded", "expired"]
 # The kinds an administrator accepts by acting on them, not with a button.
@@ -94,6 +96,31 @@ class LogIssuePayload(BaseModel):
     suspected_cause: str | None = Field(default=None, max_length=2000)
 
 
+# A 2 MB image, the upload limit, as base64.
+_IMAGE_BASE64_MAX = 2_800_000
+
+
+class BrandLogoPayload(BaseModel):
+    # The brand's name as the agent read it: a renamed or renumbered brand
+    # must not receive another brand's logo.
+    brand_name: str = Field(min_length=1, max_length=200)
+    image_base64: str = Field(min_length=8, max_length=_IMAGE_BASE64_MAX)
+    # Where the image was found, for the administrator to check.
+    source_url: str | None = Field(default=None, max_length=500, pattern=r"^https?://")
+
+    def image_bytes(self) -> bytes:
+        return base64.b64decode(self.image_base64, validate=True)
+
+    @field_validator("image_base64")
+    @classmethod
+    def _decodable(cls, value: str) -> str:
+        try:
+            base64.b64decode(value, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise ValueError("image_base64 is not valid base64") from exc
+        return value
+
+
 class _ProposalBase(BaseModel):
     rationale: str = Field(min_length=1, max_length=4000)
     evidence: list[Annotated[str, Field(max_length=1000)]] = Field(default_factory=list, max_length=20)
@@ -129,12 +156,19 @@ class LogIssueProposal(_ProposalBase):
     payload: LogIssuePayload
 
 
+class BrandLogoProposal(_ProposalBase):
+    kind: Literal["brand_logo"]
+    brand_id: int = Field(gt=0)
+    payload: BrandLogoPayload
+
+
 AgentProposalCreate = Annotated[
     FeedbackReplyProposal
     | CampaignProposal
     | CorrectionResolutionProposal
     | OrcaSchemaPlacementProposal
-    | LogIssueProposal,
+    | LogIssueProposal
+    | BrandLogoProposal,
     Field(discriminator="kind"),
 ]
 
@@ -171,6 +205,12 @@ class AdminAgentProposal(AgentProposalOut):
     target_label: str | None
     reviewed_by_name: str | None
     result_ref: str | None
+    # A pending brand logo: its preview as the site will show it, and the
+    # brand's current logo if it has one (accepting replaces it).
+    preview_url: str | None = None
+    preview_background: str | None = None
+    current_logo_url: str | None = None
+    current_logo_background: str | None = None
 
 
 class AdminAgentProposalList(BaseModel):
@@ -194,3 +234,17 @@ class AdminProposalReject(BaseModel):
 
 class AdminProposalAccept(BaseModel):
     note: str | None = Field(default=None, max_length=1000)
+
+
+class AdminProposalAcceptBatch(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=100)
+
+
+class AdminProposalBatchFailure(BaseModel):
+    id: int
+    code: str
+
+
+class AdminProposalBatchResult(BaseModel):
+    accepted: list[int]
+    failed: list[AdminProposalBatchFailure]

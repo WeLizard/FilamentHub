@@ -82,3 +82,37 @@ def test_saved_original_survives_algorithm_and_local_stat_changes(tmp_path, monk
     original.write_bytes(encode(Image.new('RGB', (41, 20), 'black')))
     assert read_logo_display(source_url, root=tmp_path) is None
     assert assets.retained_logo_path(source_url, tmp_path).read_bytes() == raw
+
+
+def test_jpeg_white_card_keeps_a_white_background():
+    # Compression leaves the card's corners a few levels apart; the card is
+    # still the logo's own canvas, so it must not land on a dark plate.
+    source = Image.new('RGB', (200, 200), 'white')
+    ImageDraw.Draw(source).ellipse((50, 50, 149, 149), fill='#2a4d9b')
+    source.putpixel((0, 0), (253, 254, 255))
+    source.putpixel((199, 199), (250, 252, 251))
+    stream = BytesIO()
+    source.save(stream, 'JPEG', quality=80)
+    prepared = prepare_logo(stream.getvalue(), '.jpg')
+    with Image.open(BytesIO(prepared.webp)) as image:
+        assert max(image.size) < 120
+    assert prepared.background != assets.DARK_BACKGROUND
+    assert int(prepared.background[1:3], 16) > 240
+
+
+def test_translucent_white_card_keeps_a_white_background():
+    source = Image.new('RGBA', (160, 80), (255, 255, 255, 229))
+    ImageDraw.Draw(source).rectangle((20, 20, 139, 59), fill='#3a6fb0')
+    prepared = prepare_logo(encode(source), '.png')
+    assert prepared.background == '#ffffff'
+
+
+def test_knockout_lettering_does_not_get_a_background_of_its_plate_colour():
+    # A black plate with see-through letters and soft (translucent) corners:
+    # on a black background the letters would vanish.
+    source = Image.new('RGBA', (220, 80), (3, 2, 2, 255))
+    ImageDraw.Draw(source).rectangle((40, 25, 179, 54), fill=(0, 0, 0, 0))
+    for corner in ((0, 0), (219, 0), (0, 79), (219, 79)):
+        source.putpixel(corner, (3, 2, 2, 221))
+    prepared = prepare_logo(encode(source), '.png')
+    assert prepared.background == assets.LIGHT_BACKGROUND

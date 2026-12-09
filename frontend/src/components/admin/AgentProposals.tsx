@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AxiosError } from 'axios';
-import { Bug, Check, ClipboardList, ExternalLink, Loader2, MessageCircle, ScanSearch, Send, X, type LucideIcon } from 'lucide-react';
+import { Bug, Check, ClipboardList, ExternalLink, Image, Loader2, MessageCircle, ScanSearch, Send, X, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { adminAgentProposalAPI } from '../../api/client';
@@ -9,12 +9,13 @@ import type { AgentProposal, AgentProposalKind, AgentProposalStatus } from '../.
 import { externalUrl, externalUrlHost } from '../../utils/externalUrl';
 import { formatMediumDateTime } from '../../utils/formatDate';
 import { translateApiError } from '../../utils/translateApiError';
+import { BrandLogoFrame } from '../BrandLogoFrame';
 import { toast } from '../Toast';
 import { AdminPager } from './AdminPager';
 import { AGENT_PROPOSALS_QUERY, draftFromProposal, type AgentDraft } from './agentDrafts';
 
 const PAGE_SIZE = 20;
-const KINDS: AgentProposalKind[] = ['feedback_reply', 'campaign', 'correction_resolution', 'orca_schema_placement', 'log_issue'];
+const KINDS: AgentProposalKind[] = ['feedback_reply', 'campaign', 'correction_resolution', 'orca_schema_placement', 'log_issue', 'brand_logo'];
 const STATUSES: AgentProposalStatus[] = ['pending', 'accepted', 'rejected', 'superseded', 'expired'];
 
 const KIND_ICONS: Record<AgentProposalKind, LucideIcon> = {
@@ -23,6 +24,7 @@ const KIND_ICONS: Record<AgentProposalKind, LucideIcon> = {
   correction_resolution: ClipboardList,
   orca_schema_placement: ScanSearch,
   log_issue: Bug,
+  brand_logo: Image,
 };
 
 const STATUS_TONES: Record<AgentProposalStatus, string> = {
@@ -40,6 +42,15 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
       <dd className="mt-0.5 break-words text-sm text-gray-100">{children}</dd>
     </div>
   );
+}
+
+function SourceLink({ source }: { source: string }) {
+  const href = externalUrl(source);
+  return href ? (
+    <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-cyan-200 underline decoration-cyan-200/40 underline-offset-2 hover:text-cyan-100">
+      <ExternalLink className="h-3 w-3" />{externalUrlHost(source)}
+    </a>
+  ) : <span className="break-all text-gray-400">{source}</span>;
 }
 
 const quote = 'whitespace-pre-wrap break-words rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-sm leading-6 text-gray-100';
@@ -94,18 +105,7 @@ function ProposalPayload({ proposal }: { proposal: AgentProposal }) {
           {reason && <p className={quote}>{reason}</p>}
           {sources.length > 0 && (
             <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-              {sources.map((source) => {
-                const href = externalUrl(source);
-                return (
-                  <li key={source} className="min-w-0">
-                    {href ? (
-                      <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-cyan-200 underline decoration-cyan-200/40 underline-offset-2 hover:text-cyan-100">
-                        <ExternalLink className="h-3 w-3" />{externalUrlHost(source)}
-                      </a>
-                    ) : <span className="break-all text-gray-400">{source}</span>}
-                  </li>
-                );
-              })}
+              {sources.map((source) => <li key={source} className="min-w-0"><SourceLink source={source} /></li>)}
             </ul>
           )}
         </div>
@@ -132,10 +132,51 @@ function ProposalPayload({ proposal }: { proposal: AgentProposal }) {
           </div>
         </div>
       );
+    case 'brand_logo': {
+      const pending = proposal.status === 'pending';
+      const name = proposal.payload.brand_name;
+      return (
+        <div>
+          <div className="flex flex-wrap items-end gap-4">
+            {pending && proposal.preview_url && (
+              <figure>
+                <figcaption className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500">{t(`${p}.proposedLogo`)}</figcaption>
+                <BrandLogoFrame src={proposal.preview_url} backgroundColor={proposal.preview_background} alt={name} size="settings" />
+              </figure>
+            )}
+            {proposal.current_logo_url && (
+              <figure>
+                <figcaption className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500">{t(`${p}.currentLogo`)}</figcaption>
+                <BrandLogoFrame src={proposal.current_logo_url} backgroundColor={proposal.current_logo_background} alt={name} size={pending ? 'preview' : 'settings'} />
+              </figure>
+            )}
+            <div className="min-w-[14rem] flex-1 space-y-1.5 pb-1">
+              {pending && !proposal.preview_url && <p className="text-xs text-red-300">{t(`${p}.imageMissing`)}</p>}
+              {pending && proposal.current_logo_url && <p className="text-xs text-amber-200">{t(`${p}.replacesLogo`)}</p>}
+              {proposal.payload.source_url && (
+                <p className="text-xs text-gray-400">{t(`${p}.source`)}: <SourceLink source={proposal.payload.source_url} /></p>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
   }
 }
 
-function ProposalCard({ proposal, onOpenDraft }: { proposal: AgentProposal; onOpenDraft: (draft: AgentDraft) => void }) {
+/** Proposals the administrator accepts with a button here, not in another screen. */
+function acceptsHere(proposal: AgentProposal) {
+  return proposal.status === 'pending' && draftFromProposal(proposal) === null;
+}
+
+interface ProposalCardProps {
+  proposal: AgentProposal;
+  onOpenDraft: (draft: AgentDraft) => void;
+  selected: boolean;
+  onSelect: (selected: boolean) => void;
+}
+
+function ProposalCard({ proposal, onOpenDraft, selected, onSelect }: ProposalCardProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [rejecting, setRejecting] = useState(false);
@@ -146,7 +187,10 @@ function ProposalCard({ proposal, onOpenDraft }: { proposal: AgentProposal; onOp
 
   const onError = (error: AxiosError<{ detail: unknown }>) =>
     toast.error(translateApiError(t, error.response?.data?.detail, t('adminAgent.proposals.actionError')));
-  const done = () => queryClient.invalidateQueries({ queryKey: [AGENT_PROPOSALS_QUERY] });
+  const done = () => Promise.all([
+    queryClient.invalidateQueries({ queryKey: [AGENT_PROPOSALS_QUERY] }),
+    queryClient.invalidateQueries({ queryKey: ['admin-brands'] }),
+  ]);
   const accept = useMutation({ mutationFn: () => adminAgentProposalAPI.accept(proposal.id), onSuccess: done, onError });
   const reject = useMutation({ mutationFn: () => adminAgentProposalAPI.reject(proposal.id, note.trim()), onSuccess: done, onError });
   const busy = accept.isPending || reject.isPending;
@@ -154,6 +198,11 @@ function ProposalCard({ proposal, onOpenDraft }: { proposal: AgentProposal; onOp
   return (
     <article className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
       <header className="flex flex-wrap items-start gap-3">
+        {acceptsHere(proposal) && (
+          <input type="checkbox" checked={selected} onChange={(event) => onSelect(event.target.checked)}
+            aria-label={t('adminAgent.proposals.select', { id: proposal.id })}
+            className="mt-2.5 h-4 w-4 shrink-0 accent-emerald-500" />
+        )}
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-cyan-400/20 bg-cyan-400/10 text-cyan-300">
           <Icon className="h-4 w-4" />
         </span>
@@ -256,6 +305,31 @@ export function AgentProposals({ onOpenDraft }: { onOpenDraft: (draft: AgentDraf
     }),
   });
   const totalPages = Math.ceil((list.data?.total ?? 0) / PAGE_SIZE);
+  const queryClient = useQueryClient();
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const selectable = (list.data?.items ?? []).filter(acceptsHere).map((proposal) => proposal.id);
+  const chosen = selectable.filter((id) => selected.has(id));
+  const allChosen = selectable.length > 0 && chosen.length === selectable.length;
+  const choose = (ids: number[], on: boolean) => setSelected((current) => {
+    const next = new Set(current);
+    ids.forEach((id) => (on ? next.add(id) : next.delete(id)));
+    return next;
+  });
+  const acceptMany = useMutation({
+    mutationFn: () => adminAgentProposalAPI.acceptMany(chosen),
+    onSuccess: ({ accepted, failed }) => {
+      setSelected(new Set());
+      void queryClient.invalidateQueries({ queryKey: [AGENT_PROPOSALS_QUERY] });
+      void queryClient.invalidateQueries({ queryKey: ['admin-brands'] });
+      if (accepted.length) toast.success(t('adminAgent.proposals.batchAccepted', { count: accepted.length }));
+      if (failed.length) {
+        const reason = translateApiError(t, { code: failed[0].code }, t('adminAgent.proposals.actionError'));
+        toast.error(t('adminAgent.proposals.batchFailed', { count: failed.length, ids: failed.map(({ id }) => `#${id}`).join(', '), reason }));
+      }
+    },
+    onError: (error: AxiosError<{ detail: unknown }>) =>
+      toast.error(translateApiError(t, error.response?.data?.detail, t('adminAgent.proposals.actionError'))),
+  });
   const select = 'mt-1 block rounded-lg border border-white/15 bg-slate-950/70 px-2.5 py-1.5 text-sm text-white focus:border-cyan-400 focus:outline-none';
 
   return (
@@ -285,8 +359,24 @@ export function AgentProposals({ onOpenDraft }: { onOpenDraft: (draft: AgentDraf
       {list.data && list.data.items.length === 0 && (
         <p className="rounded-xl border border-white/10 px-4 py-8 text-center text-sm text-gray-500">{t('adminAgent.proposals.empty')}</p>
       )}
+      {selectable.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5">
+          <label className="inline-flex items-center gap-2 text-sm text-gray-200">
+            <input type="checkbox" checked={allChosen} onChange={(event) => choose(selectable, event.target.checked)} className="h-4 w-4 accent-emerald-500" />
+            {t('adminAgent.proposals.selectPage', { count: selectable.length })}
+          </label>
+          <button type="button" disabled={chosen.length === 0 || acceptMany.isPending} onClick={() => acceptMany.mutate()}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50">
+            {acceptMany.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+            {t('adminAgent.proposals.acceptSelected', { count: chosen.length })}
+          </button>
+        </div>
+      )}
       <div className="space-y-3">
-        {list.data?.items.map((proposal) => <ProposalCard key={proposal.id} proposal={proposal} onOpenDraft={onOpenDraft} />)}
+        {list.data?.items.map((proposal) => (
+          <ProposalCard key={proposal.id} proposal={proposal} onOpenDraft={onOpenDraft}
+            selected={selected.has(proposal.id)} onSelect={(on) => choose([proposal.id], on)} />
+        ))}
       </div>
       <AdminPager page={page + 1} totalPages={totalPages} onPageChange={(value) => setPage(value - 1)}
         label={t('adminAgent.sections.proposals')} previousLabel={t('adminAgent.previous')} nextLabel={t('adminAgent.next')} />

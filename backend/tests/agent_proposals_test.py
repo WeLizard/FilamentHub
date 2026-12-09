@@ -164,3 +164,78 @@ async def test_a_key_stops_filing_campaigns_at_its_daily_limit(
     over = await client.post(PROPOSALS, headers=key, json=campaign(2))
     assert over.status_code == 429
     assert over.json()["detail"] == {"code": "ERR_AGENT_PROPOSAL_LIMIT", "params": {"limit": 1}}
+
+
+def _png(color: str) -> bytes:
+    from io import BytesIO
+
+    from PIL import Image, ImageDraw
+
+    image = Image.new("RGBA", (160, 60))
+    ImageDraw.Draw(image).rectangle((10, 10, 149, 49), fill=color)
+    stream = BytesIO()
+    image.save(stream, "PNG")
+    return stream.getvalue()
+
+
+def _logo(brand_id: int, name: str, key: str) -> dict:
+    import base64
+
+    return {
+        "kind": "brand_logo",
+        "brand_id": brand_id,
+        "payload": {
+            "brand_name": name,
+            "image_base64": base64.b64encode(_png("#1f4fa0")).decode(),
+            "source_url": "https://example.com/logo.png",
+        },
+        "rationale": "Official site header",
+        "idempotency_key": key,
+    }
+
+
+async def test_a_brand_logo_becomes_the_logo_only_when_accepted_and_only_for_that_brand(
+    client: AsyncClient, admin_client: AsyncClient, db_session: AsyncSession, tmp_path, monkeypatch
+):
+    from app.models.brand import Brand
+    from app.services import file_service
+
+    monkeypatch.setattr(file_service, "get_upload_root_dir", lambda: tmp_path)
+    brand = Brand(name="Acme Filament", slug="acme-filament")
+    other = Brand(name="Other Filament", slug="other-filament")
+    db_session.add_all([brand, other])
+    await db_session.commit()
+    brand_id, other_id = brand.id, other.id
+    key = await _key(admin_client, ["proposals:write"])
+
+    # The name guards against a renumbered brand getting someone else's logo.
+    wrong = await client.post(PROPOSALS, headers=key, json=_logo(brand_id, "Other Filament", "logo-wrong-1"))
+    assert wrong.status_code == 422
+    assert wrong.json()["detail"]["params"] == {"reason": "brand_name_mismatch"}
+
+    filed = await client.post(PROPOSALS, headers=key, json=_logo(brand_id, "acme filament", "logo-acme-1"))
+    assert filed.status_code == 201, filed.text
+    assert "image_base64" not in filed.json()["payload"]
+    assert (await db_session.scalar(select(Brand.logo_url).where(Brand.id == brand_id))) is None
+
+    queue = (await admin_client.get(QUEUE, params={"kind": "brand_logo"})).json()["items"]
+    preview = queue[0]["preview_url"]
+    assert (await admin_client.get(preview)).headers["content-type"] == "image/webp"
+    assert (await client.get(preview, headers=key)).status_code in (401, 403)
+
+    # A batch accepts what it can and reports the rest.
+    reply_id = (await client.post(PROPOSALS, headers=key, json=_reply(
+        await _thread(db_session, (await db_session.scalars(select(User))).first()), "Hi", "logo-batch-fb",
+    ))).json()["id"]
+    batch = await admin_client.post(f"{QUEUE}/accept", json={"ids": [filed.json()["id"], reply_id]})
+    assert batch.status_code == 200, batch.text
+    assert batch.json()["accepted"] == [filed.json()["id"]]
+    assert batch.json()["failed"] == [{"id": reply_id, "code": "ERR_AGENT_PROPOSAL_INVALID"}]
+
+    logos = dict((await db_session.execute(select(Brand.id, Brand.logo_url))).all())
+    logo = logos[brand_id]
+    assert logo and logo.startswith(f"/uploads/brand_logos/{brand_id}_") and logo.endswith(".webp")
+    assert logos[other_id] is None
+    assert (tmp_path / logo.removeprefix("/uploads/")).is_file()
+    assert (await admin_client.get(preview)).status_code == 404
+    assert not list((tmp_path / "brand_logo_internal" / "proposals").glob("*"))
