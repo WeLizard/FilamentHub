@@ -102,6 +102,7 @@ async def test_agent_reads_feedback_scrubbed_and_leaves_the_inbox_as_it_was(
     item = listed.json()["items"][0]
     assert item["user_id"] == auth_user.id
     assert (item["message_count"], item["has_plugin_log"], item["has_admin_reply"]) == (2, True, True)
+    assert item["last_author"] == "admin"
     messages = thread.json()["messages"]
     assert [message["author"] for message in messages] == ["user", "admin"]
     assert "[jwt]" in messages[0]["text"] and "[phone]" in messages[0]["text"]

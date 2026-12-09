@@ -97,9 +97,22 @@ _message_has_log = exists().where(
 _admin_replied = exists().where(
     FeedbackMessage.feedback_id == Feedback.id, FeedbackMessage.author_type == "admin"
 )
+# Lets the agent pick threads waiting for an answer without opening every one.
+_last_author = (
+    select(FeedbackMessage.author_type)
+    .where(FeedbackMessage.feedback_id == Feedback.id)
+    .order_by(FeedbackMessage.created_at.desc(), FeedbackMessage.id.desc())
+    .limit(1)
+    .correlate(Feedback)
+    .scalar_subquery()
+)
 
 
-def _feedback_item(feedback: Feedback, messages: int, attachments: int, log: bool, replied: bool):
+def _feedback_item(
+    feedback: Feedback, messages: int, attachments: int, log: bool, replied: bool, last: str | None
+):
+    if last is None:  # threads older than the message table
+        last = "admin" if feedback.admin_response else "user"
     return AgentFeedbackItem(
         id=feedback.id,
         type=feedback.type.value,
@@ -113,6 +126,7 @@ def _feedback_item(feedback: Feedback, messages: int, attachments: int, log: boo
         attachment_count=attachments,
         has_plugin_log=bool(feedback.plugin_log_size) or log,
         has_admin_reply=feedback.admin_response is not None or replied,
+        last_author="admin" if last == "admin" else "user",
         created_at=feedback.created_at,
         updated_at=feedback.updated_at,
     )
@@ -120,7 +134,7 @@ def _feedback_item(feedback: Feedback, messages: int, attachments: int, log: boo
 
 def _feedback_rows():
     return select(
-        Feedback, _message_count, _attachment_count, _message_has_log, _admin_replied
+        Feedback, _message_count, _attachment_count, _message_has_log, _admin_replied, _last_author
     )
 
 

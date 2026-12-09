@@ -115,7 +115,7 @@ export interface FieldGroup {
 
 export const FILAMENT_GROUPS: FieldGroup[] = [
   { key: 'identity', fields: ['line', 'material_type', 'diameter', 'availability'] },
-  { key: 'appearance', fields: ['color_name', 'color_hex', 'ral_code', 'color_group', 'color_type', 'finish', 'transparency', 'colors'] },
+  { key: 'appearance', fields: ['color_name', 'color_hex', 'ral_code', 'color_group', 'color_type', 'thermochromic_temp_c', 'finish', 'transparency', 'colors'] },
   { key: 'printing', fields: ['recommended_nozzle_temp_min', 'recommended_nozzle_temp_max', 'recommended_bed_temp_min', 'recommended_bed_temp_max', 'enclosure_requirement', 'chamber_temperature_c', 'bed_adhesives', 'required_nozzle_hrc', 'post_processing_chemicals'] },
   { key: 'care', collapsed: true, fields: ['drying_required', 'drying_temperature_c', 'drying_duration_hours', 'storage_temperature_min_c', 'storage_temperature_max_c', 'storage_relative_humidity_max_percent', 'storage_relative_humidity_target_percent', 'storage_airtight_required', 'storage_desiccant_recommended', 'storage_light_protection_required', 'storage_after_opening_guidance', 'unopened_shelf_life_months'] },
   { key: 'packaging', collapsed: true, fields: ['spool_weight', 'empty_spool_weight_g', 'spool_outer_diameter_mm', 'spool_width_mm', 'spool_core_diameter_mm', 'packaged_gross_weight_g'] },
@@ -207,7 +207,7 @@ export const PROPOSAL_FIELDS: Record<CatalogImportSheet, string[]> = {
     'enclosure_requirement', 'chamber_temperature_c', 'bed_adhesives', 'recommended_nozzle_temp_min',
     'recommended_nozzle_temp_max', 'recommended_bed_temp_min', 'recommended_bed_temp_max',
     'required_nozzle_hrc',
-    'availability', 'description', 'active', 'color_type', 'colors', 'finish', 'effects', 'filler', 'transparency',
+    'availability', 'description', 'active', 'color_type', 'colors', 'finish', 'effects', 'filler', 'transparency', 'thermochromic_temp_c',
     'additives', 'property_claims', 'post_processing_chemicals',
     'spool_weight', 'empty_spool_weight_g', 'spool_outer_diameter_mm', 'spool_width_mm',
     'spool_core_diameter_mm', 'packaged_gross_weight_g',

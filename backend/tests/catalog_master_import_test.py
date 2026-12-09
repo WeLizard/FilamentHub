@@ -448,6 +448,30 @@ async def test_curation_import_creates_filler_and_effects_together(db_session, a
     assert filament.visual_settings["effects"] == ["confetti", "glitter"]
 
 
+async def test_curation_import_stores_thermochromic_temperature(db_session, admin_user) -> None:
+    draft = _draft()
+    draft.filament_markets = []
+    draft.presets = []
+    draft.filaments[0].update(
+        {
+            "color_type": "thermochromic",
+            "colors": ["#112233", "#EEEEEE"],
+            "finish": "matte",
+            "effects": [],
+            "transparency": False,
+            "thermochromic_temp_c": "31",
+        }
+    )
+    plan = await build_plan(db_session, draft, admin_user_id=admin_user.id, curation=True)
+    assert summarize(plan)["error"] == 0, plan
+    await apply_plan(db_session, draft, plan, admin_user_id=admin_user.id, curation=True)
+    await db_session.commit()
+
+    filament = await db_session.scalar(select(Filament))
+    assert filament is not None
+    assert filament.visual_settings["thermochromic_temp_c"] == 31
+
+
 async def test_curation_import_updates_filler_without_dropping_other_effects(
     db_session, admin_user
 ) -> None:

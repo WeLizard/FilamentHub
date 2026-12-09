@@ -32,6 +32,7 @@ class AgentFeedbackItem(BaseModel):
     attachment_count: int
     has_plugin_log: bool
     has_admin_reply: bool
+    last_author: Literal["user", "admin"]  # who wrote last: "user" means an answer is due
     created_at: datetime
     updated_at: datetime
 

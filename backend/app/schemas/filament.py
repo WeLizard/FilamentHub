@@ -11,9 +11,11 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    SerializerFunctionWrapHandler,
     StringConstraints,
     TypeAdapter,
     field_validator,
+    model_serializer,
     model_validator,
 )
 
@@ -473,6 +475,14 @@ class FilamentVisualSettings(BaseModel):
         if self.color_type != "thermochromic":
             self.thermochromic_temp_c = None
         return self
+
+    @model_serializer(mode="wrap")
+    def _omit_unset_temperature(self, handler: SerializerFunctionWrapHandler) -> dict:
+        # Most filaments are not thermochromic: keep the stored JSON free of a null key.
+        data = handler(self)
+        if data.get("thermochromic_temp_c") is None:
+            data.pop("thermochromic_temp_c", None)
+        return data
 
 
 class FilamentBase(BaseModel):

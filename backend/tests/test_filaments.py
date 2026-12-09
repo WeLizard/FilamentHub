@@ -1474,4 +1474,4 @@ async def test_thermochromic_temperature_round_trips_and_clears_with_colour_type
         json={"visual_settings": {"color_type": "single", "thermochromic_temp_c": 31}},
     )
     assert changed.status_code == 200
-    assert changed.json()["visual_settings"]["thermochromic_temp_c"] is None
+    assert "thermochromic_temp_c" not in changed.json()["visual_settings"]

@@ -132,6 +132,7 @@ SHEET_COLUMNS: dict[str, list[str]] = {
         "filler",
         "effects",
         "transparency",
+        "thermochromic_temp_c",
         "additives",
         "property_claims",
         "post_processing_chemicals",
@@ -861,7 +862,15 @@ async def build_plan(
                         if field == "bed_adhesives"
                         else _json(row.get(field), list)
                     )
-            visual_keys = ("color_type", "colors", "finish", "filler", "effects", "transparency")
+            visual_keys = (
+                "color_type",
+                "colors",
+                "finish",
+                "filler",
+                "effects",
+                "transparency",
+                "thermochromic_temp_c",
+            )
             if any(_present(row.get(field)) for field in visual_keys):
                 visual: dict[str, Any] = {}
                 for field in ("color_type", "finish", "filler"):
@@ -872,6 +881,10 @@ async def build_plan(
                         visual[field] = _list(row.get(field))
                 if _present(row.get("transparency")):
                     visual["transparency"] = _bool(row.get("transparency"))
+                if _present(row.get("thermochromic_temp_c")):
+                    visual["thermochromic_temp_c"] = _number(
+                        row.get("thermochromic_temp_c"), integer=True
+                    )
                 existing_visual = target.visual_settings or {} if target else {}
                 if "effects" in visual and not visual["effects"] and "filler" not in visual:
                     visual["filler"] = "none"
