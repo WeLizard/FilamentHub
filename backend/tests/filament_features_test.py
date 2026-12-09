@@ -31,6 +31,15 @@ def test_visual_spellings_map_to_codes_and_merge_duplicates():
     assert settings.filler == "glitter"
 
 
+def test_thermochromic_temperature_belongs_to_thermochromic_colour_only():
+    heat = FilamentVisualSettings(color_type="thermochromic", thermochromic_temp_c=31)
+    assert heat.thermochromic_temp_c == 31
+    # A temperature without a heat-sensitive colour would be a made-up claim.
+    assert FilamentVisualSettings(color_type="single", thermochromic_temp_c=31).thermochromic_temp_c is None
+    with pytest.raises(ValueError):
+        FilamentVisualSettings(color_type="thermochromic", thermochromic_temp_c=900)
+
+
 def test_claim_abbreviation_maps_to_code():
     assert FilamentPropertyClaim(code="FR").code == "flame_retardant"
 

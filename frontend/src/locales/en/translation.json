@@ -8854,14 +8854,16 @@
     "hexColor": "HEX color",
     "ralCode": "RAL Classic",
     "ralHint": "Optional RAL Classic reference code. The preview color is controlled separately by HEX.",
+    "thermochromicTemp": "Colour-change temperature, °C",
+    "thermochromicTempHint": "Optional: the temperature at which the colour changes, as the manufacturer states it.",
     "view": {
       "light": "Sample lighting",
       "studio": "Studio",
       "dark": "Darkness",
       "uv": "UV light",
       "heat": "Sample heat",
-      "heatEnds": "Cold → Warm",
       "heatHint": "An illustrative transition; no activation temperature is defined.",
+      "heatHintKnown": "The colour changes around {{temp}} °C (as the manufacturer states); the sample scale is illustrative.",
       "angle": "Shimmer angle"
     }
   },

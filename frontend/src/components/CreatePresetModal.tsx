@@ -40,6 +40,7 @@ import { useDebounce } from '../hooks/useDebounce';
 import { ColorMaterialSection } from './ColorMaterialSection';
 import { FloatingHSLColorPicker } from './FloatingHSLColorPicker';
 import { FilamentFeaturesEditor } from './FilamentFeaturesEditor';
+import { ThermochromicTempField } from './ThermochromicTempField';
 import {
   COLOR_TYPE_CODES,
   FINISH_CODES,
@@ -507,6 +508,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
   const resolvedFilamentVisualEffects = mergeVisualEffects(filamentVisualEffects, filamentAdditives);
   const [filamentPropertyClaims, setFilamentPropertyClaims] = useState<FilamentPropertyClaim[]>([]);
   const [filamentVisualTransparency, setFilamentVisualTransparency] = useState(false);
+  const [filamentThermochromicTemp, setFilamentThermochromicTemp] = useState<number | null>(null);
   const [showFilamentAdvancedVisual, setShowFilamentAdvancedVisual] = useState(false);
   // Состояния для открытия/закрытия HSL пикеров для каждого цвета в расширенных настройках
   const [openColorPickers, setOpenColorPickers] = useState<boolean[]>([]);
@@ -857,6 +859,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
       setFilamentAdditives([]);
       setFilamentPropertyClaims([]);
       setFilamentVisualTransparency(false);
+      setFilamentThermochromicTemp(null);
       setShowFilamentAdvancedVisual(false);
       setOpenColorPickers([]);
       setFilamentDiameter('1.75');
@@ -2255,6 +2258,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
               filler: resolvedFilamentVisualEffects[0] || 'none',
               effects: resolvedFilamentVisualEffects,
               transparency: filamentVisualTransparency,
+              thermochromic_temp_c: filamentVisualColorType === 'thermochromic' ? filamentThermochromicTemp : null,
             }
           : undefined;
 
@@ -3225,6 +3229,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                             filler: resolvedFilamentVisualEffects[0] || 'none',
                             effects: resolvedFilamentVisualEffects,
                             transparency: filamentVisualTransparency,
+                            thermochromic_temp_c: filamentVisualColorType === 'thermochromic' ? filamentThermochromicTemp : null,
                           }
                         : undefined
                     }
@@ -3424,6 +3429,13 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                           />
                           <span className="relative h-6 w-11 shrink-0 rounded-full border border-white/15 bg-white/10 transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-[18px] after:w-[18px] after:rounded-full after:bg-gray-300 after:shadow-sm after:transition-transform peer-checked:border-cyan-300/40 peer-checked:bg-cyan-400/25 peer-checked:after:translate-x-5 peer-checked:after:bg-cyan-100 peer-focus-visible:ring-2 peer-focus-visible:ring-cyan-300/60" />
                         </label>
+
+                        {filamentVisualColorType === 'thermochromic' && (
+                          <ThermochromicTempField
+                            value={filamentThermochromicTemp}
+                            onChange={setFilamentThermochromicTemp}
+                          />
+                        )}
 
                         <FilamentFeaturesEditor
                           effects={filamentVisualEffects}

@@ -56,6 +56,7 @@ export interface FilamentVisualSettings {
   filler?: string; // известный набор (none/wood/carbon/...) или кастомное значение (только верифиц. бренд)
   effects?: string[]; // независимые визуальные эффекты; filler остаётся legacy primary
   transparency?: boolean; // Прозрачный/непрозрачный (да/нет)
+  thermochromic_temp_c?: number | null; // °C смены цвета по данным производителя; только для thermochromic
 }
 
 export interface FilamentAdditive {

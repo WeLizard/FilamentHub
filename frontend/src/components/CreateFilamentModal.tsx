@@ -31,6 +31,7 @@ import { ModalOverlay } from './ModalOverlay';
 import { ConfirmModal } from './ConfirmModal';
 import { InfoHint } from './InfoHint';
 import { FilamentFeaturesEditor } from './FilamentFeaturesEditor';
+import { ThermochromicTempField } from './ThermochromicTempField';
 import { FilamentCorrectionRequestModal } from './FilamentCorrectionRequestModal';
 import {
   FilamentHandlingEditor,
@@ -118,6 +119,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
   const [lineId, setLineId] = useState<number | ''>('');
   const [newLineName, setNewLineName] = useState('');
   const [visualTransparency, setVisualTransparency] = useState(false);
+  const [visualThermochromicTemp, setVisualThermochromicTemp] = useState<number | null>(null);
   const [showAdvancedVisual, setShowAdvancedVisual] = useState(false); // Collapsible секция
   const [openColorPickers, setOpenColorPickers] = useState<boolean[]>([]);
   const colorPickerButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -333,6 +335,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
         filler: effectiveFiller,
         effects: resolvedVisualEffects,
         transparency: visualTransparency,
+        thermochromic_temp_c: visualColorType === 'thermochromic' ? visualThermochromicTemp : null,
       }
     : undefined;
 
@@ -381,6 +384,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
         setVisualFinish(vs.finish || 'matte');
         setVisualEffects(storedEffects.filter(effect => !derivedEffectSet.has(effect)));
         setVisualTransparency(vs.transparency ?? false);
+        setVisualThermochromicTemp(vs.thermochromic_temp_c ?? null);
         setShowAdvancedVisual(true);
       } else {
         setVisualColorType('single');
@@ -388,6 +392,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
         setVisualFinish('matte');
         setVisualEffects([]);
         setVisualTransparency(false);
+        setVisualThermochromicTemp(null);
         setShowAdvancedVisual(false);
       }
       setAdditives(nextAdditives);
@@ -445,6 +450,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
       setAdditives([]);
       setPropertyClaims([]);
       setVisualTransparency(false);
+      setVisualThermochromicTemp(null);
       setShowAdvancedVisual(false);
       setOpenColorPickers([]);
       setDiameter(1.75);
@@ -706,16 +712,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
         return;
       }
       // Формируем visual_settings если есть расширенные эффекты
-      const visualSettings: FilamentVisualSettings | undefined = showAdvancedVisual || resolvedVisualEffects.length > 0 || visualColorType !== 'single' || visualFinish !== 'matte' || visualTransparency
-        ? {
-            color_type: visualColorType,
-            colors: visualColors.map((color) => normalizeColorHex(color) ?? color),
-            finish: visualFinish,
-            filler: effectiveFiller,
-            effects: resolvedVisualEffects,
-            transparency: visualTransparency,
-          }
-        : undefined;
+      const visualSettings = currentVisualSettings;
       
       updateMutation.mutate({
         id: filament.id,
@@ -764,16 +761,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
         return;
       }
       // Формируем visual_settings если есть расширенные эффекты
-      const visualSettings: FilamentVisualSettings | undefined = showAdvancedVisual || resolvedVisualEffects.length > 0 || visualColorType !== 'single' || visualFinish !== 'matte' || visualTransparency
-        ? {
-            color_type: visualColorType,
-            colors: visualColors.map((color) => normalizeColorHex(color) ?? color),
-            finish: visualFinish,
-            filler: effectiveFiller,
-            effects: resolvedVisualEffects,
-            transparency: visualTransparency,
-          }
-        : undefined;
+      const visualSettings = currentVisualSettings;
       
       createMutation.mutate({ data: {
         brand_id: brandIdValue,
@@ -1399,6 +1387,13 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
                     />
                     <span className="relative h-6 w-11 shrink-0 rounded-full border border-white/15 bg-white/10 transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-[18px] after:w-[18px] after:rounded-full after:bg-gray-300 after:shadow-sm after:transition-transform peer-checked:border-cyan-300/40 peer-checked:bg-cyan-400/25 peer-checked:after:translate-x-5 peer-checked:after:bg-cyan-100 peer-focus-visible:ring-2 peer-focus-visible:ring-cyan-300/60" />
                   </label>
+
+                  {visualColorType === 'thermochromic' && (
+                    <ThermochromicTempField
+                      value={visualThermochromicTemp}
+                      onChange={(value) => { touchCommonGap('visual_settings'); setVisualThermochromicTemp(value); }}
+                    />
+                  )}
 
                   <FilamentFeaturesEditor
                     effects={visualEffects}

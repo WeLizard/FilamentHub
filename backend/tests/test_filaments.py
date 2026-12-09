@@ -1446,3 +1446,32 @@ async def test_a_draft_awaiting_moderation_still_holds_the_filament(
     assert response.status_code == 409
     assert response.json()["detail"]["code"] == "ERR_FILAMENT_HAS_CONTRIBUTIONS"
     assert await db_session.get(Filament, filament.id) is not None
+
+
+@pytest.mark.asyncio
+async def test_thermochromic_temperature_round_trips_and_clears_with_colour_type(
+    admin_client: AsyncClient, db_session: AsyncSession
+):
+    brand = Brand(name="Heat Brand", slug="heat-brand", verified=True, active=True)
+    db_session.add(brand)
+    await db_session.commit()
+    await db_session.refresh(brand)
+
+    created = await admin_client.post(
+        "/api/v1/filaments/",
+        json={
+            "brand_id": brand.id,
+            "name": "Heat Shift",
+            "material_type": "PLA",
+            "visual_settings": {"color_type": "thermochromic", "thermochromic_temp_c": 31},
+        },
+    )
+    assert created.status_code == 201
+    assert created.json()["visual_settings"]["thermochromic_temp_c"] == 31
+
+    changed = await admin_client.patch(
+        f"/api/v1/filaments/{created.json()['id']}",
+        json={"visual_settings": {"color_type": "single", "thermochromic_temp_c": 31}},
+    )
+    assert changed.status_code == 200
+    assert changed.json()["visual_settings"]["thermochromic_temp_c"] is None

@@ -424,6 +424,10 @@ class FilamentVisualSettings(BaseModel):
     transparency: bool = Field(False)
     # Прозрачность: да/нет (True = прозрачный, False = непрозрачный)
 
+    thermochromic_temp_c: int | None = Field(None, ge=-20, le=300)
+    # Температура (°C), при которой термохромный цвет меняется, как её заявляет производитель.
+    # Только для color_type="thermochromic"; для остальных типов отбрасывается.
+
     @field_validator("color_type", mode="before")
     @classmethod
     def _normalize_color_type(cls, value: object) -> object:
@@ -462,6 +466,12 @@ class FilamentVisualSettings(BaseModel):
             self.filler = self.effects[0]
         elif self.filler != "none":
             self.effects = [self.filler]
+        return self
+
+    @model_validator(mode="after")
+    def _drop_temp_without_thermochromic(self) -> "FilamentVisualSettings":
+        if self.color_type != "thermochromic":
+            self.thermochromic_temp_c = None
         return self
 
 

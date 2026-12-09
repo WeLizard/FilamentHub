@@ -209,6 +209,7 @@ class Filament(Base):
     #   "filler": "none" | ... (legacy primary visual effect),
     #   "effects": ["metallic", "glitter", ...],
     #   "transparency": true | false
+    #   "thermochromic_temp_c": int | null // only for color_type "thermochromic"
     # }
 
     # Physical composition and declared functional properties are separate from

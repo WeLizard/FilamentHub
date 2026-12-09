@@ -1,15 +1,14 @@
 /** Компонент секции цвета материала с поддержкой режимов preview и edit */
 
-import React, { useState, useEffect, useMemo, useRef, useId } from 'react';
+import React, { useState, useEffect, useRef, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createPortal } from 'react-dom';
-import { Lightbulb, Moon, Sun } from 'lucide-react';
 import { FilamentPreview } from './FilamentPreview';
-import { SegmentedToggle } from './SegmentedToggle';
+import { RodViewControls } from './RodViewControls';
 import { HSLColorPicker } from './HSLColorPicker';
 import { useModalPortalRef } from './ModalOverlay';
 import type { FilamentAdditive, FilamentVisualSettings } from '../types/api';
-import { rodContextFor, STUDIO_RENDER_CONTEXT, type RodScene } from '../utils/rodRenderContext';
+import { useRodView } from '../hooks/useRodView';
 import { formatRalCode, normalizeRalCode } from '../utils/ralCode';
 import { normalizeColorHex } from '../utils/colorHex';
 
@@ -84,19 +83,8 @@ export const ColorMaterialSection: React.FC<ColorMaterialSectionProps> = ({
   const [pickerPosition, setPickerPosition] = useState<{ bottom: number; left: number } | null>(null);
 
   // Viewing conditions of the artwork; only what the chosen material reacts to is offered.
-  const [scene, setScene] = useState<RodScene>('studio');
-  const [heat, setHeat] = useState(STUDIO_RENDER_CONTEXT.heat ?? 0.24);
-  const [lightAngle, setLightAngle] = useState(0);
-  const previewEffects = visualSettings?.effects?.length
-    ? visualSettings.effects
-    : (visualSettings?.filler ? [visualSettings.filler] : []);
-  const reactsToLight = previewEffects.some((effect) => ['luminescent', 'fluorescent', 'uv_reactive', 'photochromic'].includes(effect));
-  const isThermochromic = visualSettings?.color_type === 'thermochromic';
-  const reactsToAngle = previewEffects.some((effect) => ['pearlescent', 'color_shift'].includes(effect));
-  const previewContext = useMemo(
-    () => rodContextFor(reactsToLight ? scene : 'studio', heat, lightAngle),
-    [reactsToLight, scene, heat, lightAngle],
-  );
+  const rodView = useRodView(visualSettings);
+  const previewContext = rodView.context;
 
   // Высота соответствует высоте input полей (py-3 = 12px padding сверху/снизу, плюс высота текста)
   // Input поля имеют высоту примерно 48px (h-12)
@@ -288,53 +276,11 @@ export const ColorMaterialSection: React.FC<ColorMaterialSectionProps> = ({
         )}
       </div>
 
-      {(reactsToLight || isThermochromic || reactsToAngle) && (
-        <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-xs text-gray-400">
-          {reactsToLight && (
-            <div className="flex items-center gap-3">
-              <span>{t('colorMaterial.view.light')}</span>
-              <SegmentedToggle
-                value={scene}
-                onChange={setScene}
-                options={[
-                  { value: 'studio', label: t('colorMaterial.view.studio'), icon: Lightbulb },
-                  { value: 'dark', label: t('colorMaterial.view.dark'), icon: Moon },
-                  { value: 'uv', label: t('colorMaterial.view.uv'), icon: Sun },
-                ]}
-                ariaLabel={t('colorMaterial.view.light')}
-                showLabels
-                labelClassName="hidden sm:inline"
-              />
-            </div>
-          )}
-          {isThermochromic && (
-            <label className="flex items-center gap-3" title={t('colorMaterial.view.heatHint')}>
-              <span>{t('colorMaterial.view.heat')} {Math.round(heat * 100)}%</span>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                value={Math.round(heat * 100)}
-                onChange={(event) => setHeat(Number(event.target.value) / 100)}
-                className="w-40 accent-purple-500"
-              />
-              <span>{t('colorMaterial.view.heatEnds')}</span>
-            </label>
-          )}
-          {reactsToAngle && (
-            <label className="flex items-center gap-3">
-              <span>{t('colorMaterial.view.angle')}</span>
-              <input
-                type="range"
-                min={-100}
-                max={100}
-                value={Math.round(lightAngle * 100)}
-                onChange={(event) => setLightAngle(Number(event.target.value) / 100)}
-                className="w-40 accent-purple-500"
-              />
-            </label>
-          )}
-        </div>
+      {rodView.hasControls && (
+        <RodViewControls
+          view={rodView}
+          className="mt-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3"
+        />
       )}
     </div>
   );

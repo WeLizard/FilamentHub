@@ -48,6 +48,8 @@ import { toast } from '../components/Toast';
 import { PresetSyncToggle } from '../components/PresetSyncToggle';
 import { ViewPresetModal } from '../components/ViewPresetModal';
 import { FilamentPreview } from '../components/FilamentPreview';
+import { RodViewControls } from '../components/RodViewControls';
+import { useRodView } from '../hooks/useRodView';
 import { FilamentAdditionalProperties } from '../components/FilamentAdditionalProperties';
 import { SEOHead } from '../components/SEOHead';
 import { externalUrl, externalUrlHost } from '../utils/externalUrl';
@@ -253,6 +255,7 @@ export const FilamentDetailPage: React.FC = () => {
       : filamentsAPI.getBySlug(brandSlug!, filamentSlug!, readerCountry),
     enabled: Boolean(id || (brandSlug && filamentSlug)),
   });
+  const rodView = useRodView(filament?.visual_settings);
 
   // Загружаем бренд
   const { data: brandData } = useQuery({
@@ -754,6 +757,7 @@ export const FilamentDetailPage: React.FC = () => {
                     colorHex={filament.color_hex || '#FFFFFF'}
                     visualSettings={filament.visual_settings}
                     additives={filament.additives}
+                    context={rodView.context}
                     size="small"
                   />
                 </div>
@@ -762,6 +766,7 @@ export const FilamentDetailPage: React.FC = () => {
                     colorHex={filament.color_hex || '#FFFFFF'}
                     visualSettings={filament.visual_settings}
                     additives={filament.additives}
+                    context={rodView.context}
                     size="medium"
                   />
                 </div>
@@ -809,6 +814,8 @@ export const FilamentDetailPage: React.FC = () => {
             </div>
           </div>
         </div>
+
+        <RodViewControls view={rodView} className="mb-4 md:mb-6" />
 
         {/* Детали материала */}
         <div className="mb-4 grid grid-cols-2 gap-3 md:mb-6 md:grid-cols-4 md:gap-6">
