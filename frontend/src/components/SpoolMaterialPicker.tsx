@@ -162,7 +162,7 @@ export function SpoolMaterialPicker({
             <BlenderSpoolVisual
               color={colorHex}
               pct={previewRemainingPct}
-              size={68}
+              size={56}
               showMetrics={false}
             />
           </div>

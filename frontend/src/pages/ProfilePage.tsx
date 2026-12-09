@@ -2231,17 +2231,22 @@ export const SpoolCard: React.FC<SpoolCardProps> = ({
       })
     : null;
 
+  const isUnknownRemaining = Boolean(spool.extra?.remaining_unknown)
+    || spool.remaining_weight_g == null
+    || !Number.isFinite(spool.remaining_weight_g);
+
   if (viewMode === 'list') {
     return (
       <div className="glass-panel flex flex-wrap items-center gap-3 rounded-xl border border-white/15 px-3 py-2 shadow-lg sm:flex-nowrap">
-        <div className="flex h-[44px] w-[44px] flex-shrink-0 items-center justify-center overflow-visible">
+        <div className="flex h-[44px] w-[44px] flex-shrink-0 items-center justify-center">
           <BlenderSpoolVisual
-            pct={pct}
+            pct={isUnknownRemaining ? null : pct}
             color={iconColor}
-            remainingWeightG={spool.remaining_weight_g}
+            remainingWeightG={isUnknownRemaining ? null : spool.remaining_weight_g}
             fullWeightG={spool.initial_weight_g}
+            unknownRemaining={isUnknownRemaining}
             showMetrics={false}
-            size={48}
+            size={40}
           />
         </div>
 
@@ -2272,16 +2277,22 @@ export const SpoolCard: React.FC<SpoolCardProps> = ({
         </div>
 
         <div className="w-32 flex-shrink-0">
-          <div className="flex items-baseline gap-1 text-xs">
-            <span className={`font-semibold ${pctToneClass}`}>{spool.remaining_weight_g.toFixed(0)} {t('common.unitGram')}</span>
-            <span className="text-purple-100/75">({pct.toFixed(0)}%)</span>
-          </div>
-          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-white/15">
-            <div
-              className="h-full rounded-full transition-all duration-500"
-              style={{ width: `${pct}%`, backgroundColor: iconColor }}
-            />
-          </div>
+          {isUnknownRemaining ? (
+            <div className="text-xs font-medium text-purple-100/90">{t('profilePage.spoolRemaining')}: ?</div>
+          ) : (
+            <>
+              <div className="flex items-baseline gap-1 text-xs">
+                <span className={`font-semibold ${pctToneClass}`}>{spool.remaining_weight_g.toFixed(0)} {t('common.unitGram')}</span>
+                <span className="text-purple-100/75">({pct.toFixed(0)}%)</span>
+              </div>
+              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-white/15">
+                <div
+                  className="h-full rounded-full transition-all duration-500"
+                  style={{ width: `${pct}%`, backgroundColor: iconColor }}
+                />
+              </div>
+            </>
+          )}
         </div>
 
         <div className="flex flex-shrink-0 items-center gap-1">
@@ -2377,14 +2388,10 @@ export const SpoolCard: React.FC<SpoolCardProps> = ({
     );
   }
 
-  const isUnknownRemaining = Boolean(spool.extra?.remaining_unknown)
-    || spool.remaining_weight_g == null
-    || !Number.isFinite(spool.remaining_weight_g);
-
   return (
     <div className="glass-panel border border-white/15 rounded-2xl p-4 shadow-xl flex gap-3 items-stretch">
       {/* Spool visual — Blender v3 baked artwork with SpoolIcon SVG fallback */}
-      <div className="flex-shrink-0 self-stretch flex items-center justify-center w-[116px] overflow-visible">
+      <div className="flex-shrink-0 self-stretch flex items-center justify-center w-[132px]">
         <BlenderSpoolVisual
           pct={isUnknownRemaining ? null : pct}
           color={iconColor}
@@ -2392,7 +2399,7 @@ export const SpoolCard: React.FC<SpoolCardProps> = ({
           fullWeightG={spool.initial_weight_g}
           unknownRemaining={isUnknownRemaining}
           showMetrics
-          size={144}
+          size={124}
         />
       </div>
 

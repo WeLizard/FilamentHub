@@ -9,9 +9,41 @@ export interface BlenderSpoolVisualProps {
   remainingWeightG?: number | null;
   fullWeightG?: number | null;
   unknownRemaining?: boolean;
+  /** Width of the spool itself in CSS px; the baked picture is cropped to it. */
   size?: number;
   showMetrics?: boolean;
   className?: string;
+}
+
+/**
+ * Where the spool sits inside the baked square frame, as fractions of the frame.
+ * The frames carry transparent margins (and the spool is a little left of centre),
+ * so the picture is cropped to the spool instead of being scaled up and left to overflow.
+ */
+const ART = { x: 0.138, y: 0.135, w: 0.685, h: 0.729 } as const;
+/** Width of the spool in a full-resolution baked frame, in px: picks the render resolution. */
+const FULL_RES_SPOOL_PX = 350;
+/** The neutral renders are dim; this brings the colour close to the real spool. */
+const SPOOL_EXPOSURE = 1.7;
+
+/** Absolute box of the whole baked frame, placed so that the spool fills a `size`-wide art box. */
+function frameStyle(size: number) {
+  const frame = size / ART.w;
+  return {
+    position: 'absolute',
+    width: frame,
+    height: frame,
+    left: -ART.x * frame,
+    top: -ART.y * frame,
+    maxWidth: 'none',
+    pointerEvents: 'none',
+  } as const;
+}
+
+function renderScaleFor(size: number) {
+  const dpr = typeof window === 'undefined' ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+  const wanted = Math.min(1, (size * dpr) / FULL_RES_SPOOL_PX);
+  return Math.max(0.25, Math.ceil(wanted * 4) / 4);
 }
 
 /**
@@ -39,6 +71,7 @@ export function BlenderSpoolVisual({
 
   const isUnknown = unknownRemaining || (remainingWeightG == null && pct == null);
   const safePct = pct != null && Number.isFinite(pct) ? Math.max(0, Math.min(100, pct)) : 0;
+  const artHeight = Math.round((size * ART.h) / ART.w);
 
   useEffect(() => {
     const el = hostRef.current;
@@ -78,18 +111,22 @@ export function BlenderSpoolVisual({
         remainingWeightG: remainingWeightG ?? undefined,
         fullWeightG: fullWeightG ?? undefined,
         pct: remainingWeightG == null ? safePct : undefined,
-        resolutionScale: size <= 128 ? 0.5 : 0.75,
+        exposure: SPOOL_EXPOSURE,
+        resolutionScale: renderScaleFor(size),
       });
       if (!cancelled) {
         const canvas = hostRef.current?.querySelector<HTMLCanvasElement>('canvas[data-baked-canvas]');
         if (canvas) {
-          canvas.style.position = 'absolute';
-          canvas.style.inset = '0';
-          canvas.style.width = '100%';
-          canvas.style.height = '100%';
-          canvas.style.objectFit = 'contain';
-          canvas.style.transform = 'scale(1.22)';
-          canvas.style.pointerEvents = 'none';
+          canvas.style.inset = 'auto';
+          Object.assign(canvas.style, {
+            position: 'absolute',
+            width: `${size / ART.w}px`,
+            height: `${size / ART.w}px`,
+            left: `${(-ART.x * size) / ART.w}px`,
+            top: `${(-ART.y * size) / ART.w}px`,
+            maxWidth: 'none',
+            pointerEvents: 'none',
+          });
         }
         setRenderPhase(result.state === 'ready' ? 'ready' : 'fallback');
       }
@@ -100,52 +137,46 @@ export function BlenderSpoolVisual({
   if (isUnknown) {
     return (
       <div
-        className={`relative flex flex-col items-center justify-center select-none ${className}`}
-        style={{ width: size, minHeight: size }}
+        className={`relative flex flex-col items-center select-none ${className}`}
+        style={{ width: size }}
         data-render-state="unknown_remaining"
       >
-        <span
-          className="relative flex items-center justify-center"
-          style={{ width: size, height: size }}
-        >
+        <div className="relative" style={{ width: size, height: artHeight }}>
           {!unknownImgFailed && (
             <img
               src="/assets/materials/assets/spool/f100-white.webp"
               alt=""
               aria-hidden="true"
-              className="h-full w-full object-contain"
-              style={{ opacity: 0.18, filter: 'grayscale(1) brightness(1.4)' }}
+              style={{ ...frameStyle(size), opacity: 0.18, filter: 'grayscale(1) brightness(1.4)' }}
               onError={() => setUnknownImgFailed(true)}
             />
           )}
           <span
             aria-label={t('common.unknown', { defaultValue: '?' })}
-            className="pointer-events-none absolute left-1/2 top-[48%] -translate-x-1/2 -translate-y-1/2 font-semibold leading-none"
+            className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 font-semibold leading-none"
             style={{
-              fontSize: Math.max(28, Math.round(size * 0.4)),
+              fontSize: Math.max(24, Math.round(size * 0.4)),
               color: '#e5ddf0',
               textShadow: '0 2px 8px #171225, 0 0 2px #171225',
             }}
           >
             ?
           </span>
-        </span>
+        </div>
       </div>
     );
   }
 
   const ready = renderPhase === 'ready';
   const showFallback = renderPhase === 'fallback';
+  const hasMass = remainingWeightG != null && Number.isFinite(remainingWeightG);
 
   return (
-    <div
-      className={`relative flex flex-col items-center justify-center select-none ${className}`}
-      style={{ width: size }}
-    >
+    <div className={`relative flex flex-col items-center select-none ${className}`} style={{ width: size }}>
       <div
         ref={hostRef}
         className="fh-blender-art relative flex items-center justify-center"
-        style={{ width: size, height: size }}
+        style={{ width: size, height: artHeight }}
       >
         {renderPhase === 'loading' && (
           <div
@@ -166,19 +197,18 @@ export function BlenderSpoolVisual({
             viewBox="8 12 78 72"
           />
         </div>
-        {showMetrics && ready && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-0.5 z-10 flex items-center justify-center gap-1">
-            {remainingWeightG != null && Number.isFinite(remainingWeightG) && (
-              <span className="rounded-md bg-black/85 px-1.5 py-0.5 text-[11px] font-bold leading-tight text-white shadow-md ring-1 ring-white/15">
-                {Math.round(remainingWeightG)} {t('common.unitGram')}
-              </span>
-            )}
-            <span className="rounded-md bg-black/85 px-1.5 py-0.5 text-[11px] font-bold leading-tight text-purple-200 shadow-md ring-1 ring-white/15">
-              {Math.round(safePct)}%
-            </span>
-          </div>
-        )}
       </div>
+      {showMetrics && ready && (
+        <div className="mt-1.5 flex items-center gap-1.5 whitespace-nowrap rounded-full bg-black/45 px-2.5 py-0.5 text-[11px] font-semibold leading-tight text-white ring-1 ring-white/10">
+          {hasMass && (
+            <>
+              <span>{Math.round(remainingWeightG)} {t('common.unitGram')}</span>
+              <span aria-hidden="true" className="h-2.5 w-px bg-white/25" />
+            </>
+          )}
+          <span className="text-purple-200">{Math.round(safePct)}%</span>
+        </div>
+      )}
     </div>
   );
 }
