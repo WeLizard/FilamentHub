@@ -53,8 +53,9 @@ class PresetVersionSource:
     ADMIN = "admin"            # admin manual edit
     ENRICHMENT = "enrichment"  # weighted-preset / draft enrichment
     MIGRATION = "migration"    # initial v1 backfill for pre-existing presets
+    SERVICE_FIX = "service_fix"  # FilamentHub repaired values it had written itself
 
-    ALL = (WEB_EDIT, ORCA_SYNC, RESTORE, ADMIN, ENRICHMENT, MIGRATION)
+    ALL = (WEB_EDIT, ORCA_SYNC, RESTORE, ADMIN, ENRICHMENT, MIGRATION, SERVICE_FIX)
 
 
 class PresetVersion(Base):

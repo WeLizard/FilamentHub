@@ -4155,7 +4155,9 @@
     "printersHint": "这些打印机上的测试结果用于推荐，并不限制在其他打印机上使用。",
     "satin": "缎面",
     "silk": "丝绸",
-    "colorFour": "四色"
+    "colorFour": "四色",
+    "inheritedPlaceholder": "继承",
+    "inheritedFromPrinterPlaceholder": "沿用打印机"
   },
   "dropdown": {
     "placeholder": "请选择...",

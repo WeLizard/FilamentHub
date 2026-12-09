@@ -36,6 +36,7 @@ const SOURCE_COLORS: Record<string, string> = {
   admin: 'bg-red-500/15 text-red-300',
   enrichment: 'bg-emerald-500/15 text-emerald-300',
   migration: 'bg-gray-500/15 text-gray-400',
+  service_fix: 'bg-teal-500/15 text-teal-300',
 };
 
 export const PresetHistoryModal: React.FC<Props> = ({ presetId, canRestore = false, onClose }) => {

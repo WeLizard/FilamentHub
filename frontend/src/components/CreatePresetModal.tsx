@@ -151,13 +151,18 @@ const WIPE_TOWER_FIELD_KEYS = [
 ];
 
 // Plate keys the per-plate table does not show; they follow the top «Bed» field only.
-const HIDDEN_BED_TEMPERATURE_KEYS = [
-  'bed_temperature',
-  'customized_plate_temp',
-  'customized_plate_temp_initial_layer',
-  'epoxy_resin_plate_temp',
-  'epoxy_resin_plate_temp_initial_layer',
-];
+const HIDDEN_BED_TEMPERATURE_KEYS = ['bed_temperature'];
+
+// The single «Bed» field means the standard PEI plates. Every other plate stays
+// with the parent profile until the person fills its own cell: Orca keeps a
+// plate's own value (a Bambu PLA prints at 35 °C on the Cool Plate) and uses 0
+// for a plate the material must not be printed on.
+const BED_TEMP_PLATE_KEYS = new Set([
+  'hot_plate_temp',
+  'hot_plate_temp_initial_layer',
+  'textured_plate_temp',
+  'textured_plate_temp_initial_layer',
+]);
 
 interface CreatePresetModalProps {
   isOpen: boolean;
@@ -329,10 +334,13 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
   const [isOfficial, setIsOfficial] = useState(false);
   const [extruderTemp, setExtruderTemp] = useState(200);
   const [bedTemp, setBedTemp] = useState(60);
-  const [flowRate, setFlowRate] = useState(100);
-  const [fanSpeed, setFanSpeed] = useState(100);
-  const [retractionLength, setRetractionLength] = useState(5.0);
-  const [retractionSpeed, setRetractionSpeed] = useState(45.0);
+  // Empty means inherited: Orca takes the value from the parent material
+  // profile and, for retraction, from the printer. A preset stores only what
+  // the person entered or what came from a real source.
+  const [flowRate, setFlowRate] = useState<number | ''>('');
+  const [fanSpeed, setFanSpeed] = useState<number | ''>('');
+  const [retractionLength, setRetractionLength] = useState<number | ''>('');
+  const [retractionSpeed, setRetractionSpeed] = useState<number | ''>('');
   
   // Расширенные параметры OrcaSlicer (UI-friendly)
   // Вкладка "Профиль прутка"
@@ -903,10 +911,10 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
       setIsOfficial(officialContext || (!isDraft && preset.is_official));
       setExtruderTemp(preset.extruder_temp);
       setBedTemp(preset.bed_temp);
-      setFlowRate(preset.flow_rate ?? 100);
-      setFanSpeed(preset.fan_speed ?? 100);
-      setRetractionLength(preset.retraction_length ?? 5.0);
-      setRetractionSpeed(preset.retraction_speed ?? 45.0);
+      setFlowRate(preset.flow_rate ?? '');
+      setFanSpeed(preset.fan_speed ?? '');
+      setRetractionLength(preset.retraction_length ?? '');
+      setRetractionSpeed(preset.retraction_speed ?? '');
       
       // Загружаем расширенные параметры из JSON
       if (preset.orcaslicer_settings) {
@@ -1222,10 +1230,10 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
       setIsOfficial(officialContext);
       setExtruderTemp(200);
       setBedTemp(60);
-      setFlowRate(100);
-      setFanSpeed(100);
-      setRetractionLength(5.0);
-      setRetractionSpeed(45.0);
+      setFlowRate('');
+      setFanSpeed('');
+      setRetractionLength('');
+      setRetractionSpeed('');
       
       // Сброс расширенных параметров (все вкладки)
       setTempRangeLow('');
@@ -1403,11 +1411,12 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
     }
   }, [filamentColorHex, filamentVisualColors]); // Добавили filamentVisualColors для отслеживания изменений
 
-  // A new preset's untouched cell follows the recommended values; an edited preset's
-  // untouched cell stays as stored.
+  // A cell shows its own value; an untouched PEI cell follows the «Bed» field and
+  // any other untouched plate stays empty, inherited from the parent profile.
   const effectivePlateTemp = (key: string, isInitialLayer: boolean): number | '' => {
     const own = plateTemps[key];
     if (own !== undefined) return own;
+    if (!BED_TEMP_PLATE_KEYS.has(key)) return '';
     return isInitialLayer && bedTempInitialDefault !== '' ? bedTempInitialDefault : bedTemp;
   };
 
@@ -1419,30 +1428,6 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
     applyMaterialDefaults(materialTypeValue, {
       setExtruderTemp,
       setBedTemp,
-      setFlowRate,
-      setFanSpeed,
-      setRetractionLength,
-      setRetractionSpeed,
-      setTempRangeLow,
-      setTempRangeHigh,
-      setNozzleTempInitialLayer,
-      setBedTempInitialDefault,
-      setIdleTemperature,
-      setChamberTemp,
-      setEnableChamberControl,
-      setVolumetricSpeed,
-      setAdaptiveVolumetricSpeed,
-      setFilamentShrink,
-      setFilamentShrinkageCompensationZ,
-      setFilamentIsSupport,
-      setFilamentSoluble,
-      setFanMinSpeed,
-      setFanMaxSpeed,
-      setOverhangFanSpeed,
-      setCloseFanFirstXLayers,
-      setPressureAdvance,
-      setEnablePressureAdvance,
-      setAdaptivePressureAdvance,
     });
   };
 
@@ -1805,10 +1790,10 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
         description?: string;
         extruder_temp?: number;
         bed_temp?: number;
-        flow_rate?: number;
-        fan_speed?: number;
-        retraction_length?: number;
-        retraction_speed?: number;
+        flow_rate?: number | null;
+        fan_speed?: number | null;
+        retraction_length?: number | null;
+        retraction_speed?: number | null;
         orcaslicer_settings?: Record<string, unknown> | null;
         printer_ids?: number[];
         filament_id?: number | null;
@@ -1868,20 +1853,20 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
 
   const originalFlowRatio = readOrcaNumber(preset?.orcaslicer_settings, 'filament_flow_ratio');
   const originalFlowRate = preset?.flow_rate
-    ?? (originalFlowRatio == null ? 100 : originalFlowRatio <= 2 ? originalFlowRatio * 100 : originalFlowRatio);
+    ?? (originalFlowRatio == null ? '' : originalFlowRatio <= 2 ? originalFlowRatio * 100 : originalFlowRatio);
   const originalFanSpeed = preset?.fan_speed
     ?? readOrcaNumber(preset?.orcaslicer_settings, 'fan_min_speed')
-    ?? 100;
+    ?? '';
   const originalFanMaxSpeed = readOrcaNumber(
     preset?.orcaslicer_settings,
     'fan_max_speed',
   );
   const originalRetractionLength = preset?.retraction_length
     ?? readOrcaNumber(preset?.orcaslicer_settings, 'filament_retraction_length')
-    ?? 5;
+    ?? '';
   const originalRetractionSpeed = preset?.retraction_speed
     ?? readOrcaNumber(preset?.orcaslicer_settings, 'filament_retraction_speed')
-    ?? 45;
+    ?? '';
 
   // Функция для построения JSON расширенных параметров из UI полей
   // Собирает ВСЕ параметры OrcaSlicer по всем вкладкам
@@ -1936,7 +1921,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
     addParam('nozzle_temperature_initial_layer', nozzleTempInitialLayer);
     bedPlateTable?.rows.forEach((row) => row.cells.forEach((cell, index) => {
       const value = effectivePlateTemp(cell.key, index === 0);
-      // A plate the preset never stored is exported with the top «Bed» value, so it stays unwritten until edited.
+      // A saved preset writes only the cells the person edited; a new one writes the cells that hold a value.
       const owned = Object.prototype.hasOwnProperty.call(plateTemps, cell.key);
       if ((owned || !preset) && value !== (readOrcaNumber(sourceSettings, cell.key) ?? '')) addParam(cell.key, value);
     }));
@@ -1951,11 +1936,10 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
     addBoolParam('activate_chamber_temp_control', enableChamberControl);
 
     // Свойства филамента
-    // Flow, fan and retraction fall back to form defaults when the preset is
-    // silent, and Orca then takes them from the printer or the parent profile.
-    // An existing preset gets them only when the person changed the field.
+    // Flow, fan and retraction are written only when the person set them;
+    // an empty field leaves Orca's parent profile and the printer in charge.
     if (!preset || originalFlowRate !== flowRate) {
-      addParam('filament_flow_ratio', formatOrcaFlowRatio(flowRate));
+      addParam('filament_flow_ratio', flowRate === '' ? '' : formatOrcaFlowRatio(flowRate));
     }
     addParam('filament_max_volumetric_speed', volumetricSpeed);
     addBoolParam('filament_adaptive_volumetric_speed', adaptiveVolumetricSpeed);
@@ -2338,10 +2322,10 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
               name: string;
               description?: string;
               extruder_temp?: number;
-              flow_rate?: number;
-              fan_speed?: number;
-              retraction_length?: number;
-              retraction_speed?: number;
+              flow_rate?: number | null;
+              fan_speed?: number | null;
+              retraction_length?: number | null;
+              retraction_speed?: number | null;
               orcaslicer_settings?: Record<string, unknown> | null;
               printer_ids: number[];
               filament_id: number;
@@ -2356,10 +2340,10 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
               active: isDraft ? true : undefined,
             };
             if (preset.extruder_temp !== extruderTemp) updateData.extruder_temp = extruderTemp;
-            if (originalFlowRate !== flowRate) updateData.flow_rate = flowRate;
-            if (originalFanSpeed !== fanSpeed) updateData.fan_speed = fanSpeed;
-            if (originalRetractionLength !== retractionLength) updateData.retraction_length = retractionLength;
-            if (originalRetractionSpeed !== retractionSpeed) updateData.retraction_speed = retractionSpeed;
+            if (originalFlowRate !== flowRate) updateData.flow_rate = flowRate === '' ? null : flowRate;
+            if (originalFanSpeed !== fanSpeed) updateData.fan_speed = fanSpeed === '' ? null : fanSpeed;
+            if (originalRetractionLength !== retractionLength) updateData.retraction_length = retractionLength === '' ? null : retractionLength;
+            if (originalRetractionSpeed !== retractionSpeed) updateData.retraction_speed = retractionSpeed === '' ? null : retractionSpeed;
 
             await updateMutation.mutateAsync({
               id: preset.id,
@@ -2373,10 +2357,10 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
               is_official: isOfficial,
               extruder_temp: extruderTemp,
               bed_temp: bedTemp,
-              flow_rate: flowRate,
-              fan_speed: fanSpeed,
-              retraction_length: retractionLength,
-              retraction_speed: retractionSpeed,
+              flow_rate: flowRate === '' ? undefined : flowRate,
+              fan_speed: fanSpeed === '' ? undefined : fanSpeed,
+              retraction_length: retractionLength === '' ? undefined : retractionLength,
+              retraction_speed: retractionSpeed === '' ? undefined : retractionSpeed,
               orcaslicer_settings: orcaslicerSettings,
               printer_ids: selectedPrinterIds.length > 0 ? selectedPrinterIds : undefined,
             });
@@ -2430,10 +2414,10 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
         name: string;
         description?: string;
         extruder_temp?: number;
-        flow_rate?: number;
-        fan_speed?: number;
-        retraction_length?: number;
-        retraction_speed?: number;
+        flow_rate?: number | null;
+        fan_speed?: number | null;
+        retraction_length?: number | null;
+        retraction_speed?: number | null;
         orcaslicer_settings?: Record<string, unknown> | null;
         printer_ids: number[];
         filament_id?: number;
@@ -2445,10 +2429,10 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
         printer_ids: selectedPrinterIds.length > 0 ? selectedPrinterIds : [],
       };
       if (preset.extruder_temp !== extruderTemp) updateData.extruder_temp = extruderTemp;
-      if (originalFlowRate !== flowRate) updateData.flow_rate = flowRate;
-      if (originalFanSpeed !== fanSpeed) updateData.fan_speed = fanSpeed;
-      if (originalRetractionLength !== retractionLength) updateData.retraction_length = retractionLength;
-      if (originalRetractionSpeed !== retractionSpeed) updateData.retraction_speed = retractionSpeed;
+      if (originalFlowRate !== flowRate) updateData.flow_rate = flowRate === '' ? null : flowRate;
+      if (originalFanSpeed !== fanSpeed) updateData.fan_speed = fanSpeed === '' ? null : fanSpeed;
+      if (originalRetractionLength !== retractionLength) updateData.retraction_length = retractionLength === '' ? null : retractionLength;
+      if (originalRetractionSpeed !== retractionSpeed) updateData.retraction_speed = retractionSpeed === '' ? null : retractionSpeed;
       
       // Если это черновик и выбран филамент - активируем пресет
       if (isRelinkingFilament && selectedFilamentId !== preset.filament_id) {
@@ -2472,10 +2456,10 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
         is_official: isOfficial,
         extruder_temp: extruderTemp,
         bed_temp: bedTemp,
-        flow_rate: flowRate,
-        fan_speed: fanSpeed,
-        retraction_length: retractionLength,
-        retraction_speed: retractionSpeed,
+        flow_rate: flowRate === '' ? undefined : flowRate,
+        fan_speed: fanSpeed === '' ? undefined : fanSpeed,
+        retraction_length: retractionLength === '' ? undefined : retractionLength,
+        retraction_speed: retractionSpeed === '' ? undefined : retractionSpeed,
         orcaslicer_settings: orcaslicerSettings,
         printer_ids: selectedPrinterIds.length > 0 ? selectedPrinterIds : undefined,
       });
@@ -3011,30 +2995,6 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                           applyMaterialDefaults(value, {
                             setExtruderTemp,
                             setBedTemp,
-                            setFlowRate,
-                            setFanSpeed,
-                            setRetractionLength,
-                            setRetractionSpeed,
-                            setTempRangeLow,
-                            setTempRangeHigh,
-                            setNozzleTempInitialLayer,
-                            setBedTempInitialDefault,
-                            setIdleTemperature,
-                            setChamberTemp,
-                            setEnableChamberControl,
-                            setVolumetricSpeed,
-                            setAdaptiveVolumetricSpeed,
-                            setFilamentShrink,
-                            setFilamentShrinkageCompensationZ,
-                            setFilamentIsSupport,
-                            setFilamentSoluble,
-                            setFanMinSpeed,
-                            setFanMaxSpeed,
-                            setOverhangFanSpeed,
-                            setCloseFanFirstXLayers,
-                            setPressureAdvance,
-                            setEnablePressureAdvance,
-                            setAdaptivePressureAdvance,
                           });
                         }}
                       />
@@ -3718,7 +3678,9 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                   setBedTempEdited(true);
                   setPlateTemps((prev) => ({
                     ...prev,
-                    ...Object.fromEntries(plateKeys.map((key) => [key, value])),
+                    ...Object.fromEntries(
+                      plateKeys.filter((key) => BED_TEMP_PLATE_KEYS.has(key)).map((key) => [key, value]),
+                    ),
                   }));
                 }}
                 required
@@ -3738,7 +3700,8 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
               <input
                 type="number"
                 value={flowRate}
-                onChange={(e) => { setFlowRate(Number(e.target.value)); }}
+                onChange={(e) => { setFlowRate(e.target.value === '' ? '' : Number(e.target.value)); }}
+                placeholder={t('presetModal.inheritedPlaceholder')}
                 min={0.1}
                 max={200}
                 step="any"
@@ -3751,10 +3714,11 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                 type="number"
                 value={fanSpeed}
                 onChange={(e) => {
-                  const value = Number(e.target.value);
+                  const value = e.target.value === '' ? '' : Number(e.target.value);
                   setFanSpeed(value);
                   setFanMinSpeed(value);
                 }}
+                placeholder={t('presetModal.inheritedPlaceholder')}
                 min={0}
                 max={100}
                 step="1"
@@ -4189,8 +4153,8 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                       <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('filament_flow_ratio')}</label>
                       <input
                         type="number"
-                        value={parseFloat((flowRate / 100).toFixed(6))}
-                        onChange={(e) => { setFlowRate(e.target.value === '' ? 100 : parseFloat((Number(e.target.value) * 100).toFixed(6))); }}
+                        value={flowRate === '' ? '' : parseFloat((flowRate / 100).toFixed(6))}
+                        onChange={(e) => { setFlowRate(e.target.value === '' ? '' : parseFloat((Number(e.target.value) * 100).toFixed(6))); }}
                         min={0.001}
                         max={2}
                         step="any"
@@ -4414,6 +4378,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                                           min={0}
                                           max={ORCA_MAX_BED_TEMPERATURE}
                                           step="1"
+                                          placeholder={t('presetModal.inheritedPlaceholder')}
                                           className="w-full pl-3 pr-10 py-2 bg-white/10 border border-white/20 rounded-lg text-white placeholder-gray-500 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all"
                                         />
                                         <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-400 pointer-events-none">°C</span>
@@ -4550,7 +4515,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                                 onChange={(e) => {
                                   const value = e.target.value === '' ? '' : Number(e.target.value);
                                   setFanMinSpeed(value);
-                                  if (value !== '') setFanSpeed(value);
+                                  setFanSpeed(value);
                                 }}
                                 min={0}
                                 max={100}
@@ -4914,11 +4879,11 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                             <input
                               type="number"
                               value={retractionLength}
-                              onChange={(e) => { setRetractionLength(Number(e.target.value)); }}
+                              onChange={(e) => { setRetractionLength(e.target.value === '' ? '' : Number(e.target.value)); }}
                               min={0}
                               max={20}
                               step="any"
-                              placeholder="0.8"
+                              placeholder={t('presetModal.inheritedFromPrinterPlaceholder')}
                               className={`w-full pl-3 pr-12 py-2 bg-white/10 border border-white/20 rounded-lg text-white placeholder-gray-500 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all `}
                             />
                             <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-400 pointer-events-none">{orcaUnit('filament_retraction_length')}</span>
@@ -4930,11 +4895,11 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                             <input
                               type="number"
                               value={retractionSpeed}
-                              onChange={(e) => { setRetractionSpeed(Number(e.target.value)); }}
+                              onChange={(e) => { setRetractionSpeed(e.target.value === '' ? '' : Number(e.target.value)); }}
                               min={0}
                               max={200}
                               step="any"
-                              placeholder="30"
+                              placeholder={t('presetModal.inheritedFromPrinterPlaceholder')}
                               className={`w-full pl-3 pr-12 py-2 bg-white/10 border border-white/20 rounded-lg text-white placeholder-gray-500 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all `}
                             />
                             <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-400 pointer-events-none">{orcaUnit('filament_retraction_speed')}</span>

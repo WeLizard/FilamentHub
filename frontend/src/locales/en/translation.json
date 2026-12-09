@@ -4176,7 +4176,9 @@
     "printersHint": "Tested printers inform recommendations; they do not exclude other printers.",
     "satin": "Satin",
     "silk": "Silk",
-    "colorFour": "Four-color"
+    "colorFour": "Four-color",
+    "inheritedPlaceholder": "inherited",
+    "inheritedFromPrinterPlaceholder": "printer's value"
   },
   "dropdown": {
     "placeholder": "Select...",

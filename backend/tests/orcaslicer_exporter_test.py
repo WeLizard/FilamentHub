@@ -411,3 +411,14 @@ def test_info_marker_identifies_every_filamenthub_managed_preset():
     info = generate_profile_info(preset, _filament())
 
     assert "sync_info = filamenthub:preset:1" in info
+
+
+@pytest.mark.asyncio
+async def test_a_fan_speed_alone_does_not_invent_the_maximum_or_overhang_fan():
+    # A filament preset value overrides the parent profile in Orca; the export
+    # used to add 100 % for both, values nobody had set.
+    profile = await preset_to_orcaslicer_json(_preset({}), _filament())
+
+    assert profile["fan_min_speed"] == ["50"]
+    assert "fan_max_speed" not in profile
+    assert "overhang_fan_speed" not in profile

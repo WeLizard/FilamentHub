@@ -116,8 +116,11 @@ async def create_or_update_weighted_preset(
         weighted_preset.bed_temp = recommended_values['bed_temp']
         weighted_preset.flow_rate = recommended_values.get('flow_rate')
         weighted_preset.fan_speed = recommended_values.get('fan_speed')
-        weighted_preset.retraction_length = recommended_values.get('retraction_length')
-        weighted_preset.retraction_speed = recommended_values.get('retraction_speed')
+        # Retraction belongs to the printer (a Bowden needs 5 mm, a direct
+        # drive 0.8 mm); a median over everyone's machines fits none of them,
+        # so the generated preset leaves it to the printer profile.
+        weighted_preset.retraction_length = None
+        weighted_preset.retraction_speed = None
         weighted_preset.active = True
         # Генеративный пресет не проходит ручную модерацию — не выдаём его за APPROVED,
         # но он остаётся видимым (PUBLIC_PRESET_STATUSES включает AUTO_GENERATED).
@@ -136,8 +139,8 @@ async def create_or_update_weighted_preset(
             bed_temp=recommended_values['bed_temp'],
             flow_rate=recommended_values.get('flow_rate'),
             fan_speed=recommended_values.get('fan_speed'),
-            retraction_length=recommended_values.get('retraction_length'),
-            retraction_speed=recommended_values.get('retraction_speed'),
+            retraction_length=None,  # the printer's, see the update branch
+            retraction_speed=None,
             is_official=False,
             is_weighted=True,  # Маркер взвешенного пресета
             active=True,

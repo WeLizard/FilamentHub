@@ -193,7 +193,16 @@ def test_raw_validation_checks_every_extruder_and_bed_type():
     with pytest.raises(ValueError, match="fan_max_speed"):
         validate_orca_filament_settings({"fan_max_speed": ["1001"]})
     with pytest.raises(ValueError, match="fan speed"):
-        extract_structured_filament_values({"fan_max_speed": ["50.5"]})
+        extract_structured_filament_values({"fan_min_speed": ["50.5"]})
+
+
+def test_a_maximum_fan_alone_is_not_taken_for_the_fan_speed():
+    # The fan speed is exported back as Orca's minimum; a profile that sets only
+    # the maximum would otherwise come back with its minimum raised to it.
+    assert "fan_speed" not in extract_structured_filament_values({"fan_max_speed": ["70"]})
+    assert extract_structured_filament_values(
+        {"fan_min_speed": ["30"], "fan_max_speed": ["70"]}
+    )["fan_speed"] == 30
 
 
 def test_main_bed_temperature_follows_orca_plates_not_the_legacy_key():

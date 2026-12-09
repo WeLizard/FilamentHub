@@ -204,7 +204,10 @@ def extract_structured_filament_values(settings: Mapping[str, Any] | None) -> di
     elif "filament_flow_ratio" in settings:
         result["flow_rate"] = None
 
-    fan = first(("fan_min_speed", "fan_max_speed"))
+    # The FilamentHub fan speed is Orca's minimum fan speed and is exported
+    # back as it. A profile that sets only the maximum leaves the minimum to
+    # its parent; reading the maximum here would export it as the minimum.
+    fan = first(("fan_min_speed",))
     if fan is not None:
         if not fan.is_integer():
             raise ValueError("OrcaSlicer fan speed must be an integer")
@@ -213,7 +216,7 @@ def extract_structured_filament_values(settings: Mapping[str, Any] | None) -> di
         # do not force them into FilamentHub's percentage projection.
         if fan <= 100:
             result["fan_speed"] = int(fan)
-    elif "fan_min_speed" in settings or "fan_max_speed" in settings:
+    elif "fan_min_speed" in settings:
         result["fan_speed"] = None
 
     retraction_length = first(("filament_retraction_length",))
@@ -249,25 +252,15 @@ def apply_structured_filament_updates(
 
     if "bed_temp" in changes and changes["bed_temp"] is not None:
         value = [format_orca_number(changes["bed_temp"])]
+        # The single bed temperature means the standard PEI plates; other
+        # plates keep their own value or the parent's (0 = not printable there).
         for key in (
             "bed_temperature",
             "bed_temperature_initial_layer",
             "hot_plate_temp",
             "hot_plate_temp_initial_layer",
-            "cool_plate_temp",
-            "cool_plate_temp_initial_layer",
-            "eng_plate_temp",
-            "eng_plate_temp_initial_layer",
             "textured_plate_temp",
             "textured_plate_temp_initial_layer",
-            "supertack_plate_temp",
-            "supertack_plate_temp_initial_layer",
-            "textured_cool_plate_temp",
-            "textured_cool_plate_temp_initial_layer",
-            "customized_plate_temp",
-            "customized_plate_temp_initial_layer",
-            "epoxy_resin_plate_temp",
-            "epoxy_resin_plate_temp_initial_layer",
         ):
             settings[key] = value.copy()
 

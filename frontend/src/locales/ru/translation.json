@@ -4378,7 +4378,9 @@
     "printersHint": "Проверенные принтеры учитываются в рекомендациях и не ограничивают применение на других моделях.",
     "satin": "Сатиновый",
     "silk": "Шёлковый",
-    "colorFour": "Четырёхцветный"
+    "colorFour": "Четырёхцветный",
+    "inheritedPlaceholder": "из профиля",
+    "inheritedFromPrinterPlaceholder": "как у принтера"
   },
   "dropdown": {
     "placeholder": "Выберите...",

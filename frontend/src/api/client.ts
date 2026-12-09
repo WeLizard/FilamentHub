@@ -2061,10 +2061,10 @@ export const presetsAPI = {
     filament_id?: number | null; // Может быть null для черновиков
     extruder_temp?: number;
     bed_temp?: number;
-    flow_rate?: number;
-    fan_speed?: number;
-    retraction_length?: number;
-    retraction_speed?: number;
+    flow_rate?: number | null;
+    fan_speed?: number | null;
+    retraction_length?: number | null;
+    retraction_speed?: number | null;
     orcaslicer_settings?: Record<string, unknown> | null;
     rating?: number;
     active?: boolean;

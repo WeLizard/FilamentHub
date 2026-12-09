@@ -348,13 +348,15 @@ describe('CreatePresetModal bed temperature per plate', () => {
     'textured_plate_temp_initial_layer',
     'textured_plate_temp',
   ];
-  const HIDDEN_KEYS = [
-    'bed_temperature',
-    'customized_plate_temp',
-    'customized_plate_temp_initial_layer',
-    'epoxy_resin_plate_temp',
-    'epoxy_resin_plate_temp_initial_layer',
+  // The single «Bed» field stands for the standard PEI plates only; any other
+  // plate keeps its own value or stays with the parent profile.
+  const PEI_PLATE_KEYS = [
+    'hot_plate_temp_initial_layer',
+    'hot_plate_temp',
+    'textured_plate_temp_initial_layer',
+    'textured_plate_temp',
   ];
+  const OTHER_PLATE_KEYS = ALL_PLATE_KEYS.filter((key) => !PEI_PLATE_KEYS.includes(key));
   const TEXTURED_OTHER = 'Textured PEI Plate Other layers';
 
   const renderModal = (props: Partial<React.ComponentProps<typeof CreatePresetModal>>) => {
@@ -417,14 +419,15 @@ describe('CreatePresetModal bed temperature per plate', () => {
     getDraftAnalysisMock.mockResolvedValue(analysis(5, 'orca_capture', true));
   });
 
-  it('shows every plate with its own first-layer and other-layers value', async () => {
+  it('shows every plate with its own value and leaves a plate the preset does not set empty', async () => {
     renderEditor(plateSettings());
 
     expect(await screen.findByLabelText(TEXTURED_OTHER)).toHaveValue(55);
     expect(screen.getByLabelText('Smooth PEI Plate / High Temp Plate First layer')).toHaveValue(85);
     expect(screen.getByLabelText('Cool Plate First layer')).toHaveValue(35);
     expect(screen.getByLabelText('Engineering Plate Other layers')).toHaveValue(0);
-    expect(screen.getByLabelText('Textured Cool Plate First layer')).toHaveValue(95);
+    // Not in the preset: Orca takes it from the parent profile.
+    expect(screen.getByLabelText('Textured Cool Plate First layer')).toHaveValue(null);
   });
 
   it('saves an untouched form without changing the plate values or sending bed_temp', async () => {
@@ -500,7 +503,10 @@ describe('CreatePresetModal bed temperature per plate', () => {
     expect(payload).not.toHaveProperty('bed_temp');
   });
 
-  it('applies the top bed field to every plate and to the keys the table hides', async () => {
+  it('applies the top bed field to the PEI plates and leaves the other plates as they are', async () => {
+    // A Bambu PLA prints at 35 °C on the Cool Plate and 0 marks a plate the
+    // material must not be printed on; one bed value must not overwrite them.
+    const original = plateSettings();
     renderEditor(plateSettings());
     const textured = await screen.findByLabelText(TEXTURED_OTHER);
 
@@ -508,30 +514,39 @@ describe('CreatePresetModal bed temperature per plate', () => {
     fireEvent.change(topBed!, { target: { value: '70' } });
 
     expect(textured).toHaveValue(70);
-    expect(screen.getByLabelText('Engineering Plate First layer')).toHaveValue(70);
-    expect(screen.getByLabelText('Textured Cool Plate Other layers')).toHaveValue(70);
+    expect(screen.getByLabelText('Cool Plate First layer')).toHaveValue(35);
+    expect(screen.getByLabelText('Engineering Plate First layer')).toHaveValue(0);
+    expect(screen.getByLabelText('Textured Cool Plate Other layers')).toHaveValue(null);
 
     const payload = await saveEdit();
     const saved = payload.orcaslicer_settings;
-    [...ALL_PLATE_KEYS, ...HIDDEN_KEYS].forEach((key) => expect(saved[key]).toEqual(['70']));
+    [...PEI_PLATE_KEYS, 'bed_temperature'].forEach((key) => expect(saved[key]).toEqual(['70']));
+    expect(saved.cool_plate_temp).toEqual(original.cool_plate_temp);
+    expect(saved.eng_plate_temp).toEqual(original.eng_plate_temp);
+    for (const key of ['textured_cool_plate_temp', 'supertack_plate_temp', 'customized_plate_temp', 'epoxy_resin_plate_temp']) {
+      expect(saved).not.toHaveProperty(key);
+    }
     expect(saved).not.toHaveProperty('bed_temperature_initial_layer');
     expect(saved.future_filament_option).toEqual(['kept']);
     expect(payload).not.toHaveProperty('bed_temp');
   });
 
-  it('shows the material default in the plate cells of a new preset and follows a later recommendation', async () => {
+  it('a new preset stores only the temperatures, with the bed on the PEI plates', async () => {
+    // Retraction, flow, fan, volumetric speed and pressure advance a person
+    // did not type must not reach the preset: in Orca they override the
+    // printer (a 5 mm retraction broke a Bambu A1's prints, 2026-12-08).
     renderModal({});
     await screen.findByLabelText(TEXTURED_OTHER);
 
     await chooseFilament(/Plain/);
 
     await waitFor(() => expect(screen.getByLabelText(TEXTURED_OTHER)).toHaveValue(80));
-    expect(screen.getByLabelText('Engineering Plate First layer')).toHaveValue(80);
+    expect(screen.getByLabelText('Engineering Plate First layer')).toHaveValue(null);
 
     await chooseFilament(/Vendor/);
 
     await waitFor(() => expect(screen.getByLabelText(TEXTURED_OTHER)).toHaveValue(70));
-    expect(screen.getByLabelText('Engineering Plate First layer')).toHaveValue(70);
+    expect(screen.getByLabelText('Engineering Plate First layer')).toHaveValue(null);
 
     fireEvent.change(screen.getByPlaceholderText('presetModal.presetNamePlaceholder'), {
       target: { value: 'My PETG' },
@@ -541,7 +556,18 @@ describe('CreatePresetModal bed temperature per plate', () => {
     await waitFor(() => expect(createPresetMock).toHaveBeenCalledOnce());
     const payload = createPresetMock.mock.calls[0][0];
     expect(payload.bed_temp).toBe(70);
-    ALL_PLATE_KEYS.forEach((key) => expect(payload.orcaslicer_settings[key]).toEqual(['70']));
+    PEI_PLATE_KEYS.forEach((key) => expect(payload.orcaslicer_settings[key]).toEqual(['70']));
+    OTHER_PLATE_KEYS.forEach((key) => expect(payload.orcaslicer_settings).not.toHaveProperty(key));
+    for (const key of ['flow_rate', 'fan_speed', 'retraction_length', 'retraction_speed']) {
+      expect(payload[key]).toBeUndefined();
+    }
+    for (const key of [
+      'filament_retraction_length', 'filament_retraction_speed', 'filament_flow_ratio',
+      'fan_min_speed', 'fan_max_speed', 'overhang_fan_speed', 'filament_max_volumetric_speed',
+      'pressure_advance', 'enable_pressure_advance', 'nozzle_temperature_initial_layer', 'idle_temperature',
+    ]) {
+      expect(payload.orcaslicer_settings).not.toHaveProperty(key);
+    }
   });
 
   it('keeps a plate cell a person typed when a recommendation later changes the top field', async () => {
@@ -553,7 +579,7 @@ describe('CreatePresetModal bed temperature per plate', () => {
     fireEvent.change(screen.getByLabelText(TEXTURED_OTHER), { target: { value: '55' } });
     await chooseFilament(/Vendor/);
 
-    await waitFor(() => expect(screen.getByLabelText('Engineering Plate First layer')).toHaveValue(70));
+    await waitFor(() => expect(screen.getByLabelText('Smooth PEI Plate / High Temp Plate First layer')).toHaveValue(70));
     expect(screen.getByLabelText(TEXTURED_OTHER)).toHaveValue(55);
 
     fireEvent.change(screen.getByPlaceholderText('presetModal.presetNamePlaceholder'), {
@@ -565,7 +591,7 @@ describe('CreatePresetModal bed temperature per plate', () => {
     const saved = createPresetMock.mock.calls[0][0].orcaslicer_settings;
     expect(saved.textured_plate_temp).toEqual(['55']);
     expect(saved.textured_plate_temp_initial_layer).toEqual(['70']);
-    expect(saved.eng_plate_temp).toEqual(['70']);
+    expect(saved).not.toHaveProperty('eng_plate_temp');
   });
 
   describe('Orca settings the form used to leave out', () => {

@@ -163,6 +163,15 @@ def _target_profiles_condition(target_profiles: list["PrinterProfile"]) -> str |
     return " or ".join(f'printer_model=="{_escape_condition_value(m)}"' for m in models)
 
 
+# Plates the single FilamentHub bed temperature stands for.
+BED_TEMP_PLATE_KEYS = (
+    "hot_plate_temp",
+    "hot_plate_temp_initial_layer",
+    "textured_plate_temp",
+    "textured_plate_temp_initial_layer",
+)
+
+
 async def preset_to_orcaslicer_json(
     preset: Preset,
     filament: Filament,
@@ -241,28 +250,19 @@ async def preset_to_orcaslicer_json(
     bed_temp_value = preset_value("bed_temp")
     if bed_temp_value:
         bed_temp = int(bed_temp_value)
-        # OrcaSlicer различает типы столов
-        profile["hot_plate_temp"] = to_array(bed_temp)
-        profile["hot_plate_temp_initial_layer"] = to_array(bed_temp)
-        profile["cool_plate_temp"] = to_array(bed_temp)
-        profile["cool_plate_temp_initial_layer"] = to_array(bed_temp)
-        profile["eng_plate_temp"] = to_array(bed_temp)
-        profile["eng_plate_temp_initial_layer"] = to_array(bed_temp)
-        profile["textured_plate_temp"] = to_array(bed_temp)
-        profile["textured_plate_temp_initial_layer"] = to_array(bed_temp)
-        # Новые типы пластин Orca (supertack PEI, текстурированная холодная)
-        profile["supertack_plate_temp"] = to_array(bed_temp)
-        profile["supertack_plate_temp_initial_layer"] = to_array(bed_temp)
-        profile["textured_cool_plate_temp"] = to_array(bed_temp)
-        profile["textured_cool_plate_temp_initial_layer"] = to_array(bed_temp)
+        # The single bed temperature means the standard PEI plates. Other
+        # plates keep the parent profile's value unless the stored settings
+        # carry their own: a Bambu PLA prints at 35 °C on the Cool Plate, and 0
+        # marks a plate the material must not be printed on.
+        for key in BED_TEMP_PLATE_KEYS:
+            profile[key] = to_array(bed_temp)
 
-    # Вентилятор
+    # Вентилятор. Only the speed the preset holds is written; the maximum and
+    # the overhang fan stay inherited unless the stored settings carry them.
     fan_speed_value = preset_value("fan_speed")
     if fan_speed_value is not None:
         fan_speed = max(0, min(100, fan_speed_value))  # Ограничиваем 0-100
         profile["fan_min_speed"] = to_array(fan_speed)
-        profile["fan_max_speed"] = to_array(100)
-        profile["overhang_fan_speed"] = to_array(100)
 
     # Плотность филамента
     if filament.density is not None:

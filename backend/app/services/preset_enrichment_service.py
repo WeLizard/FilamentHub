@@ -23,15 +23,28 @@ _DUMMY_DEFAULTS = {
     "bed_temp": 60.0,
 }
 
-# Fields on the Preset model that can be enriched (material scope only)
+# Only the two required temperature columns are ever filled. Flow, fan,
+# retraction and volumetric speed left out of an imported profile are inherited
+# by Orca from the parent material and the printer; a table value written into
+# the preset would override them (a 5 mm retraction broke a Bambu A1's prints,
+# production 2026-12-08).
 _ENRICHABLE_FIELDS = [
     "extruder_temp",
     "bed_temp",
-    "fan_speed",
-    "retraction_length",
-    "retraction_speed",
-    "flow_rate",
 ]
+
+# Orca keys that already carry a real temperature for each column.
+_ORCA_TEMPERATURE_KEYS = {
+    "extruder_temp": ("nozzle_temperature",),
+    "bed_temp": (
+        "hot_plate_temp",
+        "textured_plate_temp",
+        "cool_plate_temp",
+        "eng_plate_temp",
+        "supertack_plate_temp",
+        "textured_cool_plate_temp",
+    ),
+}
 
 # Material detection patterns — order matters: specific first
 _MATERIAL_PATTERNS = [
@@ -141,23 +154,22 @@ def _extract_material_from_string(text: str) -> str | None:
     return None
 
 
-def _is_dummy_value(field: str, value) -> bool:
-    """Check if a field value is a dummy default that should be overwritten."""
+def _is_dummy_value(field: str, value, settings: dict) -> bool:
+    """A temperature column holds a placeholder rather than the profile's value.
+
+    The sync placeholder (200 / 60) counts only when the Orca blob has no real
+    temperature of its own: an imported profile set to exactly 200 °C is real.
+    """
     if value is None:
         return True
-    if field in _DUMMY_DEFAULTS and value == _DUMMY_DEFAULTS[field]:
-        return True
-    # Zero values for optional fields indicate missing data
-    if field in ("fan_speed", "retraction_length", "retraction_speed", "flow_rate") and (
-        value is None or value == 0
-    ):
-        return True
-    return False
+    if field not in _DUMMY_DEFAULTS or value != _DUMMY_DEFAULTS[field]:
+        return False
+    return not any(settings.get(key) for key in _ORCA_TEMPERATURE_KEYS.get(field, ()))
 
 
 # Max volumetric speed below this (mm³/s) is a placeholder, not a real material
 # limit — even slow flexibles run well above it. Such values (e.g. 1) leak in from
-# imported profiles; enrichment replaces them with the material default.
+# imported profiles; enrichment removes them so Orca's parent profile applies.
 _MIN_REALISTIC_VOLUMETRIC = 2.0
 
 
@@ -175,10 +187,11 @@ def _current_volumetric_speed(settings: dict) -> float | None:
 
 
 def enrich_preset(preset: Preset) -> dict:
-    """Enrich a draft preset with material defaults.
+    """Replace placeholders in a draft preset; never add settings of its own.
 
-    Fills missing model fields from material defaults based on detected material type.
-    Does NOT overwrite values explicitly set by the user.
+    Fills placeholder temperatures from the detected material and drops a
+    placeholder volumetric speed so the parent profile applies. Nothing else is
+    written: a value the profile left out stays inherited.
 
     Args:
         preset: The Preset ORM object to enrich (modified in-place).
@@ -199,50 +212,34 @@ def enrich_preset(preset: Preset) -> dict:
         "skipped_fields": [],
     }
 
-    if material_type is None:
-        # Cannot determine material — use PLA as safe fallback
-        material_type = "PLA"
-        confidence = 0.3
-        result["material_type"] = material_type
-        result["confidence"] = confidence
+    # A copy assigned back at the end: the JSON column does not track changes
+    # made in place, so an in-place edit would never be saved.
+    settings = dict(preset.orcaslicer_settings or {})
 
-    defaults = _load_material_defaults()
-    material_defaults = defaults.get(material_type, defaults.get("PLA", {}))
-
+    # An unknown material gets no temperatures: guessing PLA is worse than
+    # leaving the placeholder for the person to see and fix.
+    material_defaults = _load_material_defaults().get(material_type or "", {})
     for field in _ENRICHABLE_FIELDS:
         current_value = getattr(preset, field, None)
         default_value = material_defaults.get(field)
-
-        if default_value is None:
-            continue
-
-        if _is_dummy_value(field, current_value):
+        if default_value is not None and _is_dummy_value(field, current_value, settings):
             setattr(preset, field, default_value)
             result["filled_fields"].append(field)
         else:
             result["skipped_fields"].append(field)
 
-    # Store enrichment metadata in orcaslicer_settings
-    if preset.orcaslicer_settings is None:
-        preset.orcaslicer_settings = {}
+    current_vol = _current_volumetric_speed(settings)
+    if current_vol is not None and current_vol < _MIN_REALISTIC_VOLUMETRIC:
+        del settings["filament_max_volumetric_speed"]
+        result["filled_fields"].append("filament_max_volumetric_speed")
 
-    # Max volumetric speed lives in the settings blob, not a model column. Fill it
-    # when missing or when a placeholder (< _MIN_REALISTIC_VOLUMETRIC) leaked in.
-    vol_default = material_defaults.get("filament_max_volumetric_speed")
-    if vol_default is not None:
-        current_vol = _current_volumetric_speed(preset.orcaslicer_settings)
-        if current_vol is None or current_vol < _MIN_REALISTIC_VOLUMETRIC:
-            preset.orcaslicer_settings["filament_max_volumetric_speed"] = [f"{vol_default:g}"]
-            result["filled_fields"].append("filament_max_volumetric_speed")
-        else:
-            result["skipped_fields"].append("filament_max_volumetric_speed")
-
-    preset.orcaslicer_settings["enrichment"] = {
+    settings["enrichment"] = {
         "material_type": material_type,
         "confidence": confidence,
         "filled_fields": result["filled_fields"],
         "enriched_at": datetime.now(timezone.utc).isoformat(),
     }
+    preset.orcaslicer_settings = settings
 
     if result["filled_fields"]:
         logger.info(
