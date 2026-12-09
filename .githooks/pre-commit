@@ -56,10 +56,28 @@ run_backend() {
         }
     fi
 
+    # The dev container carries the project's Python and the system libraries
+    # the application imports (cairo for labels and PDF); a Windows host lacks
+    # them and fails every test that loads the application. It mounts the same
+    # backend/, so the checks run there whenever it is up.
+    container=filamenthub_backend_dev
+    container_up=""
+    if command -v docker >/dev/null 2>&1 \
+        && [ "$(docker inspect -f '{{.State.Running}}' "$container" 2>/dev/null)" = "true" ]; then
+        container_up=1
+    fi
+
     # A new or changed migration must keep a single Alembic head, as in CI.
+    # Migrations import the application, which the host venv cannot load.
     if echo "$files" | grep -q '^backend/alembic/versions/'; then
-        echo "pre-commit: граф ревизий Alembic"
-        ( cd "$repo_root/backend" && "$backend_python" ../scripts/tests/test_migration_graph.py ) || {
+        if [ -n "$container_up" ]; then
+            echo "pre-commit: граф ревизий Alembic (в контейнере $container)"
+            MSYS_NO_PATHCONV=1 docker exec -i -e FH_BACKEND_DIR=/app -w /app "$container" \
+                python - < "$repo_root/scripts/tests/test_migration_graph.py"
+        else
+            echo "pre-commit: граф ревизий Alembic"
+            ( cd "$repo_root/backend" && "$backend_python" ../scripts/tests/test_migration_graph.py )
+        fi || {
             failed="$failed alembic-graph"
             return 0
         }
@@ -71,13 +89,7 @@ run_backend() {
     [ -z "$keys" ] && return 0
     expr=$(echo "$keys" | paste -sd '|' - | sed 's/|/ or /g')
 
-    # The dev container carries the project's Python and the system libraries
-    # the application imports (cairo for labels and PDF); a Windows host lacks
-    # them and fails every test that loads the application. It mounts the same
-    # backend/, so the tests run there whenever it is up.
-    container=filamenthub_backend_dev
-    if command -v docker >/dev/null 2>&1 \
-        && [ "$(docker inspect -f '{{.State.Running}}' "$container" 2>/dev/null)" = "true" ]; then
+    if [ -n "$container_up" ]; then
         echo "pre-commit: backend-тесты по '$expr' (в контейнере $container)"
         echo "pre-commit: тесты, читающие scripts/, frontend/ и edge-agent/, в контейнере пропущены — их проверяет CI"
         # The container mounts only backend/. These tests read files from the

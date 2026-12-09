@@ -11,8 +11,13 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 
 
-ROOT = Path(__file__).resolve().parents[2]
-BACKEND = ROOT / "backend"
+# The pre-commit hook pipes this file into the dev container, which mounts only
+# backend/ (as /app) and has no __file__ for a script read from stdin.
+BACKEND = (
+    Path(os.environ["FH_BACKEND_DIR"])
+    if os.environ.get("FH_BACKEND_DIR")
+    else Path(__file__).resolve().parents[2] / "backend"
+)
 
 
 class MigrationGraphTest(unittest.TestCase):
