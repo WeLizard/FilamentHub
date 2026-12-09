@@ -2539,6 +2539,8 @@
     "shop": "Магазин",
     "searchPlaceholder": "Поиск по названию филамента...",
     "allMaterials": "Все материалы",
+    "moreMaterials": "Ещё {{count}}",
+    "lessMaterials": "Свернуть",
     "materialType": "Тип материала",
     "groupBy": "Группировка",
     "groupNone": "Подряд",

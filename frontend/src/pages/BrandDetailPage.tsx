@@ -25,7 +25,6 @@ import { useLoadMoreOnScroll } from '../hooks/useLoadMoreOnScroll';
 import { useStoredUiChoice } from '../hooks/useStoredUiChoice';
 import { useAuth } from '../contexts/AuthContext';
 import { SegmentedToggle } from '../components/SegmentedToggle';
-import { Dropdown } from '../components/Dropdown';
 import { SEOHead } from '../components/SEOHead';
 import { SocialIcon } from '../components/socialIcons';
 import { BrandLogoFrame } from '../components/BrandLogoFrame';
@@ -37,6 +36,7 @@ import { ProductQrButton } from '../components/ProductQrButton';
 import { isHexColorName } from '../utils/colorHex';
 import { externalUrl, externalUrlHost } from '../utils/externalUrl';
 import { filamentPublicPath } from '../utils/catalogUrls';
+import { MaterialFamilyChips } from '../components/MaterialFamilyChips';
 import { OTHER_MATERIAL_BASE, materialBaseLabel } from '../utils/materialTypeGroups';
 import { hasMetaNetworkLink } from '../utils/restrictedNetworks';
 import { ShownName } from '../components/ShownName';
@@ -271,6 +271,9 @@ export const BrandDetailPage: React.FC = () => {
       ...(materialTypeFilter ? [materialTypeFilter] : []),
     ])
   ).sort((a, b) => Number(a === OTHER_MATERIAL_BASE) - Number(b === OTHER_MATERIAL_BASE) || a.localeCompare(b));
+  const familyCounts = new Map(
+    (brandGroup?.families ?? []).map((family) => [family.base ?? OTHER_MATERIAL_BASE, family.count] as const),
+  );
 
 
   // Вычисляем статистику
@@ -454,22 +457,6 @@ export const BrandDetailPage: React.FC = () => {
             />
           </div>
 
-          {/* Фильтр по типу материала */}
-          <div className="w-full md:w-64 relative z-10">
-            <Dropdown
-              label=""
-              value={materialTypeFilter || ''}
-              options={[
-                { value: '', label: t('brandDetailPage.allMaterials') },
-                ...materialFamilies.map((base) => ({
-                  value: base,
-                  label: materialBaseLabel(t, base === OTHER_MATERIAL_BASE ? null : base),
-                })),
-              ]}
-              onChange={(val) => setMaterialTypeFilter(val === '' ? null : String(val))}
-              placeholder={t('brandDetailPage.materialType')}
-            />
-          </div>
           <SegmentedToggle
             value={effectiveGrouping}
             onChange={setGrouping}
@@ -486,6 +473,17 @@ export const BrandDetailPage: React.FC = () => {
             className="shrink-0 self-start md:self-auto"
           />
         </div>
+
+        {/* Material family chips: one tap instead of opening a list */}
+        {materialFamilies.length > 1 && (
+          <MaterialFamilyChips
+            families={materialFamilies}
+            counts={familyCounts}
+            total={totalFilaments}
+            selected={materialTypeFilter ?? null}
+            onSelect={setMaterialTypeFilter}
+          />
+        )}
       </div>
 
       {/* Список филаментов */}

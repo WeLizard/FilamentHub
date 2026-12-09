@@ -2419,6 +2419,8 @@
     "shop": "Shop",
     "searchPlaceholder": "Search by filament name...",
     "allMaterials": "All materials",
+    "moreMaterials": "{{count}} more",
+    "lessMaterials": "Show less",
     "materialType": "Material type",
     "groupBy": "Grouping",
     "groupNone": "All",
