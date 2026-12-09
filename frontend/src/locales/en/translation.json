@@ -2130,6 +2130,18 @@
       "catalog_draft": {
         "label": "Catalog drafts",
         "hint": "Create and edit its own brand and filament drafts. An administrator applies them."
+      },
+      "feedback_read": {
+        "label": "Feedback",
+        "hint": "Read user feedback and plugin logs. E-mail, phone numbers and keys are hidden; users appear only by number."
+      },
+      "corrections_read": {
+        "label": "Correction requests",
+        "hint": "Read filament correction requests, without requester names."
+      },
+      "orca_schema_read": {
+        "label": "New Orca fields",
+        "hint": "Read observations of OrcaSlicer preset fields the editor does not have yet."
       }
     },
     "keys": {
@@ -9424,6 +9436,7 @@
     "ERR_SPOOL_BATCH_PRICE_PRECISION": "For this currency the amount can have at most {{decimals}} decimal places.",
     "ERR_CATALOG_CURATION_SERVICE_ACCOUNT_NOT_FOUND": "Service account not found.",
     "ERR_SERVICE_SCOPE_REQUIRED": "The agent key is not allowed to do this.",
+    "ERR_SERVICE_RATE_LIMITED": "The agent key made too many requests. Wait a minute.",
     "ERR_SERVICE_ACCOUNT_INACTIVE": "The key is revoked or expired; its permissions cannot be changed.",
     "ERR_CATALOG_CURATION_STALE": "The proposal changed or was already applied. Reload it and validate the current revision.",
     "ERR_CATALOG_CURATION_INVALID": "Check the proposal fields, source URLs and inference explanations.",

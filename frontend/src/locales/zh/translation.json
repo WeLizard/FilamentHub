@@ -2114,6 +2114,18 @@
       "catalog_draft": {
         "label": "目录草稿",
         "hint": "创建和编辑自己的品牌与耗材草稿，由管理员应用。"
+      },
+      "feedback_read": {
+        "label": "用户反馈",
+        "hint": "读取用户反馈和插件日志。邮箱、电话和密钥已隐藏；用户仅以编号显示。"
+      },
+      "corrections_read": {
+        "label": "更正请求",
+        "hint": "读取耗材更正请求，不含提交者姓名。"
+      },
+      "orca_schema_read": {
+        "label": "Orca 新字段",
+        "hint": "读取编辑器中尚未包含的 OrcaSlicer 预设字段观察记录。"
       }
     },
     "keys": {
@@ -9390,6 +9402,7 @@
     "ERR_SPOOL_BATCH_PRICE_PRECISION": "该货币的金额最多只能有 {{decimals}} 位小数。",
     "ERR_CATALOG_CURATION_SERVICE_ACCOUNT_NOT_FOUND": "未找到服务账户。",
     "ERR_SERVICE_SCOPE_REQUIRED": "该代理密钥无权执行此操作。",
+    "ERR_SERVICE_RATE_LIMITED": "代理密钥请求过多，请等待一分钟。",
     "ERR_SERVICE_ACCOUNT_INACTIVE": "密钥已撤销或已过期，无法修改其权限。",
     "ERR_CATALOG_CURATION_STALE": "提案已更改或已应用。请重新加载并验证当前版本。",
     "ERR_CATALOG_CURATION_INVALID": "请检查提案字段、来源 URL 以及推断结论的解释。",

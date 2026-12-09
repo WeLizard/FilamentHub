@@ -1,5 +1,6 @@
 """FastAPI dependencies for authentication."""
 
+import asyncio
 import hashlib
 import logging
 from collections.abc import AsyncIterator
@@ -13,6 +14,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.agent_scopes import READ_LIMIT_PER_MINUTE, WRITE_LIMIT_PER_MINUTE
 from app.core.config import settings
 from app.core.errors import (
     ERR_ACCESS_DENIED,
@@ -22,11 +24,13 @@ from app.core.errors import (
     ERR_LEGAL_ACCEPTANCE_REQUIRED,
     ERR_NOT_ADMIN,
     ERR_NOT_BRAND_USER,
+    ERR_SERVICE_RATE_LIMITED,
     ERR_SERVICE_SCOPE_REQUIRED,
     ERR_USER_INACTIVE,
     ERR_USER_NOT_FOUND,
     raise_error,
 )
+from app.core.limiter import hit_service_key_limit
 from app.core.security import (
     decode_access_token,
     decode_plugin_token,
@@ -536,6 +540,21 @@ def require_service_scope(scope: str):
             )
             raise_error(
                 status.HTTP_403_FORBIDDEN, ERR_SERVICE_SCOPE_REQUIRED, params={"scope": scope}
+            )
+        reading = request.method in ("GET", "HEAD")
+        per_minute = READ_LIMIT_PER_MINUTE if reading else WRITE_LIMIT_PER_MINUTE
+        allowed = await asyncio.to_thread(
+            hit_service_key_limit, account.id, "read" if reading else "write", per_minute
+        )
+        if not allowed:
+            await record_service_access(
+                db, account.id, request, status.HTTP_429_TOO_MANY_REQUESTS, failed=True
+            )
+            raise_error(
+                status.HTTP_429_TOO_MANY_REQUESTS,
+                ERR_SERVICE_RATE_LIMITED,
+                params={"limit": per_minute},
+                headers={"Retry-After": "60"},
             )
         route = request.scope.get("route")
         status_code = getattr(route, "status_code", None) or status.HTTP_200_OK

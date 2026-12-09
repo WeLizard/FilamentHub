@@ -1,0 +1,332 @@
+"""Read routes for an agent key: feedback, correction requests, Orca schema.
+
+Every route is read-only, needs one scope, returns pages of at most 100 rows and
+passes user-written text through `redact`. Reading never touches the admin inbox
+state (unread counters, statuses, read marks).
+"""
+
+from datetime import datetime
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, Query, Request, status
+from sqlalchemy import Select, and_, exists, func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.core.agent_scopes import CORRECTIONS_READ, FEEDBACK_READ, ORCA_SCHEMA_READ
+from app.core.dependencies import require_service_scope
+from app.core.errors import ERR_FEEDBACK_NOT_FOUND, raise_error
+from app.core.field_encryption import decrypt_field
+from app.db.session import get_db
+from app.models import (
+    CatalogCurationServiceAccount,
+    Feedback,
+    FeedbackMessage,
+    FeedbackStatus,
+    FeedbackType,
+    FilamentCorrectionRequest,
+    OrcaSchemaObservation,
+)
+from app.models.feedback import FeedbackMessageAttachment
+from app.schemas.agent_service import (
+    AgentCorrectionRequest,
+    AgentCorrectionRequestList,
+    AgentFeedbackItem,
+    AgentFeedbackList,
+    AgentFeedbackMessage,
+    AgentFeedbackThread,
+    AgentOrcaSchemaObservation,
+    AgentOrcaSchemaObservationList,
+    AgentPluginLog,
+)
+from app.services.agent_access_log import set_row_count
+from app.services.agent_redaction import redact, redact_value
+
+router = APIRouter(prefix="/service", tags=["agent-service"])
+Database = Annotated[AsyncSession, Depends(get_db)]
+FeedbackReader = Annotated[
+    CatalogCurationServiceAccount, Depends(require_service_scope(FEEDBACK_READ))
+]
+CorrectionsReader = Annotated[
+    CatalogCurationServiceAccount, Depends(require_service_scope(CORRECTIONS_READ))
+]
+SchemaReader = Annotated[
+    CatalogCurationServiceAccount, Depends(require_service_scope(ORCA_SCHEMA_READ))
+]
+Offset = Annotated[int, Query(ge=0)]
+Size = Annotated[int, Query(ge=1, le=100)]
+UpdatedSince = Annotated[datetime | None, Query()]
+
+
+async def _page(db: AsyncSession, statement: Select, offset: int, size: int) -> tuple[int, list]:
+    total = await db.scalar(select(func.count()).select_from(statement.order_by(None).subquery()))
+    rows = (await db.execute(statement.offset(offset).limit(size))).all()
+    return int(total or 0), rows
+
+
+# --- Feedback -------------------------------------------------------------------
+
+_message_count = (
+    select(func.count(FeedbackMessage.id))
+    .where(FeedbackMessage.feedback_id == Feedback.id)
+    .correlate(Feedback)
+    .scalar_subquery()
+)
+_attachment_count = (
+    select(func.count(FeedbackMessageAttachment.id))
+    .join(FeedbackMessage, FeedbackMessage.id == FeedbackMessageAttachment.message_id)
+    .where(FeedbackMessage.feedback_id == Feedback.id)
+    .correlate(Feedback)
+    .scalar_subquery()
+)
+_message_has_log = exists().where(
+    FeedbackMessage.feedback_id == Feedback.id, FeedbackMessage.plugin_log_size.is_not(None)
+)
+_admin_replied = exists().where(
+    FeedbackMessage.feedback_id == Feedback.id, FeedbackMessage.author_type == "admin"
+)
+
+
+def _feedback_item(feedback: Feedback, messages: int, attachments: int, log: bool, replied: bool):
+    return AgentFeedbackItem(
+        id=feedback.id,
+        type=feedback.type.value,
+        status=feedback.status.value,
+        source=feedback.source,
+        source_url=redact(feedback.source_url),
+        user_id=feedback.user_id,
+        subject=redact(feedback.subject) or "",
+        message_length=len(feedback.message or ""),
+        message_count=messages,
+        attachment_count=attachments,
+        has_plugin_log=bool(feedback.plugin_log_size) or log,
+        has_admin_reply=feedback.admin_response is not None or replied,
+        created_at=feedback.created_at,
+        updated_at=feedback.updated_at,
+    )
+
+
+def _feedback_rows():
+    return select(
+        Feedback, _message_count, _attachment_count, _message_has_log, _admin_replied
+    )
+
+
+@router.get("/feedback", response_model=AgentFeedbackList)
+async def list_feedback(
+    request: Request,
+    account: FeedbackReader,
+    db: Database,
+    offset: Offset = 0,
+    size: Size = 50,
+    feedback_status: Annotated[FeedbackStatus | None, Query(alias="status")] = None,
+    feedback_type: Annotated[FeedbackType | None, Query(alias="type")] = None,
+    source: Annotated[str | None, Query(max_length=50)] = None,
+    updated_since: UpdatedSince = None,
+) -> AgentFeedbackList:
+    del account
+    statement = _feedback_rows().order_by(Feedback.updated_at.desc(), Feedback.id.desc())
+    if feedback_status is not None:
+        statement = statement.where(Feedback.status == feedback_status)
+    if feedback_type is not None:
+        statement = statement.where(Feedback.type == feedback_type)
+    if source is not None:
+        statement = statement.where(Feedback.source == source)
+    if updated_since is not None:
+        statement = statement.where(Feedback.updated_at >= updated_since)
+    total, rows = await _page(db, statement, offset, size)
+    set_row_count(request, len(rows))
+    return AgentFeedbackList(
+        total=total,
+        offset=offset,
+        size=size,
+        items=[_feedback_item(*row) for row in rows],
+    )
+
+
+@router.get("/feedback/{feedback_id}", response_model=AgentFeedbackThread)
+async def read_feedback(
+    request: Request, feedback_id: int, account: FeedbackReader, db: Database
+) -> AgentFeedbackThread:
+    del account
+    row = (
+        await db.execute(
+            _feedback_rows()
+            .options(selectinload(Feedback.messages).selectinload(FeedbackMessage.attachments))
+            .where(Feedback.id == feedback_id)
+        )
+    ).first()
+    if row is None:
+        raise_error(status.HTTP_404_NOT_FOUND, ERR_FEEDBACK_NOT_FOUND)
+    feedback = row[0]
+    messages = [
+        AgentFeedbackMessage(
+            id=message.id,
+            author="admin" if message.author_type == "admin" else "user",
+            text=redact(message.message) or "",
+            attachment_count=len(message.attachments),
+            has_plugin_log=message.plugin_log_size is not None,
+            created_at=message.created_at,
+        )
+        for message in feedback.messages
+    ]
+    if not messages:
+        # Threads older than the message table keep their text on the feedback row.
+        messages.append(
+            AgentFeedbackMessage(
+                id=None, author="user", text=redact(feedback.message) or "",
+                attachment_count=0, has_plugin_log=bool(feedback.plugin_log_size),
+                created_at=feedback.created_at,
+            )
+        )
+        if feedback.admin_response:
+            messages.append(
+                AgentFeedbackMessage(
+                    id=None, author="admin", text=redact(feedback.admin_response) or "",
+                    attachment_count=0, has_plugin_log=False,
+                    created_at=feedback.admin_response_at or feedback.updated_at,
+                )
+            )
+    set_row_count(request, len(messages))
+    return AgentFeedbackThread(**_feedback_item(*row).model_dump(), messages=messages)
+
+
+@router.get("/feedback/{feedback_id}/plugin-log", response_model=AgentPluginLog)
+async def read_feedback_plugin_log(
+    feedback_id: int,
+    account: FeedbackReader,
+    db: Database,
+    message_id: Annotated[int | None, Query(ge=1)] = None,
+) -> AgentPluginLog:
+    """The log attached to the request itself, or to one reply with `message_id`."""
+    del account
+    if message_id is None:
+        stored = await db.scalar(select(Feedback.plugin_log).where(Feedback.id == feedback_id))
+    else:
+        stored = await db.scalar(
+            select(FeedbackMessage.plugin_log).where(
+                FeedbackMessage.feedback_id == feedback_id, FeedbackMessage.id == message_id
+            )
+        )
+    if not stored:
+        raise_error(status.HTTP_404_NOT_FOUND, ERR_FEEDBACK_NOT_FOUND)
+    text = decrypt_field(stored)
+    return AgentPluginLog(
+        feedback_id=feedback_id,
+        message_id=message_id,
+        size_bytes=len(text.encode("utf-8")),
+        text=redact(text) or "",
+    )
+
+
+# --- Filament correction requests -----------------------------------------------
+
+
+@router.get("/catalog/correction-requests", response_model=AgentCorrectionRequestList)
+async def list_correction_requests(
+    request: Request,
+    account: CorrectionsReader,
+    db: Database,
+    offset: Offset = 0,
+    size: Size = 50,
+    request_status: Annotated[
+        Literal["pending", "applied", "rejected"] | None, Query(alias="status")
+    ] = None,
+    updated_since: UpdatedSince = None,
+) -> AgentCorrectionRequestList:
+    del account
+    statement = select(FilamentCorrectionRequest).order_by(
+        FilamentCorrectionRequest.created_at.desc(), FilamentCorrectionRequest.id.desc()
+    )
+    if request_status is not None:
+        statement = statement.where(FilamentCorrectionRequest.status == request_status)
+    if updated_since is not None:
+        statement = statement.where(
+            or_(
+                FilamentCorrectionRequest.created_at >= updated_since,
+                FilamentCorrectionRequest.resolved_at >= updated_since,
+            )
+        )
+    total, rows = await _page(db, statement, offset, size)
+    set_row_count(request, len(rows))
+    return AgentCorrectionRequestList(
+        total=total,
+        offset=offset,
+        size=size,
+        items=[
+            AgentCorrectionRequest(
+                id=item.id,
+                filament_id=item.filament_id,
+                filament_name=item.filament_name,
+                link=redact(item.link),
+                request_message=redact(item.request_message) or "",
+                source_urls=[redact(url) or "" for url in item.source_urls or []],
+                original_color_hex=item.original_color_hex,
+                original_transparency=item.original_transparency,
+                status=item.status,
+                resolution_reason=redact(item.resolution_reason),
+                created_at=item.created_at,
+                resolved_at=item.resolved_at,
+            )
+            for (item,) in rows
+        ],
+    )
+
+
+# --- OrcaSlicer schema observations ---------------------------------------------
+
+
+@router.get("/orca-schema/observations", response_model=AgentOrcaSchemaObservationList)
+async def list_orca_schema_observations(
+    request: Request,
+    account: SchemaReader,
+    db: Database,
+    offset: Offset = 0,
+    size: Size = 50,
+    observation_status: Annotated[Literal["new", "reviewed"] | None, Query(alias="status")] = None,
+    scope: Annotated[str | None, Query(max_length=20)] = None,
+    updated_since: UpdatedSince = None,
+) -> AgentOrcaSchemaObservationList:
+    del account
+    statement = select(OrcaSchemaObservation).order_by(
+        OrcaSchemaObservation.last_seen_at.desc(), OrcaSchemaObservation.id.desc()
+    )
+    if observation_status is not None:
+        statement = statement.where(OrcaSchemaObservation.status == observation_status)
+    if scope is not None:
+        statement = statement.where(OrcaSchemaObservation.scope == scope)
+    if updated_since is not None:
+        statement = statement.where(
+            or_(
+                OrcaSchemaObservation.last_seen_at >= updated_since,
+                and_(
+                    OrcaSchemaObservation.reviewed_at.is_not(None),
+                    OrcaSchemaObservation.reviewed_at >= updated_since,
+                ),
+            )
+        )
+    total, rows = await _page(db, statement, offset, size)
+    set_row_count(request, len(rows))
+    return AgentOrcaSchemaObservationList(
+        total=total,
+        offset=offset,
+        size=size,
+        items=[
+            AgentOrcaSchemaObservation(
+                id=item.id,
+                scope=item.scope,
+                field_name=item.field_name,
+                value_shape=item.value_shape,
+                sample_value=redact_value(item.sample_value),
+                status=item.status,
+                occurrences=item.occurrences,
+                registry_version=item.registry_version,
+                first_source=item.first_source,
+                last_source=item.last_source,
+                first_seen_at=item.first_seen_at,
+                last_seen_at=item.last_seen_at,
+                reviewed_at=item.reviewed_at,
+            )
+            for (item,) in rows
+        ],
+    )
