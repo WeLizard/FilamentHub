@@ -81,7 +81,7 @@ from app.services.spool_service import (
     shelf_spool_if_unassigned,
 )
 from app.services.stock_alert_service import refresh_stock_alerts
-from app.services.workshop_scope import printer_scope
+from app.services.workshop_scope import printer_scope, workshop_peer_ids
 
 logger = logging.getLogger(__name__)
 
@@ -982,13 +982,16 @@ async def build_hh_reconciliation_preview(
     status_by_gate = {item.gate: int(item.status) for item in payload.gates}
     positive_ids = {spool_id for spool_id in actual_by_gate.values() if spool_id is not None}
     usable_by_id: dict[int, UserSpool] = {}
+    # The workshop's spools and printers are common: a gate may hold any
+    # member's spool, and a spool in another member's printer is taken.
+    peers = await workshop_peer_ids(db, user.id)
     if positive_ids:
         usable_spools = list(
             (
                 await db.execute(
                     select(UserSpool).where(
                         UserSpool.id.in_(positive_ids),
-                        UserSpool.user_id == user.id,
+                        UserSpool.user_id.in_(peers),
                         UserSpool.state.not_in({UserSpoolState.archived, UserSpoolState.empty}),
                         UserSpool.initial_weight_g > UserSpool.used_weight_g,
                     )
@@ -1007,7 +1010,7 @@ async def build_hh_reconciliation_preview(
         for spool_id in (
             await db.execute(
                 select(PresetGateState.spool_id).where(
-                    PresetGateState.user_id == user.id,
+                    PresetGateState.user_id.in_(peers),
                     PresetGateState.spool_id.is_not(None),
                 )
             )
@@ -1019,7 +1022,7 @@ async def build_hh_reconciliation_preview(
         for spool_id in (
             await db.execute(
                 select(MaterialSlotAssignment.spool_id).where(
-                    MaterialSlotAssignment.user_id == user.id,
+                    MaterialSlotAssignment.user_id.in_(peers),
                     MaterialSlotAssignment.spool_id.is_not(None),
                     MaterialSlotAssignment.active.is_(True),
                 )
@@ -1035,7 +1038,7 @@ async def build_hh_reconciliation_preview(
             (
                 await db.execute(
                     select(UserSpool).where(
-                        UserSpool.user_id == user.id,
+                        UserSpool.user_id.in_(peers),
                         UserSpool.extra.is_not(None),
                         UserSpool.state.not_in({UserSpoolState.archived, UserSpoolState.empty}),
                         UserSpool.initial_weight_g > UserSpool.used_weight_g,

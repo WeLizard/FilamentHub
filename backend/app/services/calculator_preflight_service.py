@@ -30,6 +30,7 @@ from app.services.calculator_printer_compatibility_service import (
     calculate_printer_compatibility,
 )
 from app.services.crm_spool_reservation_service import active_reserved_weights
+from app.services.workshop_scope import visible_spool_clause
 
 _REMAINING_STALE_AFTER = timedelta(days=30)
 _IMPORTED_SPOOL_SOURCES = {
@@ -322,7 +323,7 @@ async def _suggestion_spool_ids_by_filament(
         .join(UserSpool, UserSpool.filament_id == candidate.id)
         .where(
             target.id.in_(target_filament_ids),
-            UserSpool.user_id == user_id,
+            await visible_spool_clause(db, user_id),
             UserSpool.state.in_((UserSpoolState.active, UserSpoolState.shelf)),
             remaining > 0,
         )
@@ -456,7 +457,7 @@ async def calculate_material_preflight(
             .options(selectinload(UserSpool.filament))
             .where(
                 UserSpool.id.in_(relevant_spool_ids),
-                UserSpool.user_id == user_id,
+                await visible_spool_clause(db, user_id),
             )
         )
         spools_by_id = {spool.id: spool for spool in spool_rows.scalars().all()}

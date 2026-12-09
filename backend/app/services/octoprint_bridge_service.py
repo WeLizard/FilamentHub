@@ -63,6 +63,7 @@ from app.services.printer_bridge_service import (
     require_printer_bridge_capability,
 )
 from app.services.printer_usage_service import process_printer_usage_event
+from app.services.workshop_scope import visible_spool_clause
 
 OCTOPRINT_PROVIDER = "octoprint"
 OCTOPRINT_TRANSPORT = "bridge_https"
@@ -747,7 +748,7 @@ async def list_bridge_spool_options(
         .outerjoin(Filament, Filament.id == UserSpool.filament_id)
         .outerjoin(Brand, Brand.id == Filament.brand_id)
         .where(
-            UserSpool.user_id == user_id,
+            await visible_spool_clause(db, user_id),
             UserSpool.state.not_in({UserSpoolState.archived, UserSpoolState.empty}),
             UserSpool.used_weight_g < UserSpool.initial_weight_g,
         )

@@ -8,7 +8,7 @@ import json
 from datetime import datetime, timezone
 from uuid import NAMESPACE_URL, uuid5
 
-from sqlalchemy import and_, delete, func, or_, select, tuple_, update
+from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 from sqlalchemy.sql.elements import ColumnElement
@@ -71,6 +71,7 @@ from app.services.printer_confirmation_service import (
     confirmed_printer_clause,
 )
 from app.services.printer_usage_route_service import hold_usage_authority, issue_usage_route_proofs
+from app.services.workshop_scope import workshop_peer_ids
 
 # Happy Hare and the plain Klipper adapter describe the same feed, so they share
 # one system on the printer instead of each creating its own.
@@ -130,15 +131,29 @@ async def current_bambu_tag_spools(
     }
     if not observation_keys:
         return {}
+    # The tag may sit on any workshop member's spool: they share one set.
+    peers = {
+        owner_id: await workshop_peer_ids(db, owner_id)
+        for owner_id in {owner_id for owner_id, _uid in observation_keys.values()}
+    }
     rows = await db.execute(
         select(SpoolTag.user_id, SpoolTag.uid, SpoolTag.spool_id)
         .join(UserSpool, and_(UserSpool.id == SpoolTag.spool_id, UserSpool.user_id == SpoolTag.user_id))
-        .where(tuple_(SpoolTag.user_id, SpoolTag.uid).in_(set(observation_keys.values())))
+        .where(
+            SpoolTag.user_id.in_(set().union(*peers.values())),
+            SpoolTag.uid.in_({uid for _owner_id, uid in observation_keys.values()}),
+        )
+        .order_by(SpoolTag.id)
     )
-    spool_ids = {(user_id, uid): spool_id for user_id, uid, spool_id in rows}
+    bound: dict[str, list[tuple[int, int]]] = {}
+    for tag_owner_id, uid, spool_id in rows:
+        bound.setdefault(uid, []).append((tag_owner_id, spool_id))
     return {
-        observation_id: spool_ids.get(key)
-        for observation_id, key in observation_keys.items()
+        observation_id: next(
+            (spool_id for tag_owner_id, spool_id in bound.get(uid, []) if tag_owner_id in peers[owner_id]),
+            None,
+        )
+        for observation_id, (owner_id, uid) in observation_keys.items()
     }
 
 
@@ -1269,7 +1284,8 @@ async def ingest_printer_bridge_snapshot(
             (
                 await db.scalars(
                     select(UserSpool.id).where(
-                        UserSpool.user_id == user_id, UserSpool.id.in_(reported_spool_ids)
+                        UserSpool.user_id.in_(await workshop_peer_ids(db, user_id)),
+                        UserSpool.id.in_(reported_spool_ids),
                     )
                 )
             ).all()
@@ -1284,9 +1300,9 @@ async def ingest_printer_bridge_snapshot(
             for tag in (
                 await db.scalars(
                     select(SpoolTag).where(
-                        SpoolTag.user_id == user_id,
+                        SpoolTag.user_id.in_(await workshop_peer_ids(db, user_id)),
                         SpoolTag.uid.in_(reported_tag_uids),
-                    )
+                    ).order_by(SpoolTag.id.desc())
                 )
             ).all()
         }

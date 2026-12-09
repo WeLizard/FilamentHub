@@ -1,5 +1,7 @@
 """What a person spent on filament and what of it has been used.
 
+In a workshop this is the whole household's spending: every member's spools.
+
 Everything is summed in the database per currency; rates are never converted.
 Consumption is priced from the rate stored on each ledger row, so a deleted
 spool or a later price edit does not change what the grams cost.
@@ -33,6 +35,7 @@ from app.services.month_buckets import (
     month_label,
     month_start,
 )
+from app.services.workshop_scope import workshop_peer_ids
 
 GROUP_LIMIT = 20
 _BALANCE_ACCOUNTED = ("already_in_balance", "prorated_after_balance", "reconciled_by_measurement")
@@ -90,11 +93,11 @@ def _counted_grams():
     )
 
 
-def _event_filters(user_id: int, start: datetime):
+def _event_filters(owners: set[int], start: datetime):
     meta = PresetUsageEvent.meta
     reverted = meta["reverted"].as_boolean().is_(True)
     return (
-        PresetUsageEvent.user_id == user_id,
+        PresetUsageEvent.user_id.in_(owners),
         PresetUsageEvent.created_at >= start,
         PresetUsageEvent.event_type != PresetUsageEventType.print_estimate,
         or_(
@@ -108,7 +111,7 @@ def _event_filters(user_id: int, start: datetime):
     )
 
 
-async def _bought(db: AsyncSession, user_id: int, window: list[int], dialect: str):
+async def _bought(db: AsyncSession, owners: set[int], window: list[int], dialect: str):
     currency = _spool_currency().label("currency")
     month = _purchase_month(dialect).label("month")
     rows = await db.execute(
@@ -120,7 +123,7 @@ async def _bought(db: AsyncSession, user_id: int, window: list[int], dialect: st
             func.coalesce(func.sum(UserSpool.price), 0.0),
         )
         .where(
-            UserSpool.user_id == user_id,
+            UserSpool.user_id.in_(owners),
             _purchase_month(dialect).between(window[0], window[-1]),
         )
         .group_by(currency, month)
@@ -131,7 +134,7 @@ async def _bought(db: AsyncSession, user_id: int, window: list[int], dialect: st
     ]
 
 
-async def _consumed(db: AsyncSession, user_id: int, window: list[int], dialect: str):
+async def _consumed(db: AsyncSession, owners: set[int], window: list[int], dialect: str):
     meta = PresetUsageEvent.meta
     snapshot_rate = meta["price_per_g"].as_float()
     spool_rate = case((_has_rate(), UserSpool.price / UserSpool.initial_weight_g))
@@ -152,7 +155,7 @@ async def _consumed(db: AsyncSession, user_id: int, window: list[int], dialect: 
         )
         .select_from(PresetUsageEvent)
         .outerjoin(UserSpool, UserSpool.id == PresetUsageEvent.spool_id)
-        .where(*_event_filters(user_id, month_start(window[0])))
+        .where(*_event_filters(owners, month_start(window[0])))
         .group_by(currency, month)
     )
     return [
@@ -161,7 +164,7 @@ async def _consumed(db: AsyncSession, user_id: int, window: list[int], dialect: 
     ]
 
 
-async def _shelf(db: AsyncSession, user_id: int):
+async def _shelf(db: AsyncSession, owners: set[int]):
     currency = _spool_currency().label("currency")
     remaining = _remaining()
     rows = await db.execute(
@@ -180,7 +183,7 @@ async def _shelf(db: AsyncSession, user_id: int):
             func.coalesce(func.sum(case((UserSpool.price.is_(None), remaining), else_=0.0)), 0.0),
         )
         .where(
-            UserSpool.user_id == user_id,
+            UserSpool.user_id.in_(owners),
             UserSpool.state.in_((UserSpoolState.active, UserSpoolState.shelf)),
         )
         .group_by(currency)
@@ -189,7 +192,7 @@ async def _shelf(db: AsyncSession, user_id: int):
 
 
 async def _group_rows(
-    db: AsyncSession, user_id: int, window: list[int], dialect: str, key_column
+    db: AsyncSession, owners: set[int], window: list[int], dialect: str, key_column
 ) -> list[SpendingGroup]:
     currency = _spool_currency().label("currency")
     key = key_column.label("key")
@@ -214,7 +217,7 @@ async def _group_rows(
         .outerjoin(Filament, Filament.id == UserSpool.filament_id)
         .outerjoin(Brand, Brand.id == Filament.brand_id)
         .where(
-            UserSpool.user_id == user_id,
+            UserSpool.user_id.in_(owners),
             _has_rate(),
             _purchase_month(dialect).between(window[0], window[-1]),
         )
@@ -254,15 +257,17 @@ async def _group_rows(
 
 async def spool_spending(db: AsyncSession, user_id: int, months: int) -> SpoolSpendingResponse:
     dialect = db.get_bind().dialect.name
+    # A workshop buys and spends as one household (owner decision 2026-12-09).
+    owners = await workshop_peer_ids(db, user_id)
     window = last_month_indexes(datetime.now(timezone.utc), months)
 
-    bought = await _bought(db, user_id, window, dialect)
-    consumed = await _consumed(db, user_id, window, dialect)
-    shelf = await _shelf(db, user_id)
+    bought = await _bought(db, owners, window, dialect)
+    consumed = await _consumed(db, owners, window, dialect)
+    shelf = await _shelf(db, owners)
 
     totals = await db.execute(
         select(func.count(UserSpool.id), func.count(UserSpool.price)).where(
-            UserSpool.user_id == user_id
+            UserSpool.user_id.in_(owners)
         )
     )
     spools_total, spools_priced = totals.one()
@@ -270,7 +275,7 @@ async def spool_spending(db: AsyncSession, user_id: int, months: int) -> SpoolSp
     unreconciled = await db.scalar(
         select(func.coalesce(func.sum(PresetUsageEvent.meta["reported_weight_g"].as_float()), 0.0))
         .where(
-            PresetUsageEvent.user_id == user_id,
+            PresetUsageEvent.user_id.in_(owners),
             PresetUsageEvent.created_at >= month_start(window[0]),
             PresetUsageEvent.event_type == PresetUsageEventType.printer_report,
             PresetUsageEvent.meta["balance_accounting"].as_string() == "needs_reconciliation",
@@ -354,10 +359,10 @@ async def spool_spending(db: AsyncSession, user_id: int, months: int) -> SpoolSp
             )
             for index in window
         ],
-        by_brand=await _group_rows(db, user_id, window, dialect, Brand.name),
+        by_brand=await _group_rows(db, owners, window, dialect, Brand.name),
         by_material=await _group_rows(
             db,
-            user_id,
+            owners,
             window,
             dialect,
             func.coalesce(Filament.base_material_type, Filament.material_type),

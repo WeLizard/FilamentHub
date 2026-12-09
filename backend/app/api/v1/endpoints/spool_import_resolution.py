@@ -250,7 +250,7 @@ async def apply_resolution(
             events.append(await _project_spool(db, spool, locations, gates, tags))
     await db.commit()
     for event in events:
-        await _broadcast_spool_event(current_user.id, "updated", event)
+        await _broadcast_spool_event(db, current_user.id, "updated", event)
     return {
         "id": result["id"],
         "revision": result["revision"],

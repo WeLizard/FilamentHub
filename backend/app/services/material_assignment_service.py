@@ -36,7 +36,7 @@ from app.services.spool_service import (
     shelf_spool_if_unassigned,
 )
 from app.services.stock_alert_service import refresh_stock_alerts
-from app.services.workshop_scope import printer_scope
+from app.services.workshop_scope import printer_scope, visible_spool_clause
 
 
 async def require_accessible_preset(
@@ -448,9 +448,9 @@ async def clear_material_system_assignments(
             select(UserSpool.id)
             .where(
                 UserSpool.id == spool_id,
-                # A spool sitting in these slots may be another member's.
+                # Any workshop spool, or one still sitting in these slots.
                 or_(
-                    UserSpool.user_id == user.id,
+                    await visible_spool_clause(db, user.id),
                     UserSpool.id.in_(current_assignment_spool_ids | current_legacy_spool_ids),
                 ),
             )

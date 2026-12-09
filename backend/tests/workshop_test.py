@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import create_access_token
+from app.models.notification import Notification, NotificationType
 from app.models.user import User, UserRole
 from app.models.user_printer_device import UserPrinterDevice
 from app.models.user_spool import UserSpool, UserSpoolState
@@ -362,3 +363,92 @@ async def test_the_presets_of_a_shared_printer_reach_every_member(
 
     assert await exported(auth_user)
     assert not await exported(outsider)
+
+
+async def test_the_household_shares_the_printer_api_spending_alerts_and_print_history(
+    client: AsyncClient, db_session: AsyncSession, admin_user: User, auth_user: User,
+):
+    """Owner decision 2026-12-09: one printer at home, so everything around it is common.
+
+    The printer reads every member's spool through the Spoolman-compatible API,
+    finds a tag a member linked, the money spent is the household's, a spool
+    running low is told to everyone and the print history is one.
+    """
+    outsider = await _person(db_session, "outsider")
+    printer_id, _slot_id = await _printer(client, admin_user, "Voron")
+    printer = await db_session.get(UserPrinterDevice, printer_id)
+    printer.api_key = "household_printer_key"
+    member_device = UserPrinterDevice(
+        user_id=auth_user.id, name="Member Mini", device_fingerprint="member-mini",
+        api_key="member_printer_key",
+    )
+    db_session.add(member_device)
+    await db_session.commit()
+    owner_spool = await _spool(db_session, admin_user)
+    member_spool = await _spool(db_session, auth_user)
+    await _spool(db_session, outsider)
+    await _workshop(client, admin_user, auth_user)
+    api = "/api/v1/spool_compat/household_printer_key/v1"
+
+    # The owner's printer lists and reads the member's spool.
+    listed = await client.get(f"{api}/spool")
+    assert listed.status_code == 200, listed.text
+    assert {item["id"] for item in listed.json()} == {owner_spool, member_spool}
+    assert (await client.get(f"{api}/spool/{member_spool}")).status_code == 200
+
+    # A tag the member linked on the site is found by the owner's printer.
+    tagged = await client.post(
+        f"/api/v1/spool_compat/member_printer_key/v1/spool/{member_spool}/tag",
+        json={"uid": "04A1B2C3D4E5F6"},
+    )
+    assert tagged.status_code == 201, tagged.text
+    found = await client.get(f"{api}/spool", params={"tag": "04A1B2C3D4E5F6"})
+    assert [item["id"] for item in found.json()] == [member_spool]
+
+    # The printer records what it used from the member's spool.
+    used = await client.put(f"{api}/spool/{member_spool}/use", json={"use_weight": 25})
+    assert used.status_code == 200, used.text
+    assert used.json()["used_weight"] == pytest.approx(25)
+
+    # Deletion follows the role: the member's printer may not remove the owner's spool.
+    refused = await client.delete(f"/api/v1/spool_compat/member_printer_key/v1/spool/{owner_spool}")
+    assert refused.status_code == 403
+
+    # The money is the household's.
+    spending = await client.get("/api/v1/spools/spending", headers=_as(admin_user))
+    assert spending.status_code == 200, spending.text
+    assert spending.json()["unpriced"]["spools_total"] == 2
+
+    # A rule the owner sets on the member's spool fires for both of them.
+    rule = await client.put(
+        "/api/v1/stock-alerts/rules", headers=_as(admin_user),
+        json={"scope": "spool", "spool_id": member_spool, "threshold_g": 500},
+    )
+    assert rule.status_code == 200, rule.text
+    rules = await client.get("/api/v1/stock-alerts/rules", headers=_as(auth_user))
+    assert [item["spool_id"] for item in rules.json()["rules"]] == [member_spool]
+    dropped = await client.post(
+        f"/api/v1/spools/{member_spool}/use", headers=_as(admin_user), json={"delta_weight_g": 600},
+    )
+    assert dropped.status_code == 200, dropped.text
+    told = await db_session.execute(
+        select(Notification.user_id).where(Notification.type == NotificationType.LOW_STOCK_SPOOL)
+    )
+    assert sorted(told.scalars()) == sorted([admin_user.id, auth_user.id])
+
+    # A print the member runs on the owner's printer is in the owner's history.
+    job = await client.post(
+        "/api/v1/print-jobs", headers=_as(auth_user),
+        json={
+            "idempotency_key": "household-print-1", "title": "Bracket",
+            "physical_printer_id": printer_id, "materials": [{"spool_id": member_spool}],
+        },
+    )
+    assert job.status_code == 201, job.text
+    history = await client.get("/api/v1/print-jobs", headers=_as(admin_user))
+    assert [item["id"] for item in history.json()["items"]] == [job.json()["id"]]
+
+    # Nothing of it reaches someone outside the workshop.
+    assert (await client.get("/api/v1/print-jobs", headers=_as(outsider))).json()["items"] == []
+    outside = await client.get("/api/v1/spools/spending", headers=_as(outsider))
+    assert outside.json()["unpriced"]["spools_total"] == 1

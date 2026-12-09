@@ -95,7 +95,12 @@ from app.services.stock_alert_service import (
     refresh_stock_alerts,
 )
 from app.services.tag_scan_relay import claim_broadcast, remember_reader
-from app.services.workshop_scope import held_spool_filter
+from app.services.workshop_scope import (
+    held_spool_filter,
+    may_remove_for,
+    visible_spool_clause,
+    workshop_peer_ids,
+)
 
 from . import (
     spool_compat_catalog,
@@ -436,18 +441,22 @@ async def _build_location_map(
 ) -> tuple[dict[int, str], dict[int, tuple[str, int, str, Preset | None]]]:
     """Return (location_map, gate_meta_map).
 
+    The workshop shares its printers and spools, so this covers every
+    member's printer.
+
     location_map:  spool_id → "DeviceName @ MMU Gate:N"
     gate_meta_map: spool_id → (device_name, gate_index, printer_hostname, gate_preset)
 
     gate_preset is the preset bound to that gate from the web/profile UI, or
     None when the gate has no preset assigned.
     """
+    peers = await workshop_peer_ids(db, user_id)
     result = await db.execute(
         select(PresetGateState, UserPrinterDevice)
         .join(UserPrinterDevice, UserPrinterDevice.id == PresetGateState.device_id)
         .options(joinedload(PresetGateState.preset))
         .where(
-            PresetGateState.user_id == user_id,
+            PresetGateState.user_id.in_(peers),
             PresetGateState.spool_id.is_not(None),
             PresetGateState.is_active.is_(True),
             *([PresetGateState.spool_id.in_(spool_ids)] if spool_ids is not None else []),
@@ -866,16 +875,14 @@ async def _get_user_spool(
     *,
     for_update: bool = False,
     nowait: bool = False,
-    held: bool = False,
 ) -> UserSpool | None:
-    """The person's own spool; with ``held``, also one sitting in their printer.
+    """A spool the person works with: any spool of their workshop.
 
-    A shared printer may hold another workshop member's spool. The printer
-    has to read it and report what it used, so those two calls pass ``held``;
-    everything else stays with the owner.
+    A spool still sitting in one of their slots stays reachable too, so the
+    printer can read it and report what it used after its owner left.
     """
     db.info.pop("spool_compat_projection", None)
-    owned = held_spool_filter(user_id) if held else UserSpool.user_id == user_id
+    owned = or_(await visible_spool_clause(db, user_id), held_spool_filter(user_id))
     if for_update:
         try:
             locked_id = await db.scalar(
@@ -935,14 +942,18 @@ async def broadcast_change(user_id: int, resource: str, event_type: str, payload
         logger.warning("Could not announce a %s change", resource, exc_info=True)
 
 
-async def _broadcast_spool_event(user_id: int, event_type: str, payload: dict) -> None:
-    await broadcast_change(user_id, "spool", event_type, payload)
+async def _broadcast_spool_event(
+    db: AsyncSession, user_id: int, event_type: str, payload: dict
+) -> None:
+    """Tell every workshop member's listening printers: the spools are common."""
+    for member_id in sorted(await workshop_peer_ids(db, user_id)):
+        await broadcast_change(member_id, "spool", event_type, payload)
 
 
 async def announce_spool_change(
     db: AsyncSession, *, user_id: int, spool_id: int, event_type: str = "updated"
 ) -> None:
-    """Tell the account's connected printers about a spool changed on the site.
+    """Tell the workshop's connected printers about a spool changed on the site.
 
     A change made through this API is announced where it happens. A change
     made on FilamentHub itself reaches the same sockets through here, so a
@@ -954,7 +965,7 @@ async def announce_spool_change(
         listening = await db.scalar(
             select(UserPrinterDevice.id)
             .where(
-                UserPrinterDevice.user_id == user_id,
+                UserPrinterDevice.user_id.in_(await workshop_peer_ids(db, user_id)),
                 UserPrinterDevice.ws_connected_at.is_not(None),
                 or_(
                     UserPrinterDevice.ws_disconnected_at.is_(None),
@@ -966,7 +977,7 @@ async def announce_spool_change(
         if listening is None:
             return
         if event_type == "deleted":
-            await _broadcast_spool_event(user_id, "deleted", {"id": spool_id})
+            await _broadcast_spool_event(db, user_id, "deleted", {"id": spool_id})
             return
         spool = await _get_user_spool(db, user_id, spool_id)
         if spool is None:
@@ -975,7 +986,7 @@ async def announce_spool_change(
         tag_map = await list_spool_tags(db, user_id=user_id, spool_ids=[spool_id])
         payload = await _project_spool(db, spool, location_map, gate_meta_map, tag_map)
         await db.commit()
-        await _broadcast_spool_event(user_id, event_type, payload)
+        await _broadcast_spool_event(db, user_id, event_type, payload)
     except Exception:
         await db.rollback()
         logger.warning("Could not announce a spool change", exc_info=True)
@@ -1306,7 +1317,7 @@ async def _get_spool_impl(
     user: User,
     spool_id: int,
 ) -> JSONResponse:
-    spool = await _get_user_spool(db, user.id, spool_id, held=True)
+    spool = await _get_user_spool(db, user.id, spool_id)
     if spool is None:
         return _err(status.HTTP_404_NOT_FOUND, f"No spool with ID {spool_id} found.")
 
@@ -1379,7 +1390,7 @@ async def _link_tag_impl(
     tag_map = await list_spool_tags(db, user_id=user.id, spool_ids=[spool_id])
     payload = await _project_spool(db, updated, location_map, gate_meta_map, tag_map)
     await db.commit()
-    await _broadcast_spool_event(user.id, "updated", payload)
+    await _broadcast_spool_event(db, user.id, "updated", payload)
     return JSONResponse(
         status_code=status.HTTP_201_CREATED,
         content={"uid": tag.uid, **({"format": tag.format} if tag.format else {})},
@@ -1441,7 +1452,7 @@ async def _unlink_tag_impl(
         tag_map = await list_spool_tags(db, user_id=user.id, spool_ids=[spool_id])
         payload = await _project_spool(db, updated, location_map, gate_meta_map, tag_map)
         await db.commit()
-        await _broadcast_spool_event(user.id, "updated", payload)
+        await _broadcast_spool_event(db, user.id, "updated", payload)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -1520,7 +1531,7 @@ async def _scan_tag_impl(
         "created": created,
     }
     if created and spool_payload is not None:
-        await _broadcast_spool_event(user.id, "added", spool_payload)
+        await _broadcast_spool_event(db, user.id, "added", spool_payload)
     await remember_reader(user.id, reader_id, body.name, uid)
     match = ("spool", matched_spool_id) if matched_spool_id is not None else None
     if await claim_broadcast(user.id, uid, reader_id, match):
@@ -1696,7 +1707,7 @@ async def create_spool(
     tag_map = await list_spool_tags(db, user_id=user.id, spool_ids=[created.id])
     payload = await _project_spool(db, created, location_map, gate_meta_map, tag_map)
     await db.commit()
-    await _broadcast_spool_event(user.id, "added", payload)
+    await _broadcast_spool_event(db, user.id, "added", payload)
     return JSONResponse(content=payload)
 
 
@@ -1733,6 +1744,9 @@ async def patch_spool(
     )
     if spool is None:
         return _err(status.HTTP_404_NOT_FOUND, f"No spool with ID {spool_id} found.")
+    if target_ref is not None and target_ref.user_id not in (None, spool.user_id):
+        # The material is private to this account; the spool's owner cannot see it.
+        return _err(status.HTTP_404_NOT_FOUND, f"No filament with ID {body.filament_id} found.")
 
     if body.remaining_weight is not None and body.used_weight is not None:
         return _err(status.HTTP_400_BAD_REQUEST, "Only specify either remaining_weight or used_weight.")
@@ -1871,14 +1885,14 @@ async def patch_spool(
         await shelf_spool_if_unassigned(db, spool)
 
     await db.commit()
-    updated = await _get_user_spool(db, user.id, spool.id, held=True)
+    updated = await _get_user_spool(db, user.id, spool.id)
     if updated is None:
         return _err(status.HTTP_500_INTERNAL_SERVER_ERROR, "Failed to update spool.")
     location_map, gate_meta_map = await _build_location_map(db, user.id)
     tag_map = await list_spool_tags(db, user_id=user.id, spool_ids=[updated.id])
     payload = await _project_spool(db, updated, location_map, gate_meta_map, tag_map)
     await db.commit()
-    await _broadcast_spool_event(user.id, "updated", payload)
+    await _broadcast_spool_event(db, user.id, "updated", payload)
     return JSONResponse(content=payload)
 
 
@@ -1893,7 +1907,7 @@ async def _use_spool_impl(
     if user is None:
         return _err(status.HTTP_401_UNAUTHORIZED, "Invalid API key.")
 
-    spool = await _get_user_spool(db, user.id, spool_id, for_update=True, held=True)
+    spool = await _get_user_spool(db, user.id, spool_id, for_update=True)
     if spool is None:
         return _err(status.HTTP_404_NOT_FOUND, f"No spool with ID {spool_id} found.")
 
@@ -1957,7 +1971,7 @@ async def _use_spool_impl(
             reason=replay_reason or "unknown",
         )
         await db.commit()
-        updated = await _get_user_spool(db, user.id, spool.id, held=True)
+        updated = await _get_user_spool(db, user.id, spool.id)
         if updated is None:
             return _err(status.HTTP_500_INTERNAL_SERVER_ERROR, "Failed to use spool.")
         location_map, gate_meta_map = await _build_location_map(db, user.id)
@@ -2059,7 +2073,7 @@ async def _use_spool_impl(
         await announce_spool_out_by_estimate(db, spool)
 
     await db.commit()
-    updated = await _get_user_spool(db, user.id, spool.id, held=True)
+    updated = await _get_user_spool(db, user.id, spool.id)
     if updated is None:
         return _err(status.HTTP_500_INTERNAL_SERVER_ERROR, "Failed to use spool.")
     location_map, gate_meta_map = await _build_location_map(db, user.id)
@@ -2067,7 +2081,7 @@ async def _use_spool_impl(
     payload = await _project_spool(db, updated, location_map, gate_meta_map, tag_map)
     await db.commit()
     if checkpoint is None:
-        await _broadcast_spool_event(user.id, "updated", payload)
+        await _broadcast_spool_event(db, user.id, "updated", payload)
     return JSONResponse(
         content=payload,
         headers=(
@@ -2180,14 +2194,14 @@ async def measure_spool(
         clear_spool_location_projection(spool)
 
     await db.commit()
-    updated = await _get_user_spool(db, user.id, spool.id, held=True)
+    updated = await _get_user_spool(db, user.id, spool.id)
     if updated is None:
         return _err(status.HTTP_500_INTERNAL_SERVER_ERROR, "Failed to update spool measurement.")
     location_map, gate_meta_map = await _build_location_map(db, user.id)
     tag_map = await list_spool_tags(db, user_id=user.id, spool_ids=[updated.id])
     payload = await _project_spool(db, updated, location_map, gate_meta_map, tag_map)
     await db.commit()
-    await _broadcast_spool_event(user.id, "updated", payload)
+    await _broadcast_spool_event(db, user.id, "updated", payload)
     return JSONResponse(content=payload)
 
 
@@ -2205,6 +2219,8 @@ async def delete_spool(
     spool = await _get_user_spool(db, user.id, spool_id)
     if spool is None:
         return _err(status.HTTP_404_NOT_FOUND, f"No spool with ID {spool_id} found.")
+    if not await may_remove_for(db, user.id, spool.user_id):
+        return _err(status.HTTP_403_FORBIDDEN, "Only the spool's owner or a workshop administrator may delete it.")
 
     if await spool_has_reservations(db, spool.id):
         return _err(
@@ -2219,7 +2235,7 @@ async def delete_spool(
         # A reservation was created between the check and the commit.
         await db.rollback()
         return _err(status.HTTP_409_CONFLICT, _SPOOL_LINKED_TO_ORDERS)
-    await _broadcast_spool_event(user.id, "deleted", {"id": spool_id})
+    await _broadcast_spool_event(db, user.id, "deleted", {"id": spool_id})
     return JSONResponse(content={"message": "Success!"})
 
 

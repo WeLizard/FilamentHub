@@ -3586,6 +3586,7 @@ from app.services.orcaslicer_validator import (
     validate_preset_batch,
 )
 from app.services.sync_orchestrator import SyncOrchestrator, SyncReportConflictError
+from app.services.workshop_scope import visible_spool_clause
 
 
 @router.post("/sync-plan", response_model=SyncPlanResponse)
@@ -3780,7 +3781,7 @@ async def spool_preset_mapping(
 
     spool_result = await db.execute(
         select(UserSpool.id, UserSpool.filament_id)
-        .where(UserSpool.id.in_(id_list), UserSpool.user_id == current_user.id)
+        .where(UserSpool.id.in_(id_list), await visible_spool_clause(db, current_user.id))
     )
     spool_to_filament: dict[int, int] = {}
     filament_ids: set[int] = set()

@@ -38,6 +38,11 @@ from app.schemas.print_job import (
     PrintJobUsageSegmentResponse,
 )
 from app.services.spool_usage_service import confirmed_event_weight, estimated_event_weight
+from app.services.workshop_scope import (
+    visible_printer_clause,
+    visible_spool_clause,
+    workshop_peer_ids,
+)
 
 TERMINAL_STATUSES = {
     PrintJobStatus.completed,
@@ -108,9 +113,10 @@ def _job_load_options() -> tuple:
 
 
 async def _load_job(db: AsyncSession, *, user_id: int, job_id: int) -> PrintJob:
+    """A job of the person's workshop: its print history is common."""
     job = await db.scalar(
         select(PrintJob)
-        .where(PrintJob.id == job_id, PrintJob.user_id == user_id)
+        .where(PrintJob.id == job_id, PrintJob.user_id.in_(await workshop_peer_ids(db, user_id)))
         .options(*_job_load_options())
     )
     if job is None:
@@ -327,7 +333,8 @@ async def list_print_jobs(
     page: int,
     size: int,
 ) -> PrintJobListResponse:
-    filters = [PrintJob.user_id == user_id]
+    # A workshop has one print history, as it has one set of printers and spools.
+    filters = [PrintJob.user_id.in_(await workshop_peer_ids(db, user_id))]
     if physical_printer_id is not None:
         filters.append(PrintJob.physical_printer_id == physical_printer_id)
     total = await db.scalar(select(func.count()).select_from(PrintJob).where(*filters))
@@ -374,7 +381,7 @@ async def create_print_job(
     printer = await db.scalar(
         select(UserPrinterDevice).where(
             UserPrinterDevice.id == payload.physical_printer_id,
-            UserPrinterDevice.user_id == user_id,
+            await visible_printer_clause(db, user_id),
         )
     )
     if printer is None:
@@ -417,7 +424,7 @@ async def create_print_job(
         (
             await db.execute(
                 select(UserSpool)
-                .where(UserSpool.id.in_(spool_ids), UserSpool.user_id == user_id)
+                .where(UserSpool.id.in_(spool_ids), await visible_spool_clause(db, user_id))
                 .options(selectinload(UserSpool.filament).selectinload(Filament.brand))
             )
         ).scalars()
@@ -483,7 +490,9 @@ async def transition_print_job(
     payload: PrintJobTransitionCreate,
 ) -> PrintJobResponse:
     job = await db.scalar(
-        select(PrintJob).where(PrintJob.id == job_id, PrintJob.user_id == user_id).with_for_update()
+        select(PrintJob)
+        .where(PrintJob.id == job_id, PrintJob.user_id.in_(await workshop_peer_ids(db, user_id)))
+        .with_for_update()
     )
     if job is None:
         raise_error(404, ERR_PRINT_JOB_NOT_FOUND)

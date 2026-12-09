@@ -475,14 +475,14 @@ def _build_response(spool: UserSpool, filament: Filament | None) -> SpoolRespons
 async def latest_price_per_kg_by_filament(
     db: AsyncSession, user_id: int, filament_ids: Iterable[int]
 ) -> dict[int, float]:
-    """Price per kg of the user's most recently added priced spool, per filament."""
+    """Price per kg of the workshop's most recently added priced spool, per filament."""
     ids = {fid for fid in filament_ids if fid is not None}
     if not ids:
         return {}
     rows = await db.execute(
         select(UserSpool.filament_id, UserSpool.price, UserSpool.initial_weight_g)
         .where(
-            UserSpool.user_id == user_id,
+            await visible_spool_clause(db, user_id),
             UserSpool.filament_id.in_(ids),
             UserSpool.price > 0,
             UserSpool.initial_weight_g > 0,

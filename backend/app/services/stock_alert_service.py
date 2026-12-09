@@ -5,6 +5,11 @@ after a refill or replacement lifts it clear of the threshold (twice the
 threshold), so readings that wobble around the line do not repeat it. Alerts are
 recomputed by the services that change stock, inside the same transaction; a
 page view never triggers one. A spool of unknown size is never treated as empty.
+
+A workshop is one household (owner decision 2026-12-09). A spool follows its
+owner's rules, and a rule for one spool may be set by any member; it is kept
+with the spool's owner. Every member hears that a spool runs low. A material
+rule is a member's own subscription, counted over the whole workshop's shelf.
 """
 
 from __future__ import annotations
@@ -22,6 +27,7 @@ from app.models.notification import Notification, NotificationType
 from app.models.stock_alert_rule import StockAlertRule
 from app.models.user_spool import UserSpool, UserSpoolState
 from app.services.spool_shelf_filters import AVAILABLE_STATES, group_key_filter
+from app.services.workshop_scope import workshop_peer_ids
 
 DEFAULT_THRESHOLD_G = 100.0
 REARM_FACTOR = 2.0
@@ -59,23 +65,25 @@ async def _display_name(db: AsyncSession, spool: UserSpool) -> str:
 
 
 async def announce_spool_out_by_estimate(db: AsyncSession, spool: UserSpool) -> None:
-    """Tell the owner that printer reports have used up the spool's recorded stock.
+    """Tell everyone who uses the spool that printer reports have used it up.
 
     The spool stays where it is: a printer's figure is an estimate, and only
-    the owner knows whether the spool is really finished. Called once, by the
+    a person knows whether the spool is really finished. Called once, by the
     report that takes the recorded remainder to zero.
     """
-    db.add(
-        Notification(
-            user_id=spool.user_id,
-            type=NotificationType.LOW_STOCK_SPOOL,
-            title=TITLE_SPOOL_OUT,
-            message=TITLE_SPOOL_OUT + "_message",
-            link=SPOOLS_LINK,
-            extra_data={"spool_id": spool.id, "name": await _display_name(db, spool)},
-            read=False,
+    name = await _display_name(db, spool)
+    for member_id in sorted(await workshop_peer_ids(db, spool.user_id)):
+        db.add(
+            Notification(
+                user_id=member_id,
+                type=NotificationType.LOW_STOCK_SPOOL,
+                title=TITLE_SPOOL_OUT,
+                message=TITLE_SPOOL_OUT + "_message",
+                link=SPOOLS_LINK,
+                extra_data={"spool_id": spool.id, "name": name},
+                read=False,
+            )
         )
-    )
 
 
 async def refresh_stock_alerts(
@@ -85,27 +93,36 @@ async def refresh_stock_alerts(
     if spool.id is None:
         await db.flush()
     key = material_key(spool)
+    peers = await workshop_peer_ids(db, spool.user_id)
     rules = (
         (
             await db.execute(
                 select(StockAlertRule).where(
-                    StockAlertRule.user_id == spool.user_id,
                     StockAlertRule.enabled.is_(True),
-                    (StockAlertRule.scope == "all")
-                    | (StockAlertRule.spool_id == spool.id)
-                    | ((StockAlertRule.scope == "material") & (StockAlertRule.material_key == key)),
-                )
+                    (
+                        (StockAlertRule.user_id == spool.user_id)
+                        & ((StockAlertRule.scope == "all") | (StockAlertRule.spool_id == spool.id))
+                    )
+                    | (
+                        StockAlertRule.user_id.in_(peers)
+                        & (StockAlertRule.scope == "material")
+                        & (StockAlertRule.material_key == key)
+                    ),
+                ).order_by(StockAlertRule.id)
             )
         )
         .scalars()
         .all()
     )
-    by_scope = {"spool": None, "all": None, "material": None}
+    by_scope = {"spool": None, "all": None}
     for rule in rules:
-        by_scope[rule.scope] = rule
+        if rule.scope in by_scope:
+            by_scope[rule.scope] = rule
     await _evaluate_spool(db, spool, by_scope["spool"] or by_scope["all"], announce)
     if key is not None:
-        await _evaluate_material(db, spool, key, by_scope["material"], announce)
+        for rule in rules:
+            if rule.scope == "material":
+                await _evaluate_material(db, spool, key, rule, announce)
 
 
 async def _evaluate_spool(
@@ -131,22 +148,24 @@ async def _evaluate_spool(
         if won.rowcount == 1:
             set_committed_value(spool, "low_stock_fired", True)
         if won.rowcount == 1 and announce:
-            db.add(
-                Notification(
-                    user_id=spool.user_id,
-                    type=NotificationType.LOW_STOCK_SPOOL,
-                    title=TITLE_SPOOL,
-                    message=TITLE_SPOOL + "_message",
-                    link=SPOOLS_LINK,
-                    extra_data={
-                        "spool_id": spool.id,
-                        "name": await _display_name(db, spool),
-                        "remaining_g": round(remaining),
-                        "threshold_g": round(rule.threshold_g),
-                    },
-                    read=False,
+            name = await _display_name(db, spool)
+            for member_id in sorted(await workshop_peer_ids(db, spool.user_id)):
+                db.add(
+                    Notification(
+                        user_id=member_id,
+                        type=NotificationType.LOW_STOCK_SPOOL,
+                        title=TITLE_SPOOL,
+                        message=TITLE_SPOOL + "_message",
+                        link=SPOOLS_LINK,
+                        extra_data={
+                            "spool_id": spool.id,
+                            "name": name,
+                            "remaining_g": round(remaining),
+                            "threshold_g": round(rule.threshold_g),
+                        },
+                        read=False,
+                    )
                 )
-            )
     elif remaining >= rule.threshold_g * REARM_FACTOR and spool.low_stock_fired:
         await db.execute(
             update(UserSpool)
@@ -163,7 +182,8 @@ class ShelfStock:
 
 
 async def shelf_stock(db: AsyncSession, user_id: int, key: str) -> ShelfStock:
-    """Known grams of a material on the shelf; spools of unknown size only raise a flag."""
+    """Known grams of a material on the workshop's shelf; spools of unknown size only raise a flag."""
+    peers = await workshop_peer_ids(db, user_id)
     known = UserSpool.initial_weight_g > 0
     remaining = case(
         (
@@ -178,7 +198,7 @@ async def shelf_stock(db: AsyncSession, user_id: int, key: str) -> ShelfStock:
                 func.coalesce(func.sum(case((known, remaining), else_=0)), 0),
                 func.coalesce(func.sum(case((known, 0), else_=1)), 0),
             ).where(
-                UserSpool.user_id == user_id,
+                UserSpool.user_id.in_(peers),
                 UserSpool.state == UserSpoolState.shelf,
                 group_key_filter(key),
             )
@@ -192,7 +212,7 @@ async def _evaluate_material(
 ) -> None:
     if rule is None:
         return
-    stock = await shelf_stock(db, spool.user_id, key)
+    stock = await shelf_stock(db, rule.user_id, key)
     if stock.grams < rule.threshold_g:
         won = await db.execute(
             update(StockAlertRule)
@@ -202,7 +222,7 @@ async def _evaluate_material(
         if won.rowcount == 1 and announce:
             db.add(
                 Notification(
-                    user_id=spool.user_id,
+                    user_id=rule.user_id,
                     type=NotificationType.LOW_STOCK_MATERIAL,
                     title=TITLE_MATERIAL,
                     message=TITLE_MATERIAL + "_message",
@@ -229,8 +249,15 @@ async def _evaluate_material(
 
 
 async def list_rules(db: AsyncSession, user_id: int) -> list[StockAlertRule]:
+    """The person's rules and the rules set on any of the workshop's spools."""
+    peers = await workshop_peer_ids(db, user_id)
     result = await db.scalars(
-        select(StockAlertRule).where(StockAlertRule.user_id == user_id).order_by(StockAlertRule.id)
+        select(StockAlertRule)
+        .where(
+            (StockAlertRule.user_id == user_id)
+            | (StockAlertRule.user_id.in_(peers) & (StockAlertRule.scope == "spool"))
+        )
+        .order_by(StockAlertRule.id)
     )
     return list(result)
 
@@ -261,20 +288,25 @@ async def upsert_rule(
     threshold_g: float,
     enabled: bool,
 ) -> StockAlertRule:
+    peers = await workshop_peer_ids(db, user_id)
+    rule_owner_id = user_id
+    if scope == "spool":
+        # The rule is kept with the spool's owner: the spool follows its owner's rules.
+        spool_owner_id = await db.scalar(
+            select(UserSpool.user_id).where(UserSpool.id == spool_id, UserSpool.user_id.in_(peers))
+        )
+        if spool_owner_id is None:
+            raise_error(404, ERR_ACCESS_DENIED)
+        rule_owner_id = spool_owner_id
     query = select(StockAlertRule).where(
-        StockAlertRule.user_id == user_id, StockAlertRule.scope == scope
+        StockAlertRule.user_id == rule_owner_id, StockAlertRule.scope == scope
     )
     if scope == "spool":
-        owned = await db.scalar(
-            select(UserSpool.id).where(UserSpool.id == spool_id, UserSpool.user_id == user_id)
-        )
-        if owned is None:
-            raise_error(404, ERR_ACCESS_DENIED)
         query = query.where(StockAlertRule.spool_id == spool_id)
     elif scope == "material":
         owned = await db.scalar(
             select(UserSpool.id)
-            .where(UserSpool.user_id == user_id, group_key_filter(material_key_value or ""))
+            .where(UserSpool.user_id.in_(peers), group_key_filter(material_key_value or ""))
             .limit(1)
         )
         if owned is None:
@@ -283,7 +315,7 @@ async def upsert_rule(
     rule = await db.scalar(query.with_for_update())
     if rule is None:
         rule = StockAlertRule(
-            user_id=user_id,
+            user_id=rule_owner_id,
             scope=scope,
             spool_id=spool_id if scope == "spool" else None,
             material_key=material_key_value if scope == "material" else None,
@@ -346,9 +378,12 @@ async def _rearm_for_rule(db: AsyncSession, rule: StockAlertRule) -> None:
 
 
 async def delete_rule(db: AsyncSession, user_id: int, rule_id: int) -> None:
+    peers = await workshop_peer_ids(db, user_id)
     rule = await db.scalar(
         select(StockAlertRule).where(
-            StockAlertRule.id == rule_id, StockAlertRule.user_id == user_id
+            StockAlertRule.id == rule_id,
+            (StockAlertRule.user_id == user_id)
+            | (StockAlertRule.user_id.in_(peers) & (StockAlertRule.scope == "spool")),
         )
     )
     if rule is None:

@@ -8,6 +8,7 @@ from app.models.filament import Filament
 from app.models.spool_compat_resource import SpoolCompatResource
 from app.models.user_spool import UserSpool, UserSpoolState
 from app.services.spool_compat_resource_service import get_spool_material_context
+from app.services.workshop_scope import workshop_peer_ids
 
 
 def text_filter(column, raw):
@@ -24,15 +25,18 @@ def text_filter(column, raw):
 
 
 async def inventory_query(db, *, user_id):
+    # A workshop has one set of spools (owner decision 2026-12-09): a member's
+    # printer reads every member's spools, each in its owner's identity space.
+    owners = await workshop_peer_ids(db, user_id)
     # New native spools acquire an explicit resource before any wire-ID filter.
     # Existing inventory is backfilled by the migration, so this is normally empty.
     missing = (await db.scalars(
         select(UserSpool).where(
-            UserSpool.user_id == user_id, UserSpool.compat_filament_ref_id.is_(None)
+            UserSpool.user_id.in_(owners), UserSpool.compat_filament_ref_id.is_(None)
         )
     )).all()
     for spool in missing:
-        await get_spool_material_context(db, user_id=user_id, spool=spool)
+        await get_spool_material_context(db, user_id=spool.user_id, spool=spool)
     await db.flush()
 
     material = aliased(SpoolCompatResource)
@@ -49,10 +53,10 @@ async def inventory_query(db, *, user_id):
                      vendor.brand_id == Brand.id),
                 and_(Filament.id.is_(None),
                      vendor.wire_id == material.latest_payload["vendor_id"].as_integer(),
-                     or_(vendor.user_id.is_(None), vendor.user_id == user_id)),
+                     or_(vendor.user_id.is_(None), vendor.user_id == UserSpool.user_id)),
             ),
         ))
-        .where(UserSpool.user_id == user_id)
+        .where(UserSpool.user_id.in_(owners))
     )
     columns = {
         "id": UserSpool.id,

@@ -738,7 +738,7 @@ async def test_spoolman_usage_storm_is_summed_into_a_bounded_checkpoint(
     endpoint = f"/api/v1/spool_compat/{device.api_key}/v1/spool/{spool.id}/use"
     broadcasts: list[tuple[int, str, dict]] = []
 
-    async def capture_broadcast(user_id: int, event_type: str, payload: dict) -> None:
+    async def capture_broadcast(_db, user_id: int, event_type: str, payload: dict) -> None:
         broadcasts.append((user_id, event_type, payload))
 
     monkeypatch.setattr(

@@ -69,6 +69,7 @@ from app.schemas.qr_identity import (
 )
 from app.services.qr_service import _qr_target_url, ensure_filament_qr_code
 from app.services.territorial_access import active_grant_brand_ids_for, active_grants_for
+from app.services.workshop_scope import workshop_peer_ids
 
 logger = logging.getLogger(__name__)
 
@@ -311,9 +312,10 @@ async def _owned_spool(
     spool_id: int,
     for_update: bool = False,
 ) -> UserSpool:
+    # Any spool of the person's workshop: its members share one set of spools.
     query = select(UserSpool).where(
         UserSpool.id == spool_id,
-        UserSpool.user_id == user_id,
+        UserSpool.user_id.in_(await workshop_peer_ids(db, user_id)),
     )
     if for_update:
         query = query.with_for_update()
@@ -501,7 +503,7 @@ async def issue_user_spool_qr(
 
     binding = QrUserSpoolBinding(
         user_spool_id=spool.id,
-        user_id=user.id,
+        user_id=spool.user_id,
         filament_id=filament.id,
         token_digest=digest,
         token_ciphertext=encrypt_field(token),
@@ -557,12 +559,13 @@ async def list_user_spool_qr(
     now: datetime | None = None,
 ) -> UserSpoolQrListResponse:
     current_time = _as_utc(now or datetime.now(timezone.utc))
+    peers = await workshop_peer_ids(db, user.id)
     user_rows = select(
         literal("user").label("issuer"),
         QrUserSpoolBinding.id.label("identity_id"),
         QrUserSpoolBinding.created_at.label("created_at"),
     ).where(
-        QrUserSpoolBinding.user_id == user.id,
+        QrUserSpoolBinding.user_id.in_(peers),
         or_(
             QrUserSpoolBinding.state != QrUserBindingState.PENDING_RETIREMENT,
             QrUserSpoolBinding.purge_after.is_(None),
@@ -580,7 +583,7 @@ async def list_user_spool_qr(
             QrManufacturerBatch.id == QrManufacturerInstanceState.batch_id,
         )
         .where(
-            QrManufacturerInstanceState.user_id == user.id,
+            QrManufacturerInstanceState.user_id.in_(peers),
             QrManufacturerInstanceState.user_spool_id.is_not(None),
             QrManufacturerInstanceState.status == QrManufacturerInstanceStatus.CLAIMED,
             QrManufacturerBatch.status == QrManufacturerBatchStatus.ACTIVE,
@@ -1060,7 +1063,7 @@ async def resolve_qr_identity(
         if (
             binding is not None
             and current_user is not None
-            and binding.user_id == current_user.id
+            and binding.user_id in await workshop_peer_ids(db, current_user.id)
             and not _binding_expired(binding, datetime.now(timezone.utc))
         ):
             resolution.resolution = (
@@ -1082,7 +1085,7 @@ async def resolve_qr_identity(
     elif (
         state.status == QrManufacturerInstanceStatus.CLAIMED
         and current_user is not None
-        and state.user_id == current_user.id
+        and state.user_id in await workshop_peer_ids(db, current_user.id)
         and state.user_spool_id is not None
     ):
         resolution.resolution = "linked"
@@ -1526,7 +1529,7 @@ async def claim_manufacturer_qr(
     if state is not None:
         if (
             state.status == QrManufacturerInstanceStatus.CLAIMED
-            and state.user_id == user.id
+            and state.user_id == spool.user_id
             and state.user_spool_id == spool.id
         ):
             return ManufacturerQrClaimResponse(
@@ -1542,10 +1545,10 @@ async def claim_manufacturer_qr(
         ordinal=ordinal,
         filament_id=filament.id,
         status=QrManufacturerInstanceStatus.CLAIMED,
-        user_id=user.id,
+        user_id=spool.user_id,
         user_spool_id=spool.id,
     )
-    claimed_user_id = user.id
+    claimed_user_id = spool.user_id
     claimed_filament_id = filament.id
     claimed_spool_id = spool.id
     db.add(state)
