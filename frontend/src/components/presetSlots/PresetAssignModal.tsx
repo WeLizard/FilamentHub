@@ -29,6 +29,7 @@ import {
   useNow,
 } from '../../utils/deviceLink';
 import { apiErrorDetail, apiErrorStatus } from '../../utils/apiErrorDetail';
+import { ShownName } from '../ShownName';
 
 interface PresetAssignModalProps {
   isOpen: boolean;
@@ -732,7 +733,7 @@ export function PresetAssignModal({
                         <span className="h-4 w-4 flex-shrink-0 rounded-full border border-white/20" />
                       )}
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-xs font-medium text-white">{p.name}</p>
+                        <p className="truncate text-xs font-medium text-white"><ShownName text={p.name} compact /></p>
                         <p className="text-[11px] text-gray-400">
                           {p.extruder_temp}°C / {p.bed_temp}°C
                         </p>

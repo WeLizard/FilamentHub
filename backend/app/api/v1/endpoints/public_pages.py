@@ -16,13 +16,14 @@ router = APIRouter(prefix="/public-pages", tags=["seo"])
 async def render_page(
     db: Annotated[AsyncSession, Depends(get_db)],
     x_original_uri: Annotated[str, Header(alias="X-Original-URI")],
+    accept_language: Annotated[str | None, Header(alias="Accept-Language")] = None,
 ) -> Response:
     """Return the page as HTML with SSI includes for nginx to complete.
 
     404 and 301 carry no page: nginx answers a missing page with the
     application's own not-found screen, and follows a redirect as is.
     """
-    page = await render_public_page(db, x_original_uri)
+    page = await render_public_page(db, x_original_uri, accept_language)
     if page.location is not None:
         return Response(
             status_code=status.HTTP_301_MOVED_PERMANENTLY,

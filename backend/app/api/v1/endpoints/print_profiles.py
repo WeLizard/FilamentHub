@@ -364,17 +364,6 @@ async def create_print_profile(
     ):
         raise_error(status.HTTP_400_BAD_REQUEST, ERR_EXTERNAL_ID_EXISTS)
 
-    from app.services.preset_moderation import validate_text_field
-
-    is_valid, error_msg = await validate_text_field(data.name, db, "print_profile_name")
-    if not is_valid:
-        raise HTTPException(status_code=400, detail=error_msg)  # bad words validation
-
-    if data.description:
-        is_valid, error_msg = await validate_text_field(data.description, db, "print_profile_description")
-        if not is_valid:
-            raise HTTPException(status_code=400, detail=error_msg)  # bad words validation
-
     profile = PrintProfile(
         name=data.name,
         slug=data.slug,
@@ -465,18 +454,6 @@ async def update_print_profile(
 
     if "owner_user_id" in update_data and current_user.role != UserRole.ADMIN:
         raise_error(status.HTTP_403_FORBIDDEN, ERR_ONLY_ADMIN_REASSIGN)
-
-    from app.services.preset_moderation import validate_text_field
-
-    if "name" in update_data:
-        is_valid, error_msg = await validate_text_field(update_data["name"], db, "print_profile_name")
-        if not is_valid:
-            raise HTTPException(status_code=400, detail=error_msg)  # bad words validation
-
-    if "description" in update_data and update_data["description"]:
-        is_valid, error_msg = await validate_text_field(update_data["description"], db, "print_profile_description")
-        if not is_valid:
-            raise HTTPException(status_code=400, detail=error_msg)  # bad words validation
 
     for field, value in update_data.items():
         setattr(profile, field, value)

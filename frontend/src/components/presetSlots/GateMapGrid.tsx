@@ -11,6 +11,7 @@ import {
 } from '../../utils/materialSlotComparison';
 import { formatLastSeen, useNow } from '../../utils/deviceLink';
 import { NozzleRequirementBadge } from '../NozzleRequirementBadge';
+import { ShownName } from '../ShownName';
 
 interface GateMapGridProps {
   provider?: string;
@@ -404,7 +405,7 @@ export function GateMapGrid({
 
             {preset && (
               <div className="w-full min-w-0 border-t border-white/5 pt-1 @max-[5rem]:hidden">
-                <p className="truncate text-[10px] font-medium text-purple-300">{preset.name}</p>
+                <p className="truncate text-[10px] font-medium text-purple-300"><ShownName text={preset.name} compact /></p>
                 <p className="text-[9px] tabular-nums text-gray-400">
                   {preset.extruder_temp}&deg;C / {preset.bed_temp}&deg;C
                 </p>

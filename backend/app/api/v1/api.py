@@ -58,6 +58,7 @@ from app.api.v1.endpoints import (
     spools,
     stock_alerts,
     subscription,
+    text_moderation,
     wiki,
     wiki_authoring,
     workshop,
@@ -105,6 +106,8 @@ api_router.include_router(orca_slices.router)
 api_router.include_router(country_cells.router)
 api_router.include_router(spool_compat.router, prefix="/spool_compat")
 api_router.include_router(admin.router)
+api_router.include_router(text_moderation.router)
+api_router.include_router(text_moderation.admin_router)
 api_router.include_router(catalog_bundles.router)
 api_router.include_router(catalog_master_import.router)
 api_router.include_router(catalog_curation.router)

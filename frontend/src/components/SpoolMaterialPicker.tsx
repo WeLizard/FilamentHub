@@ -7,6 +7,7 @@ import { useDebounce } from '../hooks/useDebounce';
 import type { Filament, Preset } from '../types/api';
 import { rankSpoolMaterials } from '../utils/spoolMaterialSearch';
 import { BlenderSpoolVisual } from './materials/BlenderSpoolVisual';
+import { ShownName } from './ShownName';
 
 interface SpoolMaterialPickerProps {
   selected?: Filament;
@@ -167,7 +168,7 @@ export function SpoolMaterialPicker({
           </div>
           <div className="min-w-0 flex-1">
             <h4 className="truncate text-base font-bold text-white">
-              {selected.name}
+              <ShownName text={selected.name} />
             </h4>
             <p className="mt-0.5 truncate text-xs text-purple-200/80">
               {[selected.brand_name, selected.line_name, selected.color_name, diameter]
@@ -310,7 +311,7 @@ export function SpoolMaterialPicker({
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
                         <p className="truncate text-sm font-semibold text-white">
-                          {item.name}
+                          <ShownName text={item.name} />
                         </p>
                         {item.material_type && (
                           <span className="shrink-0 rounded-md border border-white/15 bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-semibold text-purple-100">

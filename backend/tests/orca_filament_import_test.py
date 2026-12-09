@@ -1424,18 +1424,17 @@ async def test_exported_cost_is_the_requesting_users_latest_spool_price(
 
 
 @pytest.mark.asyncio
-async def test_rejected_preset_name_reports_its_reason_and_the_rest_still_import(
+async def test_synced_preset_names_are_private_drafts_and_never_fail_on_words(
     client: AsyncClient, db_session: AsyncSession
 ):
-    # Name checks answer {"code": ..., "params": ...}; the item result took
-    # only a string, so every rejected name raised and came back as the
-    # generic ERR_SYNC_ITEM_FAILED (production, 2026-12-08).
-    headers, _ = await _signed_in(client, db_session, "orca-rejected-name")
+    # Names synced from OrcaSlicer are the owner's drafts: production rejected
+    # "Kingroon PLA Negro" (2026-12-07..09) and every item came back as an
+    # error. Wording is moderated only when a preset is offered to others.
+    headers, _ = await _signed_in(client, db_session, "orca-private-names")
 
-    response = await _import(client, headers, _preset("Spam PLA !!!!!!"), _preset("Plain PLA"))
+    response = await _import(
+        client, headers, _preset("Kingroon PLA Negro"), _preset("Spam PLA !!!!!!"), _preset("PLA fuck")
+    )
 
     assert response.status_code == 200
-    rejected, plain = response.json()["results"]
-    assert rejected["status"] == "error"
-    assert rejected["message"] == "ERR_REPEATED_CHARS"
-    assert plain["status"] == "created"
+    assert [item["status"] for item in response.json()["results"]] == ["created"] * 3

@@ -1,0 +1,12 @@
+# Substrings in Chinese text. A public text with one of these is rejected.
+操你
+肏
+傻逼
+傻屄
+婊子
+鸡巴
+他妈的
+妈逼
+草泥马
+日你妈
+狗日的

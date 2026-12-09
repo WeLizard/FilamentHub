@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Query, UploadFile
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -60,6 +60,7 @@ from app.services.territorial_access import (
     can_edit_brand_common,
     can_represent_brand,
 )
+from app.services.text_moderation import PublicTextGuard
 
 router = APIRouter(prefix="/brands", tags=["brands"])
 
@@ -261,16 +262,11 @@ async def create_brand(
     ),
 ) -> BrandResponse:
     """Создать производителя."""
-    # Проверка текстовых полей на плохие слова
-    from app.services.preset_moderation import validate_text_field
-    is_valid, error_msg = await validate_text_field(data.name, db, "brand_name")
-    if not is_valid:
-        raise HTTPException(status_code=400, detail=error_msg)
+    text_guard = PublicTextGuard(db, current_user)
+    await text_guard.check(data.name, "brand_name")
 
     if data.description:
-        is_valid, error_msg = await validate_text_field(data.description, db, "brand_description")
-        if not is_valid:
-            raise HTTPException(status_code=400, detail=error_msg)
+        await text_guard.check(data.description, "brand_description")
 
     # A typo such as "BambuLabs" next to "Bambu Lab" splits one brand's catalog
     # in two; the author sees the existing brand and decides.
@@ -322,6 +318,8 @@ async def create_brand(
     # Create brand
     brand = Brand(**brand_data)
     db.add(brand)
+    await db.flush()
+    await text_guard.flag("brand", brand.id)
     await db.commit()
     await db.refresh(brand)
 
@@ -404,23 +402,19 @@ async def update_brand(
                 brand.name_correction_available = False
                 brand.name_corrected_at = datetime.now(timezone.utc)
 
-    # Проверка текстовых полей на плохие слова
-    from app.services.preset_moderation import validate_text_field
+    text_guard = PublicTextGuard(db, current_user)
 
     if "name" in update_data:
-        is_valid, error_msg = await validate_text_field(update_data["name"], db, "brand_name")
-        if not is_valid:
-            raise HTTPException(status_code=400, detail=error_msg)
+        await text_guard.check(update_data["name"], "brand_name")
 
     if "description" in update_data:
-        is_valid, error_msg = await validate_text_field(update_data["description"], db, "brand_description")
-        if not is_valid:
-            raise HTTPException(status_code=400, detail=error_msg)
+        await text_guard.check(update_data["description"], "brand_description")
 
     # Update fields
     for field, value in update_data.items():
         setattr(brand, field, value)
 
+    await text_guard.flag("brand", brand.id)
     await db.commit()
     await db.refresh(brand)
 

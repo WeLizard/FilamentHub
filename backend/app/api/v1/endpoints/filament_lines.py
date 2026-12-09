@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,12 +31,12 @@ from app.schemas.filament import (
 from app.services.catalog_color_groups import classify_color_group
 from app.services.catalog_url_service import choose_filament_slug
 from app.services.country_market import filament_cell_has_public_data
-from app.services.preset_moderation import validate_text_field
 from app.services.territorial_access import (
     can_create_for_brand,
     can_edit_filament_common,
     can_manage_filament_country,
 )
+from app.services.text_moderation import PublicTextGuard
 
 router = APIRouter(prefix="/filament-lines", tags=["filament-lines"])
 
@@ -176,8 +176,10 @@ async def create_line_variants(
             continue
 
         name = (variant.name or f"{line.name} {color_name}").strip()
-        is_valid, _ = await validate_text_field(name, db, "filament_name")
-        if not is_valid:
+        row_guard = PublicTextGuard(db, current_user)
+        try:
+            await row_guard.check(name, "filament_name")
+        except HTTPException:
             result.errors += 1
             result.rows.append(
                 FilamentImportRowResult(
@@ -282,6 +284,7 @@ async def create_line_variants(
         )
         db.add(filament)
         await db.flush()
+        await row_guard.flag("filament", filament.id)
 
         if data.country_cell is not None:
             market_payload = data.country_cell.model_dump()

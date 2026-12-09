@@ -1,7 +1,16 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import type { ReactElement, ReactNode } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render as renderBase, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { GateState, MaterialSlot, UserSpool } from '../../api/client';
 import { GateMapGrid } from './GateMapGrid';
+
+// Preset names go through ShownName, which reads the substitutes table.
+function Providers({ children }: { children: ReactNode }) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+}
+const render = (ui: ReactElement) => renderBase(ui, { wrapper: Providers });
 
 const FRESH_SOURCE_TS = new Date().toISOString();
 

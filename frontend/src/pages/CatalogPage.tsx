@@ -55,6 +55,7 @@ import { sortedCountries } from '../utils/countries';
 import { FILAMENT_COLOR_GROUPS } from '../utils/filamentColorGroups';
 import { OTHER_MATERIAL_BASE, materialBaseLabel, unnamedMaterialFamily } from '../utils/materialTypeGroups';
 import type { FilamentColorGroup } from '../types/api';
+import { ShownName } from '../components/ShownName';
 import {
   catalogItemAnchorId,
   parseCatalogSearch,
@@ -1021,7 +1022,7 @@ export const CatalogFilamentCard = memo(function CatalogFilamentCard({
                 }}
                 className="text-white transition-colors group-hover:text-purple-300 hover:underline"
               >
-                {filament.name}
+                <ShownName text={filament.name} />
               </Link>
             </h3>
           </div>
@@ -1146,7 +1147,7 @@ export const CatalogFilamentCard = memo(function CatalogFilamentCard({
         {filament.color_name && (
           <div className="flex items-center gap-1 sm:gap-2 bg-white/5 border border-white/10 rounded-full px-2 sm:px-3 py-0.5 sm:py-1">
             <Palette className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-300" />
-            <span className="text-white font-semibold text-[10px] sm:text-xs truncate max-w-[80px] sm:max-w-[220px]">{filament.color_name}</span>
+            <span className="text-white font-semibold text-[10px] sm:text-xs truncate max-w-[80px] sm:max-w-[220px]"><ShownName text={filament.color_name} compact /></span>
           </div>
         )}
         {filament.ral_code && (
@@ -1188,7 +1189,7 @@ export const CatalogFilamentCard = memo(function CatalogFilamentCard({
                   {presetBadge.label}
                 </span>
               )}
-              <h4 className="text-sm sm:text-base font-semibold text-white truncate max-w-[150px] sm:max-w-[280px]">{currentPreset.name}</h4>
+              <h4 className="text-sm sm:text-base font-semibold text-white truncate max-w-[150px] sm:max-w-[280px]"><ShownName text={currentPreset.name} compact /></h4>
               <span className="text-gray-400 text-[10px] sm:text-xs hidden sm:inline">· {t('catalogPage.updatedAt')} {formatUpdatedAt(currentPreset.updated_at)}</span>
             </div>
             <div className="flex items-center gap-2 sm:gap-3 text-[10px] sm:text-sm text-gray-300">

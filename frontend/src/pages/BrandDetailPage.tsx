@@ -38,6 +38,7 @@ import { externalUrl, externalUrlHost } from '../utils/externalUrl';
 import { filamentPublicPath } from '../utils/catalogUrls';
 import { OTHER_MATERIAL_BASE, materialBaseLabel } from '../utils/materialTypeGroups';
 import { hasMetaNetworkLink } from '../utils/restrictedNetworks';
+import { ShownName } from '../components/ShownName';
 
 interface BrandFilamentCardProps {
   filament: Filament;
@@ -54,7 +55,7 @@ const BrandFilamentCard: React.FC<BrandFilamentCardProps> = ({ filament, onClick
     <div className="flex items-start justify-between gap-3">
       <div className="min-w-0 flex-1">
         <h3 className="line-clamp-2 text-base font-bold leading-snug text-white transition-colors group-hover:text-purple-200">
-          {filament.name}
+          <ShownName text={filament.name} />
         </h3>
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           <span className="rounded-full border border-purple-500/30 bg-purple-500/20 px-2 py-0.5 text-xs font-medium text-purple-200">

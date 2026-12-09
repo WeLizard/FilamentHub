@@ -134,6 +134,7 @@ from app.models.sync_device import SyncDevice
 from app.models.sync_history import SyncHistory, SyncOperation, SyncPresetType, SyncStatus
 from app.models.sync_preset_state import SyncPresetState
 from app.models.sync_report import SyncReport, SyncReportChunk, SyncReportItem
+from app.models.text_review_flag import TextReviewFlag, TextReviewFlagStatus
 from app.models.user import User, UserRole
 from app.models.user_achievement import UserAchievement
 from app.models.user_label_preset import UserLabelPreset
@@ -160,6 +161,7 @@ from app.models.wiki_revision import (
     WikiRevisionStatus,
 )
 from app.models.wiki_space import WikiSpace
+from app.models.word_substitute import WordSubstitute
 from app.models.workshop import Workshop, WorkshopEvent, WorkshopInvite, WorkshopMember
 from app.models.workstation_key import WorkstationKey
 
@@ -172,6 +174,9 @@ __all__ = [
     "AdminActionConfirmation",
     "AuditEvent",
     "BadWord",
+    "TextReviewFlag",
+    "TextReviewFlagStatus",
+    "WordSubstitute",
     "Currency",
     "Brand",
     "BrandCountryCell",

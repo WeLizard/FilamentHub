@@ -91,7 +91,7 @@ from app.services.orcaslicer_preset_contract import (
     extract_structured_filament_values,
     is_allowed_orca_preset_name,
 )
-from app.services.preset_moderation import moderate_preset, validate_text_field
+from app.services.preset_moderation import moderate_preset
 from app.services.print_profile_configuration_service import (
     infer_and_replace_configuration_links,
     refresh_owner_configuration_projections,
@@ -685,28 +685,9 @@ async def _upsert_printer_profile(
     if not isinstance(payload, OrcaPrinterProfilePayload):
         raise ValueError("Invalid payload type for printer profile import")
 
-    is_valid, error_msg = await validate_text_field(payload.name, db, "printer_profile_name")
-    if not is_valid:
-        return OrcaSyncResult(
-            external_id=payload.external_id,
-            fhub_id=payload.fhub_id,
-            status="error",
-            message=error_msg,
-        )
-
-    for field_value, label in [
-        (payload.description, "printer_profile_description"),
-        (payload.notes, "printer_profile_notes"),
-    ]:
-        if field_value:
-            is_valid, error_msg = await validate_text_field(field_value, db, label)
-            if not is_valid:
-                return OrcaSyncResult(
-                    external_id=payload.external_id,
-                    fhub_id=payload.fhub_id,
-                    status="error",
-                    message=error_msg,
-                )
+    # Names and notes synced from OrcaSlicer are the owner's private drafts:
+    # their words are not moderated here (RFC_TEXT_MODERATION_BY_LANGUAGE_AND_AUDIENCE).
+    # A preset is checked by moderate_preset once it is offered to others.
 
     profile: PrinterProfile | None = None
     storage_external_id = await _disambiguate_local_external_id(
@@ -1049,28 +1030,9 @@ async def _upsert_print_profile(
     if not isinstance(payload, OrcaPrintProfilePayload):
         raise ValueError("Invalid payload type for print profile import")
 
-    is_valid, error_msg = await validate_text_field(payload.name, db, "print_profile_name")
-    if not is_valid:
-        return OrcaSyncResult(
-            external_id=payload.external_id,
-            fhub_id=payload.fhub_id,
-            status="error",
-            message=error_msg,
-        )
-
-    for field_value, label in [
-        (payload.description, "print_profile_description"),
-        (payload.notes, "print_profile_notes"),
-    ]:
-        if field_value:
-            is_valid, error_msg = await validate_text_field(field_value, db, label)
-            if not is_valid:
-                return OrcaSyncResult(
-                    external_id=payload.external_id,
-                    fhub_id=payload.fhub_id,
-                    status="error",
-                    message=error_msg,
-                )
+    # Names and notes synced from OrcaSlicer are the owner's private drafts:
+    # their words are not moderated here (RFC_TEXT_MODERATION_BY_LANGUAGE_AND_AUDIENCE).
+    # A preset is checked by moderate_preset once it is offered to others.
 
     profile: PrintProfile | None = None
     storage_external_id = await _disambiguate_local_external_id(
@@ -2104,30 +2066,9 @@ async def _upsert_filament_preset(
     else:
         logger.info(f"Importing user filament preset '{preset_name}' as draft template")
 
-    # Валидация текстовых полей
-    is_valid, error_msg = await validate_text_field(payload.name, db, "preset_name")
-    if not is_valid:
-        return OrcaSyncResult(
-            external_id=payload.external_id,
-            fhub_id=payload.fhub_id,
-            status="error",
-            message=error_msg,
-        )
-
-    for field_value, label in [
-        (payload.description, "preset_description"),
-        (payload.notes, "preset_notes"),
-        (payload.filament_name, "filament_name"),
-    ]:
-        if field_value:
-            is_valid, error_msg = await validate_text_field(field_value, db, label)
-            if not is_valid:
-                return OrcaSyncResult(
-                    external_id=payload.external_id,
-                    fhub_id=payload.fhub_id,
-                    status="error",
-                    message=error_msg,
-                )
+    # Names and notes synced from OrcaSlicer are the owner's private drafts:
+    # their words are not moderated here (RFC_TEXT_MODERATION_BY_LANGUAGE_AND_AUDIENCE).
+    # A preset is checked by moderate_preset once it is offered to others.
 
     # =====================================================================
     # 1. НАЙТИ ПРЕСЕТ (ПЕРЕД филаментом — чтобы переиспользовать filament_id)

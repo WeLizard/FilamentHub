@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Query, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,6 +33,7 @@ from app.services.file_service import (
     save_proof_file,
     serialize_proof_files,
 )
+from app.services.text_moderation import PublicTextGuard
 
 router = APIRouter(prefix="/printer-requests", tags=["printer-requests"])
 
@@ -64,21 +65,11 @@ async def create_printer_request(
     if existing_request:
         raise_error(400, ERR_PRINTER_REQUEST_PENDING)
 
-    # Проверка текстовых полей на плохие слова
-    from app.services.preset_moderation import validate_text_field
-    is_valid, error_msg = await validate_text_field(data.name, db, "printer_name")
-    if not is_valid:
-        raise HTTPException(status_code=400, detail=error_msg)
+    text_guard = PublicTextGuard(db, user)
+    await text_guard.check(data.name, "printer_name")
 
     if data.description:
-        is_valid, error_msg = await validate_text_field(data.description, db, "printer_description")
-        if not is_valid:
-            raise HTTPException(status_code=400, detail=error_msg)
-
-    if data.message:
-        is_valid, error_msg = await validate_text_field(data.message, db, "message")
-        if not is_valid:
-            raise HTTPException(status_code=400, detail=error_msg)
+        await text_guard.check(data.description, "printer_description")
 
     # Сериализуем файлы если они есть
     proof_files_str = serialize_proof_files(data.proof_files) if data.proof_files else None

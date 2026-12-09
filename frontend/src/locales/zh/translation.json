@@ -2097,6 +2097,7 @@
       "stats": "统计",
       "database": "数据库",
       "orcaSchema": "Orca 架构",
+      "textModeration": "文本审核",
       "calculator": "计算设置",
       "maintenance": "维护",
       "wiki": "知识库"
@@ -2117,6 +2118,7 @@
       "stats": "统计",
       "database": "数据库",
       "orcaSchema": "Orca",
+      "textModeration": "文本",
       "calculator": "计算",
       "maintenance": "维护",
       "wiki": "知识库"
@@ -8228,6 +8230,75 @@
     "messageWithName": "您确定要删除 \"{{name}}\" 吗？此操作无法撤销。",
     "messageGeneric": "您确定要删除此项目吗？此操作无法撤销。"
   },
+  "wordSubstitutes": {
+    "originalName": "原始名称：{{name}}"
+  },
+  "adminTextModeration": {
+    "title": "文本审核",
+    "intro": "含有可疑词语的公开文本在您做出决定前保持可见。在一种语言中普通、在另一种语言中冒犯的词不会被拒绝：网站会显示替换词。",
+    "sectionFlags": "待审核",
+    "sectionSubstitutes": "替换词",
+    "status": {
+      "open": "待处理",
+      "cleared": "已保留",
+      "removed": "已隐藏"
+    },
+    "empty": {
+      "open": "没有需要审核的内容。",
+      "cleared": "尚未保留任何内容。",
+      "removed": "尚未隐藏任何内容。"
+    },
+    "loadError": "无法加载列表",
+    "resolveError": "无法保存决定",
+    "saveError": "无法保存替换词",
+    "entity": {
+      "filament": "耗材",
+      "brand": "品牌",
+      "filament_review": "评价",
+      "user": "用户",
+      "preset_version": "预设版本"
+    },
+    "field": {
+      "filament_name": "名称",
+      "color_name": "颜色",
+      "filament_description": "描述",
+      "brand_name": "名称",
+      "brand_description": "描述",
+      "review_comment": "评论",
+      "printer_model": "打印机型号",
+      "username": "用户名",
+      "full_name": "全名",
+      "label": "标签"
+    },
+    "reasonWord": "词语“{{word}}”（{{language}}）",
+    "reasonRepeated": "连续重复的字母过多",
+    "author": "作者 {{name}}",
+    "keep": "保留",
+    "hide": {
+      "default": "隐藏",
+      "filament": "隐藏耗材",
+      "brand": "隐藏品牌",
+      "filament_review": "隐藏评价",
+      "preset_version": "删除标签"
+    },
+    "hideConfirmTitle": "确定隐藏？",
+    "hideConfirmMessage": "“{{name}}”将不再在网站上显示。可在其页面恢复。",
+    "substitutesHint": "词语按原样存储。浏览器语言包含该词“原生”语言之一的读者看到原词；其他读者看到界面语言的替换词。",
+    "columns": {
+      "word": "词语",
+      "native": "在这些语言中普通",
+      "ru": "替换词 ru",
+      "en": "替换词 en",
+      "zh": "替换词 zh"
+    },
+    "addTitle": "新替换词",
+    "editTitle": "编辑“{{word}}”",
+    "add": "添加",
+    "edit": "编辑",
+    "delete": "删除",
+    "deleteConfirmTitle": "删除替换词？",
+    "deleteConfirmMessage": "词语“{{word}}”将再次按原样向所有人显示。"
+  },
   "common": {
     "close": "关闭",
     "save": "保存",
@@ -8263,7 +8334,8 @@
       "restore": "恢复",
       "admin": "管理员",
       "enrichment": "自动",
-      "migration": "初始化"
+      "migration": "初始化",
+      "service_fix": "由 FilamentHub 修复"
     },
     "squash": {
       "editedNtimes": "编辑 {{count}}×"
@@ -9524,6 +9596,10 @@
     "ERR_INVALID_FEEDBACK_STATUS": "无效的反馈状态",
     "ERR_WIKI_USE_FEEDBACK": "对于知识库文章反馈，请使用反馈部分",
     "ERR_BANNED_WORD_EXISTS": "被禁用词 \"{{word}}\" ({{language}}) 已存在",
+    "ERR_WORD_SUBSTITUTE_EXISTS": "词语“{{word}}”已有替换词",
+    "ERR_WORD_SUBSTITUTE_NOT_FOUND": "未找到替换词",
+    "ERR_TEXT_REVIEW_FLAG_NOT_FOUND": "未找到该标记",
+    "ERR_TEXT_REVIEW_FLAG_CANNOT_HIDE": "无法在此隐藏：请在其页面上修改文本",
     "ERR_ACHIEVEMENT_NOT_MANUAL": "该成就由系统验证，不能手动授予",
     "ERR_ACHIEVEMENT_ALREADY_AWARDED": "该用户已经拥有此荣誉",
     "ERR_ACHIEVEMENT_NOT_AWARDED": "未找到有效的荣誉",

@@ -440,27 +440,12 @@ async def update_brand_admin(
     if not brand:
         raise_error(status.HTTP_404_NOT_FOUND, ERR_BRAND_NOT_FOUND)
 
-    # Проверка текстовых полей на плохие слова
-    from app.services.preset_moderation import validate_text_field
-
     update_data = data.model_dump(exclude_unset=True)
 
     requested_slug = update_data.get("slug")
     if requested_slug is not None and requested_slug != brand.slug:
         raise_error(status.HTTP_409_CONFLICT, ERR_BRAND_SLUG_RENAME_REQUIRED)
     update_data.pop("slug", None)
-
-    if "name" in update_data:
-        is_valid, error_msg = await validate_text_field(update_data["name"], db, "brand_name")
-        if not is_valid:
-            raise HTTPException(status_code=400, detail=error_msg)
-
-    if "description" in update_data and update_data["description"]:
-        is_valid, error_msg = await validate_text_field(
-            update_data["description"], db, "brand_description"
-        )
-        if not is_valid:
-            raise HTTPException(status_code=400, detail=error_msg)
 
     # Update fields
     for field, value in update_data.items():
@@ -1842,7 +1827,7 @@ async def list_bad_words(
     db: Annotated[AsyncSession, Depends(get_db)],
     page: int = Query(1, ge=1),
     size: int = Query(50, ge=1, le=100),
-    language: str | None = Query(None, description="Фильтр по языку (ru, en)"),
+    language: str | None = Query(None, description="Фильтр по языку (ru, en, zh)"),
     search: str | None = Query(None, description="Поиск по слову"),
 ) -> BadWordListResponse:
     """Получить список запрещенных слов."""
@@ -1916,15 +1901,15 @@ async def create_bad_word(
             {"word": data.word, "language": data.language},
         )
 
-    bad_word = BadWord(word=data.word.lower(), language=data.language)
+    bad_word = BadWord(word=data.word.lower(), language=data.language, severity=data.severity)
     db.add(bad_word)
     await db.commit()
     await db.refresh(bad_word)
 
     # Сбрасываем кэш в сервисе модерации
-    from app.services.preset_moderation import _BAD_WORDS_CACHE
+    from app.services.text_moderation import invalidate_admin_words_cache
 
-    _BAD_WORDS_CACHE.clear()
+    invalidate_admin_words_cache()
 
     return BadWordResponse.model_validate(bad_word)
 
@@ -2000,9 +1985,9 @@ async def update_bad_word(
     await db.refresh(word)
 
     # Сбрасываем кэш в сервисе модерации
-    from app.services.preset_moderation import _BAD_WORDS_CACHE
+    from app.services.text_moderation import invalidate_admin_words_cache
 
-    _BAD_WORDS_CACHE.clear()
+    invalidate_admin_words_cache()
 
     return BadWordResponse.model_validate(word)
 
@@ -2027,9 +2012,9 @@ async def delete_bad_word(
     await db.commit()
 
     # Сбрасываем кэш в сервисе модерации
-    from app.services.preset_moderation import _BAD_WORDS_CACHE
+    from app.services.text_moderation import invalidate_admin_words_cache
 
-    _BAD_WORDS_CACHE.clear()
+    invalidate_admin_words_cache()
 
 
 # ==================== Notifications ====================

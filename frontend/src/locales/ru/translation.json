@@ -2307,6 +2307,7 @@
       "stats": "Статистика",
       "database": "База данных",
       "orcaSchema": "Схема Orca",
+      "textModeration": "Модерация текста",
       "calculator": "Расчёты",
       "maintenance": "Технические работы",
       "wiki": "Wiki"
@@ -2327,6 +2328,7 @@
       "stats": "Стат.",
       "database": "БД",
       "orcaSchema": "Orca",
+      "textModeration": "Тексты",
       "calculator": "Расчёты",
       "maintenance": "Тех.работы",
       "wiki": "Вики"
@@ -8485,6 +8487,75 @@
     "messageWithName": "Вы уверены, что хотите удалить \"{{name}}\"? Это действие нельзя отменить.",
     "messageGeneric": "Вы уверены, что хотите удалить этот элемент? Это действие нельзя отменить."
   },
+  "wordSubstitutes": {
+    "originalName": "Исходное название: {{name}}"
+  },
+  "adminTextModeration": {
+    "title": "Модерация текста",
+    "intro": "Публичные тексты с сомнительными словами видны всем, пока вы не решите. Слова, которые обычны в одном языке и обидны в другом, не отклоняются: сайт показывает вместо них заменитель.",
+    "sectionFlags": "На проверке",
+    "sectionSubstitutes": "Заменители слов",
+    "status": {
+      "open": "Ждут решения",
+      "cleared": "Оставлены",
+      "removed": "Скрыты"
+    },
+    "empty": {
+      "open": "Нечего проверять.",
+      "cleared": "Пока ничего не оставляли.",
+      "removed": "Пока ничего не скрывали."
+    },
+    "loadError": "Не удалось загрузить список",
+    "resolveError": "Не удалось сохранить решение",
+    "saveError": "Не удалось сохранить заменитель",
+    "entity": {
+      "filament": "Материал",
+      "brand": "Бренд",
+      "filament_review": "Отзыв",
+      "user": "Пользователь",
+      "preset_version": "Версия пресета"
+    },
+    "field": {
+      "filament_name": "название",
+      "color_name": "цвет",
+      "filament_description": "описание",
+      "brand_name": "название",
+      "brand_description": "описание",
+      "review_comment": "комментарий",
+      "printer_model": "модель принтера",
+      "username": "имя пользователя",
+      "full_name": "полное имя",
+      "label": "метка"
+    },
+    "reasonWord": "Слово «{{word}}» ({{language}})",
+    "reasonRepeated": "Много одинаковых букв подряд",
+    "author": "автор {{name}}",
+    "keep": "Оставить",
+    "hide": {
+      "default": "Скрыть",
+      "filament": "Скрыть материал",
+      "brand": "Скрыть бренд",
+      "filament_review": "Скрыть отзыв",
+      "preset_version": "Убрать метку"
+    },
+    "hideConfirmTitle": "Скрыть?",
+    "hideConfirmMessage": "«{{name}}» перестанет показываться на сайте. Вернуть можно в карточке.",
+    "substitutesHint": "Слово хранится как есть. Читатель, у которого в браузере есть один из «родных» языков слова, видит его без изменений; остальные видят заменитель на языке интерфейса.",
+    "columns": {
+      "word": "Слово",
+      "native": "Обычное в языках",
+      "ru": "Заменитель ru",
+      "en": "Заменитель en",
+      "zh": "Заменитель zh"
+    },
+    "addTitle": "Новый заменитель",
+    "editTitle": "Изменить «{{word}}»",
+    "add": "Добавить",
+    "edit": "Изменить",
+    "delete": "Удалить",
+    "deleteConfirmTitle": "Удалить заменитель?",
+    "deleteConfirmMessage": "Слово «{{word}}» снова будет показываться всем как есть."
+  },
   "common": {
     "close": "Закрыть",
     "save": "Сохранить",
@@ -8520,7 +8591,8 @@
       "restore": "Откат",
       "admin": "Админ",
       "enrichment": "Авто",
-      "migration": "Начальная"
+      "migration": "Начальная",
+      "service_fix": "Исправлено FilamentHub"
     },
     "squash": {
       "editedNtimes": "правок: {{count}}"
@@ -9784,6 +9856,10 @@
     "ERR_INVALID_FEEDBACK_STATUS": "Недопустимый статус отзыва",
     "ERR_WIKI_USE_FEEDBACK": "Для отзывов о wiki-статьях используйте раздел обратной связи",
     "ERR_BANNED_WORD_EXISTS": "Запрещённое слово «{{word}}» ({{language}}) уже существует",
+    "ERR_WORD_SUBSTITUTE_EXISTS": "Заменитель для слова «{{word}}» уже есть",
+    "ERR_WORD_SUBSTITUTE_NOT_FOUND": "Заменитель не найден",
+    "ERR_TEXT_REVIEW_FLAG_NOT_FOUND": "Пометка не найдена",
+    "ERR_TEXT_REVIEW_FLAG_CANNOT_HIDE": "Это нельзя скрыть отсюда: исправьте текст в карточке",
     "ERR_ACHIEVEMENT_NOT_MANUAL": "Это достижение подтверждается системой и не может выдаваться вручную",
     "ERR_ACHIEVEMENT_ALREADY_AWARDED": "Это отличие уже выдано пользователю",
     "ERR_ACHIEVEMENT_NOT_AWARDED": "Активное отличие не найдено",

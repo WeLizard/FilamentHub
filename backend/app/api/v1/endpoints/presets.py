@@ -86,6 +86,7 @@ from app.services.orcaslicer_preset_contract import (
 from app.services.preset_matcher import get_recommended_presets
 from app.services.preset_moderation import moderate_preset
 from app.services.preset_recommender import get_recommended_preset_values
+from app.services.word_substitutes import expand_search, load_substitutes
 
 logger = logging.getLogger(__name__)
 
@@ -291,8 +292,16 @@ async def list_presets(
         query = query.where(Preset.user_id == user_id)
     if not private_user_scope:
         query = query.where(public_visibility)
+    name_match = None
     if search:
-        query = query.where(Preset.name.ilike(like_pattern(search), escape="\\"))
+        # "black" also finds "PLA Negro": that is the name the reader was shown.
+        name_match = or_(
+            *(
+                Preset.name.ilike(like_pattern(variant), escape="\\")
+                for variant in expand_search(search, await load_substitutes(db))
+            )
+        )
+        query = query.where(name_match)
 
     # Count total
     count_query = select(func.count()).select_from(Preset)
@@ -308,8 +317,8 @@ async def list_presets(
         count_query = count_query.where(Preset.user_id == user_id)
     if not private_user_scope:
         count_query = count_query.where(public_visibility)
-    if search:
-        count_query = count_query.where(Preset.name.ilike(like_pattern(search), escape="\\"))
+    if name_match is not None:
+        count_query = count_query.where(name_match)
 
     total_result = await db.execute(count_query)
     total = total_result.scalar_one()

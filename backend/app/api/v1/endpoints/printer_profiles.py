@@ -3,7 +3,7 @@
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -195,17 +195,6 @@ async def create_printer_profile(
     ):
         raise_error(status.HTTP_400_BAD_REQUEST, ERR_EXTERNAL_ID_EXISTS)
 
-    from app.services.preset_moderation import validate_text_field
-
-    is_valid, error_msg = await validate_text_field(data.name, db, "printer_profile_name")
-    if not is_valid:
-        raise HTTPException(status_code=400, detail=error_msg)  # bad words validation
-
-    if data.description:
-        is_valid, error_msg = await validate_text_field(data.description, db, "printer_profile_description")
-        if not is_valid:
-            raise HTTPException(status_code=400, detail=error_msg)  # bad words validation
-
     profile = PrinterProfile(
         name=data.name,
         slug=data.slug,
@@ -280,18 +269,6 @@ async def update_printer_profile(
 
     if "is_official" in update_data and update_data["is_official"] and current_user.role != UserRole.ADMIN:
         raise_error(status.HTTP_403_FORBIDDEN, ERR_ONLY_ADMIN_OFFICIAL)
-
-    from app.services.preset_moderation import validate_text_field
-
-    if "name" in update_data:
-        is_valid, error_msg = await validate_text_field(update_data["name"], db, "printer_profile_name")
-        if not is_valid:
-            raise HTTPException(status_code=400, detail=error_msg)  # bad words validation
-
-    if "description" in update_data and update_data["description"]:
-        is_valid, error_msg = await validate_text_field(update_data["description"], db, "printer_profile_description")
-        if not is_valid:
-            raise HTTPException(status_code=400, detail=error_msg)  # bad words validation
 
     if "owner_user_id" in update_data and current_user.role != UserRole.ADMIN:
         raise_error(status.HTTP_403_FORBIDDEN, ERR_ONLY_ADMIN_REASSIGN)

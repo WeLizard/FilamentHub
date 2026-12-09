@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
 import jwt
-from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
 from jwt.exceptions import InvalidTokenError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -39,12 +39,12 @@ from app.schemas.filament import (
 from app.services.catalog_color_groups import classify_color_group
 from app.services.catalog_url_service import choose_filament_slug
 from app.services.country_market import filament_cell_has_public_data
-from app.services.preset_moderation import validate_text_field
 from app.services.territorial_access import (
     can_create_for_brand,
     can_edit_filament_common,
     can_manage_filament_country,
 )
+from app.services.text_moderation import PublicTextGuard
 
 router = APIRouter(prefix="/filament-import", tags=["filament-import"])
 
@@ -296,8 +296,10 @@ async def _execute_import_plan(
             )
             continue
 
-        is_valid, _ = await validate_text_field(name, db, "filament_name")
-        if not is_valid:
+        row_guard = PublicTextGuard(db, current_user)
+        try:
+            await row_guard.check(name, "filament_name")
+        except HTTPException:
             result.errors += 1
             result.rows.append(
                 FilamentImportRowResult(
@@ -464,6 +466,7 @@ async def _execute_import_plan(
         )
         db.add(filament)
         await db.flush()
+        await row_guard.flag("filament", filament.id)
 
         if country:
             cell = FilamentCountryCell(

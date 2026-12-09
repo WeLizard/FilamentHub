@@ -1,0 +1,34 @@
+# Regular expressions over one lowercase Cyrillic word (ё kept as is).
+# Russian obscenity sits in roots with any prefix and ending, so most lines
+# match a root. Ordinary words with the same letters are tested in
+# tests/unit/test_text_moderation.py.
+
+# хуй and forms: нахуй, охуеть, хуйня, хуёвый. A prefix may stand before the
+# root; "страхует" and "хулиган" must pass.
+^(?:на|по|за|от|до|вы|при|об|о|у|с|раз|рас|пере|недо|ни|под|из|про|а)?ху[йеёяию]
+# пизда and forms: распиздяй, спиздил, пиздец. Never part of an ordinary word.
+пизд
+# ебать and forms. "ёб" is never part of an ordinary word; "еб" is only
+# checked at the start after a prefix, so "небо", "себя", "хлеб", "учеба" pass.
+ёб
+^(?:вы|за|у|на|по|от|раз|рас|под|про|съ|въ|из|до|при|пере|недо|объ|об|о|с)?еб(?:а|л|ну|ись|у|ы|ош|ок|ен|и|ет|ут)
+# блядь, блять. Anchored at the start, so "корабля", "рубля", "сабля",
+# "употреблять" pass; "бляха" (a buckle) passes too.
+^бля(?:дь|ди|дс|дк|дин|ть|д)?$
+^бляд
+# мудак, мудила, мудозвон. "мудрый" passes.
+^муда[кч]
+^мудил
+^мудоз
+# пидор, пидарас.
+пид[оа]р
+^пидр
+# Words matched whole.
+^залуп
+^манда$
+^манды$
+^шлюх
+^гандон
+^гондон
+^дрочи
+^долбо[её]б

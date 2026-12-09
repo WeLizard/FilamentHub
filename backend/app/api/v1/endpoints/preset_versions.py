@@ -36,6 +36,7 @@ from app.schemas.preset_version import (
     PresetVersionRestoreResponse,
 )
 from app.services import preset_version_service
+from app.services.text_moderation import PublicTextGuard
 
 logger = logging.getLogger(__name__)
 
@@ -290,22 +291,19 @@ async def update_preset_version_label(
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> PresetVersionListItem:
     """Set or clear a version's label (owner/admin)."""
-    await _load_preset_for_mutate(db, preset_id, current_user)
+    preset = await _load_preset_for_mutate(db, preset_id, current_user)
 
-    if payload.label:
-        from app.services.preset_moderation import validate_text_field
-
-        is_valid, error_msg = await validate_text_field(payload.label, db, "label")
-        if not is_valid:
-            from fastapi import HTTPException
-
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=error_msg)
+    # A label is someone else's business only once the preset itself is public.
+    text_guard = PublicTextGuard(db, current_user)
+    if payload.label and _is_preset_public(preset):
+        await text_guard.check(payload.label, "label")
 
     version = await preset_version_service.get_version(db, preset_id, version_id)
     if version is None:
         raise_error(status.HTTP_404_NOT_FOUND, ERR_PRESET_VERSION_NOT_FOUND, params={"version_id": version_id})
 
     await preset_version_service.set_label(db, version, payload.label, payload.label_description)
+    await text_guard.flag("preset_version", version.id)
     await db.commit()
     await db.refresh(version, attribute_names=["created_by"])
     return _to_list_item(version)

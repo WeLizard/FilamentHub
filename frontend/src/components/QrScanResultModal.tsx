@@ -32,6 +32,7 @@ import {
   PrinterConfigurationSelect,
 } from './ConfigurationPresetRecommendation';
 import { apiErrorDetail } from '../utils/apiErrorDetail';
+import { ShownName } from './ShownName';
 
 interface QrScanResultModalProps {
   result: QrScanResponse;
@@ -215,7 +216,7 @@ export function QrScanResultModal({
             <div className="mt-2 flex flex-wrap gap-1.5 text-xs text-slate-300">
               {filament.color_name && (
                 <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5">
-                  {filament.color_name}
+                  <ShownName text={filament.color_name} />
                 </span>
               )}
               <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5">
@@ -424,7 +425,7 @@ export function QrScanResultModal({
                 <>
                   <div className="mt-1 flex min-w-0 flex-wrap items-center gap-2">
                     <p className="min-w-0 truncate text-sm text-slate-200">
-                      {selectedPreset.name}
+                      <ShownName text={selectedPreset.name} />
                     </p>
                     <span className="shrink-0 rounded-full border border-purple-400/20 bg-purple-400/10 px-2 py-0.5 text-[11px] text-purple-200">
                       {selectedPresetType === 'official'

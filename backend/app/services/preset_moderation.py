@@ -1,34 +1,16 @@
 """Сервис автоматической модерации пресетов."""
 
 import logging
-import re
 from typing import Any, Optional
 
-from better_profanity import profanity
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.filament import Filament
-
-# BadWord импортируется лениво в _load_bad_words_from_db, чтобы не падать при отсутствии таблицы
 from app.models.preset import Preset, PresetModerationStatus
+from app.services.text_moderation import moderate_public_text
 
 logger = logging.getLogger(__name__)
-
-# Words of the English list that are ordinary colour names elsewhere: "negro"
-# is "black" in Spanish and Portuguese, as in "Kingroon PLA Negro". Blocking
-# it rejected such presets on sync (production, 2026-12-07..09). Checked
-# against es/it/pt/fr/de colour names: this is the only one the list flags.
-COLOUR_NAMES_ALLOWED = ("negro",)
-
-# Инициализируем библиотеку better-profanity
-# По умолчанию она работает с английским языком
-try:
-    # A list: the library lowercases it in place and fails on a tuple.
-    profanity.load_censor_words(whitelist_words=list(COLOUR_NAMES_ALLOWED))
-except Exception:
-    logger.warning("Failed to load profanity censor words", exc_info=True)
-
 
 # Справочные данные для типов материалов (температуры в градусах Цельсия)
 # Структура: {"min": минимальное значение (жёсткое ограничение),
@@ -167,126 +149,6 @@ MATERIAL_SETTINGS_RANGES = {
         "retraction_speed": {"min": 10, "max": 150, "soft_min": 20, "soft_max": 120, "typical": 40},
     },
 }
-
-# Кэш для слов из БД (чтобы не грузить каждый раз)
-_BAD_WORDS_CACHE: dict[str, list[str]] = {}
-
-
-async def _load_bad_words_from_db(db: AsyncSession) -> tuple[list[str], list[str]]:
-    """Загрузить списки плохих слов из БД (с кэшированием)."""
-    global _BAD_WORDS_CACHE
-
-    # Если кэш не пустой, возвращаем из кэша
-    if "ru" in _BAD_WORDS_CACHE and "en" in _BAD_WORDS_CACHE:
-        return _BAD_WORDS_CACHE["ru"], _BAD_WORDS_CACHE["en"]
-
-    # Загружаем из БД с обработкой ошибок (на случай, если таблица еще не создана)
-    try:
-        # Ленивый импорт модели, чтобы не падать при инициализации модуля
-        from app.models.bad_word import BadWord
-
-        result = await db.execute(select(BadWord))
-        bad_words = result.scalars().all()
-
-        bad_words_ru = []
-        bad_words_en = []
-
-        for word in bad_words:
-            if word.language == "ru":
-                bad_words_ru.append(word.word.lower())
-            elif word.language == "en":
-                bad_words_en.append(word.word.lower())
-
-        # Кэшируем результаты
-        _BAD_WORDS_CACHE["ru"] = bad_words_ru
-        _BAD_WORDS_CACHE["en"] = bad_words_en
-
-        return bad_words_ru, bad_words_en
-    except Exception as e:
-        # Если таблицы нет или произошла ошибка, возвращаем пустые списки и кэшируем их
-        # Это предотвращает повторные попытки запроса к несуществующей таблице
-        # Логируем ошибку для отладки, но не падаем
-        logger.warning("Failed to load bad words from DB: %s. Using empty lists.", e)
-
-        _BAD_WORDS_CACHE["ru"] = []
-        _BAD_WORDS_CACHE["en"] = []
-        return [], []
-
-
-async def validate_text_field(text: str | None, db: AsyncSession, field_name: str = "field") -> tuple[bool, Optional[dict | str]]:
-    """
-    Универсальная функция для проверки текстового поля на плохие слова.
-
-    Args:
-        text: Текст для проверки (может быть None)
-        db: Сессия БД для загрузки слов из базы
-        field_name: Название поля (для сообщения об ошибке)
-
-    Returns:
-        (is_valid, reason): (True, None) если всё ок, (False, error_detail) если найдены проблемы.
-        error_detail is a dict {"code": "ERR_...", "params": {...}} ready for HTTPException detail.
-    """
-    if not text:
-        return True, None
-
-    return await check_bad_words(text, db, field_name)
-
-
-async def check_bad_words(text: str, db: AsyncSession, field_name: str = "field") -> tuple[bool, Optional[dict]]:
-    """
-    Проверить текст на наличие плохих слов.
-
-    Использует библиотеку better-profanity для английского языка
-    и пользовательский список из БД для русского и английского.
-
-    Args:
-        text: Текст для проверки
-        db: Сессия БД для загрузки слов из базы
-
-    Returns:
-        (is_valid, reason): (True, None) если всё ок,
-        (False, {"code": ..., "params": ...}) если найдены плохие слова
-    """
-    if not text:
-        return True, None
-
-    text_lower = text.lower()
-
-    bad_words_error = {"code": "ERR_BAD_WORDS", "params": {"field_name": field_name}}
-
-    # 1. Проверяем через библиотеку better-profanity (английский язык)
-    try:
-        if profanity.contains_profanity(text):
-            return False, bad_words_error
-    except Exception:
-        logger.warning("Profanity check failed", exc_info=True)
-
-    # 2. Загружаем пользовательские слова из БД
-    bad_words_ru, bad_words_en = await _load_bad_words_from_db(db)
-
-    # 3. Проверяем русские плохие слова из БД
-    for word in bad_words_ru:
-        # Проверяем точное вхождение слова (word boundaries)
-        pattern = r'\b' + re.escape(word) + r'\b'
-        if re.search(pattern, text_lower, re.IGNORECASE):
-            return False, bad_words_error
-
-    # 4. Проверяем английские плохие слова из БД (дополнительно к библиотеке)
-    for word in bad_words_en:
-        pattern = r'\b' + re.escape(word) + r'\b'
-        if re.search(pattern, text_lower, re.IGNORECASE):
-            return False, bad_words_error
-
-    # 5. Проверка на спам (повторяющиеся символы)
-    if re.search(r'(.)\1{4,}', text):  # 5+ одинаковых символов подряд
-        return False, {"code": "ERR_REPEATED_CHARS", "params": {"field_name": field_name}}
-
-    # 6. Проверка на только спецсимволы (только для полей с обязательным текстом)
-    if not re.search(r'[a-zA-Zа-яА-Я0-9]', text):
-        return False, {"code": "ERR_NO_LETTERS_OR_DIGITS", "params": {"field_name": field_name}}
-
-    return True, None
-
 
 def validate_preset_settings(
     preset: Preset, filament: Filament
@@ -516,17 +378,22 @@ async def moderate_preset(
     if is_official:
         return PresetModerationStatus.APPROVED, None
 
-    # Проверка названия на плохие слова
-    if preset.name:
-        is_valid_name, name_reason = await check_bad_words(preset.name, db)
-        if not is_valid_name:
-            return PresetModerationStatus.REJECTED, name_reason
-
-    # Проверка описания на плохие слова (если есть)
-    if preset.description:
-        is_valid_desc, desc_reason = await check_bad_words(preset.description, db)
-        if not is_valid_desc:
-            return PresetModerationStatus.REJECTED, desc_reason
+    # Words of the name and description: obscenity rejects, a doubtful word
+    # sends the preset to a moderator whatever allow_manual_review says.
+    text_flags: list[dict[str, Any]] = []
+    for value, field_name in ((preset.name, "preset_name"), (preset.description, "preset_description")):
+        verdict = await moderate_public_text(value, db, field_name)
+        if verdict.is_rejected:
+            return PresetModerationStatus.REJECTED, verdict.error_detail()
+        if verdict.needs_review:
+            text_flags.append(
+                {
+                    "code": "WARN_TEXT_NEEDS_REVIEW",
+                    "params": {"field_name": field_name, "word": verdict.word, "language": verdict.language},
+                    "severity": "medium",
+                    "score": MANUAL_REVIEW_SCORE_THRESHOLD,
+                }
+            )
 
     # Проверка настроек на разумность
     is_valid_settings, settings_reason = validate_preset_settings(preset, filament)
@@ -534,13 +401,13 @@ async def moderate_preset(
         return PresetModerationStatus.REJECTED, settings_reason
 
     # Мягкие сигналы риска -> отправляем на ручную модерацию (если включено)
-    flags = _collect_soft_range_flags(preset, filament)
+    flags = text_flags + _collect_soft_range_flags(preset, filament)
     duplicate_flag = await _find_duplicate_preset_flag(preset, db)
     if duplicate_flag is not None:
         flags.append(duplicate_flag)
 
     risk_score = int(sum(int(flag.get("score", 0)) for flag in flags))
-    if allow_manual_review and risk_score >= MANUAL_REVIEW_SCORE_THRESHOLD:
+    if (allow_manual_review or text_flags) and risk_score >= MANUAL_REVIEW_SCORE_THRESHOLD:
         return (
             PresetModerationStatus.PENDING,
             {

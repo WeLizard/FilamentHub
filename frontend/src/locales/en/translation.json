@@ -2113,6 +2113,7 @@
       "stats": "Statistics",
       "database": "Database",
       "orcaSchema": "Orca Schema",
+      "textModeration": "Text moderation",
       "calculator": "Calculations",
       "maintenance": "Maintenance",
       "wiki": "Wiki"
@@ -2133,6 +2134,7 @@
       "stats": "Stats",
       "database": "DB",
       "orcaSchema": "Orca",
+      "textModeration": "Texts",
       "calculator": "Calc",
       "maintenance": "Maint.",
       "wiki": "Wiki"
@@ -8261,6 +8263,75 @@
     "messageWithName": "Are you sure you want to delete \"{{name}}\"? This action cannot be undone.",
     "messageGeneric": "Are you sure you want to delete this item? This action cannot be undone."
   },
+  "wordSubstitutes": {
+    "originalName": "Original name: {{name}}"
+  },
+  "adminTextModeration": {
+    "title": "Text moderation",
+    "intro": "Public texts with doubtful words stay visible until you decide. Words that are ordinary in one language and offensive in another are never rejected: the site shows a substitute instead.",
+    "sectionFlags": "To review",
+    "sectionSubstitutes": "Word substitutes",
+    "status": {
+      "open": "Waiting",
+      "cleared": "Kept",
+      "removed": "Hidden"
+    },
+    "empty": {
+      "open": "Nothing to review.",
+      "cleared": "Nothing kept yet.",
+      "removed": "Nothing hidden yet."
+    },
+    "loadError": "Could not load the list",
+    "resolveError": "Could not save the decision",
+    "saveError": "Could not save the substitute",
+    "entity": {
+      "filament": "Filament",
+      "brand": "Brand",
+      "filament_review": "Review",
+      "user": "User",
+      "preset_version": "Preset version"
+    },
+    "field": {
+      "filament_name": "name",
+      "color_name": "colour",
+      "filament_description": "description",
+      "brand_name": "name",
+      "brand_description": "description",
+      "review_comment": "comment",
+      "printer_model": "printer model",
+      "username": "username",
+      "full_name": "full name",
+      "label": "label"
+    },
+    "reasonWord": "Word \"{{word}}\" ({{language}})",
+    "reasonRepeated": "Many identical letters in a row",
+    "author": "by {{name}}",
+    "keep": "Keep",
+    "hide": {
+      "default": "Hide",
+      "filament": "Hide filament",
+      "brand": "Hide brand",
+      "filament_review": "Hide review",
+      "preset_version": "Remove label"
+    },
+    "hideConfirmTitle": "Hide it?",
+    "hideConfirmMessage": "\"{{name}}\" will no longer be shown on the site. It can be restored on its page.",
+    "substitutesHint": "The word is stored as written. A reader whose browser languages include one of the word's native languages sees it unchanged; everyone else sees the substitute in their interface language.",
+    "columns": {
+      "word": "Word",
+      "native": "Ordinary in languages",
+      "ru": "Substitute ru",
+      "en": "Substitute en",
+      "zh": "Substitute zh"
+    },
+    "addTitle": "New substitute",
+    "editTitle": "Edit \"{{word}}\"",
+    "add": "Add",
+    "edit": "Edit",
+    "delete": "Delete",
+    "deleteConfirmTitle": "Delete the substitute?",
+    "deleteConfirmMessage": "The word \"{{word}}\" will be shown to everyone as written again."
+  },
   "common": {
     "close": "Close",
     "save": "Save",
@@ -8296,7 +8367,8 @@
       "restore": "Restore",
       "admin": "Admin",
       "enrichment": "Auto",
-      "migration": "Initial"
+      "migration": "Initial",
+      "service_fix": "Fixed by FilamentHub"
     },
     "squash": {
       "editedNtimes": "edited {{count}}×"
@@ -9558,6 +9630,10 @@
     "ERR_INVALID_FEEDBACK_STATUS": "Invalid feedback status",
     "ERR_WIKI_USE_FEEDBACK": "For wiki article feedback, use the feedback section",
     "ERR_BANNED_WORD_EXISTS": "Banned word \"{{word}}\" ({{language}}) already exists",
+    "ERR_WORD_SUBSTITUTE_EXISTS": "The word \"{{word}}\" already has a substitute",
+    "ERR_WORD_SUBSTITUTE_NOT_FOUND": "Substitute not found",
+    "ERR_TEXT_REVIEW_FLAG_NOT_FOUND": "Flag not found",
+    "ERR_TEXT_REVIEW_FLAG_CANNOT_HIDE": "This cannot be hidden from here: correct the text on its page",
     "ERR_ACHIEVEMENT_NOT_MANUAL": "This achievement is verified by the system and cannot be granted manually",
     "ERR_ACHIEVEMENT_ALREADY_AWARDED": "The user already has this distinction",
     "ERR_ACHIEVEMENT_NOT_AWARDED": "No active distinction was found",

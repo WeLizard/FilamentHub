@@ -18,6 +18,7 @@ import { PresetColorCopyDialog } from './PresetColorCopyDialog';
 import { PresetOrigin } from './PresetOrigin';
 import { useAuth } from '../contexts/AuthContext';
 import { canCopyForColor, colorLabel } from '../utils/presetColorCopy';
+import { ShownName } from './ShownName';
 
 // The editor is heavy; load it only when a copy is opened from here.
 const CreatePresetModal = lazy(() =>
@@ -128,7 +129,7 @@ export const ViewPresetModal: React.FC<ViewPresetModalProps> = ({
           <div className="space-y-6">
             <div className="bg-white/5 border border-white/10 rounded-2xl p-6">
               <div className="flex flex-col gap-3">
-                <h3 className="text-2xl font-bold text-white">{preset.name}</h3>
+                <h3 className="text-2xl font-bold text-white"><ShownName text={preset.name} /></h3>
                 {preset.description && (
                   <p className="text-gray-300">{preset.description}</p>
                 )}

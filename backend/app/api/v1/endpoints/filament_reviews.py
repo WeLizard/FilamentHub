@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -33,6 +33,7 @@ from app.schemas.filament_review import (
     FilamentReviewUpdate,
 )
 from app.services.preset_ratings import filament_rating, update_preset_ratings
+from app.services.text_moderation import PublicTextGuard
 
 router = APIRouter(prefix="/filament-reviews", tags=["filament-reviews"])
 
@@ -453,17 +454,12 @@ async def create_review(
             if not saved_preset_check.scalar_one_or_none():
                 raise_error(403, ERR_REVIEW_SAVED_ONLY)
 
-    # Проверка текстовых полей на плохие слова
-    from app.services.preset_moderation import validate_text_field
+    text_guard = PublicTextGuard(db, current_user)
     if review_data.comment:
-        is_valid, error_msg = await validate_text_field(review_data.comment, db, "review_comment")
-        if not is_valid:
-            raise HTTPException(status_code=400, detail=error_msg)
+        await text_guard.check(review_data.comment, "review_comment")
 
     if review_data.printer_model:
-        is_valid, error_msg = await validate_text_field(review_data.printer_model, db, "printer_model")
-        if not is_valid:
-            raise HTTPException(status_code=400, detail=error_msg)
+        await text_guard.check(review_data.printer_model, "printer_model")
 
     printer_id, printer_model = await _resolve_review_printer(
         db, review_data.printer_id, review_data.printer_model
@@ -500,6 +496,8 @@ async def create_review(
     )
 
     db.add(review)
+    await db.flush()
+    await text_guard.flag("filament_review", review.id)
     await db.commit()
     await db.refresh(review)
 
@@ -549,19 +547,14 @@ async def update_review(
     if review.user_id != current_user.id and current_user.role.value != "admin":
         raise_error(403, ERR_NO_PERMISSION_EDIT_REVIEW)
 
-    # Проверка текстовых полей на плохие слова
-    from app.services.preset_moderation import validate_text_field
+    text_guard = PublicTextGuard(db, current_user)
     update_data = review_data.model_dump(exclude_unset=True)
 
     if "comment" in update_data:
-        is_valid, error_msg = await validate_text_field(update_data["comment"], db, "review_comment")
-        if not is_valid:
-            raise HTTPException(status_code=400, detail=error_msg)
+        await text_guard.check(update_data["comment"], "review_comment")
 
     if "printer_model" in update_data:
-        is_valid, error_msg = await validate_text_field(update_data["printer_model"], db, "printer_model")
-        if not is_valid:
-            raise HTTPException(status_code=400, detail=error_msg)
+        await text_guard.check(update_data["printer_model"], "printer_model")
 
     # A picked machine names itself, so the two fields cannot fall out of step.
     if "printer_id" in update_data:
@@ -576,6 +569,7 @@ async def update_review(
     for key, value in update_data.items():
         setattr(review, key, value)
 
+    await text_guard.flag("filament_review", review.id)
     await db.commit()
     await db.refresh(review)
 

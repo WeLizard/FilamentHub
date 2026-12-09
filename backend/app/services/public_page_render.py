@@ -36,6 +36,7 @@ from app.services.catalog_url_service import (
 )
 from app.services.preset_ratings import filament_rating
 from app.services.public_page_markdown import first_image, render_markdown
+from app.services.word_substitutes import load_substitutes, reader_languages, substitute_text
 
 # Interface strings copied from frontend/src/locales by
 # scripts/sync_public_page_texts.py; a contract test keeps them equal.
@@ -95,9 +96,12 @@ class PageRequest:
     variant: str
     raw_path: str
     query: str
+    # Browser languages (Accept-Language): a word in the word_substitutes table
+    # is shown as is to a native reader and replaced for anyone else.
+    reader_languages: tuple[str, ...] = ()
 
     @classmethod
-    def parse(cls, original_uri: str) -> "PageRequest":
+    def parse(cls, original_uri: str, accept_language: str | None = None) -> "PageRequest":
         parts = urlsplit(original_uri)
         raw_path = unquote(parts.path) or "/"
         segments = [segment for segment in raw_path.split("/") if segment]
@@ -117,6 +121,7 @@ class PageRequest:
             variant=variant,
             raw_path=raw_path,
             query=parts.query,
+            reader_languages=tuple(reader_languages(accept_language)),
         )
 
     @property
@@ -348,20 +353,28 @@ async def _filament_page(
             ],
         },
     )
+    # Title, description and structured data keep the stored name, so the page
+    # is found by the product's real name; the visible text uses substitutes.
+    substitutes = await load_substitutes(db)
+    readers = list(request.reader_languages)
+
+    def shown(text: str | None) -> str:
+        return substitute_text(text, substitutes, readers, locale) or ""
+
     facts = [
         (_text(locale, "filamentDetailPage.brand"),
          f'<a href="{escape(request.href(brand_public_path(brand)), quote=True)}">{escape(brand.name)}</a>'),
         (_text(locale, "catalogPage.tableMaterial"), escape(filament.material_type)),
     ]
     if filament.color_name:
-        facts.append((_text(locale, "filamentDetailPage.color"), escape(filament.color_name)))
+        facts.append((_text(locale, "filamentDetailPage.color"), escape(shown(filament.color_name))))
     body = (
         _breadcrumb_nav([
             (_text(locale, "layout.nav_catalog"), request.href("/")),
             (brand.name, request.href(brand_public_path(brand))),
-            (name, None),
+            (shown(name), None),
         ])
-        + f"<h1>{escape(name)}</h1>"
+        + f"<h1>{escape(shown(name))}</h1>"
         + f"<p>{escape(filament.description or description)}</p>"
         + "<dl>" + "".join(f"<dt>{escape(term)}</dt><dd>{value}</dd>" for term, value in facts) + "</dl>"
     )
@@ -419,9 +432,11 @@ async def _brand_page(db: AsyncSession, request: PageRequest, brand_slug: str) -
             ],
         },
     )
+    substitutes = await load_substitutes(db)
+    readers = list(request.reader_languages)
     items = "".join(
         f'<li><a href="{escape(request.href(filament_public_path(filament, brand)), quote=True)}">'
-        f"{escape(filament_variant_label(filament.name, filament.color_name))}</a>"
+        f"{escape(substitute_text(filament_variant_label(filament.name, filament.color_name), substitutes, readers, locale) or '')}</a>"
         f" — {escape(filament.material_type)}</li>"
         for filament in filaments
     )
@@ -615,9 +630,11 @@ async def _wiki_article_page(db: AsyncSession, request: PageRequest, slug: str) 
     return _page(meta, body, request)
 
 
-async def render_public_page(db: AsyncSession, original_uri: str) -> RenderedPage:
+async def render_public_page(
+    db: AsyncSession, original_uri: str, accept_language: str | None = None
+) -> RenderedPage:
     """Render one catalogue or wiki address; unknown addresses are not found."""
-    request = PageRequest.parse(original_uri)
+    request = PageRequest.parse(original_uri, accept_language)
     segments = [segment for segment in request.path.split("/") if segment]
     match segments:
         case ["brands", brand_slug]:

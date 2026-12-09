@@ -1,6 +1,7 @@
 /** API Client для интеграции с бэкендом */
 
 import type { ContactChannel } from '../utils/deviceLink';
+import type { WordSubstitute } from '../utils/wordSubstitutes';
 import axios from 'axios';
 import type { InternalAxiosRequestConfig } from 'axios';
 import type { BrandAnalytics } from '../types/api';
@@ -6013,6 +6014,62 @@ export const clientErrorsAPI = {
   /** Tell the server that a page failed to render in this browser. */
   report: async (report: ClientErrorReport): Promise<void> => {
     await api.post('/client-errors', report);
+  },
+};
+
+export interface TextReviewFlag {
+  id: number;
+  entity_type: 'filament' | 'brand' | 'filament_review' | 'user' | 'preset_version' | string;
+  entity_id: number;
+  entity_label: string | null;
+  entity_url: string | null;
+  can_hide: boolean;
+  field_name: string;
+  text_snapshot: string;
+  matched_word: string | null;
+  language: string | null;
+  reason: string;
+  status: 'open' | 'cleared' | 'removed';
+  author_user_id: number | null;
+  author_username: string | null;
+  resolved_by_user_id: number | null;
+  resolved_at: string | null;
+  created_at: string;
+}
+
+export type WordSubstituteInput = Omit<WordSubstitute, 'id'>;
+
+/** Display-time word substitutes and the text review queue. */
+export const textModerationAPI = {
+  publicSubstitutes: async (): Promise<WordSubstitute[]> => {
+    const response = await api.get<WordSubstitute[]>('/word-substitutes');
+    return response.data;
+  },
+  listSubstitutes: async (): Promise<WordSubstitute[]> => {
+    const response = await api.get<WordSubstitute[]>('/admin/word-substitutes');
+    return response.data;
+  },
+  createSubstitute: async (data: WordSubstituteInput): Promise<WordSubstitute> => {
+    const response = await api.post<WordSubstitute>('/admin/word-substitutes', data);
+    return response.data;
+  },
+  updateSubstitute: async (id: number, data: Partial<WordSubstituteInput>): Promise<WordSubstitute> => {
+    const response = await api.patch<WordSubstitute>(`/admin/word-substitutes/${id}`, data);
+    return response.data;
+  },
+  deleteSubstitute: async (id: number): Promise<void> => {
+    await api.delete(`/admin/word-substitutes/${id}`);
+  },
+  listFlags: async (
+    status: 'open' | 'cleared' | 'removed',
+    page = 1,
+  ): Promise<{ items: TextReviewFlag[]; total: number; page: number; size: number }> => {
+    const response = await api.get('/admin/text-review-flags', { params: { status, page, size: 50 } });
+    return response.data;
+  },
+  resolveFlag: async (id: number, decision: 'keep' | 'hide'): Promise<TextReviewFlag> => {
+    const response = await api.post<TextReviewFlag>(`/admin/text-review-flags/${id}/resolve`, { decision });
+    return response.data;
   },
 };
 

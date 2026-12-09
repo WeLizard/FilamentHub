@@ -19,6 +19,8 @@ class BadWord(Base):
     language: Mapped[str] = mapped_column(
         String(10), nullable=False, server_default="ru", index=True
     )
+    # hard: a public text with the word is rejected; soft: it goes to a moderator.
+    severity: Mapped[str] = mapped_column(String(10), nullable=False, server_default="hard")
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

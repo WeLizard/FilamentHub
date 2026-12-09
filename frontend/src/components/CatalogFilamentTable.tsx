@@ -29,6 +29,7 @@ import { FilamentHandlingBadges } from './FilamentHandlingBadges';
 import { FilamentPreview } from './FilamentPreview';
 import { MarketNotice } from './MarketNotice';
 import { NozzleRequirementBadge } from './NozzleRequirementBadge';
+import { ShownName } from './ShownName';
 
 interface CatalogFilamentTableProps {
   filaments: Filament[];
@@ -222,7 +223,7 @@ const CatalogFilamentTableRow = memo(function CatalogFilamentTableRow({
             }}
             className="block font-semibold text-white transition-colors hover:text-purple-300 hover:underline"
           >
-            {filament.name}
+            <ShownName text={filament.name} />
           </Link>
           {filament.brand_name && filament.brand_slug && (
             <Link
@@ -308,7 +309,7 @@ const CatalogFilamentTableRow = memo(function CatalogFilamentTableRow({
                   </span>
                 )}
                 <span className="truncate text-xs font-medium text-white" title={currentPreset.name}>
-                  {currentPreset.name}
+                  <ShownName text={currentPreset.name} compact />
                 </span>
               </div>
               <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-gray-400">

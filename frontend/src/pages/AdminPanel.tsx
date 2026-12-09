@@ -4,10 +4,10 @@ import { lazy, Suspense, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Shield, FileText, Building2, Users, BarChart3, CheckCircle, Home, Package, User, LogOut, Database, Mail, MessageCircle, Settings, BookOpen, ScanSearch, Layers, Loader2, Calculator, FileSpreadsheet, ClipboardList } from 'lucide-react';
+import { Shield, FileText, Building2, Users, BarChart3, CheckCircle, Home, Package, User, LogOut, Database, Mail, MessageCircle, MessageSquareWarning, Settings, BookOpen, ScanSearch, Layers, Loader2, Calculator, FileSpreadsheet, ClipboardList } from 'lucide-react';
 import { Printer3DIcon } from '../components/icons/Printer3DIcon';
 import { useAuth } from '../contexts/AuthContext';
-import { adminAPI } from '../api/client';
+import { adminAPI, textModerationAPI } from '../api/client';
 import { PageBackground } from '../components/PageBackground';
 
 const AdminBrandRequests = lazy(() => import('../components/admin/AdminBrandRequests').then((module) => ({ default: module.AdminBrandRequests })));
@@ -25,9 +25,10 @@ const AdminWiki = lazy(() => import('../components/admin/AdminWiki').then((modul
 const AdminCalculatorDefaults = lazy(() => import('../components/admin/AdminCalculatorDefaults').then((module) => ({ default: module.AdminCalculatorDefaults })));
 const AdminOrcaSchemaObservations = lazy(() => import('../components/admin/AdminOrcaSchemaObservations').then((module) => ({ default: module.AdminOrcaSchemaObservations })));
 const AdminCatalogImport = lazy(() => import('../components/admin/AdminCatalogImport').then((module) => ({ default: module.AdminCatalogImport })));
+const AdminTextModeration = lazy(() => import('../components/admin/AdminTextModeration').then((module) => ({ default: module.AdminTextModeration })));
 const AdminFilamentCorrections = lazy(() => import('../components/admin/AdminFilamentCorrections').then((module) => ({ default: module.AdminFilamentCorrections })));
 
-type AdminTab = 'requests' | 'brands' | 'materials' | 'catalog-import' | 'presets' | 'users' | 'stats' | 'printers' | 'printer-requests' | 'communications' | 'database' | 'maintenance' | 'wiki' | 'calculator' | 'orca-schema';
+type AdminTab = 'requests' | 'brands' | 'materials' | 'catalog-import' | 'presets' | 'users' | 'stats' | 'printers' | 'printer-requests' | 'communications' | 'database' | 'maintenance' | 'wiki' | 'calculator' | 'orca-schema' | 'text-moderation';
 
 export function AdminPanel() {
   const { t } = useTranslation();
@@ -44,6 +45,11 @@ export function AdminPanel() {
   const pendingPresetsQuery = useQuery({
     queryKey: ['admin-pending-presets-count'],
     queryFn: () => adminAPI.countPendingPresets(),
+    enabled: user?.role === 'admin',
+  });
+  const openTextFlagsQuery = useQuery({
+    queryKey: ['admin-text-review-open-count'],
+    queryFn: () => textModerationAPI.listFlags('open'),
     enabled: user?.role === 'admin',
   });
   const pendingDuplicatesQuery = useQuery({
@@ -85,6 +91,7 @@ export function AdminPanel() {
     { id: 'materials' as AdminTab, label: t('adminPanel.tabs.materials'), shortLabel: t('adminPanel.shortTabs.materials'), icon: Layers, count: pendingDuplicatesQuery.data?.pending_count || null },
     { id: 'catalog-import' as AdminTab, label: t('adminPanel.tabs.catalogImport'), shortLabel: t('adminPanel.shortTabs.catalogImport'), icon: FileSpreadsheet, count: null },
     { id: 'presets' as AdminTab, label: t('adminPanel.tabs.presets'), shortLabel: t('adminPanel.shortTabs.presets'), icon: CheckCircle, count: pendingPresetsQuery.data?.pending_count || null },
+    { id: 'text-moderation' as AdminTab, label: t('adminPanel.tabs.textModeration'), shortLabel: t('adminPanel.shortTabs.textModeration'), icon: MessageSquareWarning, count: openTextFlagsQuery.data?.total || null },
     { id: 'printers' as AdminTab, label: t('adminPanel.tabs.printers'), shortLabel: t('adminPanel.shortTabs.printers'), icon: Printer3DIcon, count: null },
     { id: 'printer-requests' as AdminTab, label: t('adminPanel.tabs.printer-requests'), shortLabel: t('adminPanel.shortTabs.printer-requests'), icon: Package, count: null },
     { id: 'users' as AdminTab, label: t('adminPanel.tabs.users'), shortLabel: t('adminPanel.shortTabs.users'), icon: Users, count: null },
@@ -217,6 +224,7 @@ export function AdminPanel() {
             )}
             {activeTab === 'catalog-import' && <AdminCatalogImport />}
             {activeTab === 'presets' && <AdminPresets />}
+            {activeTab === 'text-moderation' && <AdminTextModeration />}
             {activeTab === 'printers' && <AdminPrinters />}
             {activeTab === 'printer-requests' && <AdminPrinterRequests />}
             {activeTab === 'users' && <AdminUsers />}

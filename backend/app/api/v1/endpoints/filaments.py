@@ -8,7 +8,7 @@ from functools import reduce
 from operator import add
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
 from sqlalchemy import String, and_, case, cast, func, or_, select
@@ -121,6 +121,8 @@ from app.services.territorial_access import (
     can_manage_filament_country,
     can_represent_brand,
 )
+from app.services.text_moderation import PublicTextGuard
+from app.services.word_substitutes import expand_search, load_substitutes
 
 logger = logging.getLogger(__name__)
 
@@ -220,16 +222,12 @@ REPRESENTATIVE_ONLY_FILAMENT_FACTS = frozenset(
 async def _validate_handling_guidance(
     bed_adhesives: object,
     post_processing_chemicals: object,
-    db: AsyncSession,
+    text_guard: PublicTextGuard,
     storage_after_opening_guidance: object = None,
 ) -> None:
     """Moderate free-form handling guidance before it reaches public catalogue pages."""
-    from app.services.preset_moderation import validate_text_field
-
     for adhesive in bed_adhesives or []:
-        is_valid, error_msg = await validate_text_field(str(adhesive), db, "bed_adhesive")
-        if not is_valid:
-            raise HTTPException(status_code=400, detail=error_msg)
+        await text_guard.check(str(adhesive), "bed_adhesive")
 
     for item in post_processing_chemicals or []:
         values = item.model_dump() if hasattr(item, "model_dump") else item
@@ -239,16 +237,10 @@ async def _validate_handling_guidance(
             value = values.get(key)
             if not value:
                 continue
-            is_valid, error_msg = await validate_text_field(str(value), db, f"chemical_{key}")
-            if not is_valid:
-                raise HTTPException(status_code=400, detail=error_msg)
+            await text_guard.check(str(value), f"chemical_{key}")
 
     if storage_after_opening_guidance:
-        is_valid, error_msg = await validate_text_field(
-            str(storage_after_opening_guidance), db, "storage_after_opening_guidance"
-        )
-        if not is_valid:
-            raise HTTPException(status_code=400, detail=error_msg)
+        await text_guard.check(str(storage_after_opening_guidance), "storage_after_opening_guidance")
 
 
 def _validate_technical_data_update(
@@ -328,35 +320,13 @@ async def _active_brand_organization_members(
     return set(await db.scalars(query))
 
 
-async def _validate_custom_filler(
-    visual_settings: object,
-    brand: Brand | None,
-    current_user: User,
-    db: AsyncSession,
-) -> None:
-    """Кастомный наполнитель (вне KNOWN_FILLERS) разрешён только верифицированному
-    бренду и проходит текстовую модерацию; неверифицированный — только известные."""
-    if not visual_settings:
-        return
-    filler = getattr(visual_settings, "filler", None) or "none"
-    if filler in KNOWN_FILLERS:
-        return
-    if current_user.role != UserRole.ADMIN and not (brand and brand.verified):
-        raise_error(403, ERR_CUSTOM_FILLER_VERIFIED_ONLY)
-    from app.services.preset_moderation import validate_text_field
-
-    is_valid, error_msg = await validate_text_field(filler, db, "filler")
-    if not is_valid:
-        raise HTTPException(status_code=400, detail=error_msg)
-
-
 async def _validate_material_features(
     visual_settings: object,
     additives: list[object] | None,
     property_claims: list[object] | None,
     brand: Brand | None,
     current_user: User,
-    db: AsyncSession,
+    text_guard: PublicTextGuard,
 ) -> None:
     """Validate custom visual, composition and property codes as one contract."""
     custom_values: list[tuple[str, str]] = []
@@ -392,12 +362,8 @@ async def _validate_material_features(
             ),
         )
 
-    from app.services.preset_moderation import validate_text_field
-
     for value, field_name in dict.fromkeys(custom_values):
-        is_valid, error_msg = await validate_text_field(value, db, field_name)
-        if not is_valid:
-            raise HTTPException(status_code=400, detail=error_msg)
+        await text_guard.check(value, field_name)
 
 
 OTHER_MATERIAL_BASE = "other"
@@ -736,7 +702,8 @@ async def list_filaments(
                 FilamentLine, Filament.line_id == FilamentLine.id
             ).where(matches)
     elif normalized_search:
-        matches = _catalog_search_filter(normalized_search, country)
+        variants = expand_search(normalized_search, await load_substitutes(db))
+        matches = or_(*(_catalog_search_filter(variant, country) for variant in variants))
         query = query.outerjoin(Brand).where(matches)
         count_query = count_query.outerjoin(Brand).where(matches)
     total_result = await db.execute(count_query)
@@ -1200,26 +1167,17 @@ async def create_filament(
     # missing filament whether or not the brand already has a verified owner.
     # Verification controls official brand management, not catalog contribution.
 
-    # Проверка текстовых полей на плохие слова
-    from app.services.preset_moderation import validate_text_field
+    text_guard = PublicTextGuard(db, current_user)
 
-    is_valid, error_msg = await validate_text_field(data.name, db, "filament_name")
-    if not is_valid:
-        raise HTTPException(status_code=400, detail=error_msg)
+    await text_guard.check(data.name, "filament_name")
 
     _reject_imported_spool_title(data.name)
 
     if data.description:
-        is_valid, error_msg = await validate_text_field(
-            data.description, db, "filament_description"
-        )
-        if not is_valid:
-            raise HTTPException(status_code=400, detail=error_msg)
+        await text_guard.check(data.description, "filament_description")
 
     if data.color_name:
-        is_valid, error_msg = await validate_text_field(data.color_name, db, "color_name")
-        if not is_valid:
-            raise HTTPException(status_code=400, detail=error_msg)
+        await text_guard.check(data.color_name, "color_name")
 
     await _validate_material_features(
         data.visual_settings,
@@ -1227,12 +1185,12 @@ async def create_filament(
         data.property_claims,
         brand,
         current_user,
-        db,
+        text_guard,
     )
     await _validate_handling_guidance(
         data.bed_adhesives,
         data.post_processing_chemicals,
-        db,
+        text_guard,
         data.storage_after_opening_guidance,
     )
 
@@ -1365,6 +1323,7 @@ async def create_filament(
     )
     db.add(filament)
     await db.flush()  # Получаем ID без коммита
+    await text_guard.flag("filament", filament.id)
 
     await record_creation_candidates(db, filament, brand)
 
@@ -1431,16 +1390,8 @@ async def request_filament_common_edit(
     if not filament.active and not is_brand_representative:
         raise_error(404, ERR_FILAMENT_NOT_FOUND)
 
-    from app.services.preset_moderation import validate_text_field
-
+    # The request goes to the administrators' queue, not to a public page.
     message = data.message
-    is_valid, error_msg = await validate_text_field(
-        message,
-        db,
-        "filament_common_edit_request",
-    )
-    if not is_valid:
-        raise HTTPException(status_code=400, detail=error_msg)
 
     requester_name = current_user.full_name or current_user.username
     # Every request enters the admin review queue. The queue is the durable
@@ -1550,8 +1501,7 @@ async def update_filament(
     if not can_edit_common and not may_fill_gaps:
         raise_error(403, ERR_NO_PERMISSION_EDIT_FILAMENT)
 
-    # Проверка текстовых полей на плохие слова
-    from app.services.preset_moderation import validate_text_field
+    text_guard = PublicTextGuard(db, current_user)
 
     update_data = data.model_dump(exclude_unset=True)
     for field, value in main_packaging_values(data.packagings or []).items():
@@ -1590,22 +1540,14 @@ async def update_filament(
     _validate_technical_data_update(filament, update_data)
 
     if "name" in update_data:
-        is_valid, error_msg = await validate_text_field(update_data["name"], db, "filament_name")
-        if not is_valid:
-            raise HTTPException(status_code=400, detail=error_msg)
+        await text_guard.check(update_data["name"], "filament_name")
         _reject_imported_spool_title(update_data["name"])
 
     if "description" in update_data:
-        is_valid, error_msg = await validate_text_field(
-            update_data["description"], db, "filament_description"
-        )
-        if not is_valid:
-            raise HTTPException(status_code=400, detail=error_msg)
+        await text_guard.check(update_data["description"], "filament_description")
 
     if "color_name" in update_data:
-        is_valid, error_msg = await validate_text_field(update_data["color_name"], db, "color_name")
-        if not is_valid:
-            raise HTTPException(status_code=400, detail=error_msg)
+        await text_guard.check(update_data["color_name"], "color_name")
 
     if update_data.get("availability") is not None:
         update_data["availability"] = FilamentAvailability(update_data["availability"])
@@ -1622,7 +1564,7 @@ async def update_filament(
             data.property_claims,
             brand_result.scalar_one_or_none(),
             current_user,
-            db,
+            text_guard,
         )
 
     if (
@@ -1633,7 +1575,7 @@ async def update_filament(
         await _validate_handling_guidance(
             data.bed_adhesives,
             data.post_processing_chemicals,
-            db,
+            text_guard,
             data.storage_after_opening_guidance,
         )
 
@@ -1670,6 +1612,7 @@ async def update_filament(
     for field, value in update_data.items():
         setattr(filament, field, value)
 
+    await text_guard.flag("filament", filament.id)
     await db.commit()
     await db.refresh(filament)
 

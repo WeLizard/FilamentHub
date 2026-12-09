@@ -196,6 +196,7 @@ from app.services.request_region_service import (
     resolve_access_region,
     resolve_request_country_code,
 )
+from app.services.text_moderation import PublicTextGuard
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 logger = logging.getLogger(__name__)
@@ -523,17 +524,11 @@ async def register(
     if existing_user:
         raise_error(status.HTTP_400_BAD_REQUEST, ERR_USERNAME_EXISTS)
 
-    # Проверка текстовых полей на плохие слова
-    from app.services.preset_moderation import validate_text_field
-
-    is_valid, error_msg = await validate_text_field(data.username, db, "username")
-    if not is_valid:
-        raise HTTPException(status_code=400, detail=error_msg)
+    text_guard = PublicTextGuard(db)
+    await text_guard.check(data.username, "username")
 
     if data.full_name:
-        is_valid, error_msg = await validate_text_field(data.full_name, db, "full_name")
-        if not is_valid:
-            raise HTTPException(status_code=400, detail=error_msg)
+        await text_guard.check(data.full_name, "full_name")
 
     # Роль всегда "user" при регистрации - роль "brand" присваивается только после верификации email
     # если email совпадает с доменом существующего верифицированного бренда
@@ -567,6 +562,7 @@ async def register(
     try:
         db.add(user)
         await db.flush()
+        await text_guard.flag("user", user.id, author_user_id=user.id)
         await record_current_legal_acceptance(
             db=db,
             user=user,
@@ -1350,18 +1346,13 @@ async def update_current_user(
         if existing_user and existing_user.id != current_user.id:
             raise_error(status.HTTP_400_BAD_REQUEST, ERR_USERNAME_EXISTS)
 
-    # Проверка текстовых полей на плохие слова
-    from app.services.preset_moderation import validate_text_field
+    text_guard = PublicTextGuard(db, current_user)
 
     if "username" in update_data:
-        is_valid, error_msg = await validate_text_field(update_data["username"], db, "username")
-        if not is_valid:
-            raise HTTPException(status_code=400, detail=error_msg)
+        await text_guard.check(update_data["username"], "username")
 
     if "full_name" in update_data and update_data["full_name"]:
-        is_valid, error_msg = await validate_text_field(update_data["full_name"], db, "full_name")
-        if not is_valid:
-            raise HTTPException(status_code=400, detail=error_msg)
+        await text_guard.check(update_data["full_name"], "full_name")
 
     # Если обновляется printer_id, проверяем что принтер существует
     # (None допустим — это сброс выбранного принтера)
@@ -1403,6 +1394,7 @@ async def update_current_user(
             setattr(current_user, key, value)
 
     try:
+        await text_guard.flag("user", current_user.id)
         await db.commit()
     except IntegrityError:
         await db.rollback()

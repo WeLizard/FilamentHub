@@ -4,7 +4,7 @@ import json
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Query, UploadFile, status
 from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -69,6 +69,7 @@ from app.services.site_ownership import (
     new_verification_token,
     utc_now,
 )
+from app.services.text_moderation import PublicTextGuard
 
 router = APIRouter(prefix="/brand-requests", tags=["brand-requests"])
 
@@ -81,11 +82,9 @@ async def create_brand_request(
 ) -> BrandRequestResponse:
     """Создать заявку на вступление в бренд или создание нового бренда."""
 
-    # Imported up-front so it is available for all request types (the common
-    # message/proof_text checks below run regardless of branch). Previously it
-    # was imported only inside the CREATE branch, so a JOIN request with a
-    # message/proof_text raised UnboundLocalError → HTTP 500.
-    from app.services.preset_moderation import validate_text_field
+    # The new brand's name and description become public once an administrator
+    # approves the request; message and proof are read only by administrators.
+    text_guard = PublicTextGuard(db, current_user)
 
     resolved_new_brand_slug = data.new_brand_slug
 
@@ -181,28 +180,13 @@ async def create_brand_request(
         if existing_request.scalar_one_or_none():
             raise_error(status.HTTP_400_BAD_REQUEST, ERR_BRAND_REQUEST_PENDING_CREATE)
 
-        # Проверка текстовых полей на плохие слова
         if data.new_brand_name:
-            is_valid, error_msg = await validate_text_field(data.new_brand_name, db, "brand_name")
-            if not is_valid:
-                raise HTTPException(status_code=400, detail=error_msg)
+            await text_guard.check(data.new_brand_name, "brand_name")
 
         if data.new_brand_description:
-            is_valid, error_msg = await validate_text_field(data.new_brand_description, db, "brand_description")
-            if not is_valid:
-                raise HTTPException(status_code=400, detail=error_msg)
+            await text_guard.check(data.new_brand_description, "brand_description")
 
     # Проверка текстовых полей на плохие слова (для всех типов заявок)
-    if data.message:
-        is_valid, error_msg = await validate_text_field(data.message, db, "message")
-        if not is_valid:
-            raise HTTPException(status_code=400, detail=error_msg)
-
-    if data.proof_text:
-        is_valid, error_msg = await validate_text_field(data.proof_text, db, "proof_text")
-        if not is_valid:
-            raise HTTPException(status_code=400, detail=error_msg)
-
     # Валидация: для CREATE заявок проверяем корпоративность email и обязательность документов
     # Для JOIN заявок: если у бренда есть сотрудники - упрощенная заявка, если нет - полная как для CREATE
     if data.request_type == BrandRequestType.CREATE:

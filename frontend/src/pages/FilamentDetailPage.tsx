@@ -69,6 +69,8 @@ import {
 import { absoluteLocalizedUrl, normalizeSiteLocale } from '../utils/siteLocale';
 import { navigateBackToCatalog } from '../utils/catalogReturnState';
 import { useConfigurationPresetRecommendation } from '../hooks/useConfigurationPresetRecommendation';
+import { ShownName } from '../components/ShownName';
+import { useShownText } from '../hooks/useShownText';
 import {
   PresetRecommendationEvidence,
   PrinterConfigurationSelect,
@@ -196,6 +198,7 @@ const PresetTitle: React.FC<{ name: string }> = ({ name }) => {
 
 export const FilamentDetailPage: React.FC = () => {
   const { t, i18n } = useTranslation();
+  const shownText = useShownText();
   const readerCountry = useReaderCountry();
   const configuredNozzleHrc = useConfiguredNozzleHrc();
   const { id, brandSlug, filamentSlug } = useParams<{
@@ -611,7 +614,7 @@ export const FilamentDetailPage: React.FC = () => {
             <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           </>
         )}
-        <span className="truncate text-gray-300" aria-current="page">{filamentVariantName}</span>
+        <span className="truncate text-gray-300" aria-current="page"><ShownName text={filamentVariantName} compact /></span>
       </nav>
 
       {/* Заголовок */}
@@ -632,7 +635,7 @@ export const FilamentDetailPage: React.FC = () => {
                   )}
                 </>
               )}
-              <h1 className="text-xl md:text-4xl font-bold text-white">{filament.name}</h1>
+              <h1 className="text-xl md:text-4xl font-bold text-white"><ShownName text={filament.name} /></h1>
               {filament.base_material_type ? (
                 <Link
                   to={`/?material=${encodeURIComponent(filament.base_material_type)}`}
@@ -840,7 +843,7 @@ export const FilamentDetailPage: React.FC = () => {
               />
               <div className="min-w-0">
                 <div className="text-[10px] md:text-sm">{t('filamentDetailPage.color')}</div>
-                <div className="text-base md:text-xl font-bold text-white truncate" title={filament.color_name || ''}>{filament.color_name || '—'}</div>
+                <div className="text-base md:text-xl font-bold text-white truncate" title={filament.color_name || ''}>{filament.color_name ? <ShownName text={filament.color_name} /> : '—'}</div>
                 {filament.ral_code && <div className="font-mono text-[10px] text-gray-400 md:text-xs">RAL {filament.ral_code}</div>}
               </div>
             </div>
@@ -1374,7 +1377,7 @@ export const FilamentDetailPage: React.FC = () => {
                               <CheckCircle className="w-5 h-5 text-green-400" />
                             )}
                             <div className="min-w-0 flex-1">
-                              <PresetTitle name={preset.name} />
+                              <PresetTitle name={shownText(preset.name).shown} />
                               {preset.description && (
                                 <p className="text-gray-400 text-sm">{preset.description}</p>
                               )}
