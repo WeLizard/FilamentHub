@@ -22,6 +22,7 @@ from app.models.preset_usage_event import PresetUsageEvent, PresetUsageEventType
 from app.models.user_spool import UserSpool, UserSpoolState
 from app.schemas.spool import SpoolUsageEventResponse
 from app.services.stock_alert_service import refresh_stock_alerts
+from app.services.workshop_scope import workshop_peer_ids
 
 _OCTOPRINT_IDEMPOTENCY_PREFIX = "octoprint:"
 _RETRY_REPLAY_WINDOW = timedelta(seconds=15)
@@ -397,7 +398,7 @@ async def list_spool_usage(
 ) -> list[SpoolUsageEventResponse]:
     """A spool's consumption history, newest first."""
     spool = await db.get(UserSpool, spool_id)
-    if spool is None or spool.user_id != user_id:
+    if spool is None or spool.user_id not in await workshop_peer_ids(db, user_id):
         raise_error(404, ERR_ACCESS_DENIED)
 
     rows = (
@@ -406,7 +407,7 @@ async def list_spool_usage(
                 select(PresetUsageEvent)
                 .where(
                     PresetUsageEvent.spool_id == spool_id,
-                    PresetUsageEvent.user_id == user_id,
+                    PresetUsageEvent.user_id == spool.user_id,
                 )
                 .options(selectinload(PresetUsageEvent.device))
                 .order_by(PresetUsageEvent.created_at.desc(), PresetUsageEvent.id.desc())
@@ -456,14 +457,14 @@ async def revert_spool_usage(
         select(UserSpool).where(UserSpool.id == spool_id)
         .with_for_update().execution_options(populate_existing=True)
     )
-    if spool is None or spool.user_id != user_id:
+    if spool is None or spool.user_id not in await workshop_peer_ids(db, user_id):
         raise_error(404, ERR_ACCESS_DENIED)
 
     event = await db.scalar(
         select(PresetUsageEvent).where(PresetUsageEvent.id == event_id)
         .with_for_update().execution_options(populate_existing=True)
     )
-    if event is None or event.spool_id != spool_id or event.user_id != user_id:
+    if event is None or event.spool_id != spool_id or event.user_id != spool.user_id:
         raise_error(404, ERR_USAGE_EVENT_NOT_FOUND)
     if event.event_type == PresetUsageEventType.reconcile_adjust:
         raise_error(409, ERR_USAGE_EVENT_NOT_REVERTIBLE)
@@ -500,6 +501,7 @@ async def revert_spool_usage(
         print_job_id=event.print_job_id,
         meta={
             "reverts_event_id": event.id,
+            **({"actor_user_id": user_id} if user_id != spool.user_id else {}),
             **{key: notes[key] for key in ("price_per_g", "currency") if key in notes},
             # Only a spool-level correction was a weighing; a printer report that
             # carries the key (prorated) must not turn its reversal into one.

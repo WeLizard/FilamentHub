@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
@@ -18,7 +18,6 @@ import {
   Settings2,
   SlidersHorizontal,
   Trash2,
-  User,
   Users,
   Wifi,
 } from 'lucide-react';
@@ -27,13 +26,9 @@ import {
   physicalPrintersAPI,
   presetsAPI,
   spoolsAPI,
-  workshopAPI,
   type PhysicalPrinter,
 } from '../../api/client';
 import { usePrinterSlotSpools } from '../../hooks/usePrinterSlotSpools';
-import { apiErrorDetail } from '../../utils/apiErrorDetail';
-import { translateApiError } from '../../utils/translateApiError';
-import { refreshAfterSharingChange, WORKSHOP_OVERVIEW_KEY } from '../workshop/workshopQueries';
 import type { PrinterProfile } from '../../types/api';
 import { ConfirmModal } from '../ConfirmModal';
 import { toast } from '../Toast';
@@ -64,8 +59,7 @@ export type PrinterSettingsTab =
   | 'connection'
   | 'feed'
   | 'profiles'
-  | 'accounting'
-  | 'access';
+  | 'accounting';
 
 export interface PrinterSettingsWorkspaceProps {
   printer: PhysicalPrinter;
@@ -201,7 +195,6 @@ function printerToDraft(printer: PhysicalPrinter): WizardPrinterDraft {
             ? 'octoprint'
             : 'plugin',
     accountingVerified: Boolean(printer.reports_feed || printer.has_api_key),
-    scope: printer.shared ? 'workshop' : 'personal',
   };
 }
 
@@ -211,43 +204,6 @@ function OwnerKeepsNote({ text }: { text: string }) {
       <Users className="mt-0.5 h-4 w-4 shrink-0 text-purple-300" />
       <span>{text}</span>
     </div>
-  );
-}
-
-function AccessChoice({
-  icon,
-  title,
-  hint,
-  selected,
-  disabled,
-  onSelect,
-}: {
-  icon: ReactNode;
-  title: string;
-  hint: string;
-  selected: boolean;
-  disabled: boolean;
-  onSelect: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={selected}
-      disabled={disabled && !selected}
-      onClick={onSelect}
-      className={`flex flex-col gap-2 rounded-2xl border p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${
-        selected
-          ? 'border-purple-400 bg-purple-500/20'
-          : 'border-white/15 bg-black/15 hover:border-white/25'
-      }`}
-    >
-      <div className="flex w-full items-center justify-between">
-        {icon}
-        {selected && <CheckCircle2 className="h-4 w-4 text-purple-200" />}
-      </div>
-      <p className="text-sm font-bold text-white">{title}</p>
-      <p className="text-xs text-purple-100/80">{hint}</p>
-    </button>
   );
 }
 
@@ -288,36 +244,10 @@ export function PrinterSettingsWorkspace({
     initialData: printer,
   });
   const livePrinter = detailQuery.data ?? printer;
-  // Another member's printer shared with the workshop: its connection, keys
-  // and deletion stay with the owner; everything else works as with one's own.
+  // Another workshop member's printer: its connection, keys and deletion stay
+  // with the owner; everything else works as with one's own.
   const mine = livePrinter.is_mine !== false;
-  const shared = Boolean(livePrinter.shared);
   const ownerName = livePrinter.owner_name ?? '';
-  const [sharingBusy, setSharingBusy] = useState(false);
-  const workshopQuery = useQuery({
-    queryKey: WORKSHOP_OVERVIEW_KEY,
-    queryFn: ({ signal }) => workshopAPI.overview(signal),
-    enabled: tab === 'access' && mine,
-  });
-  const inWorkshop = Boolean(workshopQuery.data?.workshop);
-
-  const handleShare = async (next: boolean) => {
-    if (next === shared || sharingBusy) return;
-    setSharingBusy(true);
-    try {
-      await workshopAPI.sharePrinter(livePrinter.id, next);
-      await refreshAfterSharingChange(queryClient);
-      toast.success(
-        t(next ? 'printerWorkspace.access.workshopToast' : 'printerWorkspace.access.personalToast'),
-      );
-    } catch (requestError) {
-      toast.error(
-        translateApiError(t, apiErrorDetail(requestError), t('printerWorkspace.access.failed')),
-      );
-    } finally {
-      setSharingBusy(false);
-    }
-  };
 
   // Another printer, or this one renamed elsewhere: start from what is saved.
   const savedIdentity = `${livePrinter.id}:${livePrinter.name}`;
@@ -493,7 +423,6 @@ export function PrinterSettingsWorkspace({
     { id: 'feed', label: t('printerWorkspace.tabs.feed'), icon: Layers },
     { id: 'profiles', label: t('printerWorkspace.tabs.profiles'), icon: FileText },
     { id: 'accounting', label: t('printerWorkspace.tabs.accounting'), icon: SlidersHorizontal },
-    { id: 'access', label: t('printerWorkspace.tabs.access'), icon: Users },
   ];
 
   const isLiveConnected = Boolean(livePrinter.reports_feed);
@@ -564,14 +493,12 @@ export function PrinterSettingsWorkspace({
                 ? t('printerSetup.manualTracking')
                 : t('printerWorkspace.status.waiting')}
           </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 text-xs font-medium text-purple-100">
-            {shared ? <Users className="h-3.5 w-3.5" /> : <User className="h-3.5 w-3.5" />}
-            {!shared
-              ? t('printerWorkspace.header.personal')
-              : mine
-                ? t('printerWorkspace.header.shared')
-                : t('printerWorkspace.header.sharedBy', { owner: ownerName })}
-          </span>
+          {!mine && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 text-xs font-medium text-purple-100">
+              <Users className="h-3.5 w-3.5" />
+              {t('printerWorkspace.header.sharedBy', { owner: ownerName })}
+            </span>
+          )}
         </div>
       </div>
 
@@ -1064,54 +991,6 @@ export function PrinterSettingsWorkspace({
             </div>
           )}
 
-          {/* TAB 5: ДОСТУП */}
-          {tab === 'access' && (
-            <div className="space-y-5">
-              <div>
-                <h3 className="text-lg font-bold text-white">
-                  {t('printerWorkspace.access.title')}
-                </h3>
-                <p className="mt-0.5 text-xs text-purple-100/75">
-                  {t('printerWorkspace.access.subtitle')}
-                </p>
-              </div>
-
-              {!mine ? (
-                <OwnerKeepsNote text={t('printerWorkspace.access.memberNote', { owner: ownerName })} />
-              ) : (
-                <>
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <AccessChoice
-                      icon={<User className="h-5 w-5 text-purple-200" />}
-                      title={t('printerWizard.scope.personal')}
-                      hint={t('printerWorkspace.access.personalHint')}
-                      selected={!shared}
-                      disabled={sharingBusy}
-                      onSelect={() => void handleShare(false)}
-                    />
-                    <AccessChoice
-                      icon={<Users className="h-5 w-5 text-purple-200" />}
-                      title={t('printerWizard.scope.workshop')}
-                      hint={t('printerWorkspace.access.workshopHint')}
-                      selected={shared}
-                      disabled={sharingBusy || (!shared && !inWorkshop)}
-                      onSelect={() => void handleShare(true)}
-                    />
-                  </div>
-                  {!shared && workshopQuery.isSuccess && !inWorkshop && (
-                    <p className="text-xs text-purple-100/75">{t('printerWorkspace.access.noWorkshop')}</p>
-                  )}
-                </>
-              )}
-
-              <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-xs text-purple-100/80">
-                <Info className="h-4 w-4 shrink-0 text-purple-300" />
-                <span>
-                  {t('printerWorkspace.access.note')}
-                </span>
-              </div>
-            </div>
-          )}
         </div>
       </div>
 

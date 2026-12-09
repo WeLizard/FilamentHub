@@ -391,15 +391,13 @@ export function PrinterFleetList({
                         <span className="block truncate text-sm font-medium text-white group-hover:underline">
                           {printer.name}
                         </span>
-                        {(second || printer.shared) && (
+                        {(second || printer.is_mine === false) && (
                           <span className="flex min-w-0 items-center gap-1.5 text-xs text-white/45">
-                            {printer.shared && (
+                            {printer.is_mine === false && (
                               <span className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-full border border-purple-300/30 bg-purple-500/15 px-1.5 py-px text-[10px] font-medium text-purple-100">
                                 <Users className="h-3 w-3 shrink-0" aria-hidden />
                                 <span className="truncate">
-                                  {printer.is_mine === false
-                                    ? t('myPrinters.fleet.sharedBy', { owner: printer.owner_name ?? '' })
-                                    : t('myPrinters.fleet.shared')}
+                                  {t('myPrinters.fleet.sharedBy', { owner: printer.owner_name ?? '' })}
                                 </span>
                               </span>
                             )}

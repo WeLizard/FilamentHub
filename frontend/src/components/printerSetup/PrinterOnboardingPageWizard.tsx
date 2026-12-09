@@ -31,12 +31,8 @@ import {
   physicalPrintersAPI,
   presetsAPI,
   spoolsAPI,
-  workshopAPI,
   type PhysicalPrinter,
 } from '../../api/client';
-import { apiErrorDetail } from '../../utils/apiErrorDetail';
-import { translateApiError } from '../../utils/translateApiError';
-import { refreshAfterSharingChange, WORKSHOP_OVERVIEW_KEY } from '../workshop/workshopQueries';
 import {
   isPluginEmbed,
   requestPluginCapabilities,
@@ -98,12 +94,6 @@ export function PrinterOnboardingPageWizard({
 }: PrinterOnboardingPageWizardProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const workshopQuery = useQuery({
-    queryKey: WORKSHOP_OVERVIEW_KEY,
-    queryFn: ({ signal }) => workshopAPI.overview(signal),
-    staleTime: 60_000,
-  });
-  const inWorkshop = Boolean(workshopQuery.data?.workshop);
   const [step, setStep] = useState<'choose' | 'connection' | 'feed' | 'review'>(
     physicalPrinter ? 'connection' : 'choose',
   );
@@ -386,7 +376,6 @@ export function PrinterOnboardingPageWizard({
     }
     setSavingAll(true);
     const savedIds: number[] = [];
-    const sharingChanges: { printer: PhysicalPrinter; shared: boolean }[] = [];
     try {
       for (const draft of selectedDrafts) {
         let printer: PhysicalPrinter;
@@ -400,13 +389,6 @@ export function PrinterOnboardingPageWizard({
           rememberCreatedPrinter(draft.id, printer);
         }
         savedIds.push(printer.id);
-        if (
-          inWorkshop &&
-          printer.is_mine !== false &&
-          (draft.scope === 'workshop') !== Boolean(printer.shared)
-        ) {
-          sharingChanges.push({ printer, shared: draft.scope === 'workshop' });
-        }
 
         // Apply any slot spool/preset assignments configured in Step 3
         const createdSlots = printer.material_systems[0]?.slots ?? [];
@@ -425,22 +407,6 @@ export function PrinterOnboardingPageWizard({
           }
         }
       }
-      // Sharing is a separate step: a printer over the workshop's limit is
-      // still saved, and the person is told why it stayed personal.
-      for (const change of sharingChanges) {
-        try {
-          await workshopAPI.sharePrinter(change.printer.id, change.shared);
-        } catch (requestError) {
-          toast.error(
-            translateApiError(
-              t,
-              apiErrorDetail(requestError),
-              t('printerWorkspace.access.failed'),
-            ),
-          );
-        }
-      }
-      if (sharingChanges.length > 0) await refreshAfterSharingChange(queryClient);
       await queryClient.invalidateQueries({ queryKey: ['physical-printers'] });
       await queryClient.invalidateQueries({
         queryKey: ['physical-printers-onboarding'],
@@ -790,9 +756,7 @@ export function PrinterOnboardingPageWizard({
                               }}
                               className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/[0.07] px-3 py-1.5 text-xs font-medium text-white transition hover:border-purple-400/60 hover:bg-purple-600/30"
                             >
-                              {card.sharedOwner != null
-                                ? t('printerWizard.choose.joinShared')
-                                : t('printerWizard.choose.openPrinter')}{' '}
+                              {t('printerWizard.choose.openPrinter')}{' '}
                               <ChevronRight className="h-3.5 w-3.5" />
                             </button>
                           ) : (
@@ -1591,26 +1555,7 @@ export function PrinterOnboardingPageWizard({
                         <p className="border-t border-white/10 pt-3 text-[11px] text-purple-200/75">
                           {t('printerWizard.review.sharedOwner', { owner: card.sharedOwner })}
                         </p>
-                      ) : inWorkshop && (
-                      <div className="space-y-1.5 border-t border-white/10 pt-3">
-                        <label className="block text-[11px] text-purple-200/75">
-                          {t('printerWizard.review.access')}
-                        </label>
-                        <select
-                          value={card.scope}
-                          onChange={(e) =>
-                            updateDraft(card.id, (d) => ({
-                              ...d,
-                              scope: e.target.value as 'personal' | 'workshop',
-                            }))
-                          }
-                          className="w-full rounded-xl border border-white/15 bg-black/25 px-3 py-2 text-xs text-white focus:border-purple-400 focus:outline-none"
-                        >
-                          <option value="personal">{t('printerWizard.scope.personal')}</option>
-                          <option value="workshop">{t('printerWizard.scope.workshop')}</option>
-                        </select>
-                      </div>
-                      )}
+                      ) : null}
 
                       <button
                         type="button"
@@ -1627,14 +1572,6 @@ export function PrinterOnboardingPageWizard({
                 })}
               </div>
 
-              {inWorkshop && selectedDrafts.some((d) => d.scope === 'workshop' && d.sharedOwner == null) && (
-                <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-xs text-purple-100/80">
-                  <ShieldCheck className="h-4 w-4 shrink-0 text-purple-300" />
-                  <span>
-                    {t('printerWizard.review.workshopHint')}
-                  </span>
-                </div>
-              )}
 
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
                 <button

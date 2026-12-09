@@ -23,6 +23,7 @@ from app.core.errors import (
     ERR_SPOOL_LOCATION_CONFLICT,
     ERR_SPOOL_USED_EXCEEDS_INITIAL,
     ERR_SPOOL_WEIGHT_CONFLICT,
+    ERR_WORKSHOP_ADMIN_REQUIRED,
     raise_error,
 )
 from app.models.crm import CrmOrderSpoolReservation
@@ -49,7 +50,12 @@ from app.services.spool_material_service import set_spool_filament_with_qr_guard
 from app.services.spool_shelf_filters import collection_ids_by_spool, shelf_filters
 from app.services.spool_usage_service import record_spool_usage
 from app.services.stock_alert_service import refresh_stock_alerts
-from app.services.workshop_scope import printer_scope, workshop_peer_ids
+from app.services.workshop_scope import (
+    may_remove_for,
+    printer_scope,
+    visible_spool_clause,
+    workshop_peer_ids,
+)
 
 
 def _read_projected_location(extra: dict) -> tuple[str, int]:
@@ -502,12 +508,14 @@ async def list_spools(
     *,
     filament_id: int | None = None,
 ) -> list[SpoolResponse]:
-    query = select(UserSpool).where(UserSpool.user_id == user_id)
+    query = select(UserSpool).where(await visible_spool_clause(db, user_id))
     if filament_id is not None:
         query = query.where(UserSpool.filament_id == filament_id)
 
     result = await db.execute(query.order_by(UserSpool.created_at.desc()))
-    return await build_spool_responses(db, list(result.scalars().all()))
+    return await name_spool_owners(
+        db, await build_spool_responses(db, list(result.scalars().all())), user_id
+    )
 
 
 async def build_spool_responses(db: AsyncSession, spools: list[UserSpool]) -> list[SpoolResponse]:
@@ -563,14 +571,48 @@ def _decode_spool_cursor(cursor: str) -> tuple[datetime, int]:
         raise_error(422, ERR_SPOOL_CURSOR_INVALID)
 
 
+async def name_spool_owners(
+    db: AsyncSession, items: list[SpoolResponse], user_id: int
+) -> list[SpoolResponse]:
+    """Mark the other workshop members' spools with their owner's name."""
+    others = {item.user_id for item in items if item.user_id != user_id}
+    if others:
+        rows = await db.execute(select(User.id, User.username).where(User.id.in_(others)))
+        names = {int(owner_id): name for owner_id, name in rows.all()}
+        for item in items:
+            if item.user_id != user_id:
+                item.owner_name = names.get(item.user_id)
+    return items
+
+
+async def _lock_reachable_spool(db: AsyncSession, user: User, spool_id: int) -> UserSpool:
+    """A spool of the person's workshop, locked for a change."""
+    spool = await db.scalar(
+        select(UserSpool)
+        .where(UserSpool.id == spool_id, await visible_spool_clause(db, user.id))
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if spool is None:
+        raise_error(404, ERR_ACCESS_DENIED)
+    return spool
+
+
+def _actor_meta(user: User, spool: UserSpool) -> dict:
+    """Names who changed a spool in its history when it was not the owner."""
+    return {"actor_user_id": user.id} if user.id != spool.user_id else {}
+
+
 async def get_spool(db: AsyncSession, user_id: int, spool_id: int) -> SpoolResponse:
     spool = await db.scalar(
-        select(UserSpool).where(UserSpool.id == spool_id, UserSpool.user_id == user_id)
+        select(UserSpool).where(
+            UserSpool.id == spool_id, await visible_spool_clause(db, user_id)
+        )
     )
     if spool is None:
         raise_error(404, ERR_ACCESS_DENIED)
     filament = await _load_filament_info(db, spool.filament_id) if spool.filament_id else None
-    return _build_response(spool, filament)
+    return (await name_spool_owners(db, [_build_response(spool, filament)], user_id))[0]
 
 
 async def list_spool_feed(
@@ -588,6 +630,7 @@ async def list_spool_feed(
 ) -> SpoolFeedResponse:
     base_filters = shelf_filters(
         user_id,
+        owner_ids=await workshop_peer_ids(db, user_id),
         filament_id=filament_id,
         group_key=group_key,
         collection_id=collection_id,
@@ -662,10 +705,11 @@ async def list_spool_feed(
             select(Filament).options(joinedload(Filament.brand)).where(Filament.id.in_(fil_ids))
         )
         filaments = {item.id: item for item in fil_result.unique().scalars().all()}
-    folders = await collection_ids_by_spool(db, [row.id for row in rows])
+    folders = await collection_ids_by_spool(db, [row.id for row in rows], user_id)
     items = [_build_response(row, filaments.get(row.filament_id)) for row in rows]
     for item in items:
         item.collection_ids = folders.get(item.id, [])
+    await name_spool_owners(db, items, user_id)
     return SpoolFeedResponse(
         items=items,
         next_cursor=_encode_spool_cursor(rows[-1]) if has_more and rows else None,
@@ -754,13 +798,7 @@ async def update_spool(
     spool_id: int,
     payload: SpoolUpdateRequest,
 ) -> SpoolResponse:
-    result = await db.execute(
-        select(UserSpool).where(UserSpool.id == spool_id)
-        .with_for_update().execution_options(populate_existing=True)
-    )
-    spool = result.scalars().first()
-    if spool is None or spool.user_id != user.id:
-        raise_error(404, ERR_ACCESS_DENIED)
+    spool = await _lock_reachable_spool(db, user, spool_id)
 
     if (
         payload.expected_initial_weight_g is not None
@@ -854,6 +892,7 @@ async def update_spool(
             delta_weight_g=spool.used_weight_g - previous_used_weight,
             meta={
                 "reason": "spool_edit",
+                **_actor_meta(user, spool),
                 "previous_initial_weight_g": previous_initial_weight,
                 "previous_remaining_weight_g": previous_remaining_weight,
                 **(
@@ -875,7 +914,7 @@ async def update_spool(
     await refresh_stock_alerts(db, spool)
     await db.commit()
     await db.refresh(spool)
-    return _build_response(spool, filament)
+    return (await name_spool_owners(db, [_build_response(spool, filament)], user.id))[0]
 
 
 async def use_spool(
@@ -884,19 +923,15 @@ async def use_spool(
     spool_id: int,
     delta_weight_g: float,
 ) -> SpoolResponse:
-    result = await db.execute(
-        select(UserSpool).where(UserSpool.id == spool_id)
-        .with_for_update().execution_options(populate_existing=True)
-    )
-    spool = result.scalars().first()
-    if spool is None or spool.user_id != user.id:
-        raise_error(404, ERR_ACCESS_DENIED)
+    spool = await _lock_reachable_spool(db, user, spool_id)
 
-    await set_spool_used_weight(db, spool, spool.used_weight_g + delta_weight_g)
+    await set_spool_used_weight(
+        db, spool, spool.used_weight_g + delta_weight_g, meta=_actor_meta(user, spool) or None
+    )
     filament = await _load_filament_info(db, spool.filament_id) if spool.filament_id else None
     await db.commit()
     await db.refresh(spool)
-    return _build_response(spool, filament)
+    return (await name_spool_owners(db, [_build_response(spool, filament)], user.id))[0]
 
 
 async def set_spool_used_weight(
@@ -938,10 +973,14 @@ async def spool_has_reservations(db: AsyncSession, spool_id: int) -> bool:
 
 
 async def delete_spool(db: AsyncSession, user: User, spool_id: int) -> None:
-    result = await db.execute(select(UserSpool).where(UserSpool.id == spool_id))
-    spool = result.scalars().first()
-    if spool is None or spool.user_id != user.id:
+    """The owner deletes a spool; so does an administrator of the owner's workshop."""
+    spool = await db.scalar(
+        select(UserSpool).where(UserSpool.id == spool_id, await visible_spool_clause(db, user.id))
+    )
+    if spool is None:
         raise_error(404, ERR_ACCESS_DENIED)
+    if not await may_remove_for(db, user.id, spool.user_id):
+        raise_error(403, ERR_WORKSHOP_ADMIN_REQUIRED)
     if await spool_has_reservations(db, spool.id):
         raise_error(409, ERR_SPOOL_HAS_RESERVATIONS)
     await db.execute(

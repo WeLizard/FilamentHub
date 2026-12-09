@@ -97,6 +97,8 @@ class SpoolResponse(BaseModel):
     last_used_at: datetime | None
     extra: dict | None
     collection_ids: list[int] = Field(default_factory=list)
+    # Another workshop member's spool: whose it is. None on the person's own.
+    owner_name: str | None = None
 
     model_config = {"from_attributes": True}
 

@@ -162,10 +162,6 @@
       "nozzleMm": "{{value}} mm",
       "getKey": "Get key"
     },
-    "scope": {
-      "personal": "Only me",
-      "workshop": "Home workshop"
-    },
     "toast": {
       "feedUpdateFailed": "Could not update the feed system",
       "listRefreshed": "List refreshed. Printers already added are not duplicated",
@@ -270,8 +266,7 @@
       "toSave_one": "Ready to save: {{count}} connection. Bindings are shown above.",
       "toSave_other": "Ready to save: {{count}} connections. Bindings are shown above.",
       "selectAtLeastOne": "Select at least one printer or add one manually.",
-      "sharedBy": "Shared · {{owner}}",
-      "joinShared": "Join the shared printer"
+      "sharedBy": "Shared · {{owner}}"
     },
     "connect": {
       "eyebrow": "DEVICE CONNECTION",
@@ -343,8 +338,6 @@
       "spoolsLater": "Spools: can be added later",
       "accountingVerified": "Usage source verified",
       "accountingLater": "Usage tracking: set up",
-      "access": "Printer access",
-      "workshopHint": "The shared printer appears for workshop members together with the presets in its slots. Your other presets stay personal, and spools are visible only if you opened your shelf.",
       "finish": "Finish setup",
       "sharedOwner": "A shared workshop printer; its owner is {{owner}}."
     },
@@ -473,29 +466,14 @@
       "connectionFailed": "Could not update the connection settings",
       "accountingSaved": "Tracking settings saved"
     },
-    "access": {
-      "personalToast": "The printer is personal again",
-      "workshopToast": "The printer is now shared with the workshop",
-      "title": "Printer access",
-      "subtitle": "Choose who sees the device and shared assignments.",
-      "personalHint": "The printer is available only in your profile.",
-      "workshopHint": "One shared printer for permitted members.",
-      "note": "A shared printer has one setup for everyone: all members get the presets in its slots, and spools come from those who opened their shelf. The connection, keys and deletion stay with the owner.",
-      "memberNote": "This printer is shared with the workshop; its owner is {{owner}}. Only the owner can make it personal or delete it.",
-      "noWorkshop": "To share the printer, create a workshop or accept an invitation on the Workshop tab.",
-      "failed": "Could not change access to the printer."
-    },
     "tabs": {
       "connection": "Connection",
       "feed": "Feed and spools",
       "profiles": "Profiles and nozzles",
-      "accounting": "Usage tracking",
-      "access": "Access"
+      "accounting": "Usage tracking"
     },
     "header": {
       "eyebrow": "PRINTER SETTINGS",
-      "shared": "Shared",
-      "personal": "Personal",
       "navLabel": "Printer settings sections",
       "sharedBy": "Shared · {{owner}}"
     },
@@ -1962,21 +1940,19 @@
     },
     "title": "Workshop",
     "trial": "Trial",
-    "limits": "up to 4 people · up to 4 shared printers",
-    "loading": "Loading…",
+    "limits": "up to 4 people",
     "error": "That didn't work. Try again.",
     "create": "Create workshop",
-    "createHint": "A workshop brings up to four people together: shared printers and a shared spool shelf. Everyone keeps their own account, and printers and spools keep their owner.",
+    "createHint": "A workshop brings up to four people together: everyone has the same printers and the same spools. Everyone keeps their own account and takes their own things along when they leave.",
     "outOf": "{{count}} of {{limit}}",
-    "grams": "{{count}} g",
     "spoolUnnamed": "Spool #{{id}}",
     "roles": {
       "admin": "Administrator",
       "member": "Member"
     },
     "invited": {
-      "by": "{{name}} invites you to a workshop: shared printers and a shared spool shelf.",
-      "anonymous": "You are invited to a workshop: shared printers and a shared spool shelf.",
+      "by": "{{name}} invites you to a workshop: shared printers and spools.",
+      "anonymous": "You are invited to a workshop: shared printers and spools.",
       "accept": "Accept",
       "decline": "Decline"
     },
@@ -1993,52 +1969,11 @@
       "waitingUntil": "waiting until {{date}}",
       "revoke": "Revoke"
     },
-    "printers": {
-      "hint": "Members see the printers you switch on: their slots and the spools in them. The address and keys stay with you.",
-      "inUse": "Shared printers in use",
-      "title": "Shared printers",
-      "noneOwn": "You have no printers yet. Add one under Printers, then you can share it.",
-      "share": "Share: {{name}}",
-      "sharedNote": "shared · members see the slots and load their spools and yours; the address and keys stay with you",
-      "privateNote": "visible only to you",
-      "owner": "printer of {{owner}}",
-      "mine": "your printer",
-      "noSlots": "This printer has no feed slots yet.",
-      "slot": "Slot {{number}}",
-      "empty": "empty",
-      "put": "Load",
-      "change": "Change"
-    },
-    "picker": {
-      "title": "Spool for the slot",
-      "empty": "No spare spools. Your spools and those of members who opened their shelf appear here.",
-      "note": "A spool stays with its owner: what is printed is deducted from it, and any member can take it out of the slot.",
-      "clear": "Remove spool"
-    },
-    "shelf": {
-      "title": "Shared shelf",
-      "note": "Members see each other's spools, marked with whose they are, and load them into shared printers. Prices and notes stay with the owner.",
-      "share": "My spools are visible to members",
-      "of": "Spools of {{name}}: {{count}}",
-      "empty": "No spare spools.",
-      "truncated": "Not all spools are shown.",
-      "inFilamentsTitle": "Workshop spools",
-      "inFilamentsNote": "Other members' spools opened to the workshop. You can put them into shared printers and correct what is left.",
-      "correct": {
-        "action": "Correct what is left",
-        "actionFor": "Correct what is left: {{name}}",
-        "title": "How much is left on the spool",
-        "label": "Left, up to {{max}} g",
-        "unit": "g",
-        "note": "The spool's history will show {{name}} that you made this correction.",
-        "saved": "Saved. {{name}} will see the correction in the spool's history."
-      }
-    },
     "confirm": {
       "leaveTitle": "Leave the workshop?",
-      "leaveMessage": "Your printers stop being shared and you stop seeing the others'. Your data stays with you.",
+      "leaveMessage": "Your printers and spools become yours alone again, and the others' printers and spools leave your lists.",
       "removeTitle": "Remove this member?",
-      "removeMessage": "The person loses access to the shared printers and shelf at once. Their printers stop being shared. Data stays with its owners.",
+      "removeMessage": "The person takes their printers and spools along and stops seeing the shared ones at once.",
       "remove": "Remove"
     }
   },
@@ -5504,6 +5439,7 @@
     "spoolInitialWeight": "Initial weight",
     "spoolRemaining": "Remaining",
     "spoolUsed": "Used",
+    "spoolOwner": "{{owner}}'s spool",
     "spoolPrice": "Spool price",
     "spoolState": {
       "active": "Active",
@@ -9429,11 +9365,9 @@
     "ERR_WORKSHOP_ALREADY_MEMBER": "This person is already in a workshop. One workshop at a time.",
     "ERR_WORKSHOP_ADMIN_REQUIRED": "Only a workshop administrator can do this.",
     "ERR_WORKSHOP_MEMBER_LIMIT": "A workshop holds up to {{limit}} people, counting unanswered invitations.",
-    "ERR_WORKSHOP_PRINTER_LIMIT": "Up to {{limit}} printers can be shared.",
     "ERR_WORKSHOP_INVITE_NOT_FOUND": "Invitation not found: it was revoked or has expired.",
     "ERR_WORKSHOP_INVITE_EXISTS": "An invitation to this e-mail is already waiting.",
     "ERR_WORKSHOP_LAST_ADMIN": "A workshop needs an administrator. Make another member an administrator first.",
-    "ERR_WORKSHOP_PRINTER_NOT_FOUND": "Printer not found, or it is no longer shared.",
     "ERR_CATALOG_CURATION_NOT_FOUND": "Catalog proposal not found.",
     "ERR_SPOOL_BATCH_KEY_CONFLICT": "This operation was already sent with different data. Reload the page and try again.",
     "ERR_SPOOL_BATCH_LIMIT": "You can add at most {{limit}} spools at once.",
@@ -9959,7 +9893,6 @@
         "printingWithoutSpoolSlot": "Printing from slot {{slot}} with no spool — usage will not be deducted",
         "lowFilament": "Slot {{slot}}: {{weight}} left"
       },
-      "shared": "Shared",
       "sharedBy": "Shared · {{owner}}"
     },
     "title": "My Printers",

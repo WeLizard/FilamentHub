@@ -1,8 +1,8 @@
-"""A small group of people sharing printers and a shelf (trial "family" workshop).
+"""A small group of people with one set of printers and spools (trial "family" workshop).
 
 Ownership does not move: a printer, its keys and addresses, a spool and a preset
-stay with the account that added them. Membership only opens access to what the
-owner marked as shared.
+stay with the account that added them. Membership opens everything the members
+own to all of them; leaving takes one's own back.
 """
 
 from datetime import datetime
@@ -29,9 +29,8 @@ if TYPE_CHECKING:
 WORKSHOP_ROLE_ADMIN = "admin"
 WORKSHOP_ROLE_MEMBER = "member"
 WORKSHOP_ROLES = (WORKSHOP_ROLE_ADMIN, WORKSHOP_ROLE_MEMBER)
-# Trial limits of the family workshop (owner decision 2026-12-02).
+# Trial limit of the family workshop (owner decision 2026-12-02).
 WORKSHOP_MAX_MEMBERS = 4
-WORKSHOP_MAX_SHARED_PRINTERS = 4
 
 
 class Workshop(Base):
@@ -65,7 +64,8 @@ class WorkshopMember(Base):
         Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
     role: Mapped[str] = mapped_column(String(16), nullable=False, default=WORKSHOP_ROLE_MEMBER)
-    # The member's spools are visible to the other members.
+    # Not read since 2026-12-09: a member's spools are always common. Kept so
+    # the release needs no migration.
     share_spools: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true"
     )

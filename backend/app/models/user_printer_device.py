@@ -42,7 +42,8 @@ class UserPrinterDevice(Base):
         ForeignKey("printers.id", ondelete="SET NULL"), nullable=True, index=True
     )
     name: Mapped[str] = mapped_column(String(200), nullable=False)
-    # The workshop this printer is shared with; the owner stays ``user_id``.
+    # Not read since 2026-12-09: a workshop member's printers are always
+    # common. Kept so the release needs no migration.
     workshop_id: Mapped[int | None] = mapped_column(
         Integer,
         ForeignKey("workshops.id", name="fk_user_printer_devices_workshop", ondelete="SET NULL"),

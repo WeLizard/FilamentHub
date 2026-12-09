@@ -7,6 +7,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
 from pydantic import ValidationError
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_current_active_user
@@ -18,7 +19,7 @@ from app.core.errors import (
 )
 from app.db.session import get_db
 from app.models.user import User
-from app.models.user_spool import UserSpoolState
+from app.models.user_spool import UserSpool, UserSpoolState
 from app.schemas.spool import (
     SpoolBatchCreateRequest,
     SpoolBatchResponse,
@@ -291,7 +292,7 @@ async def edit_spool(
 ) -> SpoolResponse:
     """Update spool details."""
     updated = await update_spool(db, current_user, spool_id, payload)
-    await _announce(db, current_user.id, spool_id)
+    await _announce(db, updated.user_id, spool_id)
     return updated
 
 
@@ -304,7 +305,7 @@ async def record_usage(
 ) -> SpoolResponse:
     """Record filament consumption from a spool."""
     used = await use_spool(db, current_user, spool_id, payload.delta_weight_g)
-    await _announce(db, current_user.id, spool_id)
+    await _announce(db, used.user_id, spool_id)
     return used
 
 
@@ -315,8 +316,9 @@ async def remove_spool(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> None:
     """Delete a spool from inventory."""
+    owner_id = await db.scalar(select(UserSpool.user_id).where(UserSpool.id == spool_id))
     await delete_spool(db, current_user, spool_id)
-    await _announce(db, current_user.id, spool_id, "deleted")
+    await _announce(db, owner_id or current_user.id, spool_id, "deleted")
 
 
 @router.get("/{spool_id}/usage", response_model=list[SpoolUsageEventResponse])
@@ -340,5 +342,6 @@ async def revert_spool_usage_event(
     reverted = await revert_spool_usage(
         db, user_id=current_user.id, spool_id=spool_id, event_id=event_id
     )
-    await _announce(db, current_user.id, spool_id)
+    owner_id = await db.scalar(select(UserSpool.user_id).where(UserSpool.id == spool_id))
+    await _announce(db, owner_id or current_user.id, spool_id)
     return reverted

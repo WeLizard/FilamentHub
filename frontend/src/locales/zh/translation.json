@@ -160,10 +160,6 @@
       "nozzleMm": "{{value}} mm",
       "getKey": "获取密钥"
     },
-    "scope": {
-      "personal": "仅自己",
-      "workshop": "家庭工坊"
-    },
     "toast": {
       "feedUpdateFailed": "无法更新供料系统",
       "listRefreshed": "列表已刷新。已添加的打印机不会重复",
@@ -264,8 +260,7 @@
       "showHidden": "显示已隐藏的连接（{{count}}）",
       "toSave_other": "待保存：{{count}} 个连接。关联关系见上方。",
       "selectAtLeastOne": "请至少选择一台打印机，或手动添加。",
-      "sharedBy": "共享 · {{owner}}",
-      "joinShared": "加入共享打印机"
+      "sharedBy": "共享 · {{owner}}"
     },
     "connect": {
       "eyebrow": "设备连接",
@@ -336,8 +331,6 @@
       "spoolsLater": "料卷：可稍后添加",
       "accountingVerified": "用量来源已验证",
       "accountingLater": "用量统计：待设置",
-      "access": "打印机访问权限",
-      "workshopHint": "共享打印机会连同其槽位中的预设一起显示给工坊成员。你的其他预设仍为个人所有，料卷只有在你开放料架后才可见。",
       "finish": "完成设置",
       "sharedOwner": "工坊共享打印机，所有者是 {{owner}}。"
     },
@@ -466,29 +459,14 @@
       "connectionFailed": "无法更新连接参数",
       "accountingSaved": "统计设置已保存"
     },
-    "access": {
-      "personalToast": "打印机已恢复为个人",
-      "workshopToast": "打印机现已与工坊共享",
-      "title": "打印机访问权限",
-      "subtitle": "选择谁可以看到此设备和共享分配。",
-      "personalHint": "此打印机仅在您的个人中心中可用。",
-      "workshopHint": "为获准的成员提供一台共享打印机。",
-      "note": "共享打印机对所有人只有一套设置：其槽位中的预设所有成员都能获得，料卷来自开放了料架的成员。连接、密钥和删除仍归所有者。",
-      "memberNote": "此打印机已与工坊共享，所有者是 {{owner}}。只有所有者可以将其改为个人或删除。",
-      "noWorkshop": "要共享打印机，请在“工坊”标签页创建工坊或接受邀请。",
-      "failed": "无法更改打印机的访问权限。"
-    },
     "tabs": {
       "connection": "连接",
       "feed": "供料与料卷",
       "profiles": "配置与喷嘴",
-      "accounting": "用量统计",
-      "access": "访问权限"
+      "accounting": "用量统计"
     },
     "header": {
       "eyebrow": "打印机设置",
-      "shared": "共享",
-      "personal": "个人",
       "navLabel": "打印机设置分区",
       "sharedBy": "共享 · {{owner}}"
     },
@@ -1946,21 +1924,19 @@
     },
     "title": "工坊",
     "trial": "试用",
-    "limits": "最多 4 人 · 最多 4 台共享打印机",
-    "loading": "加载中…",
+    "limits": "最多 4 人",
     "error": "操作未成功，请重试。",
     "create": "创建工坊",
-    "createHint": "工坊最多容纳四人：共享打印机和共享耗材架。每个人仍使用自己的账号，打印机和料盘的所有者不变。",
+    "createHint": "工坊最多容纳四人：大家使用同一批打印机和同一批料盘。每个人仍使用自己的账号，退出时带走自己的设备和料盘。",
     "outOf": "{{count}} / {{limit}}",
-    "grams": "{{count}} 克",
     "spoolUnnamed": "料盘 #{{id}}",
     "roles": {
       "admin": "管理员",
       "member": "成员"
     },
     "invited": {
-      "by": "{{name}} 邀请您加入工坊：共享打印机和共享耗材架。",
-      "anonymous": "您被邀请加入工坊：共享打印机和共享耗材架。",
+      "by": "{{name}} 邀请您加入工坊：共享打印机和料盘。",
+      "anonymous": "您被邀请加入工坊：共享打印机和料盘。",
       "accept": "接受",
       "decline": "拒绝"
     },
@@ -1977,52 +1953,11 @@
       "waitingUntil": "等待答复至 {{date}}",
       "revoke": "撤回"
     },
-    "printers": {
-      "hint": "成员可以看到你打开共享的打印机：槽位和其中的料盘。地址和密钥只保留在你这里。",
-      "inUse": "使用中的共享打印机",
-      "title": "共享打印机",
-      "noneOwn": "您还没有打印机。请先在“打印机”中添加打印机，然后即可共享。",
-      "share": "共享：{{name}}",
-      "sharedNote": "已共享 · 成员可查看料槽并装入自己和您的料盘；地址和密钥仅保留在您这里",
-      "privateNote": "仅您可见",
-      "owner": "成员 {{owner}} 的打印机",
-      "mine": "您的打印机",
-      "noSlots": "这台打印机还没有供料槽。",
-      "slot": "料槽 {{number}}",
-      "empty": "空",
-      "put": "装入",
-      "change": "更换"
-    },
-    "picker": {
-      "title": "为料槽选择料盘",
-      "empty": "没有可用的料盘。您的料盘以及已开放耗材架的成员的料盘会显示在这里。",
-      "note": "料盘仍归其所有者：打印用量从该料盘扣除，任何成员都可以将它从料槽取下。",
-      "clear": "取下料盘"
-    },
-    "shelf": {
-      "title": "共享耗材架",
-      "note": "成员可以看到彼此的料盘（标明归属），并将其装入共享打印机。价格和备注仅所有者可见。",
-      "share": "我的料盘对成员可见",
-      "of": "成员 {{name}} 的料盘：{{count}}",
-      "empty": "没有可用的料盘。",
-      "truncated": "未显示全部料盘。",
-      "inFilamentsTitle": "工坊料卷",
-      "inFilamentsNote": "其他成员向工坊开放的料卷。可以放入共享打印机并修正余量。",
-      "correct": {
-        "action": "修正余量",
-        "actionFor": "修正余量：{{name}}",
-        "title": "料卷还剩多少",
-        "label": "余量，最多 {{max}} 克",
-        "unit": "克",
-        "note": "{{name}} 会在料卷历史中看到这次修正是你做的。",
-        "saved": "已保存。{{name}} 会在料卷历史中看到这次修正。"
-      }
-    },
     "confirm": {
       "leaveTitle": "退出工坊？",
-      "leaveMessage": "您的打印机将不再共享，您也将看不到其他人的打印机。您的数据仍归您所有。",
+      "leaveMessage": "您的打印机和料盘将重新只属于您，其他成员的打印机和料盘将从您的列表中消失。",
       "removeTitle": "移除该成员？",
-      "removeMessage": "对方将立即失去对共享打印机和耗材架的访问权限，其打印机将不再共享。数据仍归各自所有者。",
+      "removeMessage": "对方将带走自己的打印机和料盘，并立即无法再看到共享的设备和料盘。",
       "remove": "移除"
     }
   },
@@ -5481,6 +5416,7 @@
     "spoolInitialWeight": "初始重量",
     "spoolRemaining": "剩余",
     "spoolUsed": "已使用",
+    "spoolOwner": "{{owner}} 的料盘",
     "spoolPrice": "线轴价格",
     "spoolState": {
       "active": "活跃",
@@ -9395,11 +9331,9 @@
     "ERR_WORKSHOP_ALREADY_MEMBER": "此人已在某个工坊中。同一时间只能加入一个工坊。",
     "ERR_WORKSHOP_ADMIN_REQUIRED": "只有工坊管理员可以执行此操作。",
     "ERR_WORKSHOP_MEMBER_LIMIT": "工坊最多 {{limit}} 人，未答复的邀请也计入。",
-    "ERR_WORKSHOP_PRINTER_LIMIT": "最多可共享 {{limit}} 台打印机。",
     "ERR_WORKSHOP_INVITE_NOT_FOUND": "未找到邀请：已被撤回或已过期。",
     "ERR_WORKSHOP_INVITE_EXISTS": "已向该邮箱发送过邀请。",
     "ERR_WORKSHOP_LAST_ADMIN": "工坊必须保留一名管理员。请先将其他成员设为管理员。",
-    "ERR_WORKSHOP_PRINTER_NOT_FOUND": "未找到打印机，或它已不再共享。",
     "ERR_CATALOG_CURATION_NOT_FOUND": "未找到目录提案。",
     "ERR_SPOOL_BATCH_KEY_CONFLICT": "此操作已使用不同的数据提交过。请刷新页面后重试。",
     "ERR_SPOOL_BATCH_LIMIT": "一次最多可添加 {{limit}} 个线轴。",
@@ -9922,7 +9856,6 @@
         "printingWithoutSpoolSlot": "正在从未绑定料盘的槽位 {{slot}} 打印 — 用量不会扣除",
         "lowFilament": "槽位 {{slot}}：剩余 {{weight}}"
       },
-      "shared": "共享",
       "sharedBy": "共享 · {{owner}}"
     },
     "title": "我的打印机",

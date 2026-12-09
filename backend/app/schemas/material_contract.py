@@ -512,10 +512,8 @@ class PhysicalPrinterResponse(BaseModel):
     contact_channels: list[ContactChannelResponse] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
-    # The printer is shared with the viewer's workshop (either way round).
-    shared: bool = False
-    # False for another member's printer: the viewer works on it as its owner
-    # but cannot remove it or see its connection.
+    # False for another workshop member's printer: the viewer works on it as
+    # its owner but cannot remove it or see its connection.
     is_mine: bool = True
     owner_name: str | None = None
 
@@ -534,7 +532,6 @@ class PhysicalPrinterResponse(BaseModel):
             logical_id=printer.logical_id,
             printer_id=printer.printer_id,
             name=printer.name,
-            shared=printer.workshop_id is not None,
             is_mine=mine,
             owner_name=None if mine else owner_name,
             has_api_key=mine and printer.api_key is not None,

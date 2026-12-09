@@ -43,6 +43,7 @@ from app.services.spool_shelf_filters import (
     collection_ids_by_spool,
     shelf_filters,
 )
+from app.services.workshop_scope import visible_spool_clause, workshop_peer_ids
 
 MAX_COLLECTIONS = 100
 
@@ -120,6 +121,7 @@ async def list_spool_groups(
 ) -> SpoolGroupFeedResponse:
     filters = shelf_filters(
         user_id,
+        owner_ids=await workshop_peer_ids(db, user_id),
         state=state,
         state_group=state_group,
         collection_id=collection_id,
@@ -199,7 +201,7 @@ async def list_spool_groups(
             .where(Filament.id.in_(filament_ids))
         )
         filaments = {item.id: item for item in found.unique().scalars()}
-    folders = await collection_ids_by_spool(db, spools)
+    folders = await collection_ids_by_spool(db, spools, user_id)
 
     items: list[SpoolGroupResponse] = []
     for row in rows:
@@ -303,7 +305,8 @@ async def delete_collection(db: AsyncSession, user_id: int, collection_id: int) 
 async def update_members(
     db: AsyncSession, user_id: int, collection_id: int, add: list[int], remove: list[int]
 ) -> SpoolCollectionResponse:
-    """Idempotent add/remove; a request naming anyone else's spool fails as a whole."""
+    """Idempotent add/remove; a request naming a spool outside the person's
+    workshop fails as a whole."""
     collection = await _owned_collection(db, user_id, collection_id)
     wanted = set(add) | set(remove)
     if wanted:
@@ -311,7 +314,7 @@ async def update_members(
             (
                 await db.execute(
                     select(UserSpool.id).where(
-                        UserSpool.user_id == user_id, UserSpool.id.in_(wanted)
+                        await visible_spool_clause(db, user_id), UserSpool.id.in_(wanted)
                     )
                 )
             ).scalars()

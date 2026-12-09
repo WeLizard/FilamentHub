@@ -555,7 +555,6 @@ export function ManualPrinterModal({
                     ? 'plugin'
                     : 'moonraker',
           accountingVerified: route === 'manual' || isBambu,
-          scope: 'personal',
         };
 
     onSubmit(result);

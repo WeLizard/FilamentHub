@@ -1,15 +1,16 @@
 import type { QueryClient } from '@tanstack/react-query';
 
-/** Query keys of the workshop, shared by every screen that shows what it shares. */
+/** Query key of the workshop's people, shared by every screen that reads it. */
 export const WORKSHOP_OVERVIEW_KEY = ['workshop', 'overview'] as const;
-export const WORKSHOP_PRINTERS_KEY = ['workshop', 'printers'] as const;
-export const WORKSHOP_SHELF_KEY = ['workshop', 'shelf'] as const;
 
-/** A printer became shared or personal: every list that shows it is stale. */
-export async function refreshAfterSharingChange(queryClient: QueryClient): Promise<void> {
-  await Promise.all([
-    queryClient.invalidateQueries({ queryKey: ['workshop'] }),
-    queryClient.invalidateQueries({ queryKey: ['physical-printers'] }),
-    queryClient.invalidateQueries({ queryKey: ['physical-printer-detail'] }),
-  ]);
+/**
+ * Someone joined or left: the workshop's printers and spools are everyone's,
+ * so every list that shows them is stale.
+ */
+export async function refreshAfterMembershipChange(queryClient: QueryClient): Promise<void> {
+  await Promise.all(
+    ['workshop', 'physical-printers', 'physical-printer-detail', 'spools', 'user-spools'].map(
+      (key) => queryClient.invalidateQueries({ queryKey: [key] }),
+    ),
+  );
 }

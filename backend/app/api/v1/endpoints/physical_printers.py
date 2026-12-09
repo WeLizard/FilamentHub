@@ -118,7 +118,7 @@ from app.services.printer_economics_service import (
     suggest_economics,
 )
 from app.services.spool_shelf_filters import AVAILABLE_STATES
-from app.services.workshop_scope import visible_printer_clause
+from app.services.workshop_scope import visible_printer_clause, visible_spool_clause
 from app.services.workshop_service import printer_owner
 
 router = APIRouter(prefix="/physical-printers", tags=["physical-printers"])
@@ -360,7 +360,10 @@ async def printer_usage_setup(
     """Facts the printer cards need to show the next step towards accounting."""
     has_spools = await db.scalar(
         select(UserSpool.id)
-        .where(UserSpool.user_id == current_user.id, UserSpool.state.in_(AVAILABLE_STATES))
+        .where(
+            await visible_spool_clause(db, current_user.id),
+            UserSpool.state.in_(AVAILABLE_STATES),
+        )
         .limit(1)
     )
     rows = await db.execute(
@@ -369,7 +372,9 @@ async def printer_usage_setup(
             # By the printer, not by the spool's owner: in a shared printer the
             # spool that was charged may be another workshop member's.
             PresetUsageEvent.device_id.in_(
-                select(UserPrinterDevice.id).where(UserPrinterDevice.user_id == current_user.id)
+                select(UserPrinterDevice.id).where(
+                    await visible_printer_clause(db, current_user.id)
+                )
             ),
             PresetUsageEvent.event_type == PresetUsageEventType.printer_report,
         )

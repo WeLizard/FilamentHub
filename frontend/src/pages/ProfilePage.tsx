@@ -44,7 +44,7 @@ import {
   BriefcaseBusiness,
   FileText,
   Upload,
-  UsersRound, History, FolderPlus, Layers, Bell, BellOff, Nfc } from 'lucide-react';
+  Users, UsersRound, History, FolderPlus, Layers, Bell, BellOff, Nfc } from 'lucide-react';
 import { Printer3DIcon } from '../components/icons/Printer3DIcon';
 import { FilamentSpoolIcon } from '../components/icons/FilamentSpoolIcon';
 import { useAuth } from '../contexts/AuthContext';
@@ -52,7 +52,7 @@ import { isDemoSession } from '../demo/demoTransport';
 import { useHeaderVisible } from '../hooks/useHeaderVisible';
 import { useCurrencyCatalogue } from '../hooks/useCurrencyCatalogue';
 import { useUserCurrency } from '../hooks/useUserCurrency';
-import { presetsAPI, filamentsAPI, brandsAPI, savedPresetsAPI, filamentReviewsAPI, printerProfilesAPI, printProfilesAPI, authAPI, spoolsAPI, spoolTagsAPI, spoolQrAPI, qrAPI, calculatorAPI, crmAPI, physicalPrintersAPI, achievementsAPI } from '../api/client';
+import { presetsAPI, filamentsAPI, brandsAPI, savedPresetsAPI, filamentReviewsAPI, printerProfilesAPI, printProfilesAPI, authAPI, spoolsAPI, spoolTagsAPI, spoolQrAPI, qrAPI, calculatorAPI, crmAPI, physicalPrintersAPI, achievementsAPI, workshopAPI } from '../api/client';
 import { formatNetWeight, singleSpoolWeights } from '../utils/packaging';
 import { extractQrShortCode, createQrFrameDecoder } from '../utils/qrScanner';
 import {
@@ -117,7 +117,7 @@ import { SettingsTab } from '../components/SettingsTab';
 import { WorkshopInterestCard } from '../components/WorkshopInterestCard';
 import { PrinterLimitCard, PrinterLimitNotice } from '../components/workshop/PrinterLimit';
 import { WorkshopPanel } from '../components/workshop/WorkshopPanel';
-import { SharedShelfSection } from '../components/workshop/SharedShelf';
+import { WORKSHOP_OVERVIEW_KEY } from '../components/workshop/workshopQueries';
 import { WorkshopWishBox } from '../components/WorkshopWishBox';
 import { SpoolImportButton } from '../components/SpoolManagerImportButton';
 import { RevenueStrip } from '../components/RevenueStrip';
@@ -1377,7 +1377,6 @@ export const ProfilePage: React.FC = () => {
           onResolveCompatImport={setResolvingImportId}
         />
       )}
-      {userTab === 'spools' && <SharedShelfSection />}
 
       {/* Print Calculator Tab */}
       {userTab === 'calculator-pro' && (
@@ -2232,6 +2231,17 @@ export const SpoolCard: React.FC<SpoolCardProps> = ({
       })
     : null;
 
+  // Another workshop member's spool: a small mark of whose it is.
+  const ownerChip = spool.owner_name ? (
+    <span
+      title={t('profilePage.spoolOwner', { owner: spool.owner_name })}
+      className="inline-flex min-w-0 max-w-[12rem] flex-shrink items-center gap-1 rounded-full border border-purple-300/30 bg-purple-500/15 px-1.5 py-0.5 text-[10px] font-medium text-purple-100"
+    >
+      <Users className="h-3 w-3 shrink-0" aria-hidden />
+      <span className="truncate">{spool.owner_name}</span>
+    </span>
+  ) : null;
+
   const isUnknownRemaining = Boolean(spool.extra?.remaining_unknown)
     || spool.remaining_weight_g == null
     || !Number.isFinite(spool.remaining_weight_g);
@@ -2257,6 +2267,7 @@ export const SpoolCard: React.FC<SpoolCardProps> = ({
             <span className={`flex-shrink-0 rounded-full border px-2 py-0.5 text-[10px] ${SPOOL_STATE_COLORS[spool.state] ?? ''}`}>
               {t(stateKey)}
             </span>
+            {ownerChip}
             {currentLocation && (
               <span className="hidden flex-shrink-0 items-center gap-1 rounded bg-purple-500/20 px-1.5 py-0.5 text-[10px] text-purple-300 sm:inline-flex">
                 <span className="text-purple-400">{currentLocation.printer}</span>
@@ -2373,15 +2384,17 @@ export const SpoolCard: React.FC<SpoolCardProps> = ({
               <option key={state} value={state}>{t(`profilePage.spoolState.${state}`)}</option>
             ))}
           </select>
-          <button
-            type="button"
-            onClick={onDelete}
-            disabled={!onDelete || isBusy}
-            title={t('profilePage.spoolActions.delete')}
-            className="rounded-lg p-1.5 text-red-300 transition hover:bg-red-500/20 disabled:opacity-50"
-          >
-            <Trash2 className="h-4 w-4" />
-          </button>
+          {onDelete && (
+            <button
+              type="button"
+              onClick={onDelete}
+              disabled={isBusy}
+              title={t('profilePage.spoolActions.delete')}
+              className="rounded-lg p-1.5 text-red-300 transition hover:bg-red-500/20 disabled:opacity-50"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          )}
         </div>
 
         <SpoolUsageModal spool={spool} isOpen={showUsage} onClose={() => setShowUsage(false)} />
@@ -2417,6 +2430,7 @@ export const SpoolCard: React.FC<SpoolCardProps> = ({
             </span>
           </div>
         </div>
+        {ownerChip && <div className="-mt-0.5 flex min-w-0">{ownerChip}</div>}
 
         {/* Brand · material + right-aligned weight stats & prominent usage history button */}
         <div className="flex min-h-[28px] flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
@@ -2572,7 +2586,9 @@ export const SpoolCard: React.FC<SpoolCardProps> = ({
           </button>
         )}
 
-        <div className="mt-auto grid grid-cols-4 gap-2 pt-1">
+        {/* The actions wrap instead of squeezing into fixed columns: on a phone
+            the card's text column is too narrow for four labelled buttons. */}
+        <div className="mt-auto flex flex-wrap gap-2 pt-1 [&>*]:min-w-[4.75rem] [&>*]:flex-1">
           <SpoolLabelButton spool={spool} busy={isBusy} />
           <SpoolTagsButton spool={spool} busy={isBusy} />
           <button
@@ -2593,7 +2609,7 @@ export const SpoolCard: React.FC<SpoolCardProps> = ({
             <Gauge className="h-3 w-3" />
             <span>{t('profilePage.spoolActions.use')}</span>
           </button>
-          <div className="col-span-3 flex items-center gap-1.5">
+          <div className="flex !basis-full items-center gap-1.5">
             {onOpenFolders && (
               <button
                 type="button"
@@ -2628,16 +2644,18 @@ export const SpoolCard: React.FC<SpoolCardProps> = ({
                 <option key={s} value={s}>{t(`profilePage.spoolState.${s}`)}</option>
               ))}
             </select>
+            {onDelete && (
+              <button
+                type="button"
+                onClick={onDelete}
+                disabled={isBusy}
+                className="inline-flex flex-shrink-0 items-center justify-center gap-1 rounded-lg border border-red-500/30 bg-red-500/10 px-2 py-1 text-[11px] text-red-200 hover:bg-red-500/20 disabled:opacity-50"
+              >
+                <Trash2 className="h-3 w-3" />
+                <span>{t('profilePage.spoolActions.delete')}</span>
+              </button>
+            )}
           </div>
-          <button
-            type="button"
-            onClick={onDelete}
-            disabled={!onDelete || isBusy}
-            className="inline-flex items-center justify-center gap-1 rounded-lg border border-red-500/30 bg-red-500/10 px-2 py-1 text-[11px] text-red-200 hover:bg-red-500/20 disabled:opacity-50"
-          >
-            <Trash2 className="h-3 w-3" />
-            <span>{t('profilePage.spoolActions.delete')}</span>
-          </button>
         </div>
       </div>
     </div>
@@ -4545,6 +4563,17 @@ export const SpoolsTab: React.FC<SpoolsTabProps> = ({
     () => mergeSpoolFeedPages(feedQuery.data?.pages),
     [feedQuery.data?.pages],
   );
+  // Another workshop member's spool is deleted by its owner or a workshop
+  // administrator; the role is asked for only once such a spool is shown.
+  const showsOthersSpools = filteredSpools.some((spool) => spool.owner_name);
+  const workshopQuery = useQuery({
+    queryKey: WORKSHOP_OVERVIEW_KEY,
+    queryFn: ({ signal }) => workshopAPI.overview(signal),
+    enabled: showsOthersSpools,
+    staleTime: 60_000,
+  });
+  const isWorkshopAdmin = workshopQuery.data?.workshop?.my_role === 'admin';
+  const mayDeleteSpool = (spool: UserSpool) => !spool.owner_name || isWorkshopAdmin;
   const feedSummary = feedQuery.data?.pages[0]?.summary;
   const spoolTabCounts = {
     shelf: feedSummary?.state_counts.shelf ?? 0,
@@ -4569,7 +4598,7 @@ export const SpoolsTab: React.FC<SpoolsTabProps> = ({
         setEditingSpool(null);
         setUsingSpool(spool);
       }}
-      onDelete={() => handleDelete(spool.id)}
+      onDelete={mayDeleteSpool(spool) ? () => handleDelete(spool.id) : undefined}
       onStateChange={(state) => handleStateChange(spool.id, state)}
       onResolveImport={onResolveImport}
       onResolveCompatImport={onResolveCompatImport}

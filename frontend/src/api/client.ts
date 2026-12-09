@@ -1103,7 +1103,6 @@ export interface WorkshopMember {
   user_id: number;
   name: string;
   role: WorkshopRole;
-  share_spools: boolean;
   is_me: boolean;
   joined_at: string;
 }
@@ -1127,48 +1126,11 @@ export interface WorkshopOverview {
   workshop: {
     id: number;
     my_role: WorkshopRole;
-    my_share_spools: boolean;
     members: WorkshopMember[];
     invites: WorkshopInvite[];
-    shared_printer_count: number;
-    limits: { members: number; shared_printers: number };
+    limits: { members: number };
   } | null;
   pending_invites: WorkshopPendingInvite[];
-  my_printers: { id: number; name: string; shared: boolean }[];
-}
-
-export interface WorkshopSlot {
-  id: number;
-  provider_index: number;
-  label: string | null;
-  kind: string;
-  assignment_revision: number;
-  preset_id: number | null;
-  spool_id: number | null;
-  spool: UserSpool | null;
-}
-
-/** A shared printer as a member sees it: no address, key or connection. */
-export interface WorkshopPrinter {
-  id: number;
-  name: string;
-  printer_id: number | null;
-  owner_user_id: number;
-  owner_name: string;
-  is_mine: boolean;
-  owner_shares_spools: boolean;
-  last_seen_at: string | null;
-  material_systems: {
-    id: number;
-    name: string;
-    kind: string;
-    provider: string;
-    slots: WorkshopSlot[];
-  }[];
-}
-
-export interface WorkshopShelf {
-  owners: { user_id: number; name: string; spools: UserSpool[]; truncated: boolean }[];
 }
 
 export const workshopAPI = {
@@ -1179,8 +1141,6 @@ export const workshopAPI = {
   leave: async (): Promise<void> => {
     await api.delete('/workshop');
   },
-  setShareSpools: async (share: boolean): Promise<WorkshopOverview> =>
-    (await api.patch<WorkshopOverview>('/workshop/me', { share_spools: share })).data,
   invite: async (email: string, role: WorkshopRole): Promise<WorkshopOverview> =>
     (await api.post<WorkshopOverview>('/workshop/invites', { email, role })).data,
   revokeInvite: async (inviteId: number): Promise<WorkshopOverview> =>
@@ -1193,42 +1153,9 @@ export const workshopAPI = {
     (await api.patch<WorkshopOverview>(`/workshop/members/${memberId}`, { role })).data,
   removeMember: async (memberId: number): Promise<WorkshopOverview> =>
     (await api.delete<WorkshopOverview>(`/workshop/members/${memberId}`)).data,
-  sharePrinter: async (printerId: number, shared: boolean): Promise<WorkshopOverview> =>
-    (await api.put<WorkshopOverview>(`/workshop/printers/${printerId}`, { shared })).data,
-  printers: async (signal?: AbortSignal): Promise<WorkshopPrinter[]> =>
-    (await api.get<WorkshopPrinter[]>('/workshop/printers', { signal })).data,
-  printerSpools: async (printerId: number, signal?: AbortSignal): Promise<UserSpool[]> =>
-    (await api.get<UserSpool[]>(`/workshop/printers/${printerId}/spools`, { signal })).data,
-  assignSlot: async (
-    printerId: number,
-    slot: WorkshopSlot,
-    spool: UserSpool | null,
-  ): Promise<WorkshopPrinter> =>
-    (
-      await api.patch<WorkshopPrinter>(
-        `/workshop/printers/${printerId}/material-slots/${slot.id}`,
-        {
-          expected_revision: slot.assignment_revision,
-          expected_spool_id: slot.spool_id,
-          spool_id: spool?.id ?? null,
-          // The spool brings its own preset; an emptied slot keeps none.
-          preset_id: spool?.preferred_preset_id ?? null,
-        },
-      )
-    ).data,
-  /** Other members' spools that sit in the person's own printers. */
+  /** Other members' spools that sit in printers the person works with. */
   heldSpools: async (signal?: AbortSignal): Promise<UserSpool[]> =>
     (await api.get<UserSpool[]>('/workshop/held-spools', { signal })).data,
-  shelf: async (signal?: AbortSignal): Promise<WorkshopShelf> =>
-    (await api.get<WorkshopShelf>('/workshop/shelf', { signal })).data,
-  /** Correct what is left on another member's shared spool; the history names who did it. */
-  correctSpool: async (spool: UserSpool, remainingWeightG: number): Promise<UserSpool> =>
-    (
-      await api.put<UserSpool>(`/workshop/spools/${spool.id}/remaining`, {
-        remaining_weight_g: remainingWeightG,
-        expected_used_weight_g: spool.used_weight_g,
-      })
-    ).data,
 };
 
 export const brandTeamAPI = {
@@ -4415,6 +4342,8 @@ export interface UserSpool {
   last_used_at: string | null;
   extra: Record<string, string> | null;
   collection_ids?: number[];
+  /** Another workshop member's spool: whose it is. Absent on the person's own. */
+  owner_name?: string | null;
 }
 
 export interface SpoolCompatImportMaterial {
@@ -5324,9 +5253,7 @@ export interface PhysicalPrinter {
   contact_channels?: ContactChannel[];
   created_at: string;
   updated_at: string;
-  /** Shared with the viewer's workshop, whoever owns it. */
-  shared?: boolean;
-  /** False for another member's printer: set it up, but not remove it or see its connection. */
+  /** False for another workshop member's printer: set it up, but not remove it or see its connection. */
   is_mine?: boolean;
   owner_name?: string | null;
 }
