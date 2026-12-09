@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { FeedbackDetail } from '../../types/api';
 import { AdminFeedback } from './AdminFeedback';
+import type { AgentDraft } from './agentDrafts';
 
 const mocks = vi.hoisted(() => ({
   list: vi.fn(),
@@ -74,14 +75,14 @@ const feedback: FeedbackDetail = {
   ],
 };
 
-function renderFeedback() {
+function renderFeedback(props: Parameters<typeof AdminFeedback>[0] = {}) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
 
   return render(
     <QueryClientProvider client={queryClient}>
-      <AdminFeedback />
+      <AdminFeedback {...props} />
     </QueryClientProvider>,
   );
 }
@@ -159,6 +160,25 @@ describe('AdminFeedback emoji picker', () => {
       images: [image],
     }));
     expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it('sends a reply opened from an agent draft as that draft, so the proposal gets accepted', async () => {
+    mocks.reply.mockResolvedValue(feedback);
+    const onDraftDone = vi.fn();
+    const draft: Extract<AgentDraft, { kind: 'feedback_reply' }> = {
+      kind: 'feedback_reply', proposalId: 9, feedbackId: 17, payload: { message: 'Update to 0.3' },
+    };
+    renderFeedback({ draft, onDraftDone });
+
+    const textarea = await screen.findByDisplayValue('Update to 0.3');
+    fireEvent.change(textarea, { target: { value: 'Update to 0.3, please' } });
+    fireEvent.click(screen.getByRole('button', { name: /adminFeedback.send$/ }));
+
+    await waitFor(() => expect(mocks.reply).toHaveBeenCalledWith(17, expect.objectContaining({
+      message: 'Update to 0.3, please',
+      agent_proposal_id: 9,
+    })));
+    await waitFor(() => expect(onDraftDone).toHaveBeenCalledTimes(1));
   });
 
   it('explains a rejected attachment inline and keeps the valid screenshots', async () => {

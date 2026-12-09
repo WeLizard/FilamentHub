@@ -8,7 +8,7 @@ import type { BrandAnalytics } from '../types/api';
 import type { AdminAchievementOverview } from '../types/api';
 import type { FilamentColorVariant } from '../types/api';
 import type { FilamentCorrectionList, FilamentCorrectionResolution, FilamentCorrectionRequest, FilamentCorrectionStatus } from '../types/api';
-import type { CatalogCurationInput, CatalogCurationList, CatalogQuoteCheckReport, CatalogCurationPreview, CatalogCurationProposal, AgentAccessLogList, AgentServiceAccount, AgentServiceAccountCreated, AgentServiceAccountList } from '../types/api';
+import type { CatalogCurationInput, CatalogCurationList, CatalogQuoteCheckReport, CatalogCurationPreview, CatalogCurationProposal, AgentAccessLogList, AgentProposal, AgentProposalKind, AgentProposalList, AgentProposalStatus, AgentServiceAccount, AgentServiceAccountCreated, AgentServiceAccountList } from '../types/api';
 import type { AccessibleBrand, AdminUserListResponse, AuthMethods, Brand, BrandDuplicatePair, BrandMergePreview, BrandRatingStats, FilamentMergeCandidatesResponse, FilamentDuplicateReviewList, BrandUsage, BrandCountryCell, BrandRepresentative, BrandRepresentativeInvite, BrandRequest, BrandRequestStatus, BrandTeamInvite, BrandTeamRole, BrandTeamWorkspace, Filament, FilamentAdditive, FilamentPackaging, FilamentPropertyClaim, FilamentLine, FilamentImportPreviewResult, FilamentImportResult, FilamentListResponse, FilamentPalettePayload, BrandInvitePublic, BrandInviteAdmin, BrandInviteAcceptResult, BrandInviteBatchPreview, BrandInviteBatchSendResult, FilamentAvailability, CountryAvailability, FilamentCountryCell, FilamentVisualSettings, FilamentReview, FilamentRatingStats, Notification, NotificationFeedResponse, NotificationListResponse, DeletedPresetDecisionFeedResponse, Preset, RecommendedPreset, RecommendedForPrinterResponse, Printer, PrinterProfile, PrintProfile, PrinterRequest, User, Token, RefreshTokenRequest, RefreshTokenResponse, ListResponse, AccountDeletionStats, UserSavedPreset, CalculatorEstimateRequest, CalculatorEstimateResponse, CalculatorProfileResponse, CalculatorProfileUpdate, Feedback, FeedbackDetail, FeedbackListResponse, FeedbackType, PluginDownloadsResponse, WikiCategory, WikiCategoryListResponse, WikiArticle, WikiArticleListResponse, WikiArticleTranslation, WikiFeedbackStats, WikiFeedbackCreate, WikiFeedback, WikiGuideProgressResponse, WikiLanguage, WikiMediaAsset, WikiReviewVerdict, WikiRevision, WikiRevisionListResponse, WikiPublicRevisionListResponse, WikiRevisionStatus, WikiSpace, WikiSpaceKey, EmailThreadDetail, EmailThreadListResponse, EmailThreadStatus, EmailMessage, EmailSenderProfile, EmailLanguage, NotificationCampaignAudience, NotificationCampaignHistoryResponse, NotificationCampaignPreview, NotificationCampaignSendResult, LegalAcceptancePayload, LegalDocument, LegalDocumentType, LegalPack, LegalRequirements, RegistrationPayload, SpoolUsageEvent, OrcaSliceReport, OrcaSliceReportAccepted, OrcaSliceReportInput, OrcaPresetScope, OrcaSchemaObservation, OrcaSchemaObservationListResponse, OrcaSchemaObservationStatus, UnreadCommunicationsCount, CatalogImportDraft, CatalogImportPreview, CatalogImportApplyResponse, CatalogImportHistory } from '../types/api';
 import { clearLogoutPending, getCsrfToken, getRefreshToken, getToken, isCookieAuthMode, isJwtAuthMode, isLogoutPending, isOrcaEmbedded, markLogoutPending, removeToken, setRefreshToken, setToken, shouldPersistTokensLocally } from '../utils/auth';
 import { isPluginEmbed, reportPluginSessionToPlugin } from '../utils/pluginBridge';
@@ -3748,6 +3748,8 @@ export const adminCatalogCurationAPI = {
 export const adminFilamentCorrectionsAPI = {
   list: async (status: FilamentCorrectionStatus, offset = 0, size = 20): Promise<FilamentCorrectionList> =>
     (await api.get<FilamentCorrectionList>('/admin/filament-corrections', { params: { status, offset, size } })).data,
+  get: async (id: number): Promise<FilamentCorrectionRequest> =>
+    (await api.get<FilamentCorrectionRequest>(`/admin/filament-corrections/${id}`)).data,
   resolve: async (id: number, value: FilamentCorrectionResolution): Promise<FilamentCorrectionRequest> =>
     (await api.post<FilamentCorrectionRequest>(`/admin/filament-corrections/${id}/resolve`, value)).data,
 };
@@ -3769,6 +3771,25 @@ export const adminAgentServiceAccountAPI = {
     (await api.get<AgentAccessLogList>(`${AGENT_KEYS}/access-log`, {
       params: { account_id: params.accountId, offset: params.offset ?? 0, size: params.size ?? 50 },
     })).data,
+};
+
+const AGENT_PROPOSALS = '/admin/agent/proposals';
+
+export const adminAgentProposalAPI = {
+  /** Without a status the server lists pending proposals only. */
+  list: async (params: { kind?: AgentProposalKind; status?: AgentProposalStatus | 'all'; offset?: number; size?: number } = {}): Promise<AgentProposalList> =>
+    (await api.get<AgentProposalList>(AGENT_PROPOSALS, {
+      params: {
+        kind: params.kind,
+        status: params.status,
+        offset: params.offset ?? 0,
+        size: params.size ?? 20,
+      },
+    })).data,
+  accept: async (id: number, note?: string): Promise<AgentProposal> =>
+    (await api.post<AgentProposal>(`${AGENT_PROPOSALS}/${id}/accept`, { note: note || null })).data,
+  reject: async (id: number, note: string): Promise<AgentProposal> =>
+    (await api.post<AgentProposal>(`${AGENT_PROPOSALS}/${id}/reject`, { note })).data,
 };
 
 export const adminCatalogImportAPI = {
@@ -3859,10 +3880,13 @@ export const adminFeedbackAPI = {
     message: string;
     idempotency_key: string;
     images: File[];
+    /** The agent draft this reply came from; sending accepts it. */
+    agent_proposal_id?: number;
   }): Promise<FeedbackDetail> => {
     const form = new FormData();
     form.append('message', data.message);
     form.append('idempotency_key', data.idempotency_key);
+    if (data.agent_proposal_id) form.append('agent_proposal_id', String(data.agent_proposal_id));
     data.images.forEach((image) => form.append('images', image));
     const response = await api.post<FeedbackDetail>(`/feedback/${feedbackId}/admin-reply`, form, {
       headers: { 'Content-Type': 'multipart/form-data' },
@@ -3895,6 +3919,8 @@ export const adminNotificationsAPI = {
     title: string;
     message: string;
     link?: string | null;
+    /** The agent draft this broadcast came from; confirming accepts it. */
+    agent_proposal_id?: number;
   }): Promise<NotificationCampaignPreview> => {
     const response = await api.post<NotificationCampaignPreview>(
       '/admin/communications/broadcasts/preview',

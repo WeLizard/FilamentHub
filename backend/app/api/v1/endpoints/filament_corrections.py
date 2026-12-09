@@ -18,6 +18,7 @@ from app.schemas.filament_correction import (
     FilamentCorrectionRequestResponse,
     FilamentCorrectionResolve,
 )
+from app.services import agent_proposal_service
 from app.services.catalog_color_groups import resolve_color_group
 
 router = APIRouter(prefix="/admin/filament-corrections", tags=["admin", "filaments"])
@@ -45,6 +46,19 @@ async def list_filament_corrections(
     return FilamentCorrectionRequestList(
         items=list(rows), total=total or 0, offset=offset, size=size
     )
+
+
+@router.get("/{request_id}", response_model=FilamentCorrectionRequestResponse)
+async def get_filament_correction(
+    request_id: int,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _admin: Annotated[User, Depends(get_current_admin_user)],
+) -> FilamentCorrectionRequestResponse:
+    """One request, for an agent's draft that points past the first page."""
+    request = await db.get(FilamentCorrectionRequest, request_id)
+    if request is None:
+        raise_error(404, ERR_FILAMENT_CORRECTION_NOT_FOUND)
+    return FilamentCorrectionRequestResponse.model_validate(request)
 
 
 @router.post("/{request_id}/resolve", response_model=FilamentCorrectionRequestResponse)
@@ -112,6 +126,13 @@ async def resolve_filament_correction(
     request.resolution_reason = data.reason.strip() if data.reason else None
     request.resolved_by_user_id = admin.id
     request.resolved_at = datetime.now(timezone.utc)
+    await agent_proposal_service.accept_for_action(
+        db,
+        data.agent_proposal_id,
+        kind="correction_resolution",
+        target_ref=str(request.id),
+        admin=admin,
+    )
     await db.commit()
     await db.refresh(request)
     return FilamentCorrectionRequestResponse.model_validate(request)

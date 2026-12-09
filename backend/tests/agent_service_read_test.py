@@ -29,6 +29,8 @@ READ_ROUTES = [
     ("logs:read", "/api/v1/service/logs/groups"),
     ("logs:read", "/api/v1/service/logs/groups/0123456789abcdef"),
     ("logs:read", "/api/v1/service/logs/status"),
+    ("proposals:write", "/api/v1/service/proposals"),
+    ("proposals:write", "/api/v1/service/proposals/1"),
 ]
 
 
@@ -60,6 +62,7 @@ async def test_agent_reads_feedback_scrubbed_and_leaves_the_inbox_as_it_was(
 ):
     admin = {"Authorization": f"Bearer {create_access_token({'sub': admin_user.email})}"}
     auth_user.full_name = "Ivan Petrov"
+    auth_user.country = "de"
     opening = f"Login fails. My token {JWT}, call me +7 916 123-45-67 or mail ivan.petrov@yandex.ru"
     log_text = "C:\\Users\\IvanP\\AppData\\Roaming\\OrcaSlicer\\log: GET /sync?token=s3cr3t&page=2\n"
     feedback = Feedback(
@@ -102,7 +105,7 @@ async def test_agent_reads_feedback_scrubbed_and_leaves_the_inbox_as_it_was(
     item = listed.json()["items"][0]
     assert item["user_id"] == auth_user.id
     assert (item["message_count"], item["has_plugin_log"], item["has_admin_reply"]) == (2, True, True)
-    assert item["last_author"] == "admin"
+    assert (item["last_author"], item["user_country"]) == ("admin", "DE")
     messages = thread.json()["messages"]
     assert [message["author"] for message in messages] == ["user", "admin"]
     assert "[jwt]" in messages[0]["text"] and "[phone]" in messages[0]["text"]

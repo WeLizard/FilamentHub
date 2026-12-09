@@ -16,11 +16,23 @@ ACCESS_LOG_RETENTION = timedelta(days=90)
 ACCESS_LOG_SWEEP_INTERVAL_SECONDS = 6 * 60 * 60
 ACCESS_LOG_SWEEP_BATCH = 5_000
 ROW_COUNT_STATE = "agent_row_count"
+OBJECT_REF_STATE = "agent_object_ref"
+STATUS_STATE = "agent_status_code"
 
 
 def set_row_count(request: Request, count: int) -> None:
     """Let a list route tell the log how many rows the agent received."""
     setattr(request.state, ROW_COUNT_STATE, count)
+
+
+def note_result(request: Request, *, object_ref: str, status_code: int) -> None:
+    """Let a write route log what it created and the status it really returned."""
+    setattr(request.state, OBJECT_REF_STATE, object_ref[:120])
+    setattr(request.state, STATUS_STATE, status_code)
+
+
+def noted_status(request: Request, default: int) -> int:
+    return getattr(request.state, STATUS_STATE, default)
 
 
 def _route_template(request: Request) -> str:
@@ -49,7 +61,7 @@ async def record_service_access(
                 service_account_id=account_id,
                 method=request.method[:8],
                 route=_route_template(request),
-                object_ref=_object_ref(request),
+                object_ref=getattr(request.state, OBJECT_REF_STATE, None) or _object_ref(request),
                 status_code=status_code,
                 row_count=getattr(request.state, ROW_COUNT_STATE, None),
             )

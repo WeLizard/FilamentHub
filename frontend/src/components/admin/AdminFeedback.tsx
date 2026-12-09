@@ -35,6 +35,8 @@ import { translateApiError } from '../../utils/translateApiError';
 import { createIdempotencyKey } from '../../utils/idempotencyKey';
 import { formatMediumDateTime } from '../../utils/formatDate';
 import { useDebounce } from '../../hooks/useDebounce';
+import { AgentDraftBanner } from './AgentDraftBanner';
+import { AGENT_PROPOSALS_QUERY, type AgentDraftHandoff } from './agentDrafts';
 import {
   FeedbackImageDropZone,
   FeedbackImagePreview,
@@ -154,7 +156,7 @@ function AdminFeedbackLog({ feedbackId, messageId, logSize }: {
   );
 }
 
-export function AdminFeedback() {
+export function AdminFeedback({ draft = null, onDraftDone }: AgentDraftHandoff<'feedback_reply'> = {}) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const [selectedStatus, setSelectedStatus] = useState<FeedbackStatus | 'all'>('all');
@@ -167,6 +169,8 @@ export function AdminFeedback() {
   const [replyImages, setReplyImages] = useState<File[]>([]);
   const [replyIdempotencyKey, setReplyIdempotencyKey] = useState(createIdempotencyKey);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  // The agent draft the reply box was filled from; sending the reply accepts it.
+  const [linkedDraft, setLinkedDraft] = useState<typeof draft>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const responseTextareaRef = useRef<HTMLTextAreaElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -245,15 +249,27 @@ export function AdminFeedback() {
       response,
       images,
       idempotencyKey,
+      agentProposalId,
     }: {
       id: number;
       response: string;
       images: File[];
       idempotencyKey: string;
-    }) => adminFeedbackAPI.reply(id, { message: response, images, idempotency_key: idempotencyKey }),
-    onSuccess: (updatedFeedback) => {
+      agentProposalId?: number;
+    }) => adminFeedbackAPI.reply(id, {
+      message: response,
+      images,
+      idempotency_key: idempotencyKey,
+      agent_proposal_id: agentProposalId,
+    }),
+    onSuccess: (updatedFeedback, { agentProposalId }) => {
       cacheDetail(updatedFeedback);
       toast.success(t('adminFeedback.replySent'));
+      if (agentProposalId) {
+        queryClient.invalidateQueries({ queryKey: [AGENT_PROPOSALS_QUERY] });
+        setLinkedDraft(null);
+        onDraftDone?.();
+      }
       // The admin may have moved to another thread while the upload was running.
       if (selectedIdRef.current !== updatedFeedback.id) return;
       setSelectedFeedback(updatedFeedback);
@@ -294,8 +310,34 @@ export function AdminFeedback() {
     },
   });
 
+  // An agent draft opens its thread with the reply already typed in.
+  useEffect(() => {
+    if (!draft) return;
+    let cancelled = false;
+    adminFeedbackAPI.get(draft.feedbackId).then((detail) => {
+      if (cancelled) return;
+      queryClient.setQueryData(['admin-feedback-detail', detail.id], detail);
+      setSelectedFeedback(detail);
+      setAdminResponse(draft.payload.message);
+      setReplyImages([]);
+      setReplyIdempotencyKey(createIdempotencyKey());
+      setLinkedDraft(draft);
+    }).catch((error: AxiosError<{ detail: unknown }>) => {
+      if (!cancelled) toast.error(translateApiError(t, error.response?.data?.detail, t('adminFeedback.updateError')));
+    });
+    return () => { cancelled = true; };
+    // Only a different draft reopens the thread; a re-render must not wipe the admin's edits.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft?.proposalId]);
+
+  const dismissDraft = () => {
+    setLinkedDraft(null);
+    onDraftDone?.();
+  };
+
   const openFeedback = (feedback: Feedback) => {
     if (selectedFeedback?.id === feedback.id) return;
+    setLinkedDraft(null);
     setSelectedFeedback(feedback);
     setAdminResponse('');
     setReplyImages([]);
@@ -304,6 +346,7 @@ export function AdminFeedback() {
   };
 
   const closeFeedback = () => {
+    setLinkedDraft(null);
     setSelectedFeedback(null);
     setAdminResponse('');
     setReplyImages([]);
@@ -319,6 +362,7 @@ export function AdminFeedback() {
       response: adminResponse.trim(),
       images: replyImages,
       idempotencyKey: replyIdempotencyKey,
+      agentProposalId: linkedDraft?.feedbackId === selectedFeedback.id ? linkedDraft.proposalId : undefined,
     });
   };
 
@@ -587,6 +631,17 @@ export function AdminFeedback() {
         </div>
 
         <FeedbackImageDropZone intake={imageIntake} className="border-t border-white/10 px-4 py-3">
+          {linkedDraft?.feedbackId === selectedFeedbackView.id && (
+            <div className="mb-2">
+              <AgentDraftBanner proposalId={linkedDraft.proposalId} onDismiss={dismissDraft}>
+                {linkedDraft.payload.status && (
+                  <p className="text-cyan-100/75">
+                    {t('adminAgent.proposals.payload.suggestedStatus', { status: t(STATUS_LABEL_KEYS[linkedDraft.payload.status]) })}
+                  </p>
+                )}
+              </AgentDraftBanner>
+            </div>
+          )}
           <textarea
             ref={responseTextareaRef}
             value={adminResponse}

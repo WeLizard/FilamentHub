@@ -33,6 +33,9 @@ class AgentFeedbackItem(BaseModel):
     has_plugin_log: bool
     has_admin_reply: bool
     last_author: Literal["user", "admin"]  # who wrote last: "user" means an answer is due
+    # ISO country and interface language of the account, for the reply's language.
+    user_country: str | None = None
+    user_language: str | None = None
     created_at: datetime
     updated_at: datetime
 

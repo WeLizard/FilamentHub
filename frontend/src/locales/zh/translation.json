@@ -2041,7 +2041,8 @@
     "description": "代理访问网站所用的密钥、每个密钥的权限以及代理的操作记录。用户看到的任何内容都由管理员发送。",
     "sections": {
       "keys": "密钥与权限",
-      "log": "日志"
+      "log": "日志",
+      "proposals": "提议"
     },
     "previous": "上一页",
     "next": "下一页",
@@ -2065,6 +2066,10 @@
       "logs_read": {
         "label": "服务器错误",
         "hint": "读取 14 天内服务器与网页的警告和错误汇总。文本已清除密钥和联系方式。"
+      },
+      "proposals_write": {
+        "label": "提议",
+        "hint": "提议反馈回复、群发通知、修正申请的处理、Orca 字段位置和错误分析。自身不发送任何内容：由管理员决定。"
       }
     },
     "keys": {
@@ -2107,6 +2112,65 @@
       "rows": "行数",
       "empty": "暂无请求。",
       "loadError": "无法加载日志。重试"
+    },
+    "proposals": {
+      "description": "代理准备草稿，由管理员决定。回复、群发和修正处理请在各自的表单中打开：操作完成后提议即被接受。",
+      "kind": "类型",
+      "allKinds": "全部类型",
+      "status": "状态",
+      "allStatuses": "全部状态",
+      "loadError": "无法加载提议。重试",
+      "empty": "没有提议。",
+      "kinds": {
+        "feedback_reply": "反馈回复",
+        "campaign": "群发通知",
+        "correction_resolution": "修正申请处理",
+        "orca_schema_placement": "Orca 字段位置",
+        "log_issue": "日志错误"
+      },
+      "statuses": {
+        "pending": "待决定",
+        "accepted": "已接受",
+        "rejected": "已拒绝",
+        "superseded": "已被新提议取代",
+        "expired": "已过期"
+      },
+      "rationale": "理由",
+      "evidence": "依据（{{count}}）",
+      "reviewed": "决定：{{name}}，{{date}}",
+      "open": {
+        "campaign": "打开以发送",
+        "feedback_reply": "打开对话",
+        "correction_resolution": "打开申请"
+      },
+      "accept": "接受",
+      "reject": "拒绝",
+      "rejectReason": "原因：代理下次运行时会读取",
+      "rejectConfirm": "填写原因并拒绝",
+      "actionError": "无法保存决定。",
+      "payload": {
+        "suggestedStatus": "代理建议的状态：{{status}}",
+        "recipients": "收件人",
+        "language": "语言",
+        "link": "链接",
+        "decision": "决定",
+        "decisions": {
+          "apply": "修正",
+          "reject": "拒绝"
+        },
+        "color": "颜色",
+        "field": "字段",
+        "section": "编辑器分区",
+        "valueType": "类型",
+        "default": "默认值"
+      },
+      "draft": {
+        "title": "代理草稿 #{{id}}",
+        "hint": "请检查并修改。发送或应用后提议即被接受。",
+        "dismiss": "取消草稿标记",
+        "language": "收件人语言：{{language}}",
+        "targetClosed": "该申请已处理。可以在“提议”中拒绝代理草稿。"
+      }
     }
   },
   "adminPanel": {
@@ -9345,6 +9409,10 @@
     "ERR_SERVICE_RATE_LIMITED": "代理密钥请求过多，请等待一分钟。",
     "ERR_AGENT_LOGS_UNAVAILABLE": "错误汇总暂时不可用。",
     "ERR_AGENT_LOG_GROUP_NOT_FOUND": "该错误分组不存在或已过期。",
+    "ERR_AGENT_PROPOSAL_NOT_FOUND": "未找到代理提议。",
+    "ERR_AGENT_PROPOSAL_INVALID": "代理提议与此操作不符。",
+    "ERR_AGENT_PROPOSAL_LIMIT": "该密钥已用完每日提议额度（{{limit}}）。",
+    "ERR_AGENT_PROPOSAL_NOT_PENDING": "该提议已关闭。请取消草稿标记后再发送。",
     "ERR_SERVICE_ACCOUNT_INACTIVE": "密钥已撤销或已过期，无法修改其权限。",
     "ERR_CATALOG_CURATION_STALE": "提案已更改或已应用。请重新加载并验证当前版本。",
     "ERR_CATALOG_CURATION_INVALID": "请检查提案字段、来源 URL 以及推断结论的解释。",

@@ -15,6 +15,8 @@ class NotificationCampaignDraft(BaseModel):
     title: str = Field(..., min_length=1, max_length=200)
     message: str = Field(..., min_length=1, max_length=5_000)
     link: str | None = Field(default=None, max_length=500)
+    # Set when the form was opened from an agent proposal; not part of the digest.
+    agent_proposal_id: int | None = Field(default=None, gt=0)
 
     @field_validator("title", "message")
     @classmethod

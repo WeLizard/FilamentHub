@@ -531,7 +531,7 @@ def require_service_scope(scope: str):
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
         db: Annotated[AsyncSession, Depends(get_db)],
     ) -> AsyncIterator[CatalogCurationServiceAccount]:
-        from app.services.agent_access_log import record_service_access
+        from app.services.agent_access_log import noted_status, record_service_access
 
         account = await authenticate_service_account(credentials, db)
         if scope not in (account.scopes or []):
@@ -571,6 +571,8 @@ def require_service_scope(scope: str):
             status_code, failed = status.HTTP_500_INTERNAL_SERVER_ERROR, True
             raise
         finally:
+            if not failed:
+                status_code = noted_status(request, status_code)
             await record_service_access(db, account.id, request, status_code, failed=failed)
 
     return dependency

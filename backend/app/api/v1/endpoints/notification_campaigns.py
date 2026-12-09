@@ -41,6 +41,7 @@ from app.schemas.notification_campaign import (
     NotificationCampaignRecipientPreview,
     NotificationCampaignSendResponse,
 )
+from app.services import agent_proposal_service
 
 logger = logging.getLogger(__name__)
 
@@ -171,6 +172,13 @@ async def preview_notification_campaign(
     )
     db.add(campaign)
     await db.flush()
+    if data.agent_proposal_id is not None:
+        # The broadcast was opened from an agent proposal: remember which one, so
+        # confirming this exact snapshot accepts it.
+        proposal = await agent_proposal_service.lock_pending(
+            db, data.agent_proposal_id, kind="campaign"
+        )
+        proposal.result_ref = campaign.public_id
     for start in range(0, len(recipient_ids), _INSERT_CHUNK_SIZE):
         await db.execute(
             insert(NotificationCampaignRecipient),
@@ -279,6 +287,7 @@ async def confirm_notification_campaign(
         sent_at = datetime.now(timezone.utc)
         campaign.status = "sent"
         campaign.sent_at = sent_at
+        await agent_proposal_service.accept_sent_campaign(db, campaign.public_id, admin)
         await db.commit()
     except IntegrityError:
         await db.rollback()

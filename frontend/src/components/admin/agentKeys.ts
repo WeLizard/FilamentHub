@@ -29,6 +29,11 @@ const SCOPE_ROUTES: Record<string, string[]> = {
     'One group with examples:   GET   {base}/service/logs/groups/{fingerprint}',
     'Is the log sink writing:   GET   {base}/service/logs/status',
   ],
+  'proposals:write': [
+    'Propose something:         POST  {base}/service/proposals  (kind, target id, payload, rationale, evidence, idempotency_key)',
+    'Your proposals, decisions: GET   {base}/service/proposals?status=&kind=&updated_since=  (a rejection carries the reason)',
+    'One proposal:              GET   {base}/service/proposals/{id}',
+  ],
 };
 
 /** i18next reads ':' as a namespace separator, so scope names become key-safe. */

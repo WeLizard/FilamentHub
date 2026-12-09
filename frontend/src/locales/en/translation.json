@@ -2057,7 +2057,8 @@
     "description": "Keys the agent uses to reach the site, what each one may do, and what the agent has done. Anything users see is sent by an administrator.",
     "sections": {
       "keys": "Keys and permissions",
-      "log": "Log"
+      "log": "Log",
+      "proposals": "Proposals"
     },
     "previous": "Previous",
     "next": "Next",
@@ -2081,6 +2082,10 @@
       "logs_read": {
         "label": "Server errors",
         "hint": "Read a 14-day summary of server and page warnings and errors. Texts are cleared of keys and contacts."
+      },
+      "proposals_write": {
+        "label": "Proposals",
+        "hint": "Propose feedback replies, broadcasts, correction decisions, Orca field placement and error reports. Sends nothing itself: an administrator decides."
       }
     },
     "keys": {
@@ -2123,6 +2128,65 @@
       "rows": "Rows",
       "empty": "No requests yet.",
       "loadError": "Could not load the log. Retry"
+    },
+    "proposals": {
+      "description": "The agent prepares drafts; an administrator decides. Open replies, broadcasts and correction decisions in their own form: the proposal is accepted when the action is done.",
+      "kind": "Kind",
+      "allKinds": "All kinds",
+      "status": "Status",
+      "allStatuses": "All statuses",
+      "loadError": "Could not load proposals. Retry",
+      "empty": "No proposals.",
+      "kinds": {
+        "feedback_reply": "Feedback reply",
+        "campaign": "Broadcast",
+        "correction_resolution": "Correction decision",
+        "orca_schema_placement": "Orca field placement",
+        "log_issue": "Log error"
+      },
+      "statuses": {
+        "pending": "Awaiting decision",
+        "accepted": "Accepted",
+        "rejected": "Rejected",
+        "superseded": "Replaced by a newer one",
+        "expired": "Expired"
+      },
+      "rationale": "Why",
+      "evidence": "Evidence ({{count}})",
+      "reviewed": "Decision: {{name}}, {{date}}",
+      "open": {
+        "campaign": "Open to send",
+        "feedback_reply": "Open the conversation",
+        "correction_resolution": "Open the request"
+      },
+      "accept": "Accept",
+      "reject": "Reject",
+      "rejectReason": "Reason: the agent reads it on its next run",
+      "rejectConfirm": "Reject with reason",
+      "actionError": "Could not save the decision.",
+      "payload": {
+        "suggestedStatus": "The agent suggests the status: {{status}}",
+        "recipients": "Recipients",
+        "language": "Language",
+        "link": "Link",
+        "decision": "Decision",
+        "decisions": {
+          "apply": "Correct",
+          "reject": "Reject"
+        },
+        "color": "Colour",
+        "field": "Field",
+        "section": "Editor section",
+        "valueType": "Type",
+        "default": "Default"
+      },
+      "draft": {
+        "title": "Agent draft #{{id}}",
+        "hint": "Check and edit it. The proposal is accepted when you send or apply it.",
+        "dismiss": "Remove the draft mark",
+        "language": "Recipients' language: {{language}}",
+        "targetClosed": "This request is already resolved. You can reject the agent draft under Proposals."
+      }
     }
   },
   "adminPanel": {
@@ -9379,6 +9443,10 @@
     "ERR_SERVICE_RATE_LIMITED": "The agent key made too many requests. Wait a minute.",
     "ERR_AGENT_LOGS_UNAVAILABLE": "The error summary is unavailable right now.",
     "ERR_AGENT_LOG_GROUP_NOT_FOUND": "This error group does not exist or has expired.",
+    "ERR_AGENT_PROPOSAL_NOT_FOUND": "The agent proposal was not found.",
+    "ERR_AGENT_PROPOSAL_INVALID": "The agent proposal does not match this action.",
+    "ERR_AGENT_PROPOSAL_LIMIT": "The key has used its daily proposal limit ({{limit}}).",
+    "ERR_AGENT_PROPOSAL_NOT_PENDING": "The proposal is already closed. Remove the draft mark and send without it.",
     "ERR_SERVICE_ACCOUNT_INACTIVE": "The key is revoked or expired; its permissions cannot be changed.",
     "ERR_CATALOG_CURATION_STALE": "The proposal changed or was already applied. Reload it and validate the current revision.",
     "ERR_CATALOG_CURATION_INVALID": "Check the proposal fields, source URLs and inference explanations.",

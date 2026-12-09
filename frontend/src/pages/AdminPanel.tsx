@@ -7,8 +7,9 @@ import { useTranslation } from 'react-i18next';
 import { Shield, FileText, Building2, Users, BarChart3, CheckCircle, Home, Package, User, LogOut, Database, Mail, MessageCircle, MessageSquareWarning, Settings, BookOpen, ScanSearch, Layers, Loader2, Calculator, FileSpreadsheet, ClipboardList, Bot } from 'lucide-react';
 import { Printer3DIcon } from '../components/icons/Printer3DIcon';
 import { useAuth } from '../contexts/AuthContext';
-import { adminAPI, textModerationAPI } from '../api/client';
+import { adminAPI, adminAgentProposalAPI, textModerationAPI } from '../api/client';
 import { PageBackground } from '../components/PageBackground';
+import { AGENT_PROPOSALS_QUERY, type AgentDraft } from '../components/admin/agentDrafts';
 
 const AdminBrandRequests = lazy(() => import('../components/admin/AdminBrandRequests').then((module) => ({ default: module.AdminBrandRequests })));
 const AdminBrands = lazy(() => import('../components/admin/AdminBrands').then((module) => ({ default: module.AdminBrands })));
@@ -37,6 +38,8 @@ export function AdminPanel() {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<AdminTab>('requests');
   const [showFilamentCorrections, setShowFilamentCorrections] = useState(false);
+  // An agent proposal opened in the form that carries out its action.
+  const [agentDraft, setAgentDraft] = useState<AgentDraft | null>(null);
   const schemaCountQuery = useQuery({
     queryKey: ['admin-orca-schema-count'],
     queryFn: () => adminAPI.listOrcaSchemaObservations({ page: 1, size: 1, status: 'new' }),
@@ -66,8 +69,28 @@ export function AdminPanel() {
     queryFn: () => adminAPI.countUnreadCommunications(),
     enabled: user?.role === 'admin',
   });
+  const pendingProposalsQuery = useQuery({
+    queryKey: [AGENT_PROPOSALS_QUERY, 'pending-count'],
+    queryFn: () => adminAgentProposalAPI.list({ size: 1 }),
+    enabled: user?.role === 'admin',
+  });
+  const pendingProposals = pendingProposalsQuery.data?.pending ?? 0;
   const unreadEmailThreads = unreadCommunicationsQuery.data?.unread_email_threads || 0;
   const unreadFeedbackThreads = unreadCommunicationsQuery.data?.unread_feedback_threads || 0;
+
+  const openAgentDraft = (draft: AgentDraft) => {
+    setAgentDraft(draft);
+    if (draft.kind === 'correction_resolution') {
+      setShowFilamentCorrections(true);
+      setActiveTab('materials');
+    } else {
+      setActiveTab('communications');
+    }
+  };
+  const finishAgentDraft = () => setAgentDraft(null);
+  const campaignDraft = agentDraft?.kind === 'campaign' ? agentDraft : null;
+  const replyDraft = agentDraft?.kind === 'feedback_reply' ? agentDraft : null;
+  const correctionDraft = agentDraft?.kind === 'correction_resolution' ? agentDraft : null;
 
   const handleLogout = () => {
     logout();
@@ -110,7 +133,7 @@ export function AdminPanel() {
     { id: 'wiki' as AdminTab, label: t('adminPanel.tabs.wiki'), shortLabel: t('adminPanel.shortTabs.wiki'), icon: BookOpen, count: null },
     { id: 'stats' as AdminTab, label: t('adminPanel.tabs.stats'), shortLabel: t('adminPanel.shortTabs.stats'), icon: BarChart3, count: null },
     { id: 'database' as AdminTab, label: t('adminPanel.tabs.database'), shortLabel: t('adminPanel.shortTabs.database'), icon: Database, count: null },
-    { id: 'agent' as AdminTab, label: t('adminPanel.tabs.agent'), shortLabel: t('adminPanel.shortTabs.agent'), icon: Bot, count: null },
+    { id: 'agent' as AdminTab, label: t('adminPanel.tabs.agent'), shortLabel: t('adminPanel.shortTabs.agent'), icon: Bot, count: pendingProposals || null },
     { id: 'orca-schema' as AdminTab, label: t('adminPanel.tabs.orcaSchema'), shortLabel: t('adminPanel.shortTabs.orcaSchema'), icon: ScanSearch, count: schemaCountQuery.data?.new_count ?? null },
     { id: 'calculator' as AdminTab, label: t('adminPanel.tabs.calculator'), shortLabel: t('adminPanel.shortTabs.calculator'), icon: Calculator, count: null },
     { id: 'maintenance' as AdminTab, label: t('adminPanel.tabs.maintenance'), shortLabel: t('adminPanel.shortTabs.maintenance'), icon: Settings, count: null },
@@ -221,7 +244,9 @@ export function AdminPanel() {
                     {t('adminPanel.tabs.filamentCorrections')}
                   </button>
                 </div>
-                {showFilamentCorrections ? <AdminFilamentCorrections /> : <AdminMaterials />}
+                {showFilamentCorrections
+                  ? <AdminFilamentCorrections draft={correctionDraft} onDraftDone={finishAgentDraft} />
+                  : <AdminMaterials />}
               </>
             )}
             {activeTab === 'catalog-import' && <AdminCatalogImport onOpenAgentKeys={() => setActiveTab('agent')} />}
@@ -230,12 +255,18 @@ export function AdminPanel() {
             {activeTab === 'printers' && <AdminPrinters />}
             {activeTab === 'printer-requests' && <AdminPrinterRequests />}
             {activeTab === 'users' && <AdminUsers />}
-            {activeTab === 'communications' && <AdminCommunications />}
+            {activeTab === 'communications' && (
+              <AdminCommunications
+                campaignDraft={campaignDraft}
+                replyDraft={replyDraft}
+                onDraftDone={finishAgentDraft}
+              />
+            )}
             {activeTab === 'wiki' && <AdminWiki />}
             {activeTab === 'stats' && <AdminStats />}
             {activeTab === 'database' && <AdminDatabaseDiagnostics />}
             {activeTab === 'orca-schema' && <AdminOrcaSchemaObservations />}
-            {activeTab === 'agent' && <AdminAgent />}
+            {activeTab === 'agent' && <AdminAgent onOpenDraft={openAgentDraft} pendingCount={pendingProposals} />}
             {activeTab === 'calculator' && (
 <AdminCalculatorDefaults />
             )}

@@ -1533,6 +1533,77 @@ export interface AgentAccessLogList {
   total: number;
 }
 
+export type AgentProposalKind = 'feedback_reply' | 'campaign' | 'correction_resolution' | 'orca_schema_placement' | 'log_issue';
+export type AgentProposalStatus = 'pending' | 'accepted' | 'rejected' | 'superseded' | 'expired';
+
+export interface AgentFeedbackReplyPayload {
+  message: string;
+  status?: FeedbackStatus | null;
+  language?: string | null;
+}
+
+export interface AgentCampaignPayload {
+  user_ids: number[];
+  title: string;
+  message: string;
+  link?: string | null;
+  language?: string | null;
+}
+
+export interface AgentCorrectionPayload {
+  action: 'apply' | 'reject';
+  color_hex?: string | null;
+  transparency?: boolean | null;
+  reason?: string | null;
+  sources?: string[];
+}
+
+export interface AgentOrcaPlacementPayload {
+  field_name: string;
+  editor_section: string;
+  value_type: string;
+  default?: string | null;
+}
+
+export interface AgentLogIssuePayload {
+  summary: string;
+  fingerprints: string[];
+  suspected_cause?: string | null;
+}
+
+interface AgentProposalBase {
+  id: number;
+  status: AgentProposalStatus;
+  target_type: string | null;
+  target_ref: string | null;
+  rationale: string;
+  evidence: string[];
+  review_note: string | null;
+  reviewed_at: string | null;
+  idempotency_key: string;
+  created_at: string;
+  agent_name: string;
+  target_label: string | null;
+  reviewed_by_name: string | null;
+  result_ref: string | null;
+}
+
+export type AgentProposal = AgentProposalBase & (
+  | { kind: 'feedback_reply'; payload: AgentFeedbackReplyPayload }
+  | { kind: 'campaign'; payload: AgentCampaignPayload }
+  | { kind: 'correction_resolution'; payload: AgentCorrectionPayload }
+  | { kind: 'orca_schema_placement'; payload: AgentOrcaPlacementPayload }
+  | { kind: 'log_issue'; payload: AgentLogIssuePayload }
+);
+
+export interface AgentProposalList {
+  items: AgentProposal[];
+  total: number;
+  pending: number;
+  offset: number;
+  size: number;
+}
+
 export type CatalogCurationSummary = Omit<CatalogCurationProposal, 'draft' | 'evidence' | 'unmapped_facts' | 'source_facts' | 'coverage_note'>;
 
 export interface CatalogCurationListItem extends CatalogCurationSummary {
@@ -1573,6 +1644,8 @@ export interface FilamentCorrectionResolution {
   color_hex?: string;
   transparency?: boolean;
   reason?: string;
+  /** The agent draft this decision came from; resolving accepts it. */
+  agent_proposal_id?: number;
 }
 
 export interface CatalogCurationPreview extends CatalogImportPreview {

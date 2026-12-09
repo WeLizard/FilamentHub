@@ -33,3 +33,5 @@ class FilamentCorrectionResolve(BaseModel):
     color_hex: str | None = Field(None, pattern=r"^#[0-9A-Fa-f]{6}$")
     transparency: bool | None = None
     reason: str | None = Field(None, max_length=2000)
+    # Set when the decision came from an agent proposal; resolving accepts it.
+    agent_proposal_id: int | None = Field(None, gt=0)

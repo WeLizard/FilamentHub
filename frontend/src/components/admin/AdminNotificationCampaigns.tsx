@@ -25,6 +25,8 @@ import { translateApiError } from '../../utils/translateApiError';
 import { ModalOverlay } from '../ModalOverlay';
 import { toast } from '../Toast';
 import { useDebounce } from '../../hooks/useDebounce';
+import { AgentDraftBanner } from './AgentDraftBanner';
+import { AGENT_PROPOSALS_QUERY, type AgentDraftHandoff } from './agentDrafts';
 
 const AUDIENCES: NotificationCampaignAudience[] = ['active', 'all', 'selected'];
 
@@ -35,7 +37,7 @@ const statusClass: Record<NotificationCampaignStatus, string> = {
   expired: 'border-rose-400/20 bg-rose-400/10 text-rose-300',
 };
 
-export function AdminNotificationCampaigns() {
+export function AdminNotificationCampaigns({ draft = null, onDraftDone }: AgentDraftHandoff<'campaign'> = {}) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const [audience, setAudience] = useState<NotificationCampaignAudience>('active');
@@ -46,6 +48,27 @@ export function AdminNotificationCampaigns() {
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search.trim(), 250);
   const [preview, setPreview] = useState<NotificationCampaignPreview | null>(null);
+  // The agent draft the form was filled from; confirming the broadcast accepts it.
+  const [linkedDraft, setLinkedDraft] = useState<typeof draft>(null);
+
+  // Only a different draft refills the form; a re-render must not wipe the admin's edits.
+  const [filledDraftId, setFilledDraftId] = useState<number | null>(null);
+  if (draft && draft.proposalId !== filledDraftId) {
+    setFilledDraftId(draft.proposalId);
+    setAudience('selected');
+    setSelectedUserIds(draft.payload.user_ids);
+    setTitle(draft.payload.title);
+    setMessage(draft.payload.message);
+    setLink(draft.payload.link ?? '');
+    setSearch('');
+    setPreview(null);
+    setLinkedDraft(draft);
+  }
+
+  const dismissDraft = () => {
+    setLinkedDraft(null);
+    onDraftDone?.();
+  };
 
   const usersQuery = useQuery({
     queryKey: ['admin-users-for-campaign', debouncedSearch],
@@ -70,6 +93,7 @@ export function AdminNotificationCampaigns() {
       title: title.trim(),
       message: message.trim(),
       link: link.trim() || null,
+      agent_proposal_id: linkedDraft?.proposalId,
     }),
     onSuccess: (result) => {
       setPreview(result);
@@ -101,6 +125,11 @@ export function AdminNotificationCampaigns() {
       setSelectedUserIds([]);
       setSearch('');
       queryClient.invalidateQueries({ queryKey: ['admin-notification-campaigns'] });
+      if (linkedDraft) {
+        queryClient.invalidateQueries({ queryKey: [AGENT_PROPOSALS_QUERY] });
+        setLinkedDraft(null);
+        onDraftDone?.();
+      }
     },
     onError: (error: AxiosError<{ detail: unknown }>) => {
       toast.error(
@@ -193,6 +222,15 @@ export function AdminNotificationCampaigns() {
           </header>
 
           <div className="space-y-5 p-5">
+            {linkedDraft && (
+              <AgentDraftBanner proposalId={linkedDraft.proposalId} onDismiss={dismissDraft}>
+                {linkedDraft.payload.language && (
+                  <p className="text-cyan-100/75">
+                    {t('adminAgent.proposals.draft.language', { language: linkedDraft.payload.language.toUpperCase() })}
+                  </p>
+                )}
+              </AgentDraftBanner>
+            )}
             <fieldset>
               <legend className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-gray-500">
                 {t('adminNotifications.audience')}

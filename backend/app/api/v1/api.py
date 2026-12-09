@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from app.api.v1.endpoints import (
     achievements,
     admin,
+    agent_proposals_admin,
     agent_service,
     agent_service_accounts,
     auth,
@@ -114,6 +115,7 @@ api_router.include_router(catalog_bundles.router)
 api_router.include_router(catalog_master_import.router)
 api_router.include_router(catalog_curation.router)
 api_router.include_router(agent_service_accounts.router)
+api_router.include_router(agent_proposals_admin.router)
 api_router.include_router(agent_service.router)
 api_router.include_router(catalog_curation.service_router)
 api_router.include_router(saved_presets.router)

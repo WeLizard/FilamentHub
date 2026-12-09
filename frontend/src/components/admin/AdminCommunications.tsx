@@ -40,6 +40,7 @@ import { toast } from '../Toast';
 import { ModalOverlay } from '../ModalOverlay';
 import { ConfirmModal } from '../ConfirmModal';
 import { AdminFeedback } from './AdminFeedback';
+import type { AgentDraft } from './agentDrafts';
 import { AdminNotificationCampaigns } from './AdminNotificationCampaigns';
 import { EmailComposer, type EmailComposerValue } from './EmailComposer';
 
@@ -1113,9 +1114,26 @@ function AdminEmailInbox() {
   );
 }
 
-export function AdminCommunications() {
+type CampaignDraft = Extract<AgentDraft, { kind: 'campaign' }>;
+type ReplyDraft = Extract<AgentDraft, { kind: 'feedback_reply' }>;
+
+export function AdminCommunications({ campaignDraft = null, replyDraft = null, onDraftDone }: {
+  campaignDraft?: CampaignDraft | null;
+  replyDraft?: ReplyDraft | null;
+  onDraftDone?: () => void;
+} = {}) {
   const { t } = useTranslation();
-  const [section, setSection] = useState<CommunicationSection>('inbox');
+  const draftSection = (): CommunicationSection | null =>
+    campaignDraft ? 'broadcasts' : replyDraft ? 'feedback' : null;
+  const [section, setSection] = useState<CommunicationSection>(() => draftSection() ?? 'inbox');
+  // A newly opened agent draft brings its form forward.
+  const draftId = campaignDraft?.proposalId ?? replyDraft?.proposalId ?? null;
+  const [shownDraftId, setShownDraftId] = useState(draftId);
+  if (draftId !== shownDraftId) {
+    setShownDraftId(draftId);
+    const next = draftSection();
+    if (next) setSection(next);
+  }
   const unreadQuery = useQuery({
     queryKey: ['admin-communications-unread-count'],
     queryFn: () => adminAPI.countUnreadCommunications(),
@@ -1187,8 +1205,8 @@ export function AdminCommunications() {
       </header>
 
       {section === 'inbox' && <AdminEmailInbox />}
-      {section === 'feedback' && <AdminFeedback />}
-        {section === 'broadcasts' && <AdminNotificationCampaigns />}
+      {section === 'feedback' && <AdminFeedback draft={replyDraft} onDraftDone={onDraftDone} />}
+      {section === 'broadcasts' && <AdminNotificationCampaigns draft={campaignDraft} onDraftDone={onDraftDone} />}
     </div>
   );
 }

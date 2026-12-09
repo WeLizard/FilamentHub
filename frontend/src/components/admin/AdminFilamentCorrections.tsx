@@ -1,10 +1,14 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ExternalLink, Loader2, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import type { AxiosError } from 'axios';
 import { adminFilamentCorrectionsAPI } from '../../api/client';
-import type { FilamentCorrectionRequest, FilamentCorrectionResolution, FilamentCorrectionStatus } from '../../types/api';
+import { translateApiError } from '../../utils/translateApiError';
+import type { AgentCorrectionPayload, FilamentCorrectionRequest, FilamentCorrectionResolution, FilamentCorrectionStatus } from '../../types/api';
 import { normalizeColorHex } from '../../utils/colorHex';
+import { AgentDraftBanner } from './AgentDraftBanner';
+import { AGENT_PROPOSALS_QUERY, type AgentDraftHandoff } from './agentDrafts';
 
 const PAGE_SIZE = 20;
 
@@ -25,15 +29,18 @@ function formatDate(value: string, language: string): string {
   return new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
 }
 
-function CorrectionCard({ request, onResolve, busy }: {
+function CorrectionCard({ request, onResolve, busy, initial, banner }: {
   request: FilamentCorrectionRequest;
   onResolve: (request: FilamentCorrectionRequest, resolution: FilamentCorrectionResolution) => void;
   busy: boolean;
+  /** An agent's proposed decision, prefilled for the administrator to check. */
+  initial?: AgentCorrectionPayload;
+  banner?: ReactNode;
 }) {
   const { t, i18n } = useTranslation();
-  const [colorHex, setColorHex] = useState('');
-  const [transparency, setTransparency] = useState('');
-  const [reason, setReason] = useState('');
+  const [colorHex, setColorHex] = useState(initial?.color_hex ?? '');
+  const [transparency, setTransparency] = useState(initial?.transparency == null ? '' : String(initial.transparency));
+  const [reason, setReason] = useState(initial?.reason ?? '');
   const normalizedHex = normalizeColorHex(colorHex);
   const validHex = Boolean(normalizedHex);
   const invalidHex = colorHex.trim().length > 0 && !validHex;
@@ -43,7 +50,8 @@ function CorrectionCard({ request, onResolve, busy }: {
   const filamentPath = safeFilamentPath(request.link);
 
   return (
-    <article className="rounded-xl border border-white/15 bg-white/[0.04] p-4 md:p-5">
+    <article className={`rounded-xl border p-4 md:p-5 ${banner ? 'border-cyan-400/30 bg-cyan-400/[0.03]' : 'border-white/15 bg-white/[0.04]'}`}>
+      {banner && <div className="mb-4">{banner}</div>}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="text-base font-semibold text-white">{request.filament_name}</h3>
@@ -87,7 +95,7 @@ function CorrectionCard({ request, onResolve, busy }: {
           <div className="mt-3 flex flex-wrap items-end gap-3">
             <label className="flex flex-col gap-1 text-sm text-gray-300">
               <span>{t('adminFilamentCorrections.colorHex')}</span>
-              <input value={colorHex} onChange={(event) => setColorHex(event.target.value)} placeholder="#RRGGBB" maxLength={7} inputMode="text" className="h-10 w-[10ch] rounded-lg border border-white/20 bg-slate-950/60 px-3 font-mono text-white placeholder:text-gray-500 focus:border-purple-400 focus:outline-none" />
+              <input value={colorHex} onChange={(event) => setColorHex(event.target.value)} placeholder="#RRGGBB" maxLength={7} inputMode="text" className="h-10 w-[12ch] rounded-lg border border-white/20 bg-slate-950/60 px-3 font-mono text-white placeholder:text-gray-500 focus:border-purple-400 focus:outline-none" />
               {invalidHex && <span className="text-xs text-red-200">{t('adminFilamentCorrections.invalidHex')}</span>}
             </label>
             <label className="flex flex-col gap-1 text-sm text-gray-300">
@@ -136,7 +144,7 @@ function CorrectionCard({ request, onResolve, busy }: {
   );
 }
 
-export function AdminFilamentCorrections() {
+export function AdminFilamentCorrections({ draft = null, onDraftDone }: AgentDraftHandoff<'correction_resolution'> = {}) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<FilamentCorrectionStatus>('pending');
@@ -146,16 +154,29 @@ export function AdminFilamentCorrections() {
     queryKey: ['admin-filament-corrections', status, offset],
     queryFn: () => adminFilamentCorrectionsAPI.list(status, offset, PAGE_SIZE),
   });
+  // The request an agent draft points at may be past the first page.
+  const draftRequest = useQuery({
+    queryKey: ['admin-filament-correction', draft?.requestId],
+    queryFn: () => adminFilamentCorrectionsAPI.get(draft!.requestId),
+    enabled: draft !== null,
+  });
+  const pinned = draft && draftRequest.data?.status === 'pending' ? draftRequest.data : null;
   const resolution = useMutation({
     mutationFn: ({ id, value }: { id: number; value: FilamentCorrectionResolution }) => adminFilamentCorrectionsAPI.resolve(id, value),
-    onSuccess: async () => {
+    onSuccess: async (_, { value }) => {
       setActionError(null);
+      if (value.agent_proposal_id) {
+        queryClient.invalidateQueries({ queryKey: [AGENT_PROPOSALS_QUERY] });
+        onDraftDone?.();
+      }
       await queryClient.invalidateQueries({ queryKey: ['admin-filament-corrections'] });
+      await queryClient.invalidateQueries({ queryKey: ['admin-filament-correction'] });
     },
-    onError: () => setActionError(t('adminFilamentCorrections.actionFailed')),
+    onError: (error: AxiosError<{ detail: unknown }>) =>
+      setActionError(translateApiError(t, error.response?.data?.detail, t('adminFilamentCorrections.actionFailed'))),
   });
 
-  const items = query.data?.items ?? [];
+  const items = (query.data?.items ?? []).filter((item) => item.id !== pinned?.id);
   const pageNumber = Math.floor(offset / PAGE_SIZE) + 1;
   const pageCount = Math.max(1, Math.ceil((query.data?.total ?? 0) / PAGE_SIZE));
 
@@ -174,6 +195,21 @@ export function AdminFilamentCorrections() {
         </label>
       </div>
 
+      {pinned && draft && (
+        <CorrectionCard
+          key={`agent-${draft.proposalId}`}
+          request={pinned}
+          initial={draft.payload}
+          busy={resolution.isPending && resolution.variables?.id === pinned.id}
+          onResolve={(item, value) => resolution.mutate({ id: item.id, value: { ...value, agent_proposal_id: draft.proposalId } })}
+          banner={<AgentDraftBanner proposalId={draft.proposalId} onDismiss={() => onDraftDone?.()} />}
+        />
+      )}
+      {draft && draftRequest.data && draftRequest.data.status !== 'pending' && (
+        <AgentDraftBanner proposalId={draft.proposalId} onDismiss={() => onDraftDone?.()}>
+          <p className="text-amber-200">{t('adminAgent.proposals.draft.targetClosed')}</p>
+        </AgentDraftBanner>
+      )}
       {actionError && <p role="alert" className="rounded-lg border border-red-300/20 bg-red-500/10 px-3 py-2 text-sm text-red-200">{actionError}</p>}
       {query.isPending ? (
         <div className="flex min-h-32 items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-purple-300" /></div>

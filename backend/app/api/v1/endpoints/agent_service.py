@@ -1,29 +1,38 @@
-"""Read routes for an agent key: feedback, correction requests, Orca schema, logs.
+"""Routes for an agent key: feedback, correction requests, Orca schema, logs, proposals.
 
-Every route is read-only, needs one scope, returns pages of at most 100 rows and
-passes user-written text through `redact`. Reading never touches the admin inbox
-state (unread counters, statuses, read marks).
+Every read route needs one scope, returns pages of at most 100 rows and passes
+user-written text through `redact`. Reading never touches the admin inbox state
+(unread counters, statuses, read marks). The only write is filing a proposal for
+an administrator; nothing an agent sends reaches users.
 """
 
 from datetime import datetime, timedelta, timezone
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Path, Query, Request, status
+from fastapi import APIRouter, Body, Depends, Path, Query, Request, Response, status
 from sqlalchemy import Select, and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.core.agent_scopes import CORRECTIONS_READ, FEEDBACK_READ, LOGS_READ, ORCA_SCHEMA_READ
+from app.core.agent_scopes import (
+    CORRECTIONS_READ,
+    FEEDBACK_READ,
+    LOGS_READ,
+    ORCA_SCHEMA_READ,
+    PROPOSALS_WRITE,
+)
 from app.core.dependencies import require_service_scope
 from app.core.errors import (
     ERR_AGENT_LOG_GROUP_NOT_FOUND,
     ERR_AGENT_LOGS_UNAVAILABLE,
+    ERR_AGENT_PROPOSAL_NOT_FOUND,
     ERR_FEEDBACK_NOT_FOUND,
     raise_error,
 )
 from app.core.field_encryption import decrypt_field
 from app.db.session import get_db
 from app.models import (
+    AgentProposal,
     CatalogCurationServiceAccount,
     Feedback,
     FeedbackMessage,
@@ -31,8 +40,16 @@ from app.models import (
     FeedbackType,
     FilamentCorrectionRequest,
     OrcaSchemaObservation,
+    User,
 )
 from app.models.feedback import FeedbackMessageAttachment
+from app.schemas.agent_proposal import (
+    AgentProposalCreate,
+    AgentProposalList,
+    AgentProposalOut,
+    ProposalKind,
+    ProposalStatus,
+)
 from app.schemas.agent_service import (
     AgentCorrectionRequest,
     AgentCorrectionRequestList,
@@ -49,8 +66,8 @@ from app.schemas.agent_service import (
     AgentOrcaSchemaObservationList,
     AgentPluginLog,
 )
-from app.services import agent_log_sink
-from app.services.agent_access_log import set_row_count
+from app.services import agent_log_sink, agent_proposal_service
+from app.services.agent_access_log import note_result, set_row_count
 from app.services.agent_redaction import redact, redact_value
 
 router = APIRouter(prefix="/service", tags=["agent-service"])
@@ -65,6 +82,9 @@ SchemaReader = Annotated[
     CatalogCurationServiceAccount, Depends(require_service_scope(ORCA_SCHEMA_READ))
 ]
 LogsReader = Annotated[CatalogCurationServiceAccount, Depends(require_service_scope(LOGS_READ))]
+ProposalWriter = Annotated[
+    CatalogCurationServiceAccount, Depends(require_service_scope(PROPOSALS_WRITE))
+]
 Offset = Annotated[int, Query(ge=0)]
 Size = Annotated[int, Query(ge=1, le=100)]
 UpdatedSince = Annotated[datetime | None, Query()]
@@ -107,9 +127,27 @@ _last_author = (
     .scalar_subquery()
 )
 
+# Country and interface language decide the language of a reply or broadcast.
+_user_country = (
+    select(User.country).where(User.id == Feedback.user_id).correlate(Feedback).scalar_subquery()
+)
+_user_language = (
+    select(User.legal_acceptance_language)
+    .where(User.id == Feedback.user_id)
+    .correlate(Feedback)
+    .scalar_subquery()
+)
+
 
 def _feedback_item(
-    feedback: Feedback, messages: int, attachments: int, log: bool, replied: bool, last: str | None
+    feedback: Feedback,
+    messages: int,
+    attachments: int,
+    log: bool,
+    replied: bool,
+    last: str | None,
+    country: str | None,
+    language: str | None,
 ):
     if last is None:  # threads older than the message table
         last = "admin" if feedback.admin_response else "user"
@@ -127,6 +165,8 @@ def _feedback_item(
         has_plugin_log=bool(feedback.plugin_log_size) or log,
         has_admin_reply=feedback.admin_response is not None or replied,
         last_author="admin" if last == "admin" else "user",
+        user_country=country.upper() if country else None,
+        user_language=language[:2].lower() if language else None,
         created_at=feedback.created_at,
         updated_at=feedback.updated_at,
     )
@@ -134,7 +174,14 @@ def _feedback_item(
 
 def _feedback_rows():
     return select(
-        Feedback, _message_count, _attachment_count, _message_has_log, _admin_replied, _last_author
+        Feedback,
+        _message_count,
+        _attachment_count,
+        _message_has_log,
+        _admin_replied,
+        _last_author,
+        _user_country,
+        _user_language,
     )
 
 
@@ -446,3 +493,67 @@ async def log_status(account: LogsReader) -> AgentLogStatus:
         return AgentLogStatus(**await agent_log_sink.read_status())
     except Exception as exc:  # noqa: BLE001
         _logs_unavailable(exc)
+
+
+# --- Proposals --------------------------------------------------------------------
+
+
+def _proposal_out(proposal: AgentProposal) -> AgentProposalOut:
+    return AgentProposalOut.model_validate(proposal, from_attributes=True)
+
+
+@router.post("/proposals", response_model=AgentProposalOut, status_code=status.HTTP_201_CREATED)
+async def create_proposal(
+    request: Request,
+    response: Response,
+    data: Annotated[AgentProposalCreate, Body()],
+    account: ProposalWriter,
+    db: Database,
+) -> AgentProposalOut:
+    """File a draft for an administrator. The same idempotency_key returns the first one."""
+    proposal, created = await agent_proposal_service.file_proposal(db, account.id, data)
+    code = status.HTTP_201_CREATED if created else status.HTTP_200_OK
+    response.status_code = code
+    note_result(request, object_ref=f"proposal_id={proposal.id}", status_code=code)
+    return _proposal_out(proposal)
+
+
+@router.get("/proposals", response_model=AgentProposalList)
+async def list_proposals(
+    request: Request,
+    account: ProposalWriter,
+    db: Database,
+    offset: Offset = 0,
+    size: Size = 50,
+    kind: ProposalKind | None = None,
+    proposal_status: Annotated[ProposalStatus | None, Query(alias="status")] = None,
+    updated_since: UpdatedSince = None,
+) -> AgentProposalList:
+    """Your own proposals, newest first, with the administrator's decision and note."""
+    statement = (
+        select(AgentProposal)
+        .where(AgentProposal.created_by_service_account_id == account.id)
+        .order_by(AgentProposal.created_at.desc(), AgentProposal.id.desc())
+    )
+    if kind is not None:
+        statement = statement.where(AgentProposal.kind == kind)
+    if proposal_status is not None:
+        statement = statement.where(AgentProposal.status == proposal_status)
+    if updated_since is not None:
+        statement = statement.where(
+            or_(AgentProposal.created_at >= updated_since, AgentProposal.reviewed_at >= updated_since)
+        )
+    total, rows = await _page(db, statement, offset, size)
+    set_row_count(request, len(rows))
+    return AgentProposalList(
+        total=total, offset=offset, size=size, items=[_proposal_out(row[0]) for row in rows]
+    )
+
+
+@router.get("/proposals/{proposal_id}", response_model=AgentProposalOut)
+async def read_proposal(proposal_id: int, account: ProposalWriter, db: Database) -> AgentProposalOut:
+    """One of your proposals; another key's proposal is reported as not found."""
+    proposal = await db.get(AgentProposal, proposal_id)
+    if proposal is None or proposal.created_by_service_account_id != account.id:
+        raise_error(status.HTTP_404_NOT_FOUND, ERR_AGENT_PROPOSAL_NOT_FOUND)
+    return _proposal_out(proposal)

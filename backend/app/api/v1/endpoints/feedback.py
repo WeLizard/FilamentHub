@@ -58,6 +58,7 @@ from app.schemas.feedback import (
     FeedbackResponse,
     FeedbackUpdate,
 )
+from app.services import agent_proposal_service
 from app.services.feedback_media import (
     feedback_media_path,
     feedback_media_storage_paths,
@@ -821,6 +822,13 @@ async def admin_reply_with_images(
                 ERR_MAX_FILES_EXCEEDED,
                 {"max": FEEDBACK_MAX_IMAGES},
             )
+        # Present when the reply started as an agent's draft: sending it accepts the draft.
+        raw_proposal = form.get("agent_proposal_id")
+        proposal_id: int | None = None
+        if raw_proposal not in (None, ""):
+            if not isinstance(raw_proposal, str) or not raw_proposal.isdigit():
+                raise _reply_validation_error("agent_proposal_id", "Invalid proposal id")
+            proposal_id = int(raw_proposal)
 
         feedback = await _load_feedback_thread(db, feedback_id, for_update=True)
         if await _find_admin_reply(db, feedback.id, admin.id, reply_key):
@@ -833,6 +841,9 @@ async def admin_reply_with_images(
         try:
             attachments = _store_feedback_images(feedback.id, normalized, written)
             await _apply_admin_reply(db, feedback, admin, text, reply_key, attachments)
+            await agent_proposal_service.accept_for_action(
+                db, proposal_id, kind="feedback_reply", target_ref=str(feedback.id), admin=admin
+            )
             await db.commit()
         except BaseException:
             await db.rollback()
