@@ -17849,7 +17849,16 @@ def _remember_slice_path(path, file_name=""):
     with _SLICE_INDEX_LOCK:
         known = _load_slice_index().get(key)
     if isinstance(known, dict) and slice_entry_for_key(key):
-        # The host tells each of the plugin's capabilities about the same file.
+        # The host tells each of the plugin's capabilities about the same file,
+        # and the same slice can be exported again under another name: the
+        # latest name is the one the person knows it by.
+        if known.get("name") != file_name:
+            with _SLICE_INDEX_LOCK:
+                index = _load_slice_index()
+                entry = index.get(key)
+                if isinstance(entry, dict):
+                    entry["name"] = file_name
+                    write_json_atomic(_SLICE_INDEX_FILE, index, mode=0o600)
         return key
     # The host owns this working file, including File exports' .pp copies.
     # Keep our own bounded copy without probing the OS temporary directory.

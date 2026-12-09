@@ -4,6 +4,7 @@ Newest first. The numbered entry matching the plugin version is used for release
 
 ## 0.3.4
 - OrcaSlicer no longer asks for permission on every slice. The plugin keeps its copy of the last few slices under the same few file names and only reads OrcaSlicer's own G-code file, so a permission you gave once still holds on the next slice. Saving the plugin's own files no longer asks again after each OrcaSlicer restart either.
+- A slice exported again under another file name is called by the latest name, so a calculation opened on FilamentHub names the file you saved last.
 
 ## 0.3.3
 - Elegoo Centauri Carbon: a print is deducted even though the printer goes from printing straight to idle. The plugin closes the job by what the idle printer says of it, or by the time the job had left.
