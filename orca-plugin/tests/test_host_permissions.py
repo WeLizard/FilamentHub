@@ -664,3 +664,111 @@ def test_a_declared_printer_search_touches_only_the_addresses_it_declared(
     assert "('192.168.7.255', 48899)" not in touched
     # Both network cards are still searched.
     assert cards == ["172.18.0.1", "192.168.7.20"]
+
+
+# Runs in a fresh interpreter: an audit hook sees the whole import only there.
+_LOAD_AUDIT_SCRIPT = r'''
+import json, os, sys
+from types import ModuleType, SimpleNamespace
+
+plugin_root = sys.argv[1]
+stdlib = [os.path.normcase(os.path.realpath(p)) for p in (sys.base_prefix, sys.prefix)]
+own = os.path.normcase(os.path.realpath(plugin_root))
+# Interpreter work that names no file, socket or process.
+quiet = {"import", "exec", "compile", "marshal.dumps", "marshal.loads", "builtins.id",
+         "object.__getattr__", "object.__setattr__", "object.__delattr__",
+         "sys._getframe", "sys._getframemodulename", "code.__new__", "function.__new__",
+         "os.add_dll_directory", "ctypes.dlsym", "time.sleep"}
+files = {"open", "os.listdir", "os.scandir", "os.mkdir", "os.remove", "os.rename",
+         "os.replace", "os.chmod", "os.utime", "os.rmdir", "shutil.copyfile", "glob.glob",
+         "os.walk", "os.truncate"}
+phase = None
+seen = []
+
+def inside(path, roots):
+    real = os.path.normcase(os.path.realpath(path))
+    return any(real == root or real.startswith(root + os.sep) for root in roots)
+
+def hook(event, args):
+    if phase is None or event in quiet:
+        return
+    if event in files and args and isinstance(args[0], int):
+        return  # an already opened descriptor was judged when it was opened
+    if event in files and args and isinstance(args[0], (str, bytes, os.PathLike)):
+        path = os.fsdecode(args[0])
+        if event == "open":
+            write = any(flag in str(args[1]) for flag in "wax+")
+        else:
+            write = event not in {"os.listdir", "os.scandir", "glob.glob", "os.walk"}
+        # The installed plugin lives inside data_dir, which the host allows.
+        if inside(path, [own]) or (not write and inside(path, stdlib)):
+            return
+        seen.append([phase, event, path])
+        return
+    seen.append([phase, event, repr(args)[:120]])
+
+class Lifecycle:
+    def on_load(self): return None
+    def on_unload(self): return None
+
+class Pages(Lifecycle):
+    def post_message(self, message): return None
+
+def ui_thread_only(*_args, **_kwargs):
+    raise RuntimeError("UI thread only")
+
+registered = []
+orca = ModuleType("orca")
+orca.base = object
+orca.plugin = lambda cls: cls
+orca.register_capability = registered.append
+orca.request_permissions = lambda **_kwargs: None
+orca.script = SimpleNamespace(ScriptPluginCapabilityBase=Lifecycle)
+orca.pages = SimpleNamespace(PagesPluginCapabilityBase=Pages)
+orca.slicing = SimpleNamespace(SlicingPipelineCapabilityBase=Lifecycle,
+                               Step=SimpleNamespace(psGCodePostProcess="post"))
+orca.ExecutionResult = SimpleNamespace(success=lambda m: m, skipped=lambda m: m)
+orca.host = SimpleNamespace(plugin=SimpleNamespace(storage=lambda: plugin_root),
+                            app_info=ui_thread_only, preset_bundle=lambda: None,
+                            ui=SimpleNamespace())
+sys.modules["orca"] = orca
+sys.path.insert(0, plugin_root)
+sys.addaudithook(hook)
+
+phase = "import"
+import filamenthub_plugin
+phase = "register_capabilities"
+filamenthub_plugin.FilamentHubPlugin().register_capabilities()
+phase = "capability construction"
+for capability in registered:
+    instance = capability()
+    instance.get_name()
+phase = None
+print(json.dumps({"registered": [c.__name__ for c in registered], "seen": seen}))
+sys.stdout.flush()
+os._exit(0)
+'''
+
+
+def test_loading_does_nothing_that_needs_a_permission():
+    """Load runs before OrcaSlicer shows the declared-permission question.
+
+    OrcaSlicer audits import, registration and capability construction too
+    (upstream PR #18148), and denies there whatever needs a new grant. So the
+    site, printers, threads and files outside the plugin's folder wait for
+    on_load, which runs after the person has answered.
+    """
+    import json
+    import subprocess
+
+    plugin_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    environment = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+    environment.pop("PYTHONPATH", None)
+    completed = subprocess.run(
+        [sys.executable, "-I", "-B", "-c", _LOAD_AUDIT_SCRIPT, plugin_root],
+        capture_output=True, text=True, timeout=120, env=environment,
+    )
+    assert completed.returncode == 0, completed.stderr
+    result = json.loads(completed.stdout.strip().splitlines()[-1])
+    assert "FilamentHubPage" in result["registered"]
+    assert result["seen"] == []
