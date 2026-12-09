@@ -97,3 +97,44 @@ class AgentOrcaSchemaObservation(BaseModel):
 
 class AgentOrcaSchemaObservationList(AgentPage):
     items: list[AgentOrcaSchemaObservation]
+
+
+class AgentLogGroup(BaseModel):
+    fingerprint: str
+    logger: str
+    level: str
+    template: UntrustedText
+    exception_type: str | None
+    top_frame: str | None
+    count: int  # within the requested period
+    total: int  # since the group was first seen, at most 14 days back
+    first_seen_at: datetime
+    last_seen_at: datetime
+    revisions: list[str]
+    noise: bool
+
+
+class AgentLogGroupList(AgentPage):
+    since: datetime
+    items: list[AgentLogGroup]
+
+
+class AgentLogSample(BaseModel):
+    occurred_at: datetime
+    level: str
+    logger: str
+    revision: str
+    message: UntrustedText
+    traceback: UntrustedText
+
+
+class AgentLogGroupDetail(AgentLogGroup):
+    samples: list[AgentLogSample]
+
+
+class AgentLogStatus(BaseModel):
+    stream_length: int
+    groups: int
+    dropped: int
+    last_write_at: datetime | None
+    revision: str

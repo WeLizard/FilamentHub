@@ -1,21 +1,26 @@
-"""Read routes for an agent key: feedback, correction requests, Orca schema.
+"""Read routes for an agent key: feedback, correction requests, Orca schema, logs.
 
 Every route is read-only, needs one scope, returns pages of at most 100 rows and
 passes user-written text through `redact`. Reading never touches the admin inbox
 state (unread counters, statuses, read marks).
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, Path, Query, Request, status
 from sqlalchemy import Select, and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.core.agent_scopes import CORRECTIONS_READ, FEEDBACK_READ, ORCA_SCHEMA_READ
+from app.core.agent_scopes import CORRECTIONS_READ, FEEDBACK_READ, LOGS_READ, ORCA_SCHEMA_READ
 from app.core.dependencies import require_service_scope
-from app.core.errors import ERR_FEEDBACK_NOT_FOUND, raise_error
+from app.core.errors import (
+    ERR_AGENT_LOG_GROUP_NOT_FOUND,
+    ERR_AGENT_LOGS_UNAVAILABLE,
+    ERR_FEEDBACK_NOT_FOUND,
+    raise_error,
+)
 from app.core.field_encryption import decrypt_field
 from app.db.session import get_db
 from app.models import (
@@ -35,10 +40,16 @@ from app.schemas.agent_service import (
     AgentFeedbackList,
     AgentFeedbackMessage,
     AgentFeedbackThread,
+    AgentLogGroup,
+    AgentLogGroupDetail,
+    AgentLogGroupList,
+    AgentLogSample,
+    AgentLogStatus,
     AgentOrcaSchemaObservation,
     AgentOrcaSchemaObservationList,
     AgentPluginLog,
 )
+from app.services import agent_log_sink
 from app.services.agent_access_log import set_row_count
 from app.services.agent_redaction import redact, redact_value
 
@@ -53,6 +64,7 @@ CorrectionsReader = Annotated[
 SchemaReader = Annotated[
     CatalogCurationServiceAccount, Depends(require_service_scope(ORCA_SCHEMA_READ))
 ]
+LogsReader = Annotated[CatalogCurationServiceAccount, Depends(require_service_scope(LOGS_READ))]
 Offset = Annotated[int, Query(ge=0)]
 Size = Annotated[int, Query(ge=1, le=100)]
 UpdatedSince = Annotated[datetime | None, Query()]
@@ -330,3 +342,93 @@ async def list_orca_schema_observations(
             for (item,) in rows
         ],
     )
+
+
+# --- Server and browser errors ---------------------------------------------------
+
+LOG_RETENTION = timedelta(seconds=agent_log_sink.RETENTION_SECONDS)
+Since = Annotated[datetime | None, Query(description="Default: 24 hours ago; at most 14 days.")]
+Fingerprint = Annotated[str, Path(pattern=r"^[0-9a-f]{16}$")]
+
+
+def _since(value: datetime | None) -> datetime:
+    now = datetime.now(timezone.utc)
+    if value is None:
+        return now - timedelta(hours=24)
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return max(value, now - LOG_RETENTION)
+
+
+def _logs_unavailable(exc: Exception) -> None:
+    # Redis down, or not configured (CI runs with memory://).
+    del exc
+    raise_error(status.HTTP_503_SERVICE_UNAVAILABLE, ERR_AGENT_LOGS_UNAVAILABLE)
+
+
+@router.get("/logs/groups", response_model=AgentLogGroupList)
+async def list_log_groups(
+    request: Request,
+    account: LogsReader,
+    since: Since = None,
+    level: Annotated[Literal["WARNING", "ERROR", "CRITICAL"] | None, Query()] = None,
+    include_noise: bool = False,
+    offset: Offset = 0,
+    size: Size = 50,
+) -> AgentLogGroupList:
+    """Groups seen since `since`, most frequent first; `level` is the minimum level."""
+    del account
+    start = _since(since)
+    try:
+        groups = await agent_log_sink.read_groups(
+            await agent_log_sink.recent_fingerprints(start), start
+        )
+    except Exception as exc:  # noqa: BLE001
+        _logs_unavailable(exc)
+    minimum = agent_log_sink.LEVELS[level] if level else 0
+    groups = [
+        group
+        for group in groups
+        if agent_log_sink.LEVELS.get(group["level"], 0) >= minimum
+        and (include_noise or not group["noise"])
+    ]
+    groups.sort(key=lambda group: (group["count"], group["last_seen_at"]), reverse=True)
+    page = groups[offset:offset + size]
+    set_row_count(request, len(page))
+    return AgentLogGroupList(
+        total=len(groups),
+        offset=offset,
+        size=size,
+        since=start,
+        items=[AgentLogGroup(**group) for group in page],
+    )
+
+
+@router.get("/logs/groups/{fingerprint}", response_model=AgentLogGroupDetail)
+async def read_log_group(
+    request: Request, fingerprint: Fingerprint, account: LogsReader, since: Since = None
+) -> AgentLogGroupDetail:
+    """One group and its latest examples, scrubbed, with tracebacks."""
+    del account
+    start = _since(since)
+    try:
+        groups = await agent_log_sink.read_groups([fingerprint], start)
+        samples = await agent_log_sink.read_samples(fingerprint) if groups else []
+    except Exception as exc:  # noqa: BLE001
+        _logs_unavailable(exc)
+    if not groups:
+        raise_error(status.HTTP_404_NOT_FOUND, ERR_AGENT_LOG_GROUP_NOT_FOUND)
+    set_row_count(request, len(samples))
+    return AgentLogGroupDetail(
+        **groups[0], samples=[AgentLogSample(**sample) for sample in samples]
+    )
+
+
+@router.get("/logs/status", response_model=AgentLogStatus)
+async def log_status(account: LogsReader) -> AgentLogStatus:
+    """Whether the sink is writing: stream length, groups, dropped events, revision."""
+    del account
+    try:
+        return AgentLogStatus(**await agent_log_sink.read_status())
+    except Exception as exc:  # noqa: BLE001
+        _logs_unavailable(exc)

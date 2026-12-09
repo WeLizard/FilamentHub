@@ -2126,6 +2126,10 @@
       "orca_schema_read": {
         "label": "Orca 新字段",
         "hint": "读取编辑器中尚未包含的 OrcaSlicer 预设字段观察记录。"
+      },
+      "logs_read": {
+        "label": "服务器错误",
+        "hint": "读取 14 天内服务器与网页的警告和错误汇总。文本已清除密钥和联系方式。"
       }
     },
     "keys": {
@@ -9403,6 +9407,8 @@
     "ERR_CATALOG_CURATION_SERVICE_ACCOUNT_NOT_FOUND": "未找到服务账户。",
     "ERR_SERVICE_SCOPE_REQUIRED": "该代理密钥无权执行此操作。",
     "ERR_SERVICE_RATE_LIMITED": "代理密钥请求过多，请等待一分钟。",
+    "ERR_AGENT_LOGS_UNAVAILABLE": "错误汇总暂时不可用。",
+    "ERR_AGENT_LOG_GROUP_NOT_FOUND": "该错误分组不存在或已过期。",
     "ERR_SERVICE_ACCOUNT_INACTIVE": "密钥已撤销或已过期，无法修改其权限。",
     "ERR_CATALOG_CURATION_STALE": "提案已更改或已应用。请重新加载并验证当前版本。",
     "ERR_CATALOG_CURATION_INVALID": "请检查提案字段、来源 URL 以及推断结论的解释。",

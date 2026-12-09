@@ -26,6 +26,9 @@ READ_ROUTES = [
     ("feedback:read", "/api/v1/service/feedback/1/plugin-log"),
     ("corrections:read", "/api/v1/service/catalog/correction-requests"),
     ("orca_schema:read", "/api/v1/service/orca-schema/observations"),
+    ("logs:read", "/api/v1/service/logs/groups"),
+    ("logs:read", "/api/v1/service/logs/groups/0123456789abcdef"),
+    ("logs:read", "/api/v1/service/logs/status"),
 ]
 
 

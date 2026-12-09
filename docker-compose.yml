@@ -60,6 +60,9 @@ services:
       # whether the image needs a rebuild.
       labels:
         org.filamenthub.revision: ${FH_BUILD_REVISION:-unknown}
+      # The running backend reports it with its error summary (/service/logs).
+      args:
+        FH_BUILD_REVISION: ${FH_BUILD_REVISION:-unknown}
     container_name: filamenthub_backend_prod
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 4 --log-level warning --no-access-log
     # A ceiling so that running out of memory has a predictable ending. Without

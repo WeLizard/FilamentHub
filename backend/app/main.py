@@ -30,6 +30,10 @@ from app.services.request_region_service import geoip_database_health
 
 @asynccontextmanager
 async def _lifespan(application: FastAPI) -> AsyncIterator[None]:
+    from app.services.agent_log_sink import install_log_sink, uninstall_log_sink
+
+    # Installed here, not at import: by now uvicorn has configured its loggers.
+    install_log_sink()
     # Deliberately outside the warm-up below, whose failures are logged and tolerated.
     # A key that cannot read this database is not something to serve requests through.
     await _verify_field_encryption_key()
@@ -41,6 +45,7 @@ async def _lifespan(application: FastAPI) -> AsyncIterator[None]:
 
         await broker.close()
         await _stop_background_tasks(application)
+        uninstall_log_sink()
 
 
 async def _verify_field_encryption_key() -> None:

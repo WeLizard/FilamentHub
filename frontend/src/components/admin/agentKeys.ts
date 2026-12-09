@@ -24,6 +24,11 @@ const SCOPE_ROUTES: Record<string, string[]> = {
   'orca_schema:read': [
     'List new Orca fields:      GET   {base}/service/orca-schema/observations?status=new&scope=&updated_since=',
   ],
+  'logs:read': [
+    'Error groups:              GET   {base}/service/logs/groups?since=&level=ERROR&include_noise=false',
+    'One group with examples:   GET   {base}/service/logs/groups/{fingerprint}',
+    'Is the log sink writing:   GET   {base}/service/logs/status',
+  ],
 };
 
 /** i18next reads ':' as a namespace separator, so scope names become key-safe. */

@@ -47,6 +47,14 @@ class Settings(BaseSettings):
     # Redis
     REDIS_URL: str = "redis://localhost:6379/0"
 
+    # Warnings and errors of every worker are summarised in Redis for the agent
+    # (`/service/logs`). Groups whose message contains one of the noise patterns
+    # are still kept, only marked as noise.
+    AGENT_LOG_SINK_ENABLED: bool = True
+    AGENT_LOG_NOISE_PATTERNS: list[str] = ["Failed to decode JWT token"]
+    # Commit the running image was built from; set by scripts/deploy.sh.
+    FH_BUILD_REVISION: str = "unknown"
+
     # Security
     SECRET_KEY: str
     # Protected stored fields have their own key so that rotating the one that signs
