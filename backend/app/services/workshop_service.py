@@ -3,7 +3,7 @@
 Ownership never moves. A printer, its keys and addresses, a spool and a preset
 stay with the account that added them; membership opens only what the owner
 shared. Every read and write on someone else's printer goes through
-``shared_printer_owner``: there is no other way in.
+``printer_owner`` (``shared_printer_owner``): there is no other way in.
 
 A shared printer takes the spools of every member who opened their shelf
 (``workshop_scope.printer_scope``). When that stops being true for a spool —
@@ -20,7 +20,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.errors import (
+    ERR_DEVICE_NOT_FOUND,
     ERR_EMAIL_NOT_VERIFIED,
+    ERR_SPOOL_NOT_ACCESSIBLE,
+    ERR_SPOOL_WEIGHT_CONFLICT,
     ERR_WORKSHOP_ADMIN_REQUIRED,
     ERR_WORKSHOP_ALREADY_MEMBER,
     ERR_WORKSHOP_INVITE_EXISTS,
@@ -63,9 +66,17 @@ from app.schemas.workshop import (
     WorkshopShelfResponse,
     WorkshopSlotResponse,
 )
-from app.services.spool_service import build_spool_responses, release_spool_location
+from app.services.spool_service import (
+    build_spool_responses,
+    release_spool_location,
+    set_spool_used_weight,
+)
 from app.services.spool_shelf_filters import AVAILABLE_STATES
-from app.services.workshop_scope import held_spool_filter, printer_scope
+from app.services.workshop_scope import (
+    held_spool_filter,
+    printer_scope,
+    shared_printer_spool_ids,
+)
 
 INVITE_LIFETIME = timedelta(days=7)
 # A member's shelf as the others see it carries at most this many spools.
@@ -537,7 +548,12 @@ async def set_printer_shared(db: AsyncSession, user: User, printer_id: int, shar
 
 
 async def shared_printer_owner(
-    db: AsyncSession, user: User, printer_id: int, *, lock: bool = False
+    db: AsyncSession,
+    user: User,
+    printer_id: int,
+    *,
+    lock: bool = False,
+    not_found: str = ERR_WORKSHOP_PRINTER_NOT_FOUND,
 ) -> tuple[User, bool]:
     """The owner of a printer the user may use, and whether the owner shares spools.
 
@@ -547,12 +563,12 @@ async def shared_printer_owner(
     """
     printer = await db.scalar(select(UserPrinterDevice).where(UserPrinterDevice.id == printer_id))
     if printer is None:
-        raise_error(404, ERR_WORKSHOP_PRINTER_NOT_FOUND)
+        raise_error(404, not_found)
     if printer.user_id == user.id:
         return user, True
     member = await get_membership(db, user.id, lock=lock)
     if member is None or printer.workshop_id is None or printer.workshop_id != member.workshop_id:
-        raise_error(404, ERR_WORKSHOP_PRINTER_NOT_FOUND)
+        raise_error(404, not_found)
     owner_member = await db.scalar(
         select(WorkshopMember)
         .where(
@@ -562,8 +578,28 @@ async def shared_printer_owner(
         .options(selectinload(WorkshopMember.user))
     )
     if owner_member is None:
-        raise_error(404, ERR_WORKSHOP_PRINTER_NOT_FOUND)
+        raise_error(404, not_found)
     return owner_member.user, owner_member.share_spools
+
+
+async def printer_owner(
+    db: AsyncSession, user: User, printer_id: int, *, write: bool = False
+) -> User:
+    """The one access rule for a printer: the account it is worked on as.
+
+    A person works on their own printer as themselves, and on a printer shared
+    with their workshop as its owner: everything set up on it (profiles,
+    material systems, slots, presets in the slots) is the owner's and serves
+    every member. Removing the printer and its connection keys stay with the
+    owner; those paths keep asking for the person's own printer.
+
+    ``write`` holds the membership until the caller commits, so a member who
+    is being removed cannot finish a change started before the removal.
+    """
+    owner, _shares = await shared_printer_owner(
+        db, user, printer_id, lock=write, not_found=ERR_DEVICE_NOT_FOUND
+    )
+    return owner
 
 
 # What names a spool that has no catalog filament behind it.
@@ -720,17 +756,65 @@ async def printer_spool_choices(
 
 
 async def held_spools(db: AsyncSession, user: User) -> list[SpoolResponse]:
-    """Other members' spools that sit in the person's own printers right now.
+    """Other members' spools that sit in printers the person works with right now.
 
-    The printer's owner sees what is in their slots, without the prices and
-    notes of the spool's owner.
+    That is the person's own printers and the ones other members share with
+    the workshop. The spools come without the prices and notes of their owner.
     """
+    in_shared = await shared_printer_spool_ids(db, user.id)
     rows = await db.execute(
         select(UserSpool)
-        .where(held_spool_filter(user.id), UserSpool.user_id != user.id)
+        .where(
+            or_(held_spool_filter(user.id), UserSpool.id.in_(in_shared)),
+            UserSpool.user_id != user.id,
+        )
         .order_by(UserSpool.id)
     )
     return [_scrubbed(item) for item in await build_spool_responses(db, list(rows.scalars()))]
+
+
+async def correct_shared_spool(
+    db: AsyncSession,
+    user: User,
+    spool_id: int,
+    remaining_weight_g: float,
+    expected_used_weight_g: float,
+) -> SpoolResponse:
+    """Set what is left on another member's spool; the history names who did it.
+
+    Any member may do it for a spool on a shelf its owner opened to the
+    workshop (owner decision 2026-12-09). The person's own spools go through
+    the ordinary spool edit; anything else is "not found".
+    """
+    member = await _require_membership(db, user)
+    spool = await db.scalar(
+        select(UserSpool)
+        .where(UserSpool.id == spool_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    owner_member = None
+    if spool is not None and spool.user_id != user.id:
+        owner_member = await db.scalar(
+            select(WorkshopMember).where(
+                WorkshopMember.user_id == spool.user_id,
+                WorkshopMember.workshop_id == member.workshop_id,
+            )
+        )
+    if spool is None or owner_member is None or not owner_member.share_spools:
+        raise_error(404, ERR_SPOOL_NOT_ACCESSIBLE, {"spool_id": spool_id})
+    if abs(spool.used_weight_g - expected_used_weight_g) > 0.05:
+        raise_error(409, ERR_SPOOL_WEIGHT_CONFLICT)
+    await set_spool_used_weight(
+        db,
+        spool,
+        spool.initial_weight_g - remaining_weight_g,
+        meta={"actor_user_id": user.id, "reason": "workshop_correction"},
+    )
+    _record(db, member.workshop_id, "spool_corrected", user, target_user_id=spool.user_id)
+    await db.commit()
+    await db.refresh(spool)
+    return _scrubbed((await build_spool_responses(db, [spool]))[0])
 
 
 async def spool_owner_id(db: AsyncSession, spool_id: int) -> int | None:

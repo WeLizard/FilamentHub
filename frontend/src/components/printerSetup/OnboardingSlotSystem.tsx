@@ -48,7 +48,10 @@ function materialSlotGateState(slot: MaterialSlot): GateState | null {
 
 export interface ProductionPrinterSlotsProps {
   printer: PhysicalPrinter;
+  /** The person's own shelf: what the slot pickers offer. */
   spools: UserSpool[];
+  /** What the slots show: the shelf plus workshop spools already sitting in them. */
+  slotSpools?: UserSpool[];
   presets: Preset[];
   onOpenAddSpool?: (request?: SlotSpoolRequest) => void;
   onUpdated?: () => void;
@@ -62,6 +65,7 @@ export interface ProductionPrinterSlotsProps {
 export function ProductionPrinterSlots({
   printer,
   spools,
+  slotSpools,
   presets,
   onOpenAddSpool,
   onUpdated,
@@ -163,7 +167,7 @@ export function ProductionPrinterSlots({
                 slots={visibleSlots}
                 gates={gates}
                 presets={presetsMap}
-                spools={spools}
+                spools={slotSpools ?? spools}
                 onGateClick={(gate, slot) =>
                   setModalState({ open: true, gate, slot, system })
                 }

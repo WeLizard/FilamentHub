@@ -512,22 +512,35 @@ class PhysicalPrinterResponse(BaseModel):
     contact_channels: list[ContactChannelResponse] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
+    # The printer is shared with the viewer's workshop (either way round).
+    shared: bool = False
+    # False for another member's printer: the viewer works on it as its owner
+    # but cannot remove it or see its connection.
+    is_mine: bool = True
+    owner_name: str | None = None
 
     @classmethod
     def from_model(
         cls, printer: Any, native_lease: bool | None = None,
         *, bambu_tag_spools: dict[int, int | None] | None = None,
+        viewer_id: int | None = None, owner_name: str | None = None,
     ) -> "PhysicalPrinterResponse":
         from app.services.contact_status_service import build_contact_channels
 
         systems = sorted(printer.material_systems, key=lambda system: system.id)
+        mine = viewer_id is None or printer.user_id == viewer_id
         return cls(
             id=printer.id,
             logical_id=printer.logical_id,
             printer_id=printer.printer_id,
             name=printer.name,
-            has_api_key=printer.api_key is not None,
-            printer_hostname=printer.printer_hostname,
+            shared=printer.workshop_id is not None,
+            is_mine=mine,
+            owner_name=None if mine else owner_name,
+            has_api_key=mine and printer.api_key is not None,
+            # The printer's address stays with the owner; the connectors carry
+            # no keys or addresses, only what the printer reports.
+            printer_hostname=printer.printer_hostname if mine else None,
             reports_feed=printer.reports_feed,
             last_seen_at=printer.last_seen_at,
             confirmed=printer.confirmed_at is not None,

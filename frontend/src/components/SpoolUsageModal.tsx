@@ -208,6 +208,7 @@ export const SpoolUsageModal: React.FC<SpoolUsageModalProps> = ({ spool, isOpen,
                                 ?? 'spoolUsage.source.estimated',
                             )}`
                         : event.device_name ?? t(`spoolUsage.source.${event.event_type}`)}
+                      {event.actor_name && ` · ${t('spoolUsage.byMember', { name: event.actor_name })}`}
                       {reverted && ` · ${t('spoolUsage.reverted')}`}
                     </span>
                     {event.remaining_weight_g != null && (

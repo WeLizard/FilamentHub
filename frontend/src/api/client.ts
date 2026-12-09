@@ -1221,6 +1221,14 @@ export const workshopAPI = {
     (await api.get<UserSpool[]>('/workshop/held-spools', { signal })).data,
   shelf: async (signal?: AbortSignal): Promise<WorkshopShelf> =>
     (await api.get<WorkshopShelf>('/workshop/shelf', { signal })).data,
+  /** Correct what is left on another member's shared spool; the history names who did it. */
+  correctSpool: async (spool: UserSpool, remainingWeightG: number): Promise<UserSpool> =>
+    (
+      await api.put<UserSpool>(`/workshop/spools/${spool.id}/remaining`, {
+        remaining_weight_g: remainingWeightG,
+        expected_used_weight_g: spool.used_weight_g,
+      })
+    ).data,
 };
 
 export const brandTeamAPI = {
@@ -5308,6 +5316,11 @@ export interface PhysicalPrinter {
   contact_channels?: ContactChannel[];
   created_at: string;
   updated_at: string;
+  /** Shared with the viewer's workshop, whoever owns it. */
+  shared?: boolean;
+  /** False for another member's printer: set it up, but not remove it or see its connection. */
+  is_mine?: boolean;
+  owner_name?: string | null;
 }
 
 export interface OctoPrintToolSlotMapping {

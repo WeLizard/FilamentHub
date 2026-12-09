@@ -204,6 +204,8 @@ class SpoolUsageEventResponse(BaseModel):
     # Что именно не сошлось: заявленный принтером вес, признак повтора,
     # результат замера, пометка об отмене.
     meta: dict | None = None
+    # A workshop member who corrected someone else's spool; None for the owner.
+    actor_name: str | None = None
 
 
 class SpoolManagerFilamentMatch(BaseModel):

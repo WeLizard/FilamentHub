@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
@@ -27,8 +27,13 @@ import {
   physicalPrintersAPI,
   presetsAPI,
   spoolsAPI,
+  workshopAPI,
   type PhysicalPrinter,
 } from '../../api/client';
+import { usePrinterSlotSpools } from '../../hooks/usePrinterSlotSpools';
+import { apiErrorDetail } from '../../utils/apiErrorDetail';
+import { translateApiError } from '../../utils/translateApiError';
+import { refreshAfterSharingChange, WORKSHOP_OVERVIEW_KEY } from '../workshop/workshopQueries';
 import type { PrinterProfile } from '../../types/api';
 import { ConfirmModal } from '../ConfirmModal';
 import { toast } from '../Toast';
@@ -196,8 +201,54 @@ function printerToDraft(printer: PhysicalPrinter): WizardPrinterDraft {
             ? 'octoprint'
             : 'plugin',
     accountingVerified: Boolean(printer.reports_feed || printer.has_api_key),
-    scope: 'personal',
+    scope: printer.shared ? 'workshop' : 'personal',
   };
+}
+
+function OwnerKeepsNote({ text }: { text: string }) {
+  return (
+    <div className="flex items-start gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-xs text-purple-100/80">
+      <Users className="mt-0.5 h-4 w-4 shrink-0 text-purple-300" />
+      <span>{text}</span>
+    </div>
+  );
+}
+
+function AccessChoice({
+  icon,
+  title,
+  hint,
+  selected,
+  disabled,
+  onSelect,
+}: {
+  icon: ReactNode;
+  title: string;
+  hint: string;
+  selected: boolean;
+  disabled: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      disabled={disabled && !selected}
+      onClick={onSelect}
+      className={`flex flex-col gap-2 rounded-2xl border p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${
+        selected
+          ? 'border-purple-400 bg-purple-500/20'
+          : 'border-white/15 bg-black/15 hover:border-white/25'
+      }`}
+    >
+      <div className="flex w-full items-center justify-between">
+        {icon}
+        {selected && <CheckCircle2 className="h-4 w-4 text-purple-200" />}
+      </div>
+      <p className="text-sm font-bold text-white">{title}</p>
+      <p className="text-xs text-purple-100/80">{hint}</p>
+    </button>
+  );
 }
 
 export function PrinterSettingsWorkspace({
@@ -218,7 +269,6 @@ export function PrinterSettingsWorkspace({
   const [savingName, setSavingName] = useState(false);
   const [checkingConn, setCheckingConn] = useState(false);
   const [selectedNozzle, setSelectedNozzle] = useState('0.4');
-  const [scope, setScope] = useState<'personal' | 'workshop'>('personal');
 
   // Local override when the user switches route (e.g. to 'edge') before the first connector appears
   const [selectedRouteOverride, setSelectedRouteOverride] =
@@ -238,6 +288,36 @@ export function PrinterSettingsWorkspace({
     initialData: printer,
   });
   const livePrinter = detailQuery.data ?? printer;
+  // Another member's printer shared with the workshop: its connection, keys
+  // and deletion stay with the owner; everything else works as with one's own.
+  const mine = livePrinter.is_mine !== false;
+  const shared = Boolean(livePrinter.shared);
+  const ownerName = livePrinter.owner_name ?? '';
+  const [sharingBusy, setSharingBusy] = useState(false);
+  const workshopQuery = useQuery({
+    queryKey: WORKSHOP_OVERVIEW_KEY,
+    queryFn: ({ signal }) => workshopAPI.overview(signal),
+    enabled: tab === 'access' && mine,
+  });
+  const inWorkshop = Boolean(workshopQuery.data?.workshop);
+
+  const handleShare = async (next: boolean) => {
+    if (next === shared || sharingBusy) return;
+    setSharingBusy(true);
+    try {
+      await workshopAPI.sharePrinter(livePrinter.id, next);
+      await refreshAfterSharingChange(queryClient);
+      toast.success(
+        t(next ? 'printerWorkspace.access.workshopToast' : 'printerWorkspace.access.personalToast'),
+      );
+    } catch (requestError) {
+      toast.error(
+        translateApiError(t, apiErrorDetail(requestError), t('printerWorkspace.access.failed')),
+      );
+    } finally {
+      setSharingBusy(false);
+    }
+  };
 
   // Another printer, or this one renamed elsewhere: start from what is saved.
   const savedIdentity = `${livePrinter.id}:${livePrinter.name}`;
@@ -253,6 +333,11 @@ export function PrinterSettingsWorkspace({
     queryFn: ({ signal }) => spoolsAPI.list(signal),
   });
   const spools = spoolsQuery.data ?? [];
+  // A shared printer's slots may hold another member's spool.
+  const { slotSpools } = usePrinterSlotSpools([livePrinter], {
+    ownSpools: spools,
+    enabled: spoolsQuery.isSuccess,
+  });
 
   const presetsQuery = useQuery({
     queryKey: ['onboarding-presets'],
@@ -480,8 +565,12 @@ export function PrinterSettingsWorkspace({
                 : t('printerWorkspace.status.waiting')}
           </span>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 text-xs font-medium text-purple-100">
-            <User className="h-3.5 w-3.5" />
-            {scope === 'workshop' ? t('printerWorkspace.header.shared') : t('printerWorkspace.header.personal')}
+            {shared ? <Users className="h-3.5 w-3.5" /> : <User className="h-3.5 w-3.5" />}
+            {!shared
+              ? t('printerWorkspace.header.personal')
+              : mine
+                ? t('printerWorkspace.header.shared')
+                : t('printerWorkspace.header.sharedBy', { owner: ownerName })}
           </span>
         </div>
       </div>
@@ -529,13 +618,15 @@ export function PrinterSettingsWorkspace({
                     {t('printerWorkspace.connection.subtitle')}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowEditConn(true)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.07] px-3.5 py-2 text-xs font-medium text-white hover:bg-white/10"
-                >
-                  <Pencil className="h-3.5 w-3.5" /> {t('printerWorkspace.connection.edit')}
-                </button>
+                {mine && (
+                  <button
+                    type="button"
+                    onClick={() => setShowEditConn(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.07] px-3.5 py-2 text-xs font-medium text-white hover:bg-white/10"
+                  >
+                    <Pencil className="h-3.5 w-3.5" /> {t('printerWorkspace.connection.edit')}
+                  </button>
+                )}
               </div>
 
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -573,12 +664,14 @@ export function PrinterSettingsWorkspace({
                         {connectionMetaFor(draft.connection).label}
                       </dd>
                     </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <dt className="text-purple-200/70">{t('printerWorkspace.connection.address')}</dt>
-                      <dd className="font-medium text-white">
-                        {draft.endpoint || t('printerWorkspace.connection.localConnection')}
-                      </dd>
-                    </div>
+                    {mine && (
+                      <div className="flex items-center justify-between gap-2">
+                        <dt className="text-purple-200/70">{t('printerWorkspace.connection.address')}</dt>
+                        <dd className="font-medium text-white">
+                          {draft.endpoint || t('printerWorkspace.connection.localConnection')}
+                        </dd>
+                      </div>
+                    )}
                   </dl>
                 </div>
 
@@ -633,12 +726,16 @@ export function PrinterSettingsWorkspace({
               </div>
 
               {/* Live adapter pairing / Edge / LAN bridge / Moonraker key setup */}
-              <PrinterLiveConnectionPanel
-                printer={livePrinter}
-                route={selectedRouteOverride ?? draft.route}
-                spools={spools}
-                onConnectionObserved={() => void detailQuery.refetch()}
-              />
+              {mine ? (
+                <PrinterLiveConnectionPanel
+                  printer={livePrinter}
+                  route={selectedRouteOverride ?? draft.route}
+                  spools={spools}
+                  onConnectionObserved={() => void detailQuery.refetch()}
+                />
+              ) : (
+                <OwnerKeepsNote text={t('printerWorkspace.shared.connectionByOwner', { owner: ownerName })} />
+              )}
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-xs">
                 <div className="flex items-start gap-2.5">
@@ -669,7 +766,7 @@ export function PrinterSettingsWorkspace({
                   {t('printerWorkspace.connection.reimportHint')}
                 </span>
                 <span className="inline-flex flex-wrap items-center gap-x-4 gap-y-2">
-                  {onOpenAdvanced && (
+                  {mine && onOpenAdvanced && (
                     <button
                       type="button"
                       onClick={onOpenAdvanced}
@@ -678,13 +775,15 @@ export function PrinterSettingsWorkspace({
                       <SlidersHorizontal className="h-3.5 w-3.5" /> {t('printerSettings.openAdvanced')}
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDelete(true)}
-                    className="inline-flex items-center gap-1 text-rose-300 transition hover:text-rose-200"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" /> {t('printerWorkspace.connection.delete')}
-                  </button>
+                  {mine && (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(true)}
+                      className="inline-flex items-center gap-1 text-rose-300 transition hover:text-rose-200"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> {t('printerWorkspace.connection.delete')}
+                    </button>
+                  )}
                 </span>
               </div>
             </div>
@@ -731,6 +830,7 @@ export function PrinterSettingsWorkspace({
               <ProductionPrinterSlots
                 printer={livePrinter}
                 spools={spools}
+                slotSpools={slotSpools}
                 presets={presets}
                 onOpenAddSpool={onOpenAddSpool}
                 onUpdated={() => void detailQuery.refetch()}
@@ -764,7 +864,7 @@ export function PrinterSettingsWorkspace({
                 >
                   <FileText className="h-3.5 w-3.5" /> {t('printerWorkspace.profiles.all')}
                 </button>
-                {onOpenAdvanced && (
+                {mine && onOpenAdvanced && (
                   <button
                     type="button"
                     onClick={onOpenAdvanced}
@@ -844,10 +944,12 @@ export function PrinterSettingsWorkspace({
                     </button>
                   ))}
                 </div>
-              ) : (
+              ) : mine ? (
                 <div className="rounded-xl border border-dashed border-white/15 bg-white/[0.02] p-5 text-xs text-purple-100/80">
                   {t('printerWorkspace.profiles.empty')}
                 </div>
+              ) : (
+                <OwnerKeepsNote text={t('printerWorkspace.shared.profilesByOwner', { owner: ownerName })} />
               )}
             </div>
           )}
@@ -893,15 +995,17 @@ export function PrinterSettingsWorkspace({
                       ? t('printerWorkspace.accounting.verified')
                       : t('printerWorkspace.accounting.needsKey')}
                   </span>
-                  <div className="mt-auto pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setShowAccounting(true)}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-purple-600 px-4 py-2 text-xs font-semibold text-white hover:bg-purple-500"
-                    >
-                      <Settings2 className="h-3.5 w-3.5" /> {t('printerWorkspace.accounting.settings')}
-                    </button>
-                  </div>
+                  {mine && (
+                    <div className="mt-auto pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setShowAccounting(true)}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-purple-600 px-4 py-2 text-xs font-semibold text-white hover:bg-purple-500"
+                      >
+                        <Settings2 className="h-3.5 w-3.5" /> {t('printerWorkspace.accounting.settings')}
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <div className="space-y-3 rounded-2xl border border-white/10 bg-black/15 p-4">
@@ -942,12 +1046,14 @@ export function PrinterSettingsWorkspace({
                 </div>
               </div>
 
-              <PrinterLiveConnectionPanel
-                printer={livePrinter}
-                route={selectedRouteOverride ?? draft.route}
-                spools={spools}
-                onConnectionObserved={() => void detailQuery.refetch()}
-              />
+              {mine && (
+                <PrinterLiveConnectionPanel
+                  printer={livePrinter}
+                  route={selectedRouteOverride ?? draft.route}
+                  spools={spools}
+                  onConnectionObserved={() => void detailQuery.refetch()}
+                />
+              )}
 
               <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-xs text-purple-100/80">
                 <Info className="h-4 w-4 shrink-0 text-purple-300" />
@@ -970,57 +1076,33 @@ export function PrinterSettingsWorkspace({
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setScope('personal');
-                    toast.info(t('printerWorkspace.access.personalToast'));
-                  }}
-                  className={`flex flex-col gap-2 rounded-2xl border p-4 text-left transition ${
-                    scope === 'personal'
-                      ? 'border-purple-400 bg-purple-500/20'
-                      : 'border-white/15 bg-black/15 hover:border-white/25'
-                  }`}
-                >
-                  <div className="flex w-full items-center justify-between">
-                    <User className="h-5 w-5 text-purple-200" />
-                    {scope === 'personal' && (
-                      <CheckCircle2 className="h-4 w-4 text-purple-200" />
-                    )}
+              {!mine ? (
+                <OwnerKeepsNote text={t('printerWorkspace.access.memberNote', { owner: ownerName })} />
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <AccessChoice
+                      icon={<User className="h-5 w-5 text-purple-200" />}
+                      title={t('printerWizard.scope.personal')}
+                      hint={t('printerWorkspace.access.personalHint')}
+                      selected={!shared}
+                      disabled={sharingBusy}
+                      onSelect={() => void handleShare(false)}
+                    />
+                    <AccessChoice
+                      icon={<Users className="h-5 w-5 text-purple-200" />}
+                      title={t('printerWizard.scope.workshop')}
+                      hint={t('printerWorkspace.access.workshopHint')}
+                      selected={shared}
+                      disabled={sharingBusy || (!shared && !inWorkshop)}
+                      onSelect={() => void handleShare(true)}
+                    />
                   </div>
-                  <p className="text-sm font-bold text-white">{t('printerWizard.scope.personal')}</p>
-                  <p className="text-xs text-purple-100/80">
-                    {t('printerWorkspace.access.personalHint')}
-                  </p>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setScope('workshop');
-                    toast.info(t('printerWorkspace.access.workshopToast'));
-                  }}
-                  className={`flex flex-col gap-2 rounded-2xl border p-4 text-left transition ${
-                    scope === 'workshop'
-                      ? 'border-purple-400 bg-purple-500/20'
-                      : 'border-white/15 bg-black/15 hover:border-white/25'
-                  }`}
-                >
-                  <div className="flex w-full items-center justify-between">
-                    <Users className="h-5 w-5 text-purple-200" />
-                    {scope === 'workshop' && (
-                      <CheckCircle2 className="h-4 w-4 text-purple-200" />
-                    )}
-                  </div>
-                  <p className="text-sm font-bold text-white">
-                    {t('printerWizard.scope.workshop')}
-                  </p>
-                  <p className="text-xs text-purple-100/80">
-                    {t('printerWorkspace.access.workshopHint')}
-                  </p>
-                </button>
-              </div>
+                  {!shared && workshopQuery.isSuccess && !inWorkshop && (
+                    <p className="text-xs text-purple-100/75">{t('printerWorkspace.access.noWorkshop')}</p>
+                  )}
+                </>
+              )}
 
               <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-xs text-purple-100/80">
                 <Info className="h-4 w-4 shrink-0 text-purple-300" />

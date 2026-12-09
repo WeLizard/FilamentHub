@@ -43,12 +43,19 @@ async def require_accessible_preset(
     db: AsyncSession,
     user_id: int,
     preset_id: int,
+    *,
+    owner_ids: set[int] | None = None,
 ) -> None:
+    """A public preset, or one of ``owner_ids`` (the user alone by default).
+
+    A printer shared with a workshop passes its members: the presets in its
+    slots serve all of them, whoever made the preset.
+    """
     preset = await db.scalar(select(Preset).where(Preset.id == preset_id))
     if preset is None:
         raise_error(404, ERR_PRESET_NOT_ACCESSIBLE, {"preset_id": preset_id})
     is_public = preset.moderation_status == PresetModerationStatus.APPROVED
-    if not is_public and preset.user_id != user_id:
+    if not is_public and preset.user_id not in (owner_ids or {user_id}):
         raise_error(403, ERR_PRESET_NOT_ACCESSIBLE, {"preset_id": preset_id})
 
 
@@ -294,7 +301,9 @@ async def update_material_slot_assignment(
         _raise_assignment_conflict([slot])
 
     if next_preset_id is not None:
-        await require_accessible_preset(db, user.id, next_preset_id)
+        await require_accessible_preset(
+            db, user.id, next_preset_id, owner_ids=slot_owner_ids
+        )
     next_spool = None
     if next_spool_id is not None:
         next_spool = await require_accessible_spool(

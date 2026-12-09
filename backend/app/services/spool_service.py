@@ -892,16 +892,29 @@ async def use_spool(
     if spool is None or spool.user_id != user.id:
         raise_error(404, ERR_ACCESS_DENIED)
 
+    await set_spool_used_weight(db, spool, spool.used_weight_g + delta_weight_g)
+    filament = await _load_filament_info(db, spool.filament_id) if spool.filament_id else None
+    await db.commit()
+    await db.refresh(spool)
+    return _build_response(spool, filament)
+
+
+async def set_spool_used_weight(
+    db: AsyncSession, spool: UserSpool, used_weight_g: float, *, meta: dict | None = None
+) -> None:
+    """Change how much of a locked spool is used up, by hand, and note it.
+
+    ``meta`` goes into the history next to the change (who made it, when it
+    was not the owner). A spool that comes to nothing leaves its slot.
+    """
     before = spool.used_weight_g
-    spool.used_weight_g = min(
-        spool.initial_weight_g,
-        spool.used_weight_g + delta_weight_g,
-    )
+    spool.used_weight_g = max(0.0, min(spool.initial_weight_g, used_weight_g))
     await record_spool_usage(
         db,
         spool=spool,
         event_type=PresetUsageEventType.manual_adjust,
         delta_weight_g=spool.used_weight_g - before,
+        meta=meta,
     )
     spool.last_used_at = datetime.now(timezone.utc)
     if spool.first_used_at is None:
@@ -911,11 +924,6 @@ async def use_spool(
         spool.state = UserSpoolState.empty
         await clear_spool_gate_assignments(db, spool)
         clear_spool_location_projection(spool)
-
-    filament = await _load_filament_info(db, spool.filament_id) if spool.filament_id else None
-    await db.commit()
-    await db.refresh(spool)
-    return _build_response(spool, filament)
 
 
 async def spool_has_reservations(db: AsyncSession, spool_id: int) -> bool:

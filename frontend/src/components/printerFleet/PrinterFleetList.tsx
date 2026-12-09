@@ -1,7 +1,16 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { AlertTriangle, Check, ChevronDown, History, Loader2, Pencil, SlidersHorizontal } from 'lucide-react';
+import {
+  AlertTriangle,
+  Check,
+  ChevronDown,
+  History,
+  Loader2,
+  Pencil,
+  SlidersHorizontal,
+  Users,
+} from 'lucide-react';
 
 import type { PhysicalPrinter } from '../../api/client';
 import { normalizeColorHex } from '../../utils/colorHex';
@@ -382,7 +391,21 @@ export function PrinterFleetList({
                         <span className="block truncate text-sm font-medium text-white group-hover:underline">
                           {printer.name}
                         </span>
-                        {second && <span className="block truncate text-xs text-white/45">{second}</span>}
+                        {(second || printer.shared) && (
+                          <span className="flex min-w-0 items-center gap-1.5 text-xs text-white/45">
+                            {printer.shared && (
+                              <span className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-full border border-purple-300/30 bg-purple-500/15 px-1.5 py-px text-[10px] font-medium text-purple-100">
+                                <Users className="h-3 w-3 shrink-0" aria-hidden />
+                                <span className="truncate">
+                                  {printer.is_mine === false
+                                    ? t('myPrinters.fleet.sharedBy', { owner: printer.owner_name ?? '' })
+                                    : t('myPrinters.fleet.shared')}
+                                </span>
+                              </span>
+                            )}
+                            {second && <span className="truncate">{second}</span>}
+                          </span>
+                        )}
                       </span>
                     </button>
                     {/* The way into the printer's settings sits right by its name. */}
@@ -397,7 +420,7 @@ export function PrinterFleetList({
                     </button>
                     </div>
                     <div className="flex shrink-0 flex-wrap items-center justify-end gap-1 lg:order-last">
-                      {row.group === 'unset' && (
+                      {row.group === 'unset' && printer.is_mine !== false && (
                         <button
                           type="button"
                           onClick={() => onOpenPrinter(printer, 'connection')}

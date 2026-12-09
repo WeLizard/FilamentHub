@@ -263,7 +263,9 @@
       "emptyHint": "点击上方的“手动添加”，我们将引导您填写名称、型号、连接方式和供料系统。",
       "showHidden": "显示已隐藏的连接（{{count}}）",
       "toSave_other": "待保存：{{count}} 个连接。关联关系见上方。",
-      "selectAtLeastOne": "请至少选择一台打印机，或手动添加。"
+      "selectAtLeastOne": "请至少选择一台打印机，或手动添加。",
+      "sharedBy": "共享 · {{owner}}",
+      "joinShared": "加入共享打印机"
     },
     "connect": {
       "eyebrow": "设备连接",
@@ -335,8 +337,9 @@
       "accountingVerified": "用量来源已验证",
       "accountingLater": "用量统计：待设置",
       "access": "打印机访问权限",
-      "workshopHint": "共享打印机会显示给工坊成员。个人料卷和预设保持各自的访问权限。",
-      "finish": "完成设置"
+      "workshopHint": "共享打印机会连同其槽位中的预设一起显示给工坊成员。你的其他预设仍为个人所有，料卷只有在你开放料架后才可见。",
+      "finish": "完成设置",
+      "sharedOwner": "工坊共享打印机，所有者是 {{owner}}。"
     },
     "help": {
       "profiles": {
@@ -464,13 +467,16 @@
       "accountingSaved": "统计设置已保存"
     },
     "access": {
-      "personalToast": "已设置为个人访问",
-      "workshopToast": "已选择工坊成员访问",
+      "personalToast": "打印机已恢复为个人",
+      "workshopToast": "打印机现已与工坊共享",
       "title": "打印机访问权限",
       "subtitle": "选择谁可以看到此设备和共享分配。",
       "personalHint": "此打印机仅在您的个人中心中可用。",
       "workshopHint": "为获准的成员提供一台共享打印机。",
-      "note": "个人料卷和预设仍为个人所有，其访问权限单独设置；共享打印机不会开放您的整个资料库。"
+      "note": "共享打印机对所有人只有一套设置：其槽位中的预设所有成员都能获得，料卷来自开放了料架的成员。连接、密钥和删除仍归所有者。",
+      "memberNote": "此打印机已与工坊共享，所有者是 {{owner}}。只有所有者可以将其改为个人或删除。",
+      "noWorkshop": "要共享打印机，请在“工坊”标签页创建工坊或接受邀请。",
+      "failed": "无法更改打印机的访问权限。"
     },
     "tabs": {
       "connection": "连接",
@@ -483,7 +489,8 @@
       "eyebrow": "打印机设置",
       "shared": "共享",
       "personal": "个人",
-      "navLabel": "打印机设置分区"
+      "navLabel": "打印机设置分区",
+      "sharedBy": "共享 · {{owner}}"
     },
     "status": {
       "active": "连接正常",
@@ -547,6 +554,10 @@
       "title": "删除打印机？",
       "message": "打印机“{{name}}”将从您的个人中心中删除。料卷仍保留在您的料架上。",
       "confirm": "删除"
+    },
+    "shared": {
+      "connectionByOwner": "此打印机的连接、地址和密钥由所有者 {{owner}} 设置。工坊的所有成员都可以修改名称、供料、预设和料卷。",
+      "profilesByOwner": "此打印机的配置文件由所有者 {{owner}} 维护，会随共享打印机一起进入 OrcaSlicer。"
     }
   },
   "printerSetup": {
@@ -1970,7 +1981,7 @@
       "hint": "成员可以看到你打开共享的打印机：槽位和其中的料盘。地址和密钥只保留在你这里。",
       "inUse": "使用中的共享打印机",
       "title": "共享打印机",
-      "noneOwn": "您还没有打印机。请先在“我的耗材”中添加打印机，然后即可共享。",
+      "noneOwn": "您还没有打印机。请先在“打印机”中添加打印机，然后即可共享。",
       "share": "共享：{{name}}",
       "sharedNote": "已共享 · 成员可查看料槽并装入自己和您的料盘；地址和密钥仅保留在您这里",
       "privateNote": "仅您可见",
@@ -1994,7 +2005,18 @@
       "share": "我的料盘对成员可见",
       "of": "成员 {{name}} 的料盘：{{count}}",
       "empty": "没有可用的料盘。",
-      "truncated": "未显示全部料盘。"
+      "truncated": "未显示全部料盘。",
+      "inFilamentsTitle": "工坊料卷",
+      "inFilamentsNote": "其他成员向工坊开放的料卷。可以放入共享打印机并修正余量。",
+      "correct": {
+        "action": "修正余量",
+        "actionFor": "修正余量：{{name}}",
+        "title": "料卷还剩多少",
+        "label": "余量，最多 {{max}} 克",
+        "unit": "克",
+        "note": "{{name}} 会在料卷历史中看到这次修正是你做的。",
+        "saved": "已保存。{{name}} 会在料卷历史中看到这次修正。"
+      }
     },
     "confirm": {
       "leaveTitle": "退出工坊？",
@@ -9799,7 +9821,9 @@
         "printingWithoutSpool": "正在打印，但未绑定料盘 — 用量不会扣除",
         "printingWithoutSpoolSlot": "正在从未绑定料盘的槽位 {{slot}} 打印 — 用量不会扣除",
         "lowFilament": "槽位 {{slot}}：剩余 {{weight}}"
-      }
+      },
+      "shared": "共享",
+      "sharedBy": "共享 · {{owner}}"
     },
     "title": "我的打印机",
     "liveLayer": "第 {{current}} / {{total}} 层",
@@ -10985,7 +11009,8 @@
     "proratedAfterBalance": "打印机上报的 {{reported}} 克跨越了手动余量核对时间。仅扣除核对之后打印的部分：{{charged}} 克（按匀速估算）。",
     "estimatedApplied": "已按估算值自动扣除",
     "driftUnder": "实测比我们的计数少 {{grams}} 克",
-    "driftOver": "实测比我们的计数多 {{grams}} 克"
+    "driftOver": "实测比我们的计数多 {{grams}} 克",
+    "byMember": "{{name}} 修正"
   },
   "slicedJobs": {
     "title": "来自 OrcaSlicer 的切片",

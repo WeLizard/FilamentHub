@@ -1221,6 +1221,8 @@ export interface SpoolUsageEvent {
   /** What did not add up: the weight the printer claimed, a repeat, a
    *  measurement, or a note that the record was reverted. */
   meta: Record<string, unknown> | null;
+  /** A workshop member who corrected someone else's spool; null for the owner. */
+  actor_name?: string | null;
 }
 
 export interface ListResponse<T> {

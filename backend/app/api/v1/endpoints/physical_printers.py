@@ -22,6 +22,7 @@ from fastapi import (
     status,
 )
 from sqlalchemy import func, select
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -117,26 +118,42 @@ from app.services.printer_economics_service import (
     suggest_economics,
 )
 from app.services.spool_shelf_filters import AVAILABLE_STATES
+from app.services.workshop_scope import visible_printer_clause
+from app.services.workshop_service import printer_owner
 
 router = APIRouter(prefix="/physical-printers", tags=["physical-printers"])
 
 
 async def _respond_all(
-    db: AsyncSession, printers: list[UserPrinterDevice],
+    db: AsyncSession, printers: list[UserPrinterDevice], viewer: User,
 ) -> list[PhysicalPrinterResponse]:
     leases = await native_leases([printer.id for printer in printers if printer.api_key])
     bambu_tag_spools = await current_bambu_tag_spools(db, printers)
+    # The identity, not ``viewer.id``: a service may have expired the session,
+    # and reading an attribute would reload the user outside the event loop.
+    viewer_id = sa_inspect(viewer).identity[0]
+    foreign_owner_ids = {printer.user_id for printer in printers} - {viewer_id}
+    owner_names: dict[int, str] = {}
+    if foreign_owner_ids:
+        rows = await db.execute(
+            select(User.id, User.username).where(User.id.in_(foreign_owner_ids))
+        )
+        owner_names = {int(user_id): name for user_id, name in rows.all()}
     return [
         PhysicalPrinterResponse.from_model(
             printer, None if leases is None else leases.get(printer.id, False),
             bambu_tag_spools=bambu_tag_spools,
+            viewer_id=viewer_id,
+            owner_name=owner_names.get(printer.user_id),
         )
         for printer in printers
     ]
 
 
-async def _respond(db: AsyncSession, printer: UserPrinterDevice) -> PhysicalPrinterResponse:
-    return (await _respond_all(db, [printer]))[0]
+async def _respond(
+    db: AsyncSession, printer: UserPrinterDevice, viewer: User
+) -> PhysicalPrinterResponse:
+    return (await _respond_all(db, [printer], viewer))[0]
 
 
 def _encode_printer_cursor(printer: UserPrinterDevice) -> str:
@@ -303,8 +320,10 @@ async def list_items(
     current_user: Annotated[User, Depends(get_current_active_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> list[PhysicalPrinterResponse]:
-    printers = await list_physical_printers(db, current_user.id)
-    return await _respond_all(db, printers)
+    printers = await list_physical_printers(
+        db, current_user.id, scope=await visible_printer_clause(db, current_user.id)
+    )
+    return await _respond_all(db, printers, current_user)
 
 
 @router.get("/feed", response_model=PhysicalPrinterFeedResponse)
@@ -323,9 +342,10 @@ async def list_feed(
         size=size,
         cursor_created_at=cursor_created_at,
         cursor_id=cursor_id,
+        scope=await visible_printer_clause(db, current_user.id),
     )
     return PhysicalPrinterFeedResponse(
-        items=await _respond_all(db, printers),
+        items=await _respond_all(db, printers, current_user),
         next_cursor=(_encode_printer_cursor(printers[-1]) if has_more and printers else None),
         has_more=has_more,
         total=total,
@@ -442,7 +462,7 @@ async def create_item(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> PhysicalPrinterResponse:
     printer = await create_physical_printer(db, current_user.id, payload)
-    return await _respond(db, printer)
+    return await _respond(db, printer, current_user)
 
 
 @router.get("/{physical_printer_id}", response_model=PhysicalPrinterResponse)
@@ -451,8 +471,9 @@ async def get_item(
     current_user: Annotated[User, Depends(get_current_active_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> PhysicalPrinterResponse:
-    printer = await require_physical_printer(db, current_user.id, physical_printer_id)
-    return await _respond(db, printer)
+    owner = await printer_owner(db, current_user, physical_printer_id)
+    printer = await require_physical_printer(db, owner.id, physical_printer_id)
+    return await _respond(db, printer, current_user)
 
 
 @router.post("/{physical_printer_id}/connection-setup", response_model=PhysicalPrinterResponse)
@@ -475,7 +496,11 @@ async def setup_connection(
         )
     await setup_material_system(db, current_user.id, physical_printer_id, payload.material_system)
     await db.commit()
-    return await _respond(db, await require_physical_printer(db, current_user.id, physical_printer_id))
+    return await _respond(
+        db,
+        await require_physical_printer(db, current_user.id, physical_printer_id),
+        current_user,
+    )
 
 
 @router.get("/{physical_printer_id}/orcaslicer-bundle", response_model=None)
@@ -488,13 +513,12 @@ async def get_orcaslicer_bundle(
     """Build a user-requested managed Orca bundle for one physical printer."""
     if not current_user.allow_printer_profiles_export:
         raise_error(status.HTTP_403_FORBIDDEN, ERR_EXPORT_PRINTER_DISABLED)
-    printer = await require_physical_printer(
-        db, current_user.id, physical_printer_id
-    )
+    owner = await printer_owner(db, current_user, physical_printer_id)
+    printer = await require_physical_printer(db, owner.id, physical_printer_id)
     bundle = await build_orca_printer_bundle(
         db=db,
         physical_printer=printer,
-        user_id=current_user.id,
+        user_id=owner.id,
         include_process_profiles=current_user.allow_print_profiles_export,
     )
     if archive:
@@ -534,10 +558,9 @@ async def patch_item(
     current_user: Annotated[User, Depends(get_current_active_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> PhysicalPrinterResponse:
-    printer = await update_physical_printer(
-        db, current_user.id, physical_printer_id, payload
-    )
-    return await _respond(db, printer)
+    owner = await printer_owner(db, current_user, physical_printer_id, write=True)
+    printer = await update_physical_printer(db, owner.id, physical_printer_id, payload)
+    return await _respond(db, printer, current_user)
 
 
 @router.put(
@@ -553,7 +576,7 @@ async def replace_configurations(
     printer = await set_physical_printer_configurations(
         db, current_user.id, physical_printer_id, payload
     )
-    return await _respond(db, printer)
+    return await _respond(db, printer, current_user)
 
 
 @router.post(
@@ -567,10 +590,9 @@ async def add_material_system(
     current_user: Annotated[User, Depends(get_current_active_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> PhysicalPrinterResponse:
-    printer = await create_material_system(
-        db, current_user.id, physical_printer_id, payload
-    )
-    return await _respond(db, printer)
+    owner = await printer_owner(db, current_user, physical_printer_id, write=True)
+    printer = await create_material_system(db, owner.id, physical_printer_id, payload)
+    return await _respond(db, printer, current_user)
 
 
 @router.patch(
@@ -584,10 +606,11 @@ async def patch_material_system(
     current_user: Annotated[User, Depends(get_current_active_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> PhysicalPrinterResponse:
+    owner = await printer_owner(db, current_user, physical_printer_id, write=True)
     printer = await update_material_system(
-        db, current_user.id, physical_printer_id, material_system_id, payload
+        db, owner.id, physical_printer_id, material_system_id, payload
     )
-    return await _respond(db, printer)
+    return await _respond(db, printer, current_user)
 
 
 @router.delete(
@@ -600,10 +623,11 @@ async def remove_material_system(
     current_user: Annotated[User, Depends(get_current_active_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> PhysicalPrinterResponse:
+    owner = await printer_owner(db, current_user, physical_printer_id, write=True)
     printer = await delete_material_system(
-        db, current_user.id, physical_printer_id, material_system_id
+        db, owner.id, physical_printer_id, material_system_id
     )
-    return await _respond(db, printer)
+    return await _respond(db, printer, current_user)
 
 
 @router.delete(
@@ -623,7 +647,11 @@ async def revoke_connector(
         physical_printer_id=physical_printer_id,
         connector_id=connector_id,
     )
-    return await _respond(db, await require_physical_printer(db, current_user.id, physical_printer_id))
+    return await _respond(
+        db,
+        await require_physical_printer(db, current_user.id, physical_printer_id),
+        current_user,
+    )
 
 
 @router.post(
@@ -639,7 +667,11 @@ async def reconnect_klipper_connector(
     await reconnect_klipper_connector_for_user(
         db, user_id=current_user.id, physical_printer_id=physical_printer_id, connector_id=connector_id,
     )
-    return await _respond(db, await require_physical_printer(db, current_user.id, physical_printer_id))
+    return await _respond(
+        db,
+        await require_physical_printer(db, current_user.id, physical_printer_id),
+        current_user,
+    )
 
 
 @router.put(
@@ -655,7 +687,7 @@ async def upsert_connector(
     printer = await upsert_physical_printer_connector(
         db, current_user.id, physical_printer_id, payload
     )
-    return await _respond(db, printer)
+    return await _respond(db, printer, current_user)
 
 
 @router.patch(
@@ -669,17 +701,19 @@ async def patch_material_slot_assignment(
     current_user: Annotated[User, Depends(get_current_active_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> PhysicalPrinterResponse:
+    # The slot is the owner's: a member's change is made as the owner, and the
+    # assignment service checks the spool against everyone the printer takes.
+    owner = await printer_owner(db, current_user, physical_printer_id, write=True)
+    owner_id = owner.id
     await update_material_slot_assignment(
         db,
-        current_user,
+        owner,
         physical_printer_id=physical_printer_id,
         material_slot_id=material_slot_id,
         payload=payload,
     )
-    printer = await require_physical_printer(
-        db, current_user.id, physical_printer_id
-    )
-    return await _respond(db, printer)
+    printer = await require_physical_printer(db, owner_id, physical_printer_id)
+    return await _respond(db, printer, current_user)
 
 
 @router.post(
@@ -693,17 +727,17 @@ async def clear_material_system(
     current_user: Annotated[User, Depends(get_current_active_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> PhysicalPrinterResponse:
+    owner = await printer_owner(db, current_user, physical_printer_id, write=True)
+    owner_id = owner.id
     await clear_material_system_assignments(
         db,
-        current_user,
+        owner,
         physical_printer_id=physical_printer_id,
         material_system_id=material_system_id,
         payload=payload,
     )
-    printer = await require_physical_printer(
-        db, current_user.id, physical_printer_id
-    )
-    return await _respond(db, printer)
+    printer = await require_physical_printer(db, owner_id, physical_printer_id)
+    return await _respond(db, printer, current_user)
 
 
 async def _economics_response(
@@ -789,7 +823,8 @@ async def get_economics(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> PrinterEconomicsResponse:
     """What this machine costs to run, and what the calculator will charge."""
-    printer = await require_physical_printer(db, current_user.id, physical_printer_id)
+    owner = await printer_owner(db, current_user, physical_printer_id)
+    printer = await require_physical_printer(db, owner.id, physical_printer_id)
     return await _economics_response(db, printer)
 
 
@@ -875,7 +910,8 @@ async def get_economics_suggestion(
     usage: str = DEFAULT_USAGE,
 ) -> PrinterEconomicsSuggestion:
     """Starting numbers, so nobody has to know their printer's wattage first."""
-    printer = await require_physical_printer(db, current_user.id, physical_printer_id)
+    owner = await printer_owner(db, current_user, physical_printer_id)
+    printer = await require_physical_printer(db, owner.id, physical_printer_id)
     suggestion = await suggest_economics(
         db, printer, usage if usage in USAGE_LIFE_HOURS else DEFAULT_USAGE
     )

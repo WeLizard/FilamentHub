@@ -11,6 +11,7 @@ from uuid import NAMESPACE_URL, uuid5
 from sqlalchemy import and_, delete, func, or_, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.core.errors import (
     ERR_DEVICE_NOT_FOUND,
@@ -159,10 +160,14 @@ async def require_physical_printer(
     return printer
 
 
-async def list_physical_printers(db: AsyncSession, user_id: int) -> list[UserPrinterDevice]:
+async def list_physical_printers(
+    db: AsyncSession, user_id: int, *, scope: ColumnElement[bool] | None = None
+) -> list[UserPrinterDevice]:
+    """The account's printers; ``scope`` widens them (``visible_printer_clause``)."""
+    owned = UserPrinterDevice.user_id == user_id if scope is None else scope
     result = await db.execute(
         select(UserPrinterDevice)
-        .where(UserPrinterDevice.user_id == user_id, confirmed_printer_clause())
+        .where(owned, confirmed_printer_clause())
         .options(*_printer_load_options())
         .order_by(UserPrinterDevice.created_at, UserPrinterDevice.id)
     )
@@ -176,9 +181,11 @@ async def list_physical_printer_page(
     size: int,
     cursor_created_at: datetime | None = None,
     cursor_id: int | None = None,
+    scope: ColumnElement[bool] | None = None,
 ) -> tuple[list[UserPrinterDevice], int, bool]:
     """Return one stable page without changing the complete-list contract."""
-    visible = and_(UserPrinterDevice.user_id == user_id, confirmed_printer_clause())
+    owned = UserPrinterDevice.user_id == user_id if scope is None else scope
+    visible = and_(owned, confirmed_printer_clause())
     query = select(UserPrinterDevice).where(visible)
     if cursor_created_at is not None and cursor_id is not None:
         query = query.where(

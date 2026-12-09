@@ -93,6 +93,13 @@ export interface WizardPrinterDraft {
   accountingVerified: boolean;
   issuedApiKey?: string | null;
   scope: 'personal' | 'workshop';
+  /** Another member's printer shared with the workshop: who owns it. */
+  sharedOwner?: string | null;
+}
+
+/** Whose shared printer this is, when it is another member's. */
+export function sharedOwnerOf(printer: PhysicalPrinter | undefined): string | null {
+  return printer?.shared && printer.is_mine === false ? printer.owner_name ?? '' : null;
 }
 
 export interface ConnectionOptionMeta {
@@ -518,7 +525,8 @@ export function draftFromPhysicalPrinter(physicalPrinter: PhysicalPrinter): Wiza
             ? 'octoprint'
             : 'plugin',
     accountingVerified: Boolean(physicalPrinter.reports_feed),
-    scope: 'personal',
+    scope: physicalPrinter.shared ? 'workshop' : 'personal',
+    sharedOwner: sharedOwnerOf(physicalPrinter),
   };
   return singleDraft;
 }
@@ -579,7 +587,8 @@ export function candidateToDraft(
     slots: isBambu ? buildSlotsForFeed('ams', 4, true, [], true) : [],
     accountingMode: isBambu ? 'plugin' : conn === 'moonraker' ? 'moonraker' : 'manual',
     accountingVerified: isBambu,
-    scope: 'personal',
+    scope: matchedExisting?.shared ? 'workshop' : 'personal',
+    sharedOwner: sharedOwnerOf(matchedExisting),
   };
 }
 

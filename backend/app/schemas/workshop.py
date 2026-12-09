@@ -84,6 +84,14 @@ class WorkshopSelfUpdate(BaseModel):
     model_config = {"extra": "forbid"}
 
 
+class WorkshopSpoolRemainingUpdate(BaseModel):
+    """What is left on another member's spool, as the person weighed or saw it."""
+
+    remaining_weight_g: float = Field(ge=0, le=100_000)
+    # The used weight the person saw: a change made meanwhile is not overwritten.
+    expected_used_weight_g: float = Field(ge=0, le=100_000)
+
+
 class WorkshopPrinterShareUpdate(BaseModel):
     shared: bool
 

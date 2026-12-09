@@ -415,6 +415,17 @@ async def list_spool_usage(
         .scalars()
         .all()
     )
+    actor_ids = {
+        actor_id
+        for row in rows
+        if isinstance(actor_id := (row.meta or {}).get("actor_user_id"), int)
+    }
+    actor_names: dict[int, str] = {}
+    if actor_ids:
+        from app.models.user import User
+
+        names = await db.execute(select(User.id, User.username).where(User.id.in_(actor_ids)))
+        actor_names = {int(user_id): name for user_id, name in names.all()}
 
     return [
         SpoolUsageEventResponse(
@@ -426,6 +437,7 @@ async def list_spool_usage(
             job_ref=row.job_ref,
             created_at=row.created_at,
             meta=row.meta,
+            actor_name=actor_names.get((row.meta or {}).get("actor_user_id")),
         )
         for row in rows
     ]

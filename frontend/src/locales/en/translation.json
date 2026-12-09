@@ -269,7 +269,9 @@
       "showHidden": "Show hidden connections ({{count}})",
       "toSave_one": "Ready to save: {{count}} connection. Bindings are shown above.",
       "toSave_other": "Ready to save: {{count}} connections. Bindings are shown above.",
-      "selectAtLeastOne": "Select at least one printer or add one manually."
+      "selectAtLeastOne": "Select at least one printer or add one manually.",
+      "sharedBy": "Shared · {{owner}}",
+      "joinShared": "Join the shared printer"
     },
     "connect": {
       "eyebrow": "DEVICE CONNECTION",
@@ -342,8 +344,9 @@
       "accountingVerified": "Usage source verified",
       "accountingLater": "Usage tracking: set up",
       "access": "Printer access",
-      "workshopHint": "A shared printer appears for workshop members. Personal spools and presets keep their own access.",
-      "finish": "Finish setup"
+      "workshopHint": "The shared printer appears for workshop members together with the presets in its slots. Your other presets stay personal, and spools are visible only if you opened your shelf.",
+      "finish": "Finish setup",
+      "sharedOwner": "A shared workshop printer; its owner is {{owner}}."
     },
     "help": {
       "profiles": {
@@ -471,13 +474,16 @@
       "accountingSaved": "Tracking settings saved"
     },
     "access": {
-      "personalToast": "Printer access set to personal",
-      "workshopToast": "Access chosen for workshop members",
+      "personalToast": "The printer is personal again",
+      "workshopToast": "The printer is now shared with the workshop",
       "title": "Printer access",
       "subtitle": "Choose who sees the device and shared assignments.",
       "personalHint": "The printer is available only in your profile.",
       "workshopHint": "One shared printer for permitted members.",
-      "note": "Personal spools and presets stay personal. Access to them is chosen separately; a shared printer does not open your whole library."
+      "note": "A shared printer has one setup for everyone: all members get the presets in its slots, and spools come from those who opened their shelf. The connection, keys and deletion stay with the owner.",
+      "memberNote": "This printer is shared with the workshop; its owner is {{owner}}. Only the owner can make it personal or delete it.",
+      "noWorkshop": "To share the printer, create a workshop or accept an invitation on the Workshop tab.",
+      "failed": "Could not change access to the printer."
     },
     "tabs": {
       "connection": "Connection",
@@ -490,7 +496,8 @@
       "eyebrow": "PRINTER SETTINGS",
       "shared": "Shared",
       "personal": "Personal",
-      "navLabel": "Printer settings sections"
+      "navLabel": "Printer settings sections",
+      "sharedBy": "Shared · {{owner}}"
     },
     "status": {
       "active": "Connection active",
@@ -555,6 +562,10 @@
       "title": "Delete printer?",
       "message": "The printer “{{name}}” will be removed from your profile. Your spools stay on your shelf.",
       "confirm": "Delete"
+    },
+    "shared": {
+      "connectionByOwner": "The connection, address and keys of this printer are set up by its owner, {{owner}}. Every workshop member can change its name, feed, presets and spools.",
+      "profilesByOwner": "This printer's profiles are kept by its owner, {{owner}}. They reach OrcaSlicer together with the shared printer."
     }
   },
   "printerSetup": {
@@ -1986,7 +1997,7 @@
       "hint": "Members see the printers you switch on: their slots and the spools in them. The address and keys stay with you.",
       "inUse": "Shared printers in use",
       "title": "Shared printers",
-      "noneOwn": "You have no printers yet. Add one under My filaments, then you can share it.",
+      "noneOwn": "You have no printers yet. Add one under Printers, then you can share it.",
       "share": "Share: {{name}}",
       "sharedNote": "shared · members see the slots and load their spools and yours; the address and keys stay with you",
       "privateNote": "visible only to you",
@@ -2010,7 +2021,18 @@
       "share": "My spools are visible to members",
       "of": "Spools of {{name}}: {{count}}",
       "empty": "No spare spools.",
-      "truncated": "Not all spools are shown."
+      "truncated": "Not all spools are shown.",
+      "inFilamentsTitle": "Workshop spools",
+      "inFilamentsNote": "Other members' spools opened to the workshop. You can put them into shared printers and correct what is left.",
+      "correct": {
+        "action": "Correct what is left",
+        "actionFor": "Correct what is left: {{name}}",
+        "title": "How much is left on the spool",
+        "label": "Left, up to {{max}} g",
+        "unit": "g",
+        "note": "The spool's history will show {{name}} that you made this correction.",
+        "saved": "Saved. {{name}} will see the correction in the spool's history."
+      }
     },
     "confirm": {
       "leaveTitle": "Leave the workshop?",
@@ -9836,7 +9858,9 @@
         "printingWithoutSpool": "Printing with no spool assigned — usage will not be deducted",
         "printingWithoutSpoolSlot": "Printing from slot {{slot}} with no spool — usage will not be deducted",
         "lowFilament": "Slot {{slot}}: {{weight}} left"
-      }
+      },
+      "shared": "Shared",
+      "sharedBy": "Shared · {{owner}}"
     },
     "title": "My Printers",
     "liveLayer": "layer {{current}} / {{total}}",
@@ -11027,7 +11051,8 @@
     "proratedAfterBalance": "The printer reported {{reported}} g across a manual balance check. Only the part printed after the check was deducted: {{charged}} g, assuming steady flow.",
     "estimatedApplied": "Automatically deducted using an estimate",
     "driftUnder": "The measurement came out {{grams}} g below our count",
-    "driftOver": "The measurement came out {{grams}} g above our count"
+    "driftOver": "The measurement came out {{grams}} g above our count",
+    "byMember": "corrected by {{name}}"
   },
   "slicedJobs": {
     "title": "Slices from OrcaSlicer",

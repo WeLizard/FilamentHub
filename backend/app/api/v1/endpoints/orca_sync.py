@@ -3862,6 +3862,12 @@ async def batch_export_presets(
         [p.filament_id for p in presets_by_id.values() if p.filament_id is not None],
     )
 
+    from app.services.workshop_scope import shared_printer_preset_ids
+
+    # Presets in the slots of printers shared with the person's workshop
+    # come with the printer, private or not.
+    shared_preset_ids = await shared_printer_preset_ids(db, current_user.id)
+
     items: list[BatchExportItem] = []
 
     for preset_id in request.preset_ids:
@@ -3879,7 +3885,9 @@ async def batch_export_presets(
         # Batch export is a managed-profile path: a private draft never returns
         # to Orca, and another user's non-public moderation state stays hidden.
         is_owner_or_admin = (
-            preset.user_id == current_user.id or current_user.role == UserRole.ADMIN
+            preset.user_id == current_user.id
+            or current_user.role == UserRole.ADMIN
+            or preset.id in shared_preset_ids
         )
         if not preset.active or (
             not is_owner_or_admin

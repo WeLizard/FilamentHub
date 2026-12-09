@@ -117,6 +117,7 @@ import { SettingsTab } from '../components/SettingsTab';
 import { WorkshopInterestCard } from '../components/WorkshopInterestCard';
 import { PrinterLimitCard, PrinterLimitNotice } from '../components/workshop/PrinterLimit';
 import { WorkshopPanel } from '../components/workshop/WorkshopPanel';
+import { SharedShelfSection } from '../components/workshop/SharedShelf';
 import { WorkshopWishBox } from '../components/WorkshopWishBox';
 import { SpoolImportButton } from '../components/SpoolManagerImportButton';
 import { RevenueStrip } from '../components/RevenueStrip';
@@ -1375,6 +1376,7 @@ export const ProfilePage: React.FC = () => {
           onResolveCompatImport={setResolvingImportId}
         />
       )}
+      {userTab === 'spools' && <SharedShelfSection />}
 
       {/* Print Calculator Tab */}
       {userTab === 'calculator-pro' && (

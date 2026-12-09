@@ -18,6 +18,7 @@ from app.models.sync_history import SyncHistory, SyncOperation, SyncPresetType, 
 from app.models.sync_preset_state import SyncPresetState
 from app.models.sync_report import SyncReport, SyncReportChunk, SyncReportItem
 from app.models.user_saved_preset import UserSavedPreset
+from app.services.workshop_scope import shared_printer_preset_ids
 
 logger = logging.getLogger(__name__)
 
@@ -1034,7 +1035,11 @@ class SyncOrchestrator:
     async def _get_filament_presets(
         self, user_id: int, since: datetime | None
     ) -> list[dict]:
-        """Получить точный desired set из пользовательской библиотеки."""
+        """Получить точный desired set из пользовательской библиотеки.
+
+        The presets in the slots of printers shared with the person's workshop
+        join it: a shared printer arrives set up (owner decision 2026-12-09).
+        """
         query = (
             select(Preset)
             .join(UserSavedPreset, UserSavedPreset.preset_id == Preset.id)
@@ -1052,6 +1057,18 @@ class SyncOrchestrator:
 
         result = await self.db.execute(query)
         presets = list(result.scalars().unique().all())
+
+        shared_ids = await shared_printer_preset_ids(self.db, user_id)
+        shared_ids -= {preset.id for preset in presets}
+        if shared_ids:
+            shared_query = select(Preset).where(
+                Preset.id.in_(shared_ids),
+                Preset.active.is_(True),
+                Preset.filament_id.isnot(None),
+            )
+            if since:
+                shared_query = shared_query.where(Preset.updated_at >= since)
+            presets.extend((await self.db.execute(shared_query)).scalars().all())
 
         return [
             {

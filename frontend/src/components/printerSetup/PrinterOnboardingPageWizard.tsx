@@ -23,6 +23,7 @@ import {
   Settings2,
   ShieldAlert,
   ShieldCheck,
+  Users,
   Wifi,
 } from 'lucide-react';
 import {
@@ -30,8 +31,12 @@ import {
   physicalPrintersAPI,
   presetsAPI,
   spoolsAPI,
+  workshopAPI,
   type PhysicalPrinter,
 } from '../../api/client';
+import { apiErrorDetail } from '../../utils/apiErrorDetail';
+import { translateApiError } from '../../utils/translateApiError';
+import { refreshAfterSharingChange, WORKSHOP_OVERVIEW_KEY } from '../workshop/workshopQueries';
 import {
   isPluginEmbed,
   requestPluginCapabilities,
@@ -93,6 +98,12 @@ export function PrinterOnboardingPageWizard({
 }: PrinterOnboardingPageWizardProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const workshopQuery = useQuery({
+    queryKey: WORKSHOP_OVERVIEW_KEY,
+    queryFn: ({ signal }) => workshopAPI.overview(signal),
+    staleTime: 60_000,
+  });
+  const inWorkshop = Boolean(workshopQuery.data?.workshop);
   const [step, setStep] = useState<'choose' | 'connection' | 'feed' | 'review'>(
     physicalPrinter ? 'connection' : 'choose',
   );
@@ -375,6 +386,7 @@ export function PrinterOnboardingPageWizard({
     }
     setSavingAll(true);
     const savedIds: number[] = [];
+    const sharingChanges: { printer: PhysicalPrinter; shared: boolean }[] = [];
     try {
       for (const draft of selectedDrafts) {
         let printer: PhysicalPrinter;
@@ -388,6 +400,13 @@ export function PrinterOnboardingPageWizard({
           rememberCreatedPrinter(draft.id, printer);
         }
         savedIds.push(printer.id);
+        if (
+          inWorkshop &&
+          printer.is_mine !== false &&
+          (draft.scope === 'workshop') !== Boolean(printer.shared)
+        ) {
+          sharingChanges.push({ printer, shared: draft.scope === 'workshop' });
+        }
 
         // Apply any slot spool/preset assignments configured in Step 3
         const createdSlots = printer.material_systems[0]?.slots ?? [];
@@ -406,6 +425,22 @@ export function PrinterOnboardingPageWizard({
           }
         }
       }
+      // Sharing is a separate step: a printer over the workshop's limit is
+      // still saved, and the person is told why it stayed personal.
+      for (const change of sharingChanges) {
+        try {
+          await workshopAPI.sharePrinter(change.printer.id, change.shared);
+        } catch (requestError) {
+          toast.error(
+            translateApiError(
+              t,
+              apiErrorDetail(requestError),
+              t('printerWorkspace.access.failed'),
+            ),
+          );
+        }
+      }
+      if (sharingChanges.length > 0) await refreshAfterSharingChange(queryClient);
       await queryClient.invalidateQueries({ queryKey: ['physical-printers'] });
       await queryClient.invalidateQueries({
         queryKey: ['physical-printers-onboarding'],
@@ -679,7 +714,11 @@ export function PrinterOnboardingPageWizard({
                         </div>
 
                         {/* Status Badge */}
-                        {card.existingPrinterId && !card.alreadyAdded ? (
+                        {card.sharedOwner != null ? (
+                          <span className="inline-flex w-fit items-center gap-1 rounded-full border border-purple-300/35 bg-purple-500/15 px-2.5 py-0.5 text-[11px] font-medium text-purple-100">
+                            <Users className="h-3 w-3" /> {t('printerWizard.choose.sharedBy', { owner: card.sharedOwner })}
+                          </span>
+                        ) : card.existingPrinterId && !card.alreadyAdded ? (
                           <span className="inline-flex w-fit items-center gap-1 rounded-full border border-purple-400/40 bg-purple-500/20 px-2.5 py-0.5 text-[11px] font-medium text-purple-100">
                             <Check className="h-3 w-3" /> {t('printerWizard.choose.toExisting')}
                           </span>
@@ -751,7 +790,10 @@ export function PrinterOnboardingPageWizard({
                               }}
                               className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/[0.07] px-3 py-1.5 text-xs font-medium text-white transition hover:border-purple-400/60 hover:bg-purple-600/30"
                             >
-                              {t('printerWizard.choose.openPrinter')} <ChevronRight className="h-3.5 w-3.5" />
+                              {card.sharedOwner != null
+                                ? t('printerWizard.choose.joinShared')
+                                : t('printerWizard.choose.openPrinter')}{' '}
+                              <ChevronRight className="h-3.5 w-3.5" />
                             </button>
                           ) : (
                             <button
@@ -1545,6 +1587,11 @@ export function PrinterOnboardingPageWizard({
                         </li>
                       </ul>
 
+                      {card.sharedOwner != null ? (
+                        <p className="border-t border-white/10 pt-3 text-[11px] text-purple-200/75">
+                          {t('printerWizard.review.sharedOwner', { owner: card.sharedOwner })}
+                        </p>
+                      ) : inWorkshop && (
                       <div className="space-y-1.5 border-t border-white/10 pt-3">
                         <label className="block text-[11px] text-purple-200/75">
                           {t('printerWizard.review.access')}
@@ -1563,6 +1610,7 @@ export function PrinterOnboardingPageWizard({
                           <option value="workshop">{t('printerWizard.scope.workshop')}</option>
                         </select>
                       </div>
+                      )}
 
                       <button
                         type="button"
@@ -1579,7 +1627,7 @@ export function PrinterOnboardingPageWizard({
                 })}
               </div>
 
-              {selectedDrafts.some((d) => d.scope === 'workshop') && (
+              {inWorkshop && selectedDrafts.some((d) => d.scope === 'workshop' && d.sharedOwner == null) && (
                 <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-xs text-purple-100/80">
                   <ShieldCheck className="h-4 w-4 shrink-0 text-purple-300" />
                   <span>

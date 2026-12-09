@@ -109,11 +109,15 @@ async def test_a_member_reaches_the_shared_printer_and_nothing_else(
     # Nothing about how the printer is reached leaves the owner's account.
     assert not {"connectors", "printer_hostname", "has_api_key", "api_key"} & set(card)
 
-    # The owner's own endpoints stay closed to the member.
+    # The shared printer is in the member's own list, marked as the owner's;
+    # the printer the owner kept is not.
+    (listed_printer,) = (
+        await client.get("/api/v1/physical-printers", headers=_as(auth_user))
+    ).json()
+    assert (listed_printer["id"], listed_printer["is_mine"]) == (shared_id, False)
     assert (
-        await client.get(f"/api/v1/physical-printers/{shared_id}", headers=_as(auth_user))
+        await client.get(f"/api/v1/physical-printers/{private_id}", headers=_as(auth_user))
     ).status_code == 404
-    assert (await client.get("/api/v1/physical-printers", headers=_as(auth_user))).json() == []
 
     # The member picks from the owner's shelf, without the owner's prices and notes.
     (choice,) = (
@@ -431,3 +435,166 @@ async def test_a_members_spool_leaves_the_slot_when_the_sharing_ends(
             f"/api/v1/workshop/printers/{printer_id}/spools", headers=_as(auth_user)
         )
         assert member_spool not in [item["id"] for item in offered.json()]
+
+
+async def test_a_shared_printer_works_for_a_member_like_their_own(
+    client: AsyncClient, db_session: AsyncSession, admin_user: User, auth_user: User,
+):
+    """Owner decision 2026-12-09: what is shared works everywhere, marked whose it is."""
+    outsider = await _person(db_session, "outsider")
+    printer_id, _slot = await _printer(client, admin_user, "Voron")
+    await _shared_workshop(client, admin_user, auth_user, printer_id)
+    printer = await db_session.get(UserPrinterDevice, printer_id)
+    printer.printer_hostname = "voron.local"
+    await db_session.commit()
+
+    for path in ("/api/v1/physical-printers", "/api/v1/physical-printers/feed"):
+        body = (await client.get(path, headers=_as(auth_user))).json()
+        (card,) = body if isinstance(body, list) else body["items"]
+        assert (card["id"], card["is_mine"], card["shared"], card["owner_name"]) == (
+            printer_id, False, True, "adminuser"
+        )
+        # How the printer is reached stays with its owner.
+        assert (card["printer_hostname"], card["has_api_key"]) == (None, False)
+    owner_card = (
+        await client.get(f"/api/v1/physical-printers/{printer_id}", headers=_as(admin_user))
+    ).json()
+    assert (owner_card["is_mine"], owner_card["printer_hostname"]) == (True, "voron.local")
+
+    # Any member sets it up; the owner sees the change.
+    renamed = await client.patch(
+        f"/api/v1/physical-printers/{printer_id}", headers=_as(auth_user), json={"name": "Voron 2.4"}
+    )
+    assert renamed.status_code == 200, renamed.text
+    system_id = owner_card["material_systems"][0]["id"]
+    named = await client.patch(
+        f"/api/v1/physical-printers/{printer_id}/material-systems/{system_id}",
+        headers=_as(auth_user), json={"name": "Toolhead"},
+    )
+    assert named.status_code == 200, named.text
+    owner_card = (
+        await client.get(f"/api/v1/physical-printers/{printer_id}", headers=_as(admin_user))
+    ).json()
+    assert (owner_card["name"], owner_card["material_systems"][0]["name"]) == (
+        "Voron 2.4", "Toolhead"
+    )
+
+    # Removing it and its money are the owner's.
+    assert (
+        await client.delete(f"/api/v1/physical-printers/{printer_id}", headers=_as(auth_user))
+    ).status_code == 404
+    assert (
+        await client.get(f"/api/v1/physical-printers/{printer_id}/economics", headers=_as(auth_user))
+    ).status_code == 200
+    assert (
+        await client.patch(
+            f"/api/v1/physical-printers/{printer_id}/economics",
+            headers=_as(auth_user), json={"purchase_cost": 1},
+        )
+    ).status_code == 404
+    assert await db_session.get(UserPrinterDevice, printer_id) is not None
+
+    # Outside the workshop it does not exist.
+    assert (await client.get("/api/v1/physical-printers", headers=_as(outsider))).json() == []
+    assert (
+        await client.patch(
+            f"/api/v1/physical-printers/{printer_id}", headers=_as(outsider), json={"name": "x"}
+        )
+    ).status_code == 404
+
+
+async def test_the_presets_of_a_shared_printer_reach_every_member(
+    client: AsyncClient, db_session: AsyncSession, admin_user: User, auth_user: User,
+):
+    from app.models.brand import Brand
+    from app.models.filament import Filament
+    from app.models.preset import Preset, PresetModerationStatus
+    from app.services.sync_orchestrator import SyncOrchestrator
+
+    outsider = await _person(db_session, "outsider")
+    brand = Brand(name="Workshop Brand", slug="workshop-brand")
+    db_session.add(brand)
+    await db_session.flush()
+    filament = Filament(brand_id=brand.id, name="PETG", slug="workshop-petg", material_type="PETG")
+    db_session.add(filament)
+    await db_session.flush()
+    # The owner's own tuning, never published.
+    preset = Preset(
+        filament_id=filament.id, user_id=admin_user.id, name="Owner PETG on the Voron",
+        extruder_temp=240.0, bed_temp=80.0, active=True,
+        moderation_status=PresetModerationStatus.PENDING,
+    )
+    db_session.add(preset)
+    await db_session.commit()
+    spool = await _spool(db_session, admin_user)
+
+    printer_id, slot_id = await _printer(client, admin_user, "Voron")
+    await _shared_workshop(client, admin_user, auth_user, printer_id)
+    card = (await client.get(f"/api/v1/physical-printers/{printer_id}", headers=_as(auth_user))).json()
+    slot = card["material_systems"][0]["slots"][0]
+    placed = await client.patch(
+        f"/api/v1/physical-printers/{printer_id}/material-slots/{slot_id}",
+        headers=_as(auth_user),
+        json={**_put({**slot, "spool_id": None}, spool), "preset_id": preset.id},
+    )
+    assert placed.status_code == 200, placed.text
+
+    # The member's printer list shows what sits in the shared slot, not an
+    # unknown spool.
+    held = await client.get("/api/v1/workshop/held-spools", headers=_as(auth_user))
+    assert spool in [item["id"] for item in held.json()]
+
+    member_plan = await SyncOrchestrator(db_session)._get_filament_presets(auth_user.id, since=None)
+    assert preset.id in [item["id"] for item in member_plan]
+    outsider_plan = await SyncOrchestrator(db_session)._get_filament_presets(outsider.id, since=None)
+    assert preset.id not in [item["id"] for item in outsider_plan]
+
+    async def exported(user: User) -> bool:
+        answer = await client.post(
+            "/api/v1/orcaslicer/presets/batch-export",
+            headers=_as(user), json={"preset_ids": [preset.id]},
+        )
+        assert answer.status_code == 200, answer.text
+        return answer.json()["profiles"][0]["config"] is not None
+
+    assert await exported(auth_user)
+    assert not await exported(outsider)
+
+
+async def test_a_member_corrects_what_is_left_on_a_shared_spool_and_the_history_says_who(
+    client: AsyncClient, db_session: AsyncSession, admin_user: User, auth_user: User,
+):
+    printer_id, _slot = await _printer(client, admin_user, "Voron")
+    spool_id = await _spool(db_session, admin_user)
+    await _shared_workshop(client, admin_user, auth_user, printer_id)
+
+    corrected = await client.put(
+        f"/api/v1/workshop/spools/{spool_id}/remaining",
+        headers=_as(auth_user), json={"remaining_weight_g": 640, "expected_used_weight_g": 0},
+    )
+    assert corrected.status_code == 200, corrected.text
+    assert (corrected.json()["remaining_weight_g"], corrected.json()["price"]) == (640, None)
+
+    # Someone changed it meanwhile: the stale correction does not overwrite it.
+    stale = await client.put(
+        f"/api/v1/workshop/spools/{spool_id}/remaining",
+        headers=_as(auth_user), json={"remaining_weight_g": 500, "expected_used_weight_g": 0},
+    )
+    assert stale.status_code == 409
+
+    (event,) = (
+        await client.get(f"/api/v1/spools/{spool_id}/usage", headers=_as(admin_user))
+    ).json()
+    assert (event["delta_weight_g"], event["actor_name"]) == (360, "authuser")
+
+    # A closed shelf cannot be corrected, nor the person's own spool through this path.
+    await client.patch("/api/v1/workshop/me", headers=_as(admin_user), json={"share_spools": False})
+    closed = await client.put(
+        f"/api/v1/workshop/spools/{spool_id}/remaining",
+        headers=_as(auth_user), json={"remaining_weight_g": 600, "expected_used_weight_g": 360},
+    )
+    own = await client.put(
+        f"/api/v1/workshop/spools/{spool_id}/remaining",
+        headers=_as(admin_user), json={"remaining_weight_g": 600, "expected_used_weight_g": 360},
+    )
+    assert (closed.status_code, own.status_code) == (404, 404)

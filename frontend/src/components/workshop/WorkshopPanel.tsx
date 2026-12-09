@@ -17,10 +17,12 @@ import { ConfirmModal } from '../ConfirmModal';
 import { Dropdown } from '../Dropdown';
 import { Printer3DIcon } from '../icons/Printer3DIcon';
 import { ModalOverlay } from '../ModalOverlay';
-
-const OVERVIEW_KEY = ['workshop', 'overview'] as const;
-const PRINTERS_KEY = ['workshop', 'printers'] as const;
-const SHELF_KEY = ['workshop', 'shelf'] as const;
+import {
+  WORKSHOP_OVERVIEW_KEY,
+  WORKSHOP_PRINTERS_KEY,
+  WORKSHOP_SHELF_KEY,
+} from './workshopQueries';
+import { SharedShelfOwners, SpoolLine, type OwnerNames } from './SharedShelf';
 
 const SECTION =
   'rounded-[1.75rem] border border-white/10 bg-slate-950/55 p-5 shadow-2xl shadow-black/20 md:p-6';
@@ -28,47 +30,6 @@ const BUTTON =
   'inline-flex items-center gap-2 rounded-xl border border-cyan-400/30 bg-cyan-400/10 px-4 py-2.5 text-sm font-medium text-cyan-50 transition hover:bg-cyan-400/20 disabled:cursor-not-allowed disabled:opacity-50';
 const QUIET_BUTTON =
   'inline-flex items-center gap-2 rounded-xl border border-white/15 px-3 py-2 text-sm text-gray-200 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50';
-
-function spoolColor(spool: UserSpool): string | null {
-  return spool.filament?.color_hex ?? spool.extra?.color_hex ?? null;
-}
-
-function spoolName(spool: UserSpool, fallback: string): string {
-  const filament = spool.filament;
-  const parts = filament
-    ? [filament.brand_name, filament.material_type, filament.color_name ?? filament.name]
-    : [spool.extra?.vendor, spool.extra?.material, spool.extra?.display_name];
-  return parts.filter(Boolean).join(' · ') || fallback;
-}
-
-/** Names of the other members by account, to say whose a spool is. */
-type OwnerNames = Record<number, string>;
-
-function SpoolLine({ spool, owners }: { spool: UserSpool; owners?: OwnerNames }) {
-  const { t } = useTranslation();
-  const color = spoolColor(spool);
-  const owner = owners?.[spool.user_id];
-  return (
-    <span className="flex min-w-0 items-center gap-2">
-      <span
-        aria-hidden="true"
-        className="h-4 w-4 shrink-0 rounded-full border border-white/25"
-        style={{ backgroundColor: color ? `#${color.replace(/^#/, '')}` : 'transparent' }}
-      />
-      <span className="min-w-0 truncate text-sm text-gray-100">
-        {spoolName(spool, t('workshop.spoolUnnamed', { id: spool.id }))}
-      </span>
-      <span className="shrink-0 text-xs text-gray-400">
-        {t('workshop.grams', { count: Math.round(spool.remaining_weight_g) })}
-      </span>
-      {owner && (
-        <span className="max-w-[9rem] shrink-0 truncate rounded-full border border-white/15 px-2 py-0.5 text-xs text-gray-300">
-          {owner}
-        </span>
-      )}
-    </span>
-  );
-}
 
 function ShareSwitch({
   checked,
@@ -203,13 +164,13 @@ function SharedPrinterCard({ printer, owners }: { printer: WorkshopPrinter; owne
     onSuccess: async () => {
       setPicking(null);
       setError(null);
-      await queryClient.invalidateQueries({ queryKey: PRINTERS_KEY });
+      await queryClient.invalidateQueries({ queryKey: WORKSHOP_PRINTERS_KEY });
       await queryClient.invalidateQueries({ queryKey: ['workshop', 'printer-spools', printer.id] });
     },
     onError: async (requestError: unknown) => {
       setError(translateApiError(t, apiErrorDetail(requestError), t('workshop.error')));
       // Someone else may have changed the slot meanwhile: show what is there now.
-      await queryClient.invalidateQueries({ queryKey: PRINTERS_KEY });
+      await queryClient.invalidateQueries({ queryKey: WORKSHOP_PRINTERS_KEY });
     },
   });
   const slots = printer.material_systems.flatMap((system) =>
@@ -290,17 +251,17 @@ export function WorkshopPanel() {
   );
 
   const overview = useQuery({
-    queryKey: OVERVIEW_KEY,
+    queryKey: WORKSHOP_OVERVIEW_KEY,
     queryFn: ({ signal }) => workshopAPI.overview(signal),
   });
   const workshop = overview.data?.workshop ?? null;
   const printers = useQuery({
-    queryKey: PRINTERS_KEY,
+    queryKey: WORKSHOP_PRINTERS_KEY,
     queryFn: ({ signal }) => workshopAPI.printers(signal),
     enabled: workshop !== null,
   });
   const shelf = useQuery({
-    queryKey: SHELF_KEY,
+    queryKey: WORKSHOP_SHELF_KEY,
     queryFn: ({ signal }) => workshopAPI.shelf(signal),
     enabled: workshop !== null,
   });
@@ -309,10 +270,10 @@ export function WorkshopPanel() {
     mutationFn: (action: () => Promise<WorkshopOverview | void>) => action(),
     onSuccess: async (data) => {
       setError(null);
-      if (data) queryClient.setQueryData(OVERVIEW_KEY, data);
-      else await queryClient.invalidateQueries({ queryKey: OVERVIEW_KEY });
-      await queryClient.invalidateQueries({ queryKey: PRINTERS_KEY });
-      await queryClient.invalidateQueries({ queryKey: SHELF_KEY });
+      if (data) queryClient.setQueryData(WORKSHOP_OVERVIEW_KEY, data);
+      else await queryClient.invalidateQueries({ queryKey: WORKSHOP_OVERVIEW_KEY });
+      await queryClient.invalidateQueries({ queryKey: WORKSHOP_PRINTERS_KEY });
+      await queryClient.invalidateQueries({ queryKey: WORKSHOP_SHELF_KEY });
     },
     onError: (requestError: unknown) => {
       setError(translateApiError(t, apiErrorDetail(requestError), t('workshop.error')));
@@ -603,27 +564,7 @@ export function WorkshopPanel() {
             onChange={(next) => change.mutate(() => workshopAPI.setShareSpools(next))}
           />
         </div>
-        {(shelf.data?.owners ?? []).map((owner) => (
-          <div key={owner.user_id} className="mt-4">
-            <p className="text-xs text-gray-400">
-              {t('workshop.shelf.of', { name: owner.name, count: owner.spools.length })}
-            </p>
-            {owner.spools.length === 0 ? (
-              <p className="mt-1 text-sm text-gray-500">{t('workshop.shelf.empty')}</p>
-            ) : (
-              <ul className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2 xl:grid-cols-3">
-                {owner.spools.map((spool) => (
-                  <li key={spool.id} className="min-w-0 rounded-xl border border-white/10 px-3 py-2">
-                    <SpoolLine spool={spool} />
-                  </li>
-                ))}
-              </ul>
-            )}
-            {owner.truncated && (
-              <p className="mt-1 text-xs text-gray-500">{t('workshop.shelf.truncated')}</p>
-            )}
-          </div>
-        ))}
+        <SharedShelfOwners owners={shelf.data?.owners ?? []} />
       </section>
 
       <ConfirmModal

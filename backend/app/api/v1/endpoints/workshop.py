@@ -19,6 +19,7 @@ from app.schemas.workshop import (
     WorkshopPrinterShareUpdate,
     WorkshopSelfUpdate,
     WorkshopShelfResponse,
+    WorkshopSpoolRemainingUpdate,
 )
 from app.services import workshop_service
 from app.services.material_assignment_service import update_material_slot_assignment
@@ -131,8 +132,10 @@ async def assign_slot(
     """Put a spool into a slot of a shared printer, or take it out.
 
     The change is made as the printer's owner, whose slot it is. The spool
-    may be the owner's or that of any member who opened their shelf; the
-    assignment service checks that against the printer.
+    may be the owner's or that of any member who opened their shelf, and the
+    preset any member's: the presets of a shared printer serve everyone in the
+    workshop (owner decision 2026-12-09). The assignment service checks both
+    against the printer.
     """
     await workshop_service.get_shared_printer(db, current_user, printer_id)
     owner, shares_spools = await workshop_service.shared_printer_owner(
@@ -143,14 +146,6 @@ async def assign_slot(
         if spool_owner_id == owner.id and owner.id != current_user.id and not shares_spools:
             # The owner's shelf is closed to the members.
             raise_error(404, ERR_SPOOL_NOT_ACCESSIBLE, {"spool_id": payload.spool_id})
-        if spool_owner_id is not None and spool_owner_id != owner.id:
-            # Presets stay personal: another member's spool comes without one.
-            payload = MaterialSlotAssignmentUpdate(
-                expected_revision=payload.expected_revision,
-                expected_spool_id=payload.expected_spool_id,
-                spool_id=payload.spool_id,
-                preset_id=None,
-            )
     await update_material_slot_assignment(
         db,
         owner,
@@ -159,6 +154,16 @@ async def assign_slot(
         payload=payload,
     )
     return await workshop_service.get_shared_printer(db, current_user, printer_id)
+
+
+@router.put("/spools/{spool_id}/remaining", response_model=SpoolResponse)
+async def correct_spool(
+    spool_id: int, payload: WorkshopSpoolRemainingUpdate, current_user: CurrentUser, db: Db
+) -> SpoolResponse:
+    """Correct what is left on another member's shared spool."""
+    return await workshop_service.correct_shared_spool(
+        db, current_user, spool_id, payload.remaining_weight_g, payload.expected_used_weight_g
+    )
 
 
 @router.get("/held-spools", response_model=list[SpoolResponse])
