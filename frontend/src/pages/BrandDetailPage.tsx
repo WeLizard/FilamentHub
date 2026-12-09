@@ -75,6 +75,7 @@ const BrandFilamentCard: React.FC<BrandFilamentCardProps> = ({ filament, onClick
         <FilamentPreview
           colorHex={filament.color_hex || '#FFFFFF'}
           visualSettings={filament.visual_settings}
+          additives={filament.additives}
           size="medium"
           className="shrink-0 origin-center scale-75"
         />

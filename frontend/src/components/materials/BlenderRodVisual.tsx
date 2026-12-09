@@ -2,11 +2,17 @@ import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import type { FilamentAdditive, FilamentVisualSettings } from '../../types/api';
 import { canUseBlenderAssets, loadBlenderAssets } from '../../utils/blenderAssetsLoader';
+import type { BlenderRenderOptions } from '../../utils/blenderAssetsLoader';
+import { STUDIO_RENDER_CONTEXT } from '../../utils/rodRenderContext';
 
 export interface BlenderRodVisualProps {
   colorHex?: string | null;
   visualSettings?: FilamentVisualSettings | null;
   additives?: Array<Pick<FilamentAdditive, 'code' | 'content_percent' | 'content_basis'>> | null;
+  /** Viewing conditions (heat, UV, darkness, light angle); studio light when omitted. */
+  context?: BlenderRenderOptions['context'];
+  /** Drawn only while the original SVG stands in for the artwork. */
+  fallbackOverlay?: ReactNode;
   width: number;
   height: number;
   className?: string;
@@ -22,6 +28,8 @@ export function BlenderRodVisual({
   colorHex,
   visualSettings,
   additives,
+  context = STUDIO_RENDER_CONTEXT,
+  fallbackOverlay,
   width,
   height,
   className = '',
@@ -37,6 +45,7 @@ export function BlenderRodVisual({
     colorHex: colorHex ?? null,
     visualSettings: visualSettings ?? null,
     additives: additives ?? null,
+    context,
   });
 
   useEffect(() => {
@@ -74,7 +83,7 @@ export function BlenderRodVisual({
         colorHex,
         visualSettings,
         additives,
-        context: { heat: 0.24, uv: 0.35, dark: 0.15, lightAngle: 0 },
+        context,
         resolutionScale: width <= 100 ? 0.5 : 0.75,
       });
       if (!cancelled) {
@@ -114,6 +123,7 @@ export function BlenderRodVisual({
       >
         {children}
       </div>
+      {showFallback && fallbackOverlay}
     </div>
   );
 }

@@ -1124,6 +1124,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
             ralCode={ralCode}
             onRalCodeChange={(value) => { touchCommonGap('ral_code'); setRalCode(value); }}
             visualSettings={currentVisualSettings}
+            additives={additives}
             previewSize="medium"
             rightButton={
               <button

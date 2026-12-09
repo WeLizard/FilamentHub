@@ -3228,6 +3228,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                           }
                         : undefined
                     }
+                    additives={filamentAdditives}
                     previewSize="medium"
                     rightButton={
                       <button

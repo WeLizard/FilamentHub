@@ -195,6 +195,7 @@ const CatalogFilamentTableRow = memo(function CatalogFilamentTableRow({
                   <FilamentPreview
                     colorHex={filament.color_hex || '#FFFFFF'}
                     visualSettings={filament.visual_settings}
+                    additives={filament.additives}
                     size="small"
                   />
                 </div>

@@ -8853,7 +8853,17 @@
     "notSpecified": "Not specified",
     "hexColor": "HEX color",
     "ralCode": "RAL Classic",
-    "ralHint": "Optional RAL Classic reference code. The preview color is controlled separately by HEX."
+    "ralHint": "Optional RAL Classic reference code. The preview color is controlled separately by HEX.",
+    "view": {
+      "light": "Sample lighting",
+      "studio": "Studio",
+      "dark": "Darkness",
+      "uv": "UV light",
+      "heat": "Sample heat",
+      "heatEnds": "Cold → Warm",
+      "heatHint": "An illustrative transition; no activation temperature is defined.",
+      "angle": "Shimmer angle"
+    }
   },
   "printerRequest": {
     "title": "Printer addition request",

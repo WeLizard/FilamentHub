@@ -135,6 +135,7 @@ export function AdminMaterials() {
                 <FilamentPreview
                   colorHex={filament.color_hex}
                   visualSettings={filament.visual_settings}
+                  additives={filament.additives}
                   size="small"
                   className="shrink-0"
                 />

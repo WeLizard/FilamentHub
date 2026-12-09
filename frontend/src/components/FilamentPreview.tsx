@@ -2,6 +2,7 @@ import React, { useMemo, useId } from 'react';
 import { Sun, Thermometer } from 'lucide-react';
 import type { FilamentAdditive, FilamentVisualSettings } from '../types/api';
 import { BlenderRodVisual } from './materials/BlenderRodVisual';
+import type { RodRenderContext } from '../utils/rodRenderContext';
 import { sanitizeColor, adjustLightness, getLuminance, hexToHsl, hslToHex } from '../utils/color';
 
 type SizeKey = 'small' | 'medium' | 'large';
@@ -708,6 +709,8 @@ interface FilamentPreviewProps {
   colorHex?: string | null;
   visualSettings?: FilamentVisualSettings | null;
   additives?: Array<Pick<FilamentAdditive, 'code' | 'content_percent' | 'content_basis'>> | null;
+  /** Viewing conditions for heat, UV, darkness and light angle; studio light when omitted. */
+  context?: RodRenderContext;
   size?: SizeKey;
   className?: string;
 }
@@ -716,6 +719,7 @@ export const FilamentPreview: React.FC<FilamentPreviewProps> = ({
   colorHex = '#FFFFFF',
   visualSettings = null,
   additives = null,
+  context,
   size = 'medium',
   className = '',
 }) => {
@@ -931,6 +935,39 @@ export const FilamentPreview: React.FC<FilamentPreviewProps> = ({
     return `M ${centerX} ${centerY} L ${startX} ${startY} A ${radius} ${radius} 0 ${largeArcFlag} ${sweepFlag} ${endX} ${endY} Z`;
   };
 
+  // The old SVG's hint icons belong to the SVG alone; the artwork shows
+  // these materials through colour and light instead.
+  const fallbackOverlay = (
+    <>
+      {effects.includes('photochromic') && colorType !== 'thermochromic' && (
+        <div
+          className="pointer-events-none absolute flex items-center justify-center"
+          style={{
+            left: canvasPadding + bodyEnd - radius - strokeWidth / 2 - radius / 2,
+            width: radius * 3 + strokeWidth,
+          }}
+        >
+          <Sun size={radius} color={borderColor} strokeWidth={strokeWidth} />
+        </div>
+      )}
+      {colorType === 'thermochromic' && (
+        <div
+          className="pointer-events-none absolute flex items-center justify-center"
+          style={{
+            left: canvasPadding + bodyEnd - radius - strokeWidth / 2 - radius / 2,
+            width: radius * 3 + strokeWidth
+              }}
+            >
+              <Thermometer
+            size={radius}
+            color={borderColor}
+            strokeWidth={strokeWidth}
+              />
+        </div>
+      )}
+    </>
+  );
+
   return (
     <div
       className={`relative flex items-center justify-center ${className}`}
@@ -940,6 +977,8 @@ export const FilamentPreview: React.FC<FilamentPreviewProps> = ({
         colorHex={colorHex}
         visualSettings={visualSettings}
         additives={additives}
+        context={context}
+        fallbackOverlay={fallbackOverlay}
         width={svgWidth}
         height={svgHeight}
       >
@@ -1058,32 +1097,6 @@ export const FilamentPreview: React.FC<FilamentPreviewProps> = ({
         </g>
       </svg>
       </BlenderRodVisual>
-      {effects.includes('photochromic') && colorType !== 'thermochromic' && (
-        <div
-          className="pointer-events-none absolute flex items-center justify-center"
-          style={{
-            left: canvasPadding + bodyEnd - radius - strokeWidth / 2,
-            width: radius * 3 + strokeWidth,
-          }}
-        >
-          <Sun size={radius} color={borderColor} strokeWidth={strokeWidth} />
-        </div>
-      )}
-      {colorType === 'thermochromic' && (
-        <div
-          className="pointer-events-none absolute flex items-center justify-center"
-          style={{
-            left: canvasPadding + bodyEnd - radius - strokeWidth / 2,
-            width: radius * 3 + strokeWidth
-              }}
-            >
-              <Thermometer
-            size={radius}
-            color={borderColor}
-            strokeWidth={strokeWidth}
-              />
-        </div>
-      )}
     </div>
   );
 };

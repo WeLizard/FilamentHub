@@ -753,6 +753,7 @@ export const FilamentDetailPage: React.FC = () => {
                   <FilamentPreview
                     colorHex={filament.color_hex || '#FFFFFF'}
                     visualSettings={filament.visual_settings}
+                    additives={filament.additives}
                     size="small"
                   />
                 </div>
@@ -760,6 +761,7 @@ export const FilamentDetailPage: React.FC = () => {
                   <FilamentPreview
                     colorHex={filament.color_hex || '#FFFFFF'}
                     visualSettings={filament.visual_settings}
+                    additives={filament.additives}
                     size="medium"
                   />
                 </div>

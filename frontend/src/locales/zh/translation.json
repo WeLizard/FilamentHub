@@ -8819,7 +8819,17 @@
     "notSpecified": "未指定",
     "hexColor": "HEX 颜色",
     "ralCode": "RAL Classic",
-    "ralHint": "可选的 RAL Classic 参考色号。预览颜色仍由 HEX 单独控制。"
+    "ralHint": "可选的 RAL Classic 参考色号。预览颜色仍由 HEX 单独控制。",
+    "view": {
+      "light": "样品光照",
+      "studio": "影棚",
+      "dark": "黑暗",
+      "uv": "紫外光",
+      "heat": "样品加热",
+      "heatEnds": "冷 → 热",
+      "heatHint": "仅为示意的变色过渡，未设定触发温度。",
+      "angle": "闪色角度"
+    }
   },
   "printerRequest": {
     "title": "打印机添加申请",

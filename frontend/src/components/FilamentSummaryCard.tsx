@@ -54,6 +54,7 @@ export const FilamentSummaryCard: React.FC<FilamentSummaryCardProps> = ({
             <FilamentPreview
               colorHex={color_hex || '#FF0000'}
               visualSettings={visual_settings}
+              additives={filament.additives}
               size="small"
             />
           </div>

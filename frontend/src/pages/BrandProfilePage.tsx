@@ -4151,6 +4151,7 @@ const FilamentCard: React.FC<FilamentCardProps> = ({ filament, onEdit, onDelete,
                 <FilamentPreview
                   colorHex={filament.color_hex || '#FFFFFF'}
                   visualSettings={filament.visual_settings}
+                  additives={filament.additives}
                   size="medium"
                 />
               </div>
@@ -4340,6 +4341,7 @@ const FilamentCard: React.FC<FilamentCardProps> = ({ filament, onEdit, onDelete,
         <FilamentPreview
           colorHex={filament.color_hex || '#FFFFFF'}
           visualSettings={filament.visual_settings}
+          additives={filament.additives}
           size="medium"
         />
       </div>

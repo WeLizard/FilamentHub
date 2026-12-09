@@ -1055,6 +1055,7 @@ export const CatalogFilamentCard = memo(function CatalogFilamentCard({
                   <FilamentPreview
                     colorHex={filament.color_hex || '#FFFFFF'}
                     visualSettings={filament.visual_settings}
+                    additives={filament.additives}
                     size="medium"
                   />
                 </div>
@@ -1062,6 +1063,7 @@ export const CatalogFilamentCard = memo(function CatalogFilamentCard({
                     <FilamentPreview
                       colorHex={filament.color_hex || '#FFFFFF'}
                       visualSettings={filament.visual_settings}
+                      additives={filament.additives}
                       size="medium"
                     />
                   </div>
