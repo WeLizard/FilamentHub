@@ -14,6 +14,8 @@ export interface BlenderRenderOptions {
     dark?: number;
     lightAngle?: number;
   };
+  /** Scales the lit colour term; 1 is the package's own brightness. */
+  exposure?: number;
   resolutionScale?: number;
   forceFallback?: boolean;
 }

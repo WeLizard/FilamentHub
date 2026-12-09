@@ -16,3 +16,6 @@ export function rodContextFor(scene: RodScene, heat = STUDIO_RENDER_CONTEXT.heat
     lightAngle,
   };
 }
+
+/** The neutral Blender renders are dim: at 1 a pure red comes out near (138, 22, 23). 2 brings colours close to the hex. */
+export const ROD_EXPOSURE = 2;

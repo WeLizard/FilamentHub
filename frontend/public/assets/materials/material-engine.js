@@ -1,4 +1,6 @@
 /* Deterministic 2D material illustration over Blender geometry and lighting.
+   FilamentHub change to the v3 package: options.exposure (default 1) scales the lit
+   colour term, because the neutral renders are dim and colours came out about half as bright.
    No animation loop, WebGL, DOM access or random seed drift. */
 (function(global){
   'use strict';
@@ -24,7 +26,7 @@
     const effects=requested.filter(e=>EFFECTS.includes(e)),unknownEffects=requested.filter(e=>!EFFECTS.includes(e));
     const colors=(Array.isArray(settings.colors)&&settings.colors.length?settings.colors:[options.colorHex]).map(hex);
     const context=options.context||{};
-    return {colors,color:colors[0],finish:['matte','satin','glossy','silk'].includes(settings.finish||options.finish)?(settings.finish||options.finish):'matte',colorType:['single','two','three','four','gradient','transition','thermochromic'].includes(settings.color_type)?settings.color_type:'single',effects,unknownEffects,additives,unknownAdditives,transparency:!!settings.transparency,transparencyStrength:clamp(options.transparencyStrength===undefined?1:Number(options.transparencyStrength)),strengths:options.effectStrengths||{},context:{heat:clamp(Number(context.heat)||0),uv:clamp(Number(context.uv)||0),dark:clamp(Number(context.dark)||0),lightAngle:clamp(Number(context.lightAngle)||0,-1,1)}};
+    return {colors,color:colors[0],finish:['matte','satin','glossy','silk'].includes(settings.finish||options.finish)?(settings.finish||options.finish):'matte',colorType:['single','two','three','four','gradient','transition','thermochromic'].includes(settings.color_type)?settings.color_type:'single',effects,unknownEffects,additives,unknownAdditives,transparency:!!settings.transparency,transparencyStrength:clamp(options.transparencyStrength===undefined?1:Number(options.transparencyStrength)),strengths:options.effectStrengths||{},exposure:clamp(Number(options.exposure)||1,.5,4),context:{heat:clamp(Number(context.heat)||0),uv:clamp(Number(context.uv)||0),dark:clamp(Number(context.dark)||0),lightAngle:clamp(Number(context.lightAngle)||0,-1,1)}};
   }
   function materialKey(options){const n=normalize(options);return JSON.stringify(n);}
   function surfaceUV(data,i){
@@ -73,7 +75,7 @@
     const multi={two:2,three:3,four:4}[n.colorType]||1;
     const cold=colors[0],hot=colors[1];
     if(!n.effects.length&&!n.transparency&&n.colorType==='single'&&dark===0){
-      for(let i=0;i<out.length;i+=4){out[i+3]=white[i+3];if(!white[i+3])continue;for(let channel=0;channel<3;channel++){const b=LINEAR[black[i+channel]],d=Math.max(0,LINEAR[white[i+channel]]-b);out[i+channel]=encode(b+cold[channel]*d);}}
+      for(let i=0;i<out.length;i+=4){out[i+3]=white[i+3];if(!white[i+3])continue;for(let channel=0;channel<3;channel++){const b=LINEAR[black[i+channel]],d=Math.max(0,LINEAR[white[i+channel]]-b);out[i+channel]=encode(b+cold[channel]*d*n.exposure);}}
       return {width:w,height:h,data:out};
     }
     for(let i=0;i<out.length;i+=4){
@@ -113,7 +115,7 @@
       if(fx.luminescent){const f=fx.luminescent;cr=lerp(cr,.4,f*.1);cg=lerp(cg,.88,f*.1);cb=lerp(cb,.5,f*.1);const facing=.42+.58*Math.pow(clamp(nz),1.2),glow=f*(.015+.22*dark)*facing;ar+=glow*.45;ag+=glow;ab+=glow*.58;}
       const lightDiffuse=1-.87*dark,lightSpec=1-.62*dark;
       let sr=LINEAR[black[i]]*spec*lightSpec+ar,sg=LINEAR[black[i+1]]*spec*lightSpec+ag,sb=LINEAR[black[i+2]]*spec*lightSpec+ab;
-      let dr=Math.max(0,LINEAR[white[i]]-LINEAR[black[i]])*cr*diffuse*lightDiffuse,dg=Math.max(0,LINEAR[white[i+1]]-LINEAR[black[i+1]])*cg*diffuse*lightDiffuse,db=Math.max(0,LINEAR[white[i+2]]-LINEAR[black[i+2]])*cb*diffuse*lightDiffuse;
+      let dr=Math.max(0,LINEAR[white[i]]-LINEAR[black[i]])*cr*diffuse*lightDiffuse*n.exposure,dg=Math.max(0,LINEAR[white[i+1]]-LINEAR[black[i+1]])*cg*diffuse*lightDiffuse*n.exposure,db=Math.max(0,LINEAR[white[i+2]]-LINEAR[black[i+2]])*cb*diffuse*lightDiffuse*n.exposure;
       let alpha=1;
       if(n.transparency){const opacity=lerp(1,.12+.49*Math.pow(clamp(thick),.62)+.13*rim,n.transparencyStrength);alpha=clamp(Math.max(opacity,Math.max(sr,sg,sb)*.85),.05,1);dr*=opacity;dg*=opacity;db*=opacity;}
       out[i]=encode((dr+sr)/alpha);out[i+1]=encode((dg+sg)/alpha);out[i+2]=encode((db+sb)/alpha);out[i+3]=Math.round(shapeAlpha*alpha*255);

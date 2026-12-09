@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FilamentAdditive, FilamentVisualSettings } from '../../types/api';
 import { canUseBlenderAssets, loadBlenderAssets } from '../../utils/blenderAssetsLoader';
 import type { BlenderRenderOptions } from '../../utils/blenderAssetsLoader';
-import { STUDIO_RENDER_CONTEXT } from '../../utils/rodRenderContext';
+import { ROD_EXPOSURE, STUDIO_RENDER_CONTEXT } from '../../utils/rodRenderContext';
 
 export interface BlenderRodVisualProps {
   colorHex?: string | null;
@@ -84,6 +84,7 @@ export function BlenderRodVisual({
         visualSettings,
         additives,
         context,
+        exposure: ROD_EXPOSURE,
         resolutionScale: width <= 100 ? 0.5 : 0.75,
       });
       if (!cancelled) {
