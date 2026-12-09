@@ -11,7 +11,7 @@ from app.core.security import create_access_token
 from app.models import CatalogCurationProposal, CatalogCurationServiceAccount
 
 pytestmark = pytest.mark.asyncio
-ADMIN_ACCOUNTS = "/api/v1/admin/catalog/curation/service-accounts"
+ADMIN_ACCOUNTS = "/api/v1/admin/agent/service-accounts"
 ADMIN_PROPOSALS = "/api/v1/admin/catalog/curation/proposals"
 SERVICE_PROPOSALS = "/api/v1/service/catalog/curation/proposals"
 
@@ -227,3 +227,87 @@ async def test_service_key_is_not_an_admin_apply_credential(
         json={"revision": 1, "confirmation_token": "any"},
     )
     assert apply.status_code == 401
+
+
+async def test_key_without_scope_is_refused_and_every_request_is_logged(
+    client: AsyncClient, admin_user
+):
+    # A refused or failed agent request rolls back the shared test session, which
+    # expires the loaded admin; build the admin credential once, up front.
+    admin = admin_headers(admin_user)
+    created = await client.post(
+        ADMIN_ACCOUNTS, headers=admin, json={"name": "suspended", "scopes": []}
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["account"]["scopes"] == []
+    token = created.json()["token"]
+    account_id = created.json()["account"]["id"]
+
+    refused = await client.get(SERVICE_PROPOSALS, headers=service_headers(token))
+    assert refused.status_code == 403
+    assert refused.json()["detail"] == {
+        "code": "ERR_SERVICE_SCOPE_REQUIRED",
+        "params": {"scope": "catalog:draft"},
+    }
+
+    granted = await client.patch(
+        f"{ADMIN_ACCOUNTS}/{account_id}",
+        headers=admin,
+        json={"scopes": ["catalog:draft", "catalog:draft"]},
+    )
+    assert granted.status_code == 200, granted.text
+    assert granted.json()["scopes"] == ["catalog:draft"]
+    assert (await client.get(SERVICE_PROPOSALS, headers=service_headers(token))).status_code == 200
+    missing = await client.get(f"{SERVICE_PROPOSALS}/999999", headers=service_headers(token))
+    assert missing.status_code == 404
+
+    # A key cannot read its own audit trail or widen its own scopes.
+    assert (
+        await client.get(f"{ADMIN_ACCOUNTS}/access-log", headers=service_headers(token))
+    ).status_code == 401
+    assert (
+        await client.patch(
+            f"{ADMIN_ACCOUNTS}/{account_id}",
+            headers=service_headers(token),
+            json={"scopes": ["catalog:draft"]},
+        )
+    ).status_code == 401
+
+    log = await client.get(
+        f"{ADMIN_ACCOUNTS}/access-log",
+        headers=admin,
+        params={"account_id": account_id},
+    )
+    assert log.status_code == 200, log.text
+    entries = [
+        (item["method"], item["route"], item["object_ref"], item["status_code"])
+        for item in reversed(log.json()["items"])
+    ]
+    assert entries == [
+        ("GET", "/api/v1/service/catalog/curation/proposals", None, 403),
+        ("GET", "/api/v1/service/catalog/curation/proposals", None, 200),
+        ("GET", "/api/v1/service/catalog/curation/proposals/{proposal_id}", "proposal_id=999999", 404),
+    ]
+    assert {item["account_name"] for item in log.json()["items"]} == {"suspended"}
+
+
+async def test_scopes_of_a_revoked_key_cannot_be_changed(client: AsyncClient, admin_user):
+    created = await client.post(
+        ADMIN_ACCOUNTS, headers=admin_headers(admin_user), json={"name": "gone"}
+    )
+    account_id = created.json()["account"]["id"]
+    assert created.json()["account"]["scopes"] == ["catalog:draft"]
+    await client.post(f"{ADMIN_ACCOUNTS}/{account_id}/revoke", headers=admin_headers(admin_user))
+    changed = await client.patch(
+        f"{ADMIN_ACCOUNTS}/{account_id}",
+        headers=admin_headers(admin_user),
+        json={"scopes": []},
+    )
+    assert changed.status_code == 409
+    assert changed.json()["detail"]["code"] == "ERR_SERVICE_ACCOUNT_INACTIVE"
+    unknown = await client.patch(
+        f"{ADMIN_ACCOUNTS}/{account_id}",
+        headers=admin_headers(admin_user),
+        json={"scopes": ["users:delete"]},
+    )
+    assert unknown.status_code == 422

@@ -1,7 +1,5 @@
 """Admin-only proposal editing and explicitly confirmed catalog application."""
 
-import hashlib
-import secrets
 from datetime import datetime, timezone
 from typing import Annotated
 
@@ -12,12 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
 from app.api.v1.endpoints.catalog_master_import import _raise_service_error
-from app.core.dependencies import get_current_admin_user, require_catalog_curation_service_account
+from app.core.agent_scopes import CATALOG_DRAFT
+from app.core.dependencies import get_current_admin_user, require_service_scope
 from app.core.errors import (
     ERR_CATALOG_CURATION_INVALID,
     ERR_CATALOG_CURATION_NO_QUOTES,
     ERR_CATALOG_CURATION_NOT_FOUND,
-    ERR_CATALOG_CURATION_SERVICE_ACCOUNT_NOT_FOUND,
     ERR_CATALOG_CURATION_STALE,
     raise_error,
 )
@@ -38,10 +36,6 @@ from app.schemas.catalog_curation import (
     CatalogCurationPatch,
     CatalogCurationPreview,
     CatalogCurationRevision,
-    CatalogCurationServiceAccountCreate,
-    CatalogCurationServiceAccountCreated,
-    CatalogCurationServiceAccountList,
-    CatalogCurationServiceAccountSummary,
     CatalogCurationSummary,
     CatalogQuoteCheckItem,
     CatalogQuoteCheckReport,
@@ -78,16 +72,13 @@ from app.services.catalog_quote_claims import (
 from app.services.catalog_quote_queue import enqueue_if_quotable, enqueue_quote_check
 
 router = APIRouter(prefix="/admin/catalog/curation/proposals", tags=["admin", "catalog"])
-service_account_router = APIRouter(
-    prefix="/admin/catalog/curation/service-accounts", tags=["admin", "catalog"]
-)
 service_router = APIRouter(
     prefix="/service/catalog/curation/proposals", tags=["catalog-curation-service"]
 )
 Admin = Annotated[User, Depends(get_current_admin_user)]
 Database = Annotated[AsyncSession, Depends(get_db)]
 ServiceAccount = Annotated[
-    CatalogCurationServiceAccount, Depends(require_catalog_curation_service_account)
+    CatalogCurationServiceAccount, Depends(require_service_scope(CATALOG_DRAFT))
 ]
 
 
@@ -448,64 +439,6 @@ async def apply_proposal(
         if getattr(exc.orig, "sqlstate", None) != "23505":
             raise
         raise_error(409, ERR_CATALOG_CURATION_STALE)
-
-
-@service_account_router.post("", response_model=CatalogCurationServiceAccountCreated, status_code=201)
-async def create_service_account(
-    request: CatalogCurationServiceAccountCreate, admin: Admin, db: Database
-):
-    """Issue one revocable draft-only key and reveal it only in this response."""
-    token = "fhca_" + secrets.token_urlsafe(32)
-    account = CatalogCurationServiceAccount(
-        name=request.name,
-        key_hash=hashlib.sha256(token.encode("utf-8")).hexdigest(),
-        created_by_user_id=admin.id,
-        expires_at=request.expires_at,
-    )
-    db.add(account)
-    await db.commit()
-    await db.refresh(account)
-    return CatalogCurationServiceAccountCreated(account=account, token=token)
-
-
-@service_account_router.get("", response_model=CatalogCurationServiceAccountList)
-async def list_service_accounts(
-    admin: Admin,
-    db: Database,
-    offset: int = Query(0, ge=0),
-    size: int = Query(20, ge=1, le=100),
-):
-    total = await db.scalar(select(func.count()).select_from(CatalogCurationServiceAccount))
-    accounts = (
-        await db.scalars(
-            select(CatalogCurationServiceAccount)
-            .order_by(CatalogCurationServiceAccount.id.desc())
-            .offset(offset)
-            .limit(size)
-        )
-    ).all()
-    return CatalogCurationServiceAccountList(
-        total=total or 0,
-        items=[CatalogCurationServiceAccountSummary.model_validate(item) for item in accounts],
-    )
-
-
-@service_account_router.post(
-    "/{account_id}/revoke", response_model=CatalogCurationServiceAccountSummary
-)
-async def revoke_service_account(account_id: int, admin: Admin, db: Database):
-    account = await db.scalar(
-        select(CatalogCurationServiceAccount)
-        .where(CatalogCurationServiceAccount.id == account_id)
-        .with_for_update()
-    )
-    if account is None:
-        raise_error(404, ERR_CATALOG_CURATION_SERVICE_ACCOUNT_NOT_FOUND)
-    if account.revoked_at is None:
-        account.revoked_at = datetime.now(timezone.utc)
-        await db.commit()
-        await db.refresh(account)
-    return account
 
 
 async def _service_proposal(

@@ -48,7 +48,7 @@ from app.services.catalog_source_reader import (
 
 pytestmark = pytest.mark.asyncio
 BASE = "/api/v1/admin/catalog/curation/proposals"
-ACCOUNTS = "/api/v1/admin/catalog/curation/service-accounts"
+ACCOUNTS = "/api/v1/admin/agent/service-accounts"
 SERVICE = "/api/v1/service/catalog/curation/proposals"
 PAGE = "https://www.maker.example/products/pla"
 SPEC = "https://maker.example/tds/pla"

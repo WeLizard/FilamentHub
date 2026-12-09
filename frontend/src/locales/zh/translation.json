@@ -2100,6 +2100,64 @@
       "closed": "已关闭"
     }
   },
+  "adminAgent": {
+    "eyebrow": "服务访问",
+    "title": "代理",
+    "description": "代理访问网站所用的密钥、每个密钥的权限以及代理的操作记录。用户看到的任何内容都由管理员发送。",
+    "sections": {
+      "keys": "密钥与权限",
+      "log": "日志"
+    },
+    "previous": "上一页",
+    "next": "下一页",
+    "scopes": {
+      "catalog_draft": {
+        "label": "目录草稿",
+        "hint": "创建和编辑自己的品牌与耗材草稿，由管理员应用。"
+      }
+    },
+    "keys": {
+      "issueTitle": "签发密钥",
+      "description": "密钥只显示一次。权限可随时修改；没有权限的密钥处于暂停状态，但未被撤销。",
+      "name": "谁将使用该密钥",
+      "namePlaceholder": "例如：目录代理",
+      "scopes": "权限",
+      "create": "签发密钥",
+      "createError": "无法签发密钥。",
+      "tokenOnce": "请立即保存密钥：关闭后将不再显示。",
+      "token": "密钥",
+      "connect": "如何连接",
+      "copyForAgent": "复制给代理",
+      "copied": "已复制",
+      "done": "完成",
+      "listTitle": "已签发的密钥",
+      "empty": "暂无密钥。",
+      "listError": "无法加载密钥。重试",
+      "expires": "有效期至 {{date}}",
+      "lastUsed": "最近请求 {{date}}",
+      "neverUsed": "尚未使用",
+      "suspended": "无权限：密钥已暂停",
+      "confirmRevoke": "撤销该密钥？",
+      "revoke": "撤销",
+      "cancel": "取消",
+      "revoked": "已撤销",
+      "expired": "已过期",
+      "saveError": "无法保存密钥更改。"
+    },
+    "log": {
+      "title": "代理日志",
+      "description": "使用密钥发出的每个请求：时间、对象和结果。记录保留 90 天。",
+      "key": "密钥",
+      "allKeys": "全部密钥",
+      "time": "时间",
+      "request": "请求",
+      "object": "对象",
+      "result": "响应",
+      "rows": "行数",
+      "empty": "暂无请求。",
+      "loadError": "无法加载日志。重试"
+    }
+  },
   "adminPanel": {
     "accessDenied": "访问被拒绝",
     "accessDeniedMessage": "此页面仅对管理员开放",
@@ -2118,6 +2176,7 @@
       "notifications": "通知",
       "stats": "统计",
       "database": "数据库",
+      "agent": "代理",
       "orcaSchema": "Orca 架构",
       "textModeration": "文本审核",
       "calculator": "计算设置",
@@ -2139,6 +2198,7 @@
       "notifications": "通知",
       "stats": "统计",
       "database": "数据库",
+      "agent": "代理",
       "orcaSchema": "Orca",
       "textModeration": "文本",
       "calculator": "计算",
@@ -7732,28 +7792,7 @@
     }
   },
   "adminCatalogImport": {
-    "serviceAccounts": {
-      "title": "整理人员访问权限",
-      "description": "此密钥仅允许该整理人员创建和编辑自己的草稿，提案由管理员应用。",
-      "name": "谁来提交提案",
-      "namePlaceholder": "例如 Gemini",
-      "create": "创建访问权限",
-      "createError": "无法创建访问权限。",
-      "tokenOnce": "请现在保存密钥，关闭此窗口后将不再显示。",
-      "token": "访问密钥",
-      "copied": "已复制",
-      "connect": "连接方式",
-      "copyForExecutor": "复制给整理人员",
-      "done": "完成",
-      "expires": "有效至 {{date}}",
-      "confirmRevoke": "撤销访问权限？",
-      "revoke": "撤销",
-      "cancel": "取消",
-      "revoked": "已撤销",
-      "expired": "已过期",
-      "listError": "无法加载整理人员。重试",
-      "revokeError": "无法撤销访问权限。"
-    },
+    "agentKeys": "代理密钥",
     "curation": {
       "materialResolved": "识别为 {{base}}，子类型 {{subtype}}",
       "materialResolvedBase": "识别为 {{base}}",
@@ -9350,6 +9389,8 @@
     "ERR_SPOOL_BATCH_LIMIT": "一次最多可添加 {{limit}} 个线轴。",
     "ERR_SPOOL_BATCH_PRICE_PRECISION": "该货币的金额最多只能有 {{decimals}} 位小数。",
     "ERR_CATALOG_CURATION_SERVICE_ACCOUNT_NOT_FOUND": "未找到服务账户。",
+    "ERR_SERVICE_SCOPE_REQUIRED": "该代理密钥无权执行此操作。",
+    "ERR_SERVICE_ACCOUNT_INACTIVE": "密钥已撤销或已过期，无法修改其权限。",
     "ERR_CATALOG_CURATION_STALE": "提案已更改或已应用。请重新加载并验证当前版本。",
     "ERR_CATALOG_CURATION_INVALID": "请检查提案字段、来源 URL 以及推断结论的解释。",
     "ERR_CATALOG_CURATION_NO_QUOTES": "提案中没有可核对的引用。",

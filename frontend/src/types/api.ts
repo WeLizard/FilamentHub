@@ -1493,9 +1493,10 @@ export interface CatalogCurationProposal extends CatalogCurationInput {
   applied_batch_id: number | null;
 }
 
-export interface CatalogCurationServiceAccount {
+export interface AgentServiceAccount {
   id: number;
   name: string;
+  scopes: string[];
   created_by_user_id: number | null;
   created_at: string;
   expires_at: string;
@@ -1503,14 +1504,33 @@ export interface CatalogCurationServiceAccount {
   last_used_at: string | null;
 }
 
-export interface CatalogCurationServiceAccountList {
-  items: CatalogCurationServiceAccount[];
+export interface AgentServiceAccountList {
+  items: AgentServiceAccount[];
   total: number;
+  /** Scopes a route already checks; the editor offers only these. */
+  available_scopes: string[];
 }
 
-export interface CatalogCurationServiceAccountCreated {
-  account: CatalogCurationServiceAccount;
+export interface AgentServiceAccountCreated {
+  account: AgentServiceAccount;
   token: string;
+}
+
+export interface AgentAccessLogEntry {
+  id: number;
+  service_account_id: number;
+  account_name: string;
+  method: string;
+  route: string;
+  object_ref: string | null;
+  status_code: number;
+  row_count: number | null;
+  occurred_at: string;
+}
+
+export interface AgentAccessLogList {
+  items: AgentAccessLogEntry[];
+  total: number;
 }
 
 export type CatalogCurationSummary = Omit<CatalogCurationProposal, 'draft' | 'evidence' | 'unmapped_facts' | 'source_facts' | 'coverage_note'>;

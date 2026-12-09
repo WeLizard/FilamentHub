@@ -4,7 +4,7 @@ import { lazy, Suspense, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Shield, FileText, Building2, Users, BarChart3, CheckCircle, Home, Package, User, LogOut, Database, Mail, MessageCircle, MessageSquareWarning, Settings, BookOpen, ScanSearch, Layers, Loader2, Calculator, FileSpreadsheet, ClipboardList } from 'lucide-react';
+import { Shield, FileText, Building2, Users, BarChart3, CheckCircle, Home, Package, User, LogOut, Database, Mail, MessageCircle, MessageSquareWarning, Settings, BookOpen, ScanSearch, Layers, Loader2, Calculator, FileSpreadsheet, ClipboardList, Bot } from 'lucide-react';
 import { Printer3DIcon } from '../components/icons/Printer3DIcon';
 import { useAuth } from '../contexts/AuthContext';
 import { adminAPI, textModerationAPI } from '../api/client';
@@ -26,9 +26,10 @@ const AdminCalculatorDefaults = lazy(() => import('../components/admin/AdminCalc
 const AdminOrcaSchemaObservations = lazy(() => import('../components/admin/AdminOrcaSchemaObservations').then((module) => ({ default: module.AdminOrcaSchemaObservations })));
 const AdminCatalogImport = lazy(() => import('../components/admin/AdminCatalogImport').then((module) => ({ default: module.AdminCatalogImport })));
 const AdminTextModeration = lazy(() => import('../components/admin/AdminTextModeration').then((module) => ({ default: module.AdminTextModeration })));
+const AdminAgent = lazy(() => import('../components/admin/AdminAgent').then((module) => ({ default: module.AdminAgent })));
 const AdminFilamentCorrections = lazy(() => import('../components/admin/AdminFilamentCorrections').then((module) => ({ default: module.AdminFilamentCorrections })));
 
-type AdminTab = 'requests' | 'brands' | 'materials' | 'catalog-import' | 'presets' | 'users' | 'stats' | 'printers' | 'printer-requests' | 'communications' | 'database' | 'maintenance' | 'wiki' | 'calculator' | 'orca-schema' | 'text-moderation';
+type AdminTab = 'requests' | 'brands' | 'materials' | 'catalog-import' | 'presets' | 'users' | 'stats' | 'printers' | 'printer-requests' | 'communications' | 'database' | 'maintenance' | 'wiki' | 'calculator' | 'orca-schema' | 'text-moderation' | 'agent';
 
 export function AdminPanel() {
   const { t } = useTranslation();
@@ -109,6 +110,7 @@ export function AdminPanel() {
     { id: 'wiki' as AdminTab, label: t('adminPanel.tabs.wiki'), shortLabel: t('adminPanel.shortTabs.wiki'), icon: BookOpen, count: null },
     { id: 'stats' as AdminTab, label: t('adminPanel.tabs.stats'), shortLabel: t('adminPanel.shortTabs.stats'), icon: BarChart3, count: null },
     { id: 'database' as AdminTab, label: t('adminPanel.tabs.database'), shortLabel: t('adminPanel.shortTabs.database'), icon: Database, count: null },
+    { id: 'agent' as AdminTab, label: t('adminPanel.tabs.agent'), shortLabel: t('adminPanel.shortTabs.agent'), icon: Bot, count: null },
     { id: 'orca-schema' as AdminTab, label: t('adminPanel.tabs.orcaSchema'), shortLabel: t('adminPanel.shortTabs.orcaSchema'), icon: ScanSearch, count: schemaCountQuery.data?.new_count ?? null },
     { id: 'calculator' as AdminTab, label: t('adminPanel.tabs.calculator'), shortLabel: t('adminPanel.shortTabs.calculator'), icon: Calculator, count: null },
     { id: 'maintenance' as AdminTab, label: t('adminPanel.tabs.maintenance'), shortLabel: t('adminPanel.shortTabs.maintenance'), icon: Settings, count: null },
@@ -222,7 +224,7 @@ export function AdminPanel() {
                 {showFilamentCorrections ? <AdminFilamentCorrections /> : <AdminMaterials />}
               </>
             )}
-            {activeTab === 'catalog-import' && <AdminCatalogImport />}
+            {activeTab === 'catalog-import' && <AdminCatalogImport onOpenAgentKeys={() => setActiveTab('agent')} />}
             {activeTab === 'presets' && <AdminPresets />}
             {activeTab === 'text-moderation' && <AdminTextModeration />}
             {activeTab === 'printers' && <AdminPrinters />}
@@ -233,6 +235,7 @@ export function AdminPanel() {
             {activeTab === 'stats' && <AdminStats />}
             {activeTab === 'database' && <AdminDatabaseDiagnostics />}
             {activeTab === 'orca-schema' && <AdminOrcaSchemaObservations />}
+            {activeTab === 'agent' && <AdminAgent />}
             {activeTab === 'calculator' && (
 <AdminCalculatorDefaults />
             )}

@@ -1,6 +1,6 @@
 """Editable catalog proposals and reviewable source evidence."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from typing import Literal
 
 from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -314,54 +314,3 @@ class CatalogQuoteCheckReport(BaseModel):
     items: list[CatalogQuoteCheckItem]
     summary: CatalogQuoteCheckSummary
     job_pending: bool
-
-
-class CatalogCurationServiceAccountCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    name: str = Field(min_length=1, max_length=120)
-    expires_at: datetime = Field(
-        default_factory=lambda: datetime.now(timezone.utc) + timedelta(days=90)
-    )
-
-    @field_validator("name")
-    @classmethod
-    def normalize_name(cls, value: str) -> str:
-        value = value.strip()
-        if not value:
-            raise ValueError("Name must not be blank")
-        return value
-
-    @field_validator("expires_at")
-    @classmethod
-    def validate_expiration(cls, value: datetime) -> datetime:
-        if value.tzinfo is None or value.utcoffset() is None:
-            raise ValueError("Expiration must include a timezone")
-        normalized = value.astimezone(timezone.utc)
-        now = datetime.now(timezone.utc)
-        if normalized <= now or normalized > now + timedelta(days=365):
-            raise ValueError("Expiration must be within the next 365 days")
-        return normalized
-
-
-class CatalogCurationServiceAccountSummary(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    name: str
-    created_by_user_id: int | None
-    created_at: datetime
-    expires_at: datetime
-    revoked_at: datetime | None
-    last_used_at: datetime | None
-
-
-class CatalogCurationServiceAccountCreated(BaseModel):
-    account: CatalogCurationServiceAccountSummary
-    # The cleartext credential is intentionally available only in this response.
-    token: str
-
-
-class CatalogCurationServiceAccountList(BaseModel):
-    items: list[CatalogCurationServiceAccountSummary]
-    total: int

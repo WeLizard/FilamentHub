@@ -118,6 +118,7 @@ from app.models.qr_identity import (
 )
 from app.models.refresh_session import RefreshSession
 from app.models.revoked_token import RevokedToken
+from app.models.service_account_access_log import ServiceAccountAccessLog
 from app.models.shared_quote import SharedQuote
 from app.models.spool_batch_receipt import SpoolBatchReceipt
 from app.models.spool_collection import SpoolCollection, SpoolCollectionMember
@@ -199,6 +200,7 @@ __all__ = [
     "CalculatorGcodeArtifact",
     "CatalogCurationProposal",
     "CatalogCurationServiceAccount",
+    "ServiceAccountAccessLog",
     "CatalogImportBatch",
     "CatalogImageConfirmation",
     "CatalogQuoteCheck",

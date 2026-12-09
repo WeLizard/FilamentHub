@@ -54,7 +54,6 @@ import {
 import { toast } from '../Toast';
 import { ConfirmModal } from '../ConfirmModal';
 import { AdminPager } from './AdminPager';
-import { CatalogServiceAccounts } from './CatalogServiceAccounts';
 import { MARKET_DEFAULT_FIELDS, fieldSpec, type BulkFieldDef } from './catalogProposal/fieldSpecs';
 import { Dropdown } from '../Dropdown';
 import { BulkEditBar, MarketDefaultsPanel } from './catalogProposal/ProposalBulkTools';
@@ -93,7 +92,12 @@ function downloadBlob(blob: Blob, filename: string) {
 
 const barButton = 'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-2.5 text-sm font-semibold transition disabled:opacity-40 sm:px-3';
 
-export function AdminCatalogImport() {
+interface AdminCatalogImportProps {
+  /** Agent keys live in their own admin section; this opens it. */
+  onOpenAgentKeys?: () => void;
+}
+
+export function AdminCatalogImport({ onOpenAgentKeys }: AdminCatalogImportProps = {}) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const [preview, setPreview] = useState<CatalogImportPreview | null>(null);
@@ -111,7 +115,6 @@ export function AdminCatalogImport() {
   const [proposal, setProposal] = useState<CatalogCurationProposal | null>(null);
   const [title, setTitle] = useState('');
   const [coverageNote, setCoverageNote] = useState('');
-  const [showServiceAccounts, setShowServiceAccounts] = useState(false);
   const [evidence, setEvidence] = useState<CatalogCurationEvidence[]>([]);
   const [unmappedFacts, setUnmappedFacts] = useState<CatalogCurationUnmappedFact[]>([]);
   const [sourceFacts, setSourceFacts] = useState<CatalogCurationSourceFact[]>([]);
@@ -737,11 +740,11 @@ export function AdminCatalogImport() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h3 className="font-semibold text-white">{t('adminCatalogImport.curation.title')}</h3>
             <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={() => setShowServiceAccounts(true)}
+              {onOpenAgentKeys && <button type="button" onClick={onOpenAgentKeys}
                 className="inline-flex items-center gap-2 rounded-lg border border-white/20 px-3 py-2 text-sm text-gray-200 hover:bg-white/10">
                 <KeyRound className="h-4 w-4" />
-                {t('adminCatalogImport.serviceAccounts.title')}
-              </button>
+                {t('adminCatalogImport.agentKeys')}
+              </button>}
               <label className={`inline-flex items-center gap-2 rounded-lg bg-indigo-500 px-3 py-2 text-sm text-white ${busy ? 'pointer-events-none opacity-40' : 'cursor-pointer'}`}>
                 <Upload className="h-4 w-4" />
                 {t('adminCatalogImport.curation.importJson')}
@@ -790,7 +793,6 @@ export function AdminCatalogImport() {
         </section>
       )}
 
-      {!draft && showServiceAccounts && <CatalogServiceAccounts onClose={() => setShowServiceAccounts(false)} />}
 
       {!draft && (
         <section className="grid gap-4 md:grid-cols-2">

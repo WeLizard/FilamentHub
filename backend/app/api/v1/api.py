@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from app.api.v1.endpoints import (
     achievements,
     admin,
+    agent_service_accounts,
     auth,
     brand_invites,
     brand_representatives,
@@ -111,7 +112,7 @@ api_router.include_router(text_moderation.admin_router)
 api_router.include_router(catalog_bundles.router)
 api_router.include_router(catalog_master_import.router)
 api_router.include_router(catalog_curation.router)
-api_router.include_router(catalog_curation.service_account_router)
+api_router.include_router(agent_service_accounts.router)
 api_router.include_router(catalog_curation.service_router)
 api_router.include_router(saved_presets.router)
 api_router.include_router(filament_reviews.router)

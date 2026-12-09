@@ -2,10 +2,12 @@
 
 import hashlib
 import logging
-from datetime import datetime, timezone
+from collections.abc import AsyncIterator
+from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
-from fastapi import Depends, Request, status
+from fastapi import Depends, HTTPException, Request, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,6 +22,7 @@ from app.core.errors import (
     ERR_LEGAL_ACCEPTANCE_REQUIRED,
     ERR_NOT_ADMIN,
     ERR_NOT_BRAND_USER,
+    ERR_SERVICE_SCOPE_REQUIRED,
     ERR_USER_INACTIVE,
     ERR_USER_NOT_FOUND,
     raise_error,
@@ -464,13 +467,17 @@ async def get_current_admin_user(
     return current_user
 
 
-async def require_catalog_curation_service_account(
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+SERVICE_KEY_PREFIX = "fhca_"
+# Writing last_used_at on every read would turn an agent's reading into writes.
+LAST_USED_RESOLUTION = timedelta(minutes=1)
+
+
+async def authenticate_service_account(
+    credentials: HTTPAuthorizationCredentials | None, db: AsyncSession
 ) -> CatalogCurationServiceAccount:
-    """Authenticate the revocable key used only by catalog curation routes."""
+    """Resolve a live agent key; scopes are checked by the caller."""
     token = credentials.credentials if credentials and credentials.scheme.lower() == "bearer" else None
-    if not token or not token.startswith("fhca_"):
+    if not token or not token.startswith(SERVICE_KEY_PREFIX):
         raise_error(
             status.HTTP_401_UNAUTHORIZED,
             ERR_AUTH_REQUIRED,
@@ -498,14 +505,56 @@ async def require_catalog_curation_service_account(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    await db.execute(
-        update(CatalogCurationServiceAccount)
-        .where(CatalogCurationServiceAccount.id == account.id)
-        .values(last_used_at=now)
-    )
-    await db.commit()
-    account.last_used_at = now
+    last_used = account.last_used_at
+    if last_used is not None and last_used.tzinfo is None:
+        last_used = last_used.replace(tzinfo=timezone.utc)
+    if last_used is None or now - last_used >= LAST_USED_RESOLUTION:
+        await db.execute(
+            update(CatalogCurationServiceAccount)
+            .where(CatalogCurationServiceAccount.id == account.id)
+            .values(last_used_at=now)
+        )
+        await db.commit()
+        account.last_used_at = now
     return account
+
+
+def require_service_scope(scope: str):
+    """Authenticate an agent key, require one scope and log the request either way."""
+
+    async def dependency(
+        request: Request,
+        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+        db: Annotated[AsyncSession, Depends(get_db)],
+    ) -> AsyncIterator[CatalogCurationServiceAccount]:
+        from app.services.agent_access_log import record_service_access
+
+        account = await authenticate_service_account(credentials, db)
+        if scope not in (account.scopes or []):
+            await record_service_access(
+                db, account.id, request, status.HTTP_403_FORBIDDEN, failed=True
+            )
+            raise_error(
+                status.HTTP_403_FORBIDDEN, ERR_SERVICE_SCOPE_REQUIRED, params={"scope": scope}
+            )
+        route = request.scope.get("route")
+        status_code = getattr(route, "status_code", None) or status.HTTP_200_OK
+        failed = False
+        try:
+            yield account
+        except HTTPException as exc:
+            status_code, failed = exc.status_code, True
+            raise
+        except RequestValidationError:
+            status_code, failed = status.HTTP_422_UNPROCESSABLE_ENTITY, True
+            raise
+        except Exception:
+            status_code, failed = status.HTTP_500_INTERNAL_SERVER_ERROR, True
+            raise
+        finally:
+            await record_service_access(db, account.id, request, status_code, failed=failed)
+
+    return dependency
 
 
 # Account-level API-key dependencies were retired; device credentials remain

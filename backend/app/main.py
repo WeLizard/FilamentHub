@@ -168,6 +168,13 @@ async def _start_background_tasks(application: FastAPI) -> None:
         name="weighted-preset-refresh-worker",
     )
 
+    from app.services.agent_access_log import run_access_log_sweeper
+
+    application.state.agent_access_log_sweeper_task = asyncio.create_task(
+        run_access_log_sweeper(AsyncSessionLocal),
+        name="agent-access-log-sweeper",
+    )
+
     from app.services.catalog_quote_queue import run_quote_check_worker
 
     application.state.catalog_quote_check_task = asyncio.create_task(
@@ -228,6 +235,7 @@ async def _stop_background_tasks(application: FastAPI) -> None:
         "qr_binding_sweeper_task",
         "inbound_mail_task",
         "weighted_preset_refresh_task",
+        "agent_access_log_sweeper_task",
         "catalog_quote_check_task",
         "pdf_warmup_task",
         "qr_repair_task",

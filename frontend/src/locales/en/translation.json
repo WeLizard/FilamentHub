@@ -2116,6 +2116,64 @@
       "closed": "Closed"
     }
   },
+  "adminAgent": {
+    "eyebrow": "Service access",
+    "title": "Agent",
+    "description": "Keys the agent uses to reach the site, what each one may do, and what the agent has done. Anything users see is sent by an administrator.",
+    "sections": {
+      "keys": "Keys and permissions",
+      "log": "Log"
+    },
+    "previous": "Previous",
+    "next": "Next",
+    "scopes": {
+      "catalog_draft": {
+        "label": "Catalog drafts",
+        "hint": "Create and edit its own brand and filament drafts. An administrator applies them."
+      }
+    },
+    "keys": {
+      "issueTitle": "Issue a key",
+      "description": "The key is shown once. Permissions can be changed at any time; a key without permissions is suspended, not revoked.",
+      "name": "Who will use the key",
+      "namePlaceholder": "e.g. catalog agent",
+      "scopes": "Permissions",
+      "create": "Issue key",
+      "createError": "Could not issue the key.",
+      "tokenOnce": "Save the key now: it will not be shown again.",
+      "token": "Key",
+      "connect": "How to connect",
+      "copyForAgent": "Copy for the agent",
+      "copied": "Copied",
+      "done": "Done",
+      "listTitle": "Issued keys",
+      "empty": "No keys yet.",
+      "listError": "Could not load keys. Retry",
+      "expires": "until {{date}}",
+      "lastUsed": "last request {{date}}",
+      "neverUsed": "not used yet",
+      "suspended": "No permissions: the key is suspended",
+      "confirmRevoke": "Revoke the key?",
+      "revoke": "Revoke",
+      "cancel": "Cancel",
+      "revoked": "Revoked",
+      "expired": "Expired",
+      "saveError": "Could not save the key changes."
+    },
+    "log": {
+      "title": "Agent log",
+      "description": "Every request made with a key: when, to what, and with what result. Entries are kept for 90 days.",
+      "key": "Key",
+      "allKeys": "All keys",
+      "time": "Time",
+      "request": "Request",
+      "object": "Object",
+      "result": "Response",
+      "rows": "Rows",
+      "empty": "No requests yet.",
+      "loadError": "Could not load the log. Retry"
+    }
+  },
   "adminPanel": {
     "accessDenied": "Access Denied",
     "accessDeniedMessage": "This page is available only to administrators",
@@ -2134,6 +2192,7 @@
       "notifications": "Notifications",
       "stats": "Statistics",
       "database": "Database",
+      "agent": "Agent",
       "orcaSchema": "Orca Schema",
       "textModeration": "Text moderation",
       "calculator": "Calculations",
@@ -2155,6 +2214,7 @@
       "notifications": "Notifications",
       "stats": "Stats",
       "database": "DB",
+      "agent": "Agent",
       "orcaSchema": "Orca",
       "textModeration": "Texts",
       "calculator": "Calc",
@@ -7758,28 +7818,7 @@
     }
   },
   "adminCatalogImport": {
-    "serviceAccounts": {
-      "title": "Contributor access",
-      "description": "The key only lets this contributor create and edit their own drafts. An administrator applies them.",
-      "name": "Who will send proposals",
-      "namePlaceholder": "for example, Gemini",
-      "create": "Create access",
-      "createError": "Could not create access.",
-      "tokenOnce": "Save this key now. It will not be shown again after you close this window.",
-      "token": "Access key",
-      "copied": "Copied",
-      "connect": "How to connect",
-      "copyForExecutor": "Copy for the contributor",
-      "done": "Done",
-      "expires": "until {{date}}",
-      "confirmRevoke": "Revoke access?",
-      "revoke": "Revoke",
-      "cancel": "Cancel",
-      "revoked": "Revoked",
-      "expired": "Expired",
-      "listError": "Could not load contributors. Retry",
-      "revokeError": "Could not revoke access."
-    },
+    "agentKeys": "Agent keys",
     "curation": {
       "materialResolved": "Recognised as {{base}}, subtype {{subtype}}",
       "materialResolvedBase": "Recognised as {{base}}",
@@ -9384,6 +9423,8 @@
     "ERR_SPOOL_BATCH_LIMIT": "You can add at most {{limit}} spools at once.",
     "ERR_SPOOL_BATCH_PRICE_PRECISION": "For this currency the amount can have at most {{decimals}} decimal places.",
     "ERR_CATALOG_CURATION_SERVICE_ACCOUNT_NOT_FOUND": "Service account not found.",
+    "ERR_SERVICE_SCOPE_REQUIRED": "The agent key is not allowed to do this.",
+    "ERR_SERVICE_ACCOUNT_INACTIVE": "The key is revoked or expired; its permissions cannot be changed.",
     "ERR_CATALOG_CURATION_STALE": "The proposal changed or was already applied. Reload it and validate the current revision.",
     "ERR_CATALOG_CURATION_INVALID": "Check the proposal fields, source URLs and inference explanations.",
     "ERR_CATALOG_CURATION_NO_QUOTES": "The proposal has no quotes that can be checked.",
