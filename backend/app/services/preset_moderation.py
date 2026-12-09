@@ -15,10 +15,17 @@ from app.models.preset import Preset, PresetModerationStatus
 
 logger = logging.getLogger(__name__)
 
+# Words of the English list that are ordinary colour names elsewhere: "negro"
+# is "black" in Spanish and Portuguese, as in "Kingroon PLA Negro". Blocking
+# it rejected such presets on sync (production, 2026-12-07..09). Checked
+# against es/it/pt/fr/de colour names: this is the only one the list flags.
+COLOUR_NAMES_ALLOWED = ("negro",)
+
 # Инициализируем библиотеку better-profanity
 # По умолчанию она работает с английским языком
 try:
-    profanity.load_censor_words()
+    # A list: the library lowercases it in place and fails on a tuple.
+    profanity.load_censor_words(whitelist_words=list(COLOUR_NAMES_ALLOWED))
 except Exception:
     logger.warning("Failed to load profanity censor words", exc_info=True)
 

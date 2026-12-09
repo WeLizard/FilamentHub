@@ -35,6 +35,21 @@ async def test_check_bad_words_loads_custom_word_from_db(db_session: AsyncSessio
 
 
 @pytest.mark.asyncio
+async def test_spanish_colour_name_passes_while_the_english_list_still_works(db_session: AsyncSession):
+    # "Negro" is "black" in Spanish and Portuguese; the English list rejected
+    # presets such as "Kingroon PLA Negro" on sync (production, 2026-12-08).
+    _BAD_WORDS_CACHE.clear()
+    try:
+        assert await check_bad_words("Kingroon PLA Negro", db_session, "preset_name") == (True, None)
+
+        is_valid, reason = await check_bad_words("PLA dick", db_session, "preset_name")
+        assert is_valid is False
+        assert reason == {"code": "ERR_BAD_WORDS", "params": {"field_name": "preset_name"}}
+    finally:
+        _BAD_WORDS_CACHE.clear()
+
+
+@pytest.mark.asyncio
 async def test_moderation_can_return_pending_when_manual_review_enabled(
     db_session: AsyncSession,
 ):
