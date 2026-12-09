@@ -34,6 +34,7 @@ import { FilamentPreview } from '../components/FilamentPreview';
 import { FilamentHandlingBadges } from '../components/FilamentHandlingBadges';
 import { NozzleRequirementBadge } from '../components/NozzleRequirementBadge';
 import { ProductQrButton } from '../components/ProductQrButton';
+import { isHexColorName } from '../utils/colorHex';
 import { externalUrl, externalUrlHost } from '../utils/externalUrl';
 import { filamentPublicPath } from '../utils/catalogUrls';
 import { OTHER_MATERIAL_BASE, materialBaseLabel } from '../utils/materialTypeGroups';
@@ -45,7 +46,15 @@ interface BrandFilamentCardProps {
   onClick: () => void;
 }
 
-const BrandFilamentCard: React.FC<BrandFilamentCardProps> = ({ filament, onClick }) => (
+const BrandFilamentCard: React.FC<BrandFilamentCardProps> = ({ filament, onClick }) => {
+  const { t } = useTranslation();
+  // A name that is only a HEX code reads better as the colour's family ("Violet").
+  const colorLabel = filament.color_name && !isHexColorName(filament.color_name)
+    ? filament.color_name
+    : filament.color_group
+      ? t(`colorGroups.${filament.color_group}`)
+      : filament.color_name || filament.color_hex || '—';
+  return (
   <div className="relative flex flex-col rounded-xl border border-white/15 bg-white/[0.07] shadow-lg backdrop-blur-sm">
   <button
     type="button"
@@ -80,7 +89,7 @@ const BrandFilamentCard: React.FC<BrandFilamentCardProps> = ({ filament, onClick
           className="shrink-0 origin-center scale-75"
         />
         <p className="-mt-1 w-full truncate text-center text-xs text-gray-300">
-          {filament.color_name || filament.color_hex || '—'}
+          {colorLabel}
         </p>
       </div>
     </div>
@@ -107,7 +116,8 @@ const BrandFilamentCard: React.FC<BrandFilamentCardProps> = ({ filament, onClick
     />
   )}
   </div>
-);
+  );
+};
 
 const BRAND_PAGE_SIZE = 48;
 // As many columns as fit at 20rem or wider, so the count follows the room the page has.
