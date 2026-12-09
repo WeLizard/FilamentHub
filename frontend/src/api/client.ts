@@ -8,7 +8,7 @@ import type { BrandAnalytics } from '../types/api';
 import type { AdminAchievementOverview } from '../types/api';
 import type { FilamentColorVariant } from '../types/api';
 import type { FilamentCorrectionList, FilamentCorrectionResolution, FilamentCorrectionRequest, FilamentCorrectionStatus } from '../types/api';
-import type { CatalogCurationInput, CatalogCurationList, CatalogQuoteCheckReport, CatalogCurationPreview, CatalogCurationProposal, CatalogCurationServiceAccount, CatalogCurationServiceAccountCreated, CatalogCurationServiceAccountList } from '../types/api';
+import type { CatalogCurationInput, CatalogCurationList, CatalogQuoteCheckReport, CatalogCurationPreview, CatalogCurationProposal, AgentAccessLogList, AgentServiceAccount, AgentServiceAccountCreated, AgentServiceAccountList } from '../types/api';
 import type { AccessibleBrand, AdminUserListResponse, AuthMethods, Brand, BrandDuplicatePair, BrandMergePreview, BrandRatingStats, FilamentMergeCandidatesResponse, FilamentDuplicateReviewList, BrandUsage, BrandCountryCell, BrandRepresentative, BrandRepresentativeInvite, BrandRequest, BrandRequestStatus, BrandTeamInvite, BrandTeamRole, BrandTeamWorkspace, Filament, FilamentAdditive, FilamentPackaging, FilamentPropertyClaim, FilamentLine, FilamentImportPreviewResult, FilamentImportResult, FilamentListResponse, FilamentPalettePayload, BrandInvitePublic, BrandInviteAdmin, BrandInviteAcceptResult, BrandInviteBatchPreview, BrandInviteBatchSendResult, FilamentAvailability, CountryAvailability, FilamentCountryCell, FilamentVisualSettings, FilamentReview, FilamentRatingStats, Notification, NotificationFeedResponse, NotificationListResponse, DeletedPresetDecisionFeedResponse, Preset, RecommendedPreset, RecommendedForPrinterResponse, Printer, PrinterProfile, PrintProfile, PrinterRequest, User, Token, RefreshTokenRequest, RefreshTokenResponse, ListResponse, AccountDeletionStats, UserSavedPreset, CalculatorEstimateRequest, CalculatorEstimateResponse, CalculatorProfileResponse, CalculatorProfileUpdate, Feedback, FeedbackDetail, FeedbackListResponse, FeedbackType, PluginDownloadsResponse, WikiCategory, WikiCategoryListResponse, WikiArticle, WikiArticleListResponse, WikiArticleTranslation, WikiFeedbackStats, WikiFeedbackCreate, WikiFeedback, WikiGuideProgressResponse, WikiLanguage, WikiMediaAsset, WikiReviewVerdict, WikiRevision, WikiRevisionListResponse, WikiPublicRevisionListResponse, WikiRevisionStatus, WikiSpace, WikiSpaceKey, EmailThreadDetail, EmailThreadListResponse, EmailThreadStatus, EmailMessage, EmailSenderProfile, EmailLanguage, NotificationCampaignAudience, NotificationCampaignHistoryResponse, NotificationCampaignPreview, NotificationCampaignSendResult, LegalAcceptancePayload, LegalDocument, LegalDocumentType, LegalPack, LegalRequirements, RegistrationPayload, SpoolUsageEvent, OrcaSliceReport, OrcaSliceReportAccepted, OrcaSliceReportInput, OrcaPresetScope, OrcaSchemaObservation, OrcaSchemaObservationListResponse, OrcaSchemaObservationStatus, UnreadCommunicationsCount, CatalogImportDraft, CatalogImportPreview, CatalogImportApplyResponse, CatalogImportHistory } from '../types/api';
 import { clearLogoutPending, getCsrfToken, getRefreshToken, getToken, isCookieAuthMode, isJwtAuthMode, isLogoutPending, isOrcaEmbedded, markLogoutPending, removeToken, setRefreshToken, setToken, shouldPersistTokensLocally } from '../utils/auth';
 import { isPluginEmbed, reportPluginSessionToPlugin } from '../utils/pluginBridge';
@@ -3825,15 +3825,23 @@ export const adminFilamentCorrectionsAPI = {
     (await api.post<FilamentCorrectionRequest>(`/admin/filament-corrections/${id}/resolve`, value)).data,
 };
 
-export const adminCatalogCurationServiceAccountAPI = {
-  list: async (offset = 0, size = 20): Promise<CatalogCurationServiceAccountList> =>
-    (await api.get<CatalogCurationServiceAccountList>('/admin/catalog/curation/service-accounts', { params: { offset, size } })).data,
-  create: async (name: string, expiresAt?: string): Promise<CatalogCurationServiceAccountCreated> =>
-    (await api.post<CatalogCurationServiceAccountCreated>('/admin/catalog/curation/service-accounts', {
-      name, ...(expiresAt ? { expires_at: expiresAt } : {}),
+const AGENT_KEYS = '/admin/agent/service-accounts';
+
+export const adminAgentServiceAccountAPI = {
+  list: async (offset = 0, size = 20): Promise<AgentServiceAccountList> =>
+    (await api.get<AgentServiceAccountList>(AGENT_KEYS, { params: { offset, size } })).data,
+  create: async (name: string, scopes: string[], expiresAt?: string): Promise<AgentServiceAccountCreated> =>
+    (await api.post<AgentServiceAccountCreated>(AGENT_KEYS, {
+      name, scopes, ...(expiresAt ? { expires_at: expiresAt } : {}),
     })).data,
-  revoke: async (id: number): Promise<CatalogCurationServiceAccount> =>
-    (await api.post<CatalogCurationServiceAccount>(`/admin/catalog/curation/service-accounts/${id}/revoke`)).data,
+  updateScopes: async (id: number, scopes: string[]): Promise<AgentServiceAccount> =>
+    (await api.patch<AgentServiceAccount>(`${AGENT_KEYS}/${id}`, { scopes })).data,
+  revoke: async (id: number): Promise<AgentServiceAccount> =>
+    (await api.post<AgentServiceAccount>(`${AGENT_KEYS}/${id}/revoke`)).data,
+  accessLog: async (params: { accountId?: number; offset?: number; size?: number } = {}): Promise<AgentAccessLogList> =>
+    (await api.get<AgentAccessLogList>(`${AGENT_KEYS}/access-log`, {
+      params: { account_id: params.accountId, offset: params.offset ?? 0, size: params.size ?? 50 },
+    })).data,
 };
 
 export const adminCatalogImportAPI = {
@@ -6052,6 +6060,18 @@ export interface TextReviewFlag {
 
 export type WordSubstituteInput = Omit<WordSubstitute, 'id'>;
 
+/** A word administrators added on top of the built-in lists: hard refuses, soft sends to review. */
+export interface ModerationWord {
+  id: number;
+  word: string;
+  language: 'ru' | 'en' | 'zh';
+  severity: 'hard' | 'soft';
+  created_at: string;
+  updated_at: string;
+}
+
+export type ModerationWordInput = Pick<ModerationWord, 'word' | 'language' | 'severity'>;
+
 /** Display-time word substitutes and the text review queue. */
 export const textModerationAPI = {
   publicSubstitutes: async (): Promise<WordSubstitute[]> => {
@@ -6083,6 +6103,23 @@ export const textModerationAPI = {
   resolveFlag: async (id: number, decision: 'keep' | 'hide'): Promise<TextReviewFlag> => {
     const response = await api.post<TextReviewFlag>(`/admin/text-review-flags/${id}/resolve`, { decision });
     return response.data;
+  },
+  listWords: async (
+    params: { page?: number; search?: string } = {},
+  ): Promise<{ items: ModerationWord[]; total: number; page: number; size: number; pages: number }> => {
+    const response = await api.get('/admin/bad-words', { params: { size: 50, ...params } });
+    return response.data;
+  },
+  createWord: async (data: ModerationWordInput): Promise<ModerationWord> => {
+    const response = await api.post<ModerationWord>('/admin/bad-words', data);
+    return response.data;
+  },
+  updateWord: async (id: number, data: Partial<ModerationWordInput>): Promise<ModerationWord> => {
+    const response = await api.patch<ModerationWord>(`/admin/bad-words/${id}`, data);
+    return response.data;
+  },
+  deleteWord: async (id: number): Promise<void> => {
+    await api.delete(`/admin/bad-words/${id}`);
   },
 };
 

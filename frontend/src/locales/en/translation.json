@@ -8354,7 +8354,35 @@
     "edit": "Edit",
     "delete": "Delete",
     "deleteConfirmTitle": "Delete the substitute?",
-    "deleteConfirmMessage": "The word \"{{word}}\" will be shown to everyone as written again."
+    "deleteConfirmMessage": "The word \"{{word}}\" will be shown to everyone as written again.",
+    "sectionWords": "Own words",
+    "words": {
+      "hint": "Words on top of the built-in lists. “Refuse”: a text with the word is not published. “Send to review”: the text is published and comes here for review. Private drafts (OrcaSlicer sync, own profiles) are not checked.",
+      "searchPlaceholder": "Find a word",
+      "empty": "No own words yet.",
+      "languageColumn": "Language",
+      "severityColumn": "Action",
+      "language": {
+        "ru": "Russian",
+        "en": "English",
+        "zh": "Chinese"
+      },
+      "severity": {
+        "hard": "Refuse",
+        "soft": "Send to review"
+      },
+      "makeSeverity": {
+        "hard": "Switch to Refuse",
+        "soft": "Switch to Send to review"
+      },
+      "addTitle": "New word",
+      "saveError": "Could not save the word",
+      "previous": "Previous",
+      "next": "Next",
+      "pageOf": "{{page}} of {{pages}}",
+      "deleteConfirmTitle": "Delete the word?",
+      "deleteConfirmMessage": "Texts with “{{word}}” will no longer be refused or sent to review because of it."
+    }
   },
   "common": {
     "close": "Close",

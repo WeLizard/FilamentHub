@@ -8321,7 +8321,35 @@
     "edit": "编辑",
     "delete": "删除",
     "deleteConfirmTitle": "删除替换词？",
-    "deleteConfirmMessage": "词语“{{word}}”将再次按原样向所有人显示。"
+    "deleteConfirmMessage": "词语“{{word}}”将再次按原样向所有人显示。",
+    "sectionWords": "自定义词",
+    "words": {
+      "hint": "在内置词表之外添加的词。“拒绝”：含该词的文本不予发布。“送审”：文本照常发布，并送到此处审核。私人草稿（OrcaSlicer 同步、个人配置）不做检查。",
+      "searchPlaceholder": "查找词语",
+      "empty": "暂无自定义词。",
+      "languageColumn": "语言",
+      "severityColumn": "处理方式",
+      "language": {
+        "ru": "俄语",
+        "en": "英语",
+        "zh": "中文"
+      },
+      "severity": {
+        "hard": "拒绝",
+        "soft": "送审"
+      },
+      "makeSeverity": {
+        "hard": "改为拒绝",
+        "soft": "改为仅送审"
+      },
+      "addTitle": "新词",
+      "saveError": "无法保存该词",
+      "previous": "上一页",
+      "next": "下一页",
+      "pageOf": "第 {{page}} / {{pages}} 页",
+      "deleteConfirmTitle": "删除该词？",
+      "deleteConfirmMessage": "含有“{{word}}”的文本将不再因此被拒绝或送审。"
+    }
   },
   "common": {
     "close": "关闭",

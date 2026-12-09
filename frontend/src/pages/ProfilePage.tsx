@@ -169,6 +169,7 @@ import type {
 } from '../types/api';
 import { formatDate, formatDateTime as formatLocalDateTime } from '../utils/formatDate';
 import { apiErrorDetail, apiErrorStatus, asApiError } from '../utils/apiErrorDetail';
+import { ShownName } from '../components/ShownName';
 
 const BrandProfilePage = lazy(() => import('./BrandProfilePage').then((module) => ({ default: module.BrandProfilePage })));
 const CalculatorPage = lazy(() => import('./CalculatorPage').then((module) => ({ default: module.CalculatorPage })));
@@ -5297,8 +5298,8 @@ const PresetCard: React.FC<PresetCardProps> = ({
               className="block max-w-full truncate text-left text-xs text-gray-400 transition hover:text-gray-200"
             >
               {brand && <span className={brand.verified ? 'text-green-400' : ''}>{brand.name} · </span>}
-              {filament.name}
-              {filament.color_name && ` · ${filament.color_name}`}
+              <ShownName text={filament.name} compact />
+              {filament.color_name && <> · <ShownName text={filament.color_name} compact /></>}
             </button>
           )}
         </div>
@@ -5392,21 +5393,21 @@ const PresetCard: React.FC<PresetCardProps> = ({
                     </span>
                     <span className="text-gray-500 flex-shrink-0">•</span>
                     <span className="text-gray-400 text-sm truncate flex-1 min-w-0" title={filament.name}>
-                      {filament.name}
+                      <ShownName text={filament.name} compact />
                     </span>
                   </div>
                 )}
                 {!brand && (
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="text-gray-400 text-sm truncate flex-1 min-w-0" title={filament.name}>
-                      {filament.name}
+                      <ShownName text={filament.name} compact />
                     </span>
                   </div>
                 )}
                 <div className="flex items-center gap-2 flex-wrap">
                   {filament.color_name && (
                     <span className="text-gray-400 text-sm truncate max-w-full" title={filament.color_name}>
-                      {filament.color_name}
+                      <ShownName text={filament.color_name} compact />
                     </span>
                   )}
                   <span className="px-2 py-0.5 bg-purple-600/30 rounded text-purple-300 text-xs font-medium flex-shrink-0">
