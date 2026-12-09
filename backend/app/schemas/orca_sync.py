@@ -42,6 +42,15 @@ class OrcaSyncResult(BaseModel):
     preset_readiness_percent: int | None = Field(default=None, ge=0, le=100)
     catalog_readiness_percent: int | None = Field(default=None, ge=0, le=100)
 
+    @field_validator("message", mode="before")
+    @classmethod
+    def _error_code_as_message(cls, value: Any) -> Any:
+        # Name checks and HTTPException details give {"code": "ERR_...", ...};
+        # an item result carries the code alone, like ERR_SYNC_ITEM_FAILED.
+        if isinstance(value, dict) and isinstance(value.get("code"), str):
+            return value["code"]
+        return value
+
 
 class OrcaPrinterProfilePayload(BaseModel):
     """Payload для импорта профилей принтера из OrcaSlicer."""
