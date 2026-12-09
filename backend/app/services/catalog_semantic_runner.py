@@ -538,7 +538,12 @@ def _temp_root() -> Path:
     if os.name == "nt" and path.drive.casefold() != "f:":
         raise ValueError("Semantic runner temporary files must be placed on F:")
     repository_root = Path(__file__).resolve().parents[3]
-    if path == repository_root or repository_root in path.parents:
+    # In a container the backend is mounted at /app, so the guess lands on the
+    # filesystem root; that is not a checkout and must not forbid every folder.
+    inside_checkout = repository_root != Path(repository_root.anchor) and (
+        path == repository_root or repository_root in path.parents
+    )
+    if inside_checkout:
         raise ValueError("Semantic runner temporary files must be outside the repository")
     return path
 
