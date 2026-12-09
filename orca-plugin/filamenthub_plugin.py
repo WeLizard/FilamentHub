@@ -7,7 +7,7 @@
 # name = "FilamentHub"
 # description = "Browse and sync community-rated filament profiles from FilamentHub, with spool inventory and print-cost tools."
 # author = "FilamentHub"
-# version = "0.3.3"
+# version = "0.3.4"
 #
 # # Informational metadata; runtime grants are declared with
 # # orca.request_permissions() during capability registration.
@@ -690,7 +690,7 @@ def push_native_notification(level_name, text, hyper_text=None, on_click=None):
 # --------------------------------------------------------------------------- #
 # Configuration
 # --------------------------------------------------------------------------- #
-PLUGIN_VERSION = "0.3.3"
+PLUGIN_VERSION = "0.3.4"
 PLUGIN_CAPABILITIES = (
     "printer-bundle-install",
     "printer-bundle-result-v1",
@@ -1068,32 +1068,79 @@ def _valid_external_browser_url(url):
         return False
 
 
-def _temporary_path(path):
-    basename = ".fh.tmp.%x.%x" % (os.getpid(), threading.get_ident())
+def _temporary_path(path, unique=False):
+    """The sibling an atomic write goes through.
+
+    The name stays the same for a target across writes and restarts: a host
+    that asks before each new file name then asks once, not on every write.
+    ``unique`` adds the process and thread for when another writer holds it.
+    The name stays shorter than the target's, for long Windows paths.
+    """
+    basename = ".fh.tmp.%08x" % zlib.crc32(os.path.basename(path).encode("utf-8"))
+    if unique:
+        basename += ".%x.%x" % (os.getpid(), threading.get_ident())
     return os.path.join(os.path.dirname(path), basename)
 
 
-def _write_bytes_atomic_unchecked(path, payload, mode=None):
-    directory = os.path.dirname(path)
-    os.makedirs(directory, exist_ok=True)
-    temporary = _temporary_path(path)
+_TEMPORARY_LOCKS = {}
+_TEMPORARY_LOCKS_GUARD = threading.Lock()
+# A stable sibling older than this was left by a crash, not by a live writer.
+_STALE_TEMPORARY_SECONDS = 600
+
+
+def _temporary_lock(path):
+    key = os.path.normcase(os.path.abspath(path))
+    with _TEMPORARY_LOCKS_GUARD:
+        return _TEMPORARY_LOCKS.setdefault(key, threading.Lock())
+
+
+def _open_temporary(path):
+    """Create the temporary sibling for ``path``; returns (name, binary handle).
+
+    Callers hold ``_temporary_lock(path)``, so a busy stable name means another
+    process; that write goes through a unique name instead.
+    """
+    stable = _temporary_path(path)
     try:
-        with open(temporary, "wb") as fh:
-            fh.write(payload)
-            fh.flush()
-            os.fsync(fh.fileno())
-        if mode is not None:
+        return stable, open(stable, "xb")
+    except FileExistsError:
+        pass
+    try:
+        if time.time() - os.path.getmtime(stable) >= _STALE_TEMPORARY_SECONDS:
+            os.remove(stable)
+            return stable, open(stable, "xb")
+    except OSError:
+        pass
+    unique = _temporary_path(path, unique=True)
+    return unique, open(unique, "wb")
+
+
+def _replace_through_temporary(path, write, mode=None):
+    """Write ``path`` whole or not at all; ``write`` fills a binary handle."""
+    with _temporary_lock(path):
+        temporary, fh = _open_temporary(path)
+        try:
+            with fh:
+                write(fh)
+                fh.flush()
+                os.fsync(fh.fileno())
+            if mode is not None:
+                try:
+                    os.chmod(temporary, mode)
+                except OSError:
+                    pass
+            os.replace(temporary, path)
+        except BaseException:
             try:
-                os.chmod(temporary, mode)
+                os.remove(temporary)
             except OSError:
                 pass
-        os.replace(temporary, path)
-    except Exception:
-        try:
-            os.remove(temporary)
-        except OSError:
-            pass
-        raise
+            raise
+
+
+def _write_bytes_atomic_unchecked(path, payload, mode=None):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    _replace_through_temporary(path, lambda fh: fh.write(payload), mode=mode)
 
 
 def write_bytes_atomic(path, payload, mode=None):
@@ -1551,20 +1598,10 @@ def _copy_storage_file(source, target):
     if _storage_exists(target) or not _storage_exists(source):
         return
     os.makedirs(os.path.dirname(target), mode=0o700, exist_ok=True)
-    temporary = _temporary_path(target)
-    try:
-        with open(source, "rb") as original, open(temporary, "wb") as copied:
-            shutil.copyfileobj(original, copied)
-            copied.flush()
-            os.fsync(copied.fileno())
-        try:
-            os.chmod(temporary, 0o600)
-        except OSError:
-            pass
-        os.replace(temporary, target)
-    finally:
-        if os.path.exists(temporary):
-            os.remove(temporary)
+    with open(source, "rb") as original:
+        _replace_through_temporary(
+            target, lambda copied: shutil.copyfileobj(original, copied), mode=0o600
+        )
 
 
 def _rebase_storage_slice_index(source, target):
@@ -17519,6 +17556,7 @@ _SLICE_REPORT_OUTBOX_LOCK = threading.Lock()
 # asks for a calculation. Those slices are kept here instead, newest few only.
 _SLICE_CACHE_DIR = os.path.join(PLUGIN_DIR, "slices")
 _SLICE_CACHE_FILES = 5
+_SLICE_CACHE_LOCK = threading.Lock()
 _SLICE_CACHE_BYTES = 500 * 1024 * 1024
 _FHUB_IDENTITY_KEY = "fhub_identity_v1"
 _FHUB_IDENTITY_KINDS = {
@@ -17703,8 +17741,8 @@ def _read_slice_identity(path):
     return identity or None
 
 
-def _prune_slice_cache():
-    """Keep the newest few copies while they fit the budget; the newest always."""
+def _prune_slice_cache(keep):
+    """Keep the newest few copies while they fit the budget; ``keep`` always."""
     try:
         names = os.listdir(_SLICE_CACHE_DIR)
     except OSError:
@@ -17712,6 +17750,8 @@ def _prune_slice_cache():
     entries = []
     for name in names:
         cached = os.path.join(_SLICE_CACHE_DIR, name)
+        if _same_file_path(cached, keep):
+            continue
         try:
             info = os.stat(cached)
         except OSError:
@@ -17719,10 +17759,13 @@ def _prune_slice_cache():
         if os.path.isfile(cached):
             entries.append((info.st_mtime, info.st_size, cached))
     entries.sort(reverse=True)
-    total = 0
-    for position, (_mtime, size, cached) in enumerate(entries):
+    try:
+        total = os.path.getsize(keep)
+    except OSError:
+        total = 0
+    for position, (_mtime, size, cached) in enumerate(entries, start=1):
         total += size
-        if position == 0 or (position < _SLICE_CACHE_FILES and total <= _SLICE_CACHE_BYTES):
+        if position < _SLICE_CACHE_FILES and total <= _SLICE_CACHE_BYTES:
             continue
         try:
             os.remove(cached)
@@ -17730,23 +17773,75 @@ def _prune_slice_cache():
             pass
 
 
-def _cache_slice_file(path, key):
-    """A copy the plugin owns, for G-code the host is about to delete."""
-    try:
-        os.makedirs(_SLICE_CACHE_DIR, exist_ok=True)
-        cached = os.path.join(_SLICE_CACHE_DIR, key + ".gcode")
-        shutil.copyfile(path, cached)
-    except OSError:
-        return None
-    _prune_slice_cache()
-    return cached
+def _same_file_path(left, right):
+    return os.path.normcase(os.path.abspath(left)) == os.path.normcase(os.path.abspath(right))
+
+
+def _slice_cache_slot(index):
+    """Where the next copy goes: a slot no key uses, else the longest unused.
+
+    Copies reuse a few fixed names. A host that asks before writing each new
+    file name then asks at most once per slot, not on every slice.
+    """
+    slots = [
+        os.path.join(_SLICE_CACHE_DIR, "slice-%d.gcode" % number)
+        for number in range(_SLICE_CACHE_FILES)
+    ]
+    used = {}
+    for entry in index.values():
+        path = entry.get("path") if isinstance(entry, dict) else None
+        if not isinstance(path, str):
+            continue
+        try:
+            at = float(entry.get("at") or 0)
+        except (TypeError, ValueError):
+            at = 0.0
+        for slot in slots:
+            if _same_file_path(path, slot):
+                used[slot] = max(used.get(slot, at), at)
+    for slot in slots:
+        if slot not in used:
+            return slot
+    return min(slots, key=lambda slot: used[slot])
+
+
+def _cache_slice_file(path):
+    """A copy the plugin owns, for G-code the host is about to delete.
+
+    The host's file is only read: a copy call would be judged as writing to
+    the host's working folder. Keys whose copy sat in the reused slot are
+    dropped first, so no key ever leads to another slice's G-code.
+    """
+    with _SLICE_CACHE_LOCK:
+        try:
+            os.makedirs(_SLICE_CACHE_DIR, exist_ok=True)
+            with _SLICE_INDEX_LOCK:
+                index = _load_slice_index()
+                cached = _slice_cache_slot(index)
+                kept = {
+                    key: entry
+                    for key, entry in index.items()
+                    if not (
+                        isinstance(entry, dict)
+                        and isinstance(entry.get("path"), str)
+                        and _same_file_path(entry["path"], cached)
+                    )
+                }
+                if len(kept) != len(index):
+                    write_json_atomic(_SLICE_INDEX_FILE, kept, mode=0o600)
+            with open(path, "rb") as original, open(cached, "wb") as copied:
+                shutil.copyfileobj(original, copied, 1024 * 1024)
+        except OSError:
+            return None
+        _prune_slice_cache(cached)
+        return cached
 
 
 def _remember_slice_path(path, file_name=""):
     """Keep path and name under a key so the site can ask by key alone.
 
-    The name matters on its own: a cached copy is named after the key, and a
-    calculation labelled with a hash tells a person nothing.
+    The name matters on its own: a calculation labelled with a hash or a
+    cache slot tells a person nothing.
     """
     stamp = "%s|%s" % (path, os.path.getmtime(path))
     key = hashlib.sha256(stamp.encode("utf-8")).hexdigest()
@@ -17758,7 +17853,7 @@ def _remember_slice_path(path, file_name=""):
         return key
     # The host owns this working file, including File exports' .pp copies.
     # Keep our own bounded copy without probing the OS temporary directory.
-    path = _cache_slice_file(path, key)
+    path = _cache_slice_file(path)
     if not path:
         raise OSError("Could not retain the sliced file")
     with _SLICE_INDEX_LOCK:

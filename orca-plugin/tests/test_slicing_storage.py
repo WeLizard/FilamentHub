@@ -130,7 +130,7 @@ def test_a_slice_sent_to_a_printer_survives_the_host_deleting_it(tmp_path, monke
 
     entry = module.slice_entry_for_key(key)
     assert entry is not None and entry["path"] != str(upload)
-    # The copy is named after the key, so the name a person gave the print is
+    # The copy sits in a cache slot, so the name a person gave the print is
     # what the calculation must be labelled with.
     assert entry["name"] == "Cube_PETG.gcode"
     with open(entry["path"], "r", encoding="utf-8") as fh:
@@ -151,6 +151,106 @@ def test_only_the_newest_few_uploads_are_kept(tmp_path, monkeypatch):
     kept = [key for key in keys if module.slice_path_for_key(key)]
     assert len(kept) == module._SLICE_CACHE_FILES
     assert keys[-1] in kept
+
+def test_slicing_again_and_again_writes_no_new_file_names(tmp_path, monkeypatch):
+    """A host that asks before each new file name asked on every slice.
+
+    Copies reuse a few fixed names, and the host's file is only read: a copy
+    call is judged as writing to the host's own working folder.
+    """
+    module, _ = _module_with_slicing()
+    _slice_storage(module, tmp_path, monkeypatch)
+
+    def no_copy_call(*_args, **_kwargs):
+        raise AssertionError("the host's G-code must be read, not copied")
+
+    monkeypatch.setattr(module.shutil, "copyfile", no_copy_call)
+    written = set()
+    real_open = open
+
+    def tracking_open(file, mode="r", *args, **kwargs):
+        if any(flag in mode for flag in "wax+"):
+            written.add(os.path.basename(str(file)))
+        return real_open(file, mode, *args, **kwargs)
+
+    monkeypatch.setattr("builtins.open", tracking_open)
+    keys = []
+    for number in range(module._SLICE_CACHE_FILES * 3):
+        upload = tmp_path / ("plate_%d.gcode" % number)
+        with real_open(upload, "w", encoding="utf-8") as fh:
+            fh.write("; slice %d" % number)
+        keys.append(module._remember_slice_path(str(upload)))
+        assert upload.name not in written
+        upload.unlink()
+
+    slots = {"slice-%d.gcode" % number for number in range(module._SLICE_CACHE_FILES)}
+    temporaries = {name for name in written if name.startswith(".fh.tmp.")}
+    # The cache slots and one temporary name for the index: nothing else, ever.
+    assert written - temporaries == slots
+    assert len(temporaries) == 1
+    # A key whose slot was reused never leads to another slice's G-code.
+    for number, key in enumerate(keys):
+        entry = module.slice_entry_for_key(key)
+        if entry is None:
+            continue
+        with real_open(entry["path"], encoding="utf-8") as fh:
+            assert fh.read() == "; slice %d" % number
+    assert sum(1 for key in keys if module.slice_entry_for_key(key)) == module._SLICE_CACHE_FILES
+    assert module.slice_entry_for_key(keys[-1]) is not None
+
+
+def test_an_atomic_write_keeps_its_temporary_name_and_survives_a_crash(tmp_path):
+    """The same sibling name across threads and restarts; a crash leftover is reused."""
+    module, _ = _module_with_slicing()
+    target = tmp_path / "state.json"
+    temporary = module._temporary_path(str(target))
+    names = []
+    worker = module.threading.Thread(target=lambda: names.append(module._temporary_path(str(target))))
+    worker.start()
+    worker.join()
+    assert names == [temporary]
+
+    # Left by a crash long ago: taken over, then gone.
+    with open(temporary, "w", encoding="utf-8") as fh:
+        fh.write("partial")
+    old = module.time.time() - module._STALE_TEMPORARY_SECONDS - 5
+    os.utime(temporary, (old, old))
+    module.write_json_atomic(str(target), {"version": 1})
+    assert json.loads(target.read_text(encoding="utf-8")) == {"version": 1}
+    assert not os.path.exists(temporary)
+
+    # Held right now by another process: that write goes around it.
+    with open(temporary, "w", encoding="utf-8") as fh:
+        fh.write("busy")
+    module.write_json_atomic(str(target), {"version": 2})
+    assert json.loads(target.read_text(encoding="utf-8")) == {"version": 2}
+    with open(temporary, encoding="utf-8") as fh:
+        assert fh.read() == "busy"
+    assert sorted(os.listdir(tmp_path)) == sorted([os.path.basename(temporary), "state.json"])
+
+
+def test_threads_writing_one_file_never_leave_it_broken(tmp_path):
+    """One temporary name per target, so writers of the same file take turns."""
+    module, _ = _module_with_slicing()
+    target = tmp_path / "state.json"
+    errors = []
+
+    def write(number):
+        try:
+            for round_number in range(20):
+                module.write_json_atomic(str(target), {"writer": number, "round": round_number})
+        except Exception as exc:  # pragma: no cover - reported below
+            errors.append(exc)
+
+    workers = [module.threading.Thread(target=write, args=(number,)) for number in range(4)]
+    for worker in workers:
+        worker.start()
+    for worker in workers:
+        worker.join()
+    assert errors == []
+    assert json.loads(target.read_text(encoding="utf-8"))["round"] == 19
+    assert os.listdir(tmp_path) == ["state.json"]
+
 
 def test_the_reporter_is_registered_only_where_the_host_can_slice():
     """A host without the slicing pipeline must still load the plugin."""
