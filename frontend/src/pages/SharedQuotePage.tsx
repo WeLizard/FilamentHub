@@ -99,6 +99,7 @@ export const SharedQuotePage: React.FC = () => {
         <iframe
           ref={iframeRef}
           src={quoteUrl}
+          sandbox="allow-same-origin"
           title={t('sharedQuotePage.title')}
           onLoad={handleIframeLoad}
           className="w-full block"

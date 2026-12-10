@@ -101,6 +101,7 @@ from app.services.printer_economics_service import (
     platform_default_economics_sources,
     update_account_economics_sources,
 )
+from app.services.quote_html_service import sanitize_quote_html
 from app.services.subscription_service import (
     TrialAlreadyUsedError,
     paywall_enforced,
@@ -1409,8 +1410,8 @@ async def reset_calculator_profile_defaults(
 SHARED_QUOTE_LIFETIME_DAYS = 90
 
 _SHARED_QUOTE_CSP = (
-    "default-src 'none'; style-src 'unsafe-inline'; img-src data: https: http:; "
-    "font-src data:; base-uri 'none'; form-action 'none'"
+    "default-src 'none'; style-src 'unsafe-inline'; img-src data:; "
+    "font-src data:; base-uri 'none'; form-action 'none'; sandbox allow-same-origin"
 )
 
 
@@ -1451,11 +1452,14 @@ async def get_shared_quote(
     if not quote:
         raise_error(status.HTTP_404_NOT_FOUND, ERR_SHARED_QUOTE_NOT_FOUND)
 
-    if quote.expires_at and quote.expires_at < datetime.now(timezone.utc):
+    expires_at = quote.expires_at
+    if expires_at and expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if expires_at and expires_at < datetime.now(timezone.utc):
         raise_error(status.HTTP_410_GONE, ERR_SHARED_QUOTE_EXPIRED)
 
     return HTMLResponse(
-        content=decrypt_field(quote.html_content),
+        content=sanitize_quote_html(decrypt_field(quote.html_content)),
         headers={
             "Content-Security-Policy": _SHARED_QUOTE_CSP,
             "X-Content-Type-Options": "nosniff",
