@@ -456,3 +456,51 @@ def test_plugin_hub_version_rejects_prerelease_suffix(plugin_module):
     )
     with pytest.raises(ValueError, match="numeric X.Y.Z"):
         builder.extract_metadata(invalid)
+
+
+WORKSHOP_KEY = "c" * 64
+
+
+def test_a_bambu_another_member_already_has_is_shown_as_there(setup_flow, monkeypatch):
+    """Without it a second workshop member set the same P2S up as a second card."""
+    plugin, catalog, context, results, _uploads = setup_flow
+    shared = plugin._printer_evidence_token(WORKSHOP_KEY, "device", "bambu_serial\0SERIAL-42")
+    context.update(shared_discovery_key=WORKSHOP_KEY, workshop_identities=[
+        {"physical_printer_id": 9, "kind": "bambu_serial", "token": shared},
+    ])
+    monkeypatch.setattr(plugin, "discover_lan_printers", lambda: ([
+        {"provider": "bambu", "host": "192.168.1.42", "serial": "SERIAL-42",
+         "label": "Workshop P2S", "source": "network"},
+        {"provider": "bambu", "host": "192.168.1.43", "serial": "SERIAL-43",
+         "label": "Own P1S", "source": "network"},
+    ], True))
+    catalog._do_printer_setup({"operation": "list", "discovery": True, "requestId": "list"}, "token", [])
+    found = {item["label"]: item["physicalPrinterId"] for item in results[-1]["candidates"]}
+    assert found == {"Workshop P2S": 9, "Own P1S": None}
+
+
+def test_a_device_is_signed_for_the_workshop_only_when_the_site_gave_its_key(plugin_module, monkeypatch):
+    """An older site refuses snapshot fields it does not know."""
+    monkeypatch.setitem(plugin_module._WORKSHOP_DISCOVERY, "key", "")
+    config = {
+        "material_system_id": 12, "serial": "serial-42",
+        "device_identity": {"kind": "bambu_serial", "token": "d" * 64},
+    }
+    report = {"command": "push_status", "gcode_state": "IDLE"}
+    snapshot = plugin_module.build_bambu_bridge_snapshot(config, "fixture-plugin-instance-0001", report)
+    assert "shared_identity" not in snapshot
+
+    plugin_module._remember_workshop_key(WORKSHOP_KEY)
+    snapshot = plugin_module.build_bambu_bridge_snapshot(config, "fixture-plugin-instance-0001", report)
+    assert snapshot["shared_identity"] == {
+        "kind": "bambu_serial",
+        "token": plugin_module._printer_evidence_token(WORKSHOP_KEY, "device", "bambu_serial\0SERIAL-42"),
+    }
+    binding = {
+        "material_system_id": 12, "device_id": "mainboard-7",
+        "device_identity": {"kind": "sdcp_mainboard", "token": "e" * 64},
+    }
+    assert plugin_module._bridge_shared_identity(binding, "device_id") == {"shared_identity": {
+        "kind": "sdcp_mainboard",
+        "token": plugin_module._printer_evidence_token(WORKSHOP_KEY, "device", "sdcp_mainboard\0mainboard-7"),
+    }}

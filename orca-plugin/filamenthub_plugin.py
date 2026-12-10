@@ -6160,6 +6160,9 @@ def printer_setup_context(token):
     ):
         raise ValueError("setup_context")
     value["account_scope"] = hashlib.sha256((account_origin() + "\0" + key).encode()).hexdigest()
+    _remember_workshop_key(value.get("shared_discovery_key"))
+    if not isinstance(value.get("workshop_identities"), list):
+        value["workshop_identities"] = []
     return value
 
 
@@ -6294,6 +6297,9 @@ def probe_printer_setup(context, connection, origin):
                 context["discovery_key"], "device", "moonraker_instance\0" + identity,
             ),
         }
+        _with_shared_identity(
+            evidence, "moonraker_instance", identity, context.get("shared_discovery_key") or "",
+        )
     return evidence, snapshot
 
 
@@ -7536,6 +7542,7 @@ def _sync_preferences(token):
         return defaults
     try:
         raw = json.loads(body.decode("utf-8")) or {}
+        _remember_workshop_key(raw.get("shared_discovery_key"))
         return dict(defaults, **{
             "available": True,
             "auto_import_local_presets": bool(raw.get("auto_import_local_presets")),
@@ -7569,6 +7576,44 @@ def _printer_evidence_token(key, kind, value):
     if not re.fullmatch(r"[0-9a-f]{64}", str(key or "")) or not value:
         return None
     return hmac.new(bytes.fromhex(key), (kind + "\0" + value).encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+# The workshop's key from the site: members of one workshop sign a device with
+# it and get the same token, so a printer one of them connected is recognised
+# when another connects it. Empty outside a workshop and with a site that does
+# not offer it; nothing signed with it is sent then, since an older site
+# refuses fields it does not know.
+_WORKSHOP_DISCOVERY = {"key": ""}
+
+
+def _remember_workshop_key(value):
+    key = str(value or "")
+    _WORKSHOP_DISCOVERY["key"] = key if re.fullmatch(r"[0-9a-f]{64}", key) else ""
+
+
+def _shared_identity(kind, raw, key=None):
+    """The device as the workshop knows it; ``None`` without a workshop key."""
+    if not kind or not raw:
+        return None
+    token = _printer_evidence_token(
+        _WORKSHOP_DISCOVERY["key"] if key is None else key, "device", kind + "\0" + str(raw),
+    )
+    return {"kind": kind, "token": token} if token else None
+
+
+def _with_shared_identity(payload, kind, raw, key=None):
+    identity = _shared_identity(kind, raw, key)
+    if identity is not None:
+        payload["shared_identity"] = identity
+    return payload
+
+
+def _bridge_shared_identity(binding, raw_field):
+    """Spread into a bridge snapshot: the linked device signed with the workshop's key."""
+    identity = binding.get("device_identity") if isinstance(binding, dict) else None
+    kind = identity.get("kind") if isinstance(identity, dict) else None
+    shared = _shared_identity(kind, binding.get(raw_field)) if kind else None
+    return {"shared_identity": shared} if shared else {}
 
 
 def _connection_endpoint_token(key, host, provider):
@@ -7625,7 +7670,10 @@ def _bridge_identities_by_host():
     for provider in PROFILE_LAN_PROVIDERS:
         for binding in _load_profile_lan_bindings(provider):
             if binding.get("host_token"):
-                identities[binding["host_token"]] = binding["device_identity"]
+                identities[binding["host_token"]] = {
+                    "device_identity": binding["device_identity"],
+                    **_bridge_shared_identity(binding, "device_id"),
+                }
     return identities
 
 
@@ -7724,9 +7772,12 @@ def _observations_for_sync(observations, share_endpoints=False, discovery_key=""
                 "kind": "moonraker_instance",
                 "token": _printer_evidence_token(discovery_key, "device", "moonraker_instance\0" + identity),
             }
+            _with_shared_identity(item, "moonraker_instance", identity)
         elif host_token in bridge_identities:
             # The address of a printer already linked by its own protocol.
-            item["device_identity"] = dict(bridge_identities[host_token])
+            item.update(
+                {field: dict(value) for field, value in bridge_identities[host_token].items()}
+            )
         if not share_endpoints:
             item["print_host"] = ""
         prepared.append(item)
@@ -10095,6 +10146,7 @@ def build_bambu_bridge_snapshot(config, source_instance_id, report):
     device_identity = _valid_bambu_device_identity(config.get("device_identity"))
     if device_identity is not None:
         snapshot["device_identity"] = device_identity
+        _with_shared_identity(snapshot, "bambu_serial", _normalized_bambu_serial(config.get("serial")))
     return snapshot
 
 
@@ -12870,6 +12922,7 @@ def build_flashforge_bridge_snapshot(binding, source_instance_id, detail):
         "slots": slots,
         "slot_topology_complete": complete,
         "device_identity": binding["device_identity"],
+        **_bridge_shared_identity(binding, "serial"),
     }
 
 
@@ -14800,6 +14853,7 @@ def build_anycubic_bridge_snapshot(binding, source_instance_id, reading):
         "slots": slots,
         "slot_topology_complete": complete,
         "device_identity": binding["device_identity"],
+        **_bridge_shared_identity(binding, "serial"),
     }
 
 
@@ -15488,6 +15542,7 @@ def build_prusalink_bridge_snapshot(binding, source_instance_id, reading):
         "slots": slots,
         "slot_topology_complete": complete,
         "device_identity": binding["device_identity"],
+        **_bridge_shared_identity(binding, "serial"),
     }
 
 
@@ -16216,6 +16271,7 @@ def build_creality_bridge_snapshot(binding, source_instance_id, reading):
         "slots": slots,
         "slot_topology_complete": complete,
         "device_identity": binding["device_identity"],
+        **_bridge_shared_identity(binding, "mac"),
     }
 
 
@@ -17228,6 +17284,7 @@ def build_profile_lan_bridge_snapshot(provider, binding, source_instance_id, rea
         "slots": slots,
         "slot_topology_complete": complete,
         "device_identity": binding["device_identity"],
+        **_bridge_shared_identity(binding, "device_id"),
     }
 
 
@@ -19290,6 +19347,13 @@ class FilamentHubCatalog(
                        _bambu_device_identity(context["discovery_key"], item.get("serial"))]
         bound = {item["connection_ref"]: item for item in context["bindings"]
                  if item.get("status") == "bound"}
+        # Another member's card for the same machine: shown as already there.
+        workshop = {
+            item["token"]: item["physical_printer_id"]
+            for item in context.get("workshop_identities") or ()
+            if isinstance(item, dict) and item.get("kind") == "bambu_serial"
+            and isinstance(item.get("token"), str) and isinstance(item.get("physical_printer_id"), int)
+        }
         items = {}
         for candidate in network:
             item = dict(candidate)
@@ -19301,6 +19365,12 @@ class FilamentHubCatalog(
                 matches = [known for known in known_bambu if _normalized_bambu_serial(known.get("serial")) == item.get("serial")]
                 if len(matches) == 1:
                     item["physical_printer_id"] = matches[0]["physical_printer_id"]
+                elif item["physical_printer_id"] is None:
+                    shared = _shared_identity(
+                        "bambu_serial", _normalized_bambu_serial(item.get("serial")),
+                        context.get("shared_discovery_key") or "",
+                    )
+                    item["physical_printer_id"] = workshop.get(shared["token"]) if shared else None
             items[ref] = item
         # Saved access remains useful while the device is quiet. Never call it found.
         for known in known_bambu:
