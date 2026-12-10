@@ -2741,6 +2741,46 @@ def save_bambu_config(payload):
     write_json_atomic(BAMBU_CONFIG_FILE, payload, mode=0o600)
 
 
+def adopt_bambu_bridge_move(config, desired):
+    """Follow the server when it moved this connection to another printer card.
+
+    Two FilamentHub cards of one printer can be merged; the connection then
+    belongs to the kept card. The server answers this bridge token with the
+    card and feed system it now reports to. The previous pair is remembered so
+    the usage books named after it are found and their numbering continues.
+    """
+    printer_id = desired.get("physical_printer_id") if isinstance(desired, dict) else None
+    system_id = desired.get("material_system_id") if isinstance(desired, dict) else None
+    token = config.get("bridge_token")
+    if (
+        type(printer_id) is not int or printer_id <= 0
+        or type(system_id) is not int or system_id <= 0
+        or not isinstance(token, str) or not token
+        or (printer_id, system_id) == (config.get("physical_printer_id"), config.get("material_system_id"))
+    ):
+        return False
+    with _BAMBU_CONFIG_LOCK:
+        payload, status = load_bambu_config_diagnostic()
+        if status != "valid":
+            return False
+        entry = next((item for item in payload["printers"] if item.get("bridge_token") == token), None)
+        if entry is None or any(
+            item is not entry and item.get("physical_printer_id") == printer_id
+            for item in payload["printers"]
+        ):
+            # Another local connection already holds that card; the person sorts it out.
+            return False
+        entry["moved_from"] = [entry["physical_printer_id"], entry["material_system_id"]]
+        entry["physical_printer_id"] = printer_id
+        entry["material_system_id"] = system_id
+        save_bambu_config(payload)
+    config["moved_from"] = entry["moved_from"]
+    config["physical_printer_id"] = printer_id
+    config["material_system_id"] = system_id
+    fh_log("bambu_bridge_moved_to_merged_card")
+    return True
+
+
 def configure_bambu_bridge(
     physical_printer_id,
     material_system_id,
@@ -11450,13 +11490,21 @@ class BambuBridgeRuntime:
             named_with_token = hashlib.sha256(json.dumps([
                 *log_binding, source_instance_id, config["bridge_token"],
             ]).encode()).hexdigest()
+            names = [binding, named_with_token]
+            moved_from = config.get("moved_from")
+            if (isinstance(moved_from, list) and len(moved_from) == 2
+                    and all(type(value) is int for value in moved_from)):
+                # The books of this connection from before its card was merged.
+                names.append(hashlib.sha256(json.dumps([
+                    *moved_from, source_instance_id,
+                ]).encode()).hexdigest())
             # A host upgrade may move the bridge credentials to native storage.
             # Resume the same binding's journal there without resetting its sequence.
             roots = dict.fromkeys((usage_root, fallback_plugin_storage_dir(), PLUGIN_DIR))
             for journal in (
                 os.path.join(root, "bambu_usage", name + ".json")
                 for root in filter(None, roots)
-                for name in (binding, named_with_token)
+                for name in names
             ):
                 try:
                     if os.path.getsize(journal) > 8 * 1024 * 1024:
@@ -11528,6 +11576,8 @@ class BambuBridgeRuntime:
             desired = json.loads(body.decode("utf-8"))
             if not isinstance(desired, dict):
                 raise ValueError("Invalid Bambu desired snapshot")
+            # Takes effect from the next reading; these books stay where they are.
+            adopt_bambu_bridge_move(dict(config), desired)
             if len(state["events"]) < 512:
                 captured = capture_bambu_usage(
                     state, report, desired, state.get("estimate"), observed_at

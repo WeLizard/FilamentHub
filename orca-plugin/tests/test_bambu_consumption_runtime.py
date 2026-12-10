@@ -1089,3 +1089,57 @@ def test_a_printer_orcaslicer_refused_is_asked_again_rarely_and_at_once_when_the
         assert connected_again.wait(2)
     finally:
         runtime._stop.set()
+
+
+def test_a_binding_follows_its_merged_card_and_keeps_its_books(plugin_module, tmp_path, monkeypatch):
+    """Two cards of one printer were merged on the site; this OrcaSlicer's was dropped.
+
+    The server answers the bridge token with the kept card. The local binding
+    must move there, and the usage books must continue their numbering: books
+    started again from batch one would be refused, and a lost outbox would
+    lose the print.
+    """
+    plugin = plugin_module
+    monkeypatch.setattr(plugin, "BAMBU_CONFIG_FILE", str(tmp_path / "bambu.json"))
+    local = plugin.configure_bambu_bridge(3, 5, "printer.local", "secret", "SERIAL-2", "fhpb_kept")
+    config = local["printers"][0]
+    source = local["source_instance_id"]
+    monkeypatch.setattr(plugin, "read_bambu_consumption_file", lambda *_args: None)
+    desired = _desired()
+    monkeypatch.setattr(plugin, "http_get_bridge_json", lambda *_args: (200, json.dumps(desired).encode()))
+    monkeypatch.setattr(plugin, "http_post_bridge_json", lambda *_args: (503, b"", 0))
+    runtime = plugin.BambuBridgeRuntime()
+    runtime._record_usage(config, source, _report("RUNNING", remaining=1000), "2026-09-19T09:59:00+00:00")
+    runtime._record_usage(config, source, _report("FINISH", remaining=990), "2026-09-19T10:00:00+00:00")
+    pending = json.loads(next((tmp_path / "bambu_usage").glob("*.json")).read_text())["outbox"]
+    assert pending["sequence"] == 1
+
+    desired.update(physical_printer_id=9, material_system_id=11)
+    runtime._usage_retry_at.clear()
+    runtime._record_usage(config, source, _report("FINISH", remaining=990), "2026-09-19T10:00:00+00:00")
+    stored = plugin.load_bambu_config()["printers"][0]
+    assert (stored["physical_printer_id"], stored["material_system_id"], stored["moved_from"]) == (9, 11, [3, 5])
+    assert stored["bridge_token"] == "fhpb_kept" and stored["host"] == "printer.local"
+
+    posts = []
+    monkeypatch.setattr(plugin, "http_post_bridge_json", lambda path, token, payload: (
+        posts.append(json.loads(json.dumps(payload))),
+        (200, json.dumps({"accepted": True, "ack_sequence": payload["sequence"]}).encode(), 0),
+    )[1])
+    restarted = plugin.BambuBridgeRuntime()
+    restarted._record_usage(stored, source, _report("FINISH", remaining=990), "2026-09-19T10:00:00+00:00")
+    assert posts == [pending]
+    moved = plugin.hashlib.sha256(json.dumps([9, 11, source]).encode()).hexdigest()
+    books = json.loads((tmp_path / "bambu_usage" / (moved + ".json")).read_text())
+    assert books["outbox"] is None and books["next_sequence"] == 2
+
+
+def test_a_move_onto_a_card_another_binding_holds_is_left_to_the_person(plugin_module, tmp_path, monkeypatch):
+    plugin = plugin_module
+    monkeypatch.setattr(plugin, "BAMBU_CONFIG_FILE", str(tmp_path / "bambu.json"))
+    plugin.configure_bambu_bridge(9, 11, "kept.local", "secret", "SERIAL-1", "fhpb_kept")
+    local = plugin.configure_bambu_bridge(3, 5, "printer.local", "secret", "SERIAL-2", "fhpb_old")
+    config = next(item for item in local["printers"] if item["physical_printer_id"] == 3)
+
+    assert plugin.adopt_bambu_bridge_move(dict(config), {"physical_printer_id": 9, "material_system_id": 11}) is False
+    assert sorted(item["physical_printer_id"] for item in plugin.load_bambu_config()["printers"]) == [3, 9]
