@@ -37,6 +37,8 @@ async def test_plugin_sync_preferences_expose_every_direction(auth_user, db_sess
     result = await get_sync_prefs(user, db_session)
     key = result.pop("printer_discovery_key")
     assert isinstance(key, str) and len(key) == 64
+    # Outside a workshop there is no key the person shares with anyone.
+    assert result.pop("shared_discovery_key") is None
     assert result == {
         "manual_filament_recovery": True,
         "auto_import_local_presets": True,
