@@ -27,7 +27,9 @@ vi.mock('../../api/client', () => ({
 
 vi.mock('../Toast', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }));
 vi.mock('./PrinterLiveConnectionPanel', () => ({
-  PrinterLiveConnectionPanel: () => <div>live-connection-panel</div>,
+  PrinterLiveConnectionPanel: ({ sharedHelper }: { sharedHelper?: boolean }) => (
+    <div>{sharedHelper ? 'helper-connection-panel' : 'live-connection-panel'}</div>
+  ),
 }));
 vi.mock('./OnboardingSlotSystem', () => ({ ProductionPrinterSlots: () => null }));
 
@@ -73,7 +75,7 @@ describe('PrinterSettingsWorkspace in a workshop', () => {
     vi.clearAllMocks();
   });
 
-  it("keeps another member's connection, keys and deletion with the owner", async () => {
+  it("keeps another member's connection, keys and deletion with the owner, but lets one add their OrcaSlicer", async () => {
     renderWorkspace(
       printer({ is_mine: false, owner_name: 'owner1', printer_hostname: null }),
       'connection',
@@ -82,6 +84,7 @@ describe('PrinterSettingsWorkspace in a workshop', () => {
     expect(await screen.findByText('printerWorkspace.shared.connectionByOwner:owner1')).toBeInTheDocument();
     expect(screen.getByText('printerWorkspace.header.sharedBy:owner1')).toBeInTheDocument();
     expect(screen.queryByText('live-connection-panel')).not.toBeInTheDocument();
+    expect(screen.getByText('helper-connection-panel')).toBeInTheDocument();
     expect(screen.queryByText('printerWorkspace.connection.delete')).not.toBeInTheDocument();
     expect(screen.queryByText('printerWorkspace.connection.edit')).not.toBeInTheDocument();
     // The name stays editable for every member.

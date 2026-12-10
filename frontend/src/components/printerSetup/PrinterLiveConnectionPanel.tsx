@@ -54,6 +54,12 @@ export interface PrinterLiveConnectionPanelProps {
   autoConnect?: boolean;
   onConnectionObserved?: () => void;
   onKeyIssued?: (apiKey: string) => void;
+  /**
+   * Another workshop member's printer: only this OrcaSlicer's own link is
+   * offered, as one more connection of the owner's card. FH Edge and the
+   * printer's keys stay with the owner.
+   */
+  sharedHelper?: boolean;
 }
 
 /**
@@ -70,6 +76,7 @@ export function PrinterLiveConnectionPanel({
   autoConnect = false,
   onConnectionObserved,
   onKeyIssued,
+  sharedHelper = false,
 }: PrinterLiveConnectionPanelProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -144,6 +151,17 @@ export function PrinterLiveConnectionPanel({
     typeof window !== 'undefined'
       ? `${window.location.origin}/api/v1/spool_compat`
       : 'https://filamenthub.ru/api/v1/spool_compat';
+
+  if (sharedHelper) {
+    const helperSetup = adapter.orcaBridge ? adapter.renderSetup?.(context) : null;
+    if (!helperSetup) return null;
+    return (
+      <div className="space-y-2 rounded-2xl border border-white/10 bg-black/15 p-4">
+        <p className="text-xs text-purple-100/80">{t('printerWorkspace.shared.connectionHelper')}</p>
+        {helperSetup}
+      </div>
+    );
+  }
 
   const renderedSetup = !showEdge ? adapter.renderSetup?.(context) : null;
   const renderedSettings = adapter.renderSettings?.(context);

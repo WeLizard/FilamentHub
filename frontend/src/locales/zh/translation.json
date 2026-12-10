@@ -535,6 +535,7 @@
     },
     "shared": {
       "connectionByOwner": "此打印机的连接、地址和密钥由所有者 {{owner}} 设置。工坊的所有成员都可以修改名称、供料、预设和料卷。",
+      "connectionHelper": "你也可以把自己的 OrcaSlicer 连接到这台打印机。所有者的连接保持不变，每次打印只计一次。",
       "profilesByOwner": "此打印机的配置文件由所有者 {{owner}} 维护，会随共享打印机一起进入 OrcaSlicer。"
     }
   },

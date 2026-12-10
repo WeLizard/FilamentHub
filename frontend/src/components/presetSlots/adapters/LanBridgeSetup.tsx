@@ -246,7 +246,7 @@ export function LanBridgeSetup({
             )}
             <button type="button" onClick={() => void connect()} disabled={busy} className={button}>
               {busy && !paired ? <Loader2 className="h-3 w-3 animate-spin" /> : <Settings2 className="h-3 w-3" />}
-              {t(paired ? `${text}.reconnect` : `${text}.connect`)}
+              {t(paired && printer.is_mine !== false ? `${text}.reconnect` : `${text}.connect`)}
             </button>
           </span>
         ) : !lastObservationAt && (

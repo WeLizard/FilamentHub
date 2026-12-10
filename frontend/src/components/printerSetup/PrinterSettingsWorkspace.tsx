@@ -661,7 +661,15 @@ export function PrinterSettingsWorkspace({
                   onConnectionObserved={() => void detailQuery.refetch()}
                 />
               ) : (
-                <OwnerKeepsNote text={t('printerWorkspace.shared.connectionByOwner', { owner: ownerName })} />
+                <>
+                  <OwnerKeepsNote text={t('printerWorkspace.shared.connectionByOwner', { owner: ownerName })} />
+                  <PrinterLiveConnectionPanel
+                    printer={livePrinter}
+                    spools={spools}
+                    sharedHelper
+                    onConnectionObserved={() => void detailQuery.refetch()}
+                  />
+                </>
               )}
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-xs">

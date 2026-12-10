@@ -302,7 +302,8 @@ function BambuSetup({
           <button type="button" onClick={() => void configure(recovery?.connector.id === connector?.id ? recovery : undefined)} disabled={issuing}
             className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white transition hover:bg-white/15 disabled:opacity-40">
             {issuing ? <Loader2 className="h-3 w-3 animate-spin" /> : <Settings2 className="h-3 w-3" />}
-            {t(bridgeStatus?.paired || hasReceivedData
+            {/* On a workshop member's printer this adds one more connection. */}
+            {t((bridgeStatus?.paired || hasReceivedData) && printer.is_mine !== false
               ? 'presetSlots.bambu.changeConnection' : 'presetSlots.bambu.connect')}
           </button>
         ) : !hasReceivedData && (

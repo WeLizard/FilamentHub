@@ -28,6 +28,7 @@ from app.models.material_system import MaterialSystem, PhysicalPrinterConnector
 from app.models.printer_bridge_credential import PrinterBridgeCredential
 from app.models.printer_bridge_receipt import PrinterBridgeReceipt
 from app.models.printer_connection_binding import PrinterConnectionBinding
+from app.models.user_printer_device import UserPrinterDevice
 from app.schemas.printer_bridge import (
     PrinterBridgeHeartbeatRequest,
     PrinterBridgeHeartbeatResponse,
@@ -56,6 +57,7 @@ from app.services.printer_usage_service import (
     usage_payload_data,
     usage_payload_hash,
 )
+from app.services.workshop_scope import visible_printer_clause
 
 PAIRING_TTL = timedelta(minutes=10)
 BAMBU_PROVIDER = "bambu"
@@ -201,6 +203,28 @@ async def _find_bridge_connector(
     )
 
 
+async def _bridge_card_owner(
+    db: AsyncSession, user_id: int, physical_printer_id: int, transport: PrinterBridgeTransport,
+) -> int:
+    """Whose card this connection joins: one's own, or a workshop member's.
+
+    A member may connect their own OrcaSlicer to the workshop's printer as one
+    more connection of the owner's card (owner decision 2026-12-10). It works
+    as the owner's, like every connection of the card, and pairing it never
+    replaces the connections the card already has. FH Edge and the printer's
+    own keys stay with the owner.
+    """
+    owner_id = await db.scalar(
+        select(UserPrinterDevice.user_id).where(
+            UserPrinterDevice.id == physical_printer_id,
+            await visible_printer_clause(db, user_id),
+        )
+    )
+    if owner_id is None or owner_id != user_id and transport != BAMBU_TRANSPORT:
+        return user_id
+    return int(owner_id)
+
+
 def _bridge_provider(system: MaterialSystem, transport: PrinterBridgeTransport) -> str:
     # A manually described direct feed can be explicitly connected to Moonraker.
     # The first accepted observation adopts this existing system, not a new one.
@@ -217,6 +241,7 @@ async def issue_printer_bridge_pairing_code(
     material_system_id: int,
     transport: PrinterBridgeTransport = BAMBU_TRANSPORT,
 ) -> PrinterBridgePairingCodeResponse:
+    user_id = await _bridge_card_owner(db, user_id, physical_printer_id, transport)
     await hold_account_import_lock(db, user_id)
     system = await _require_bridge_system(
         db,
@@ -271,6 +296,7 @@ async def get_printer_bridge_status(
     material_system_id: int,
     transport: PrinterBridgeTransport = BAMBU_TRANSPORT,
 ) -> PrinterBridgeStatusResponse:
+    user_id = await _bridge_card_owner(db, user_id, physical_printer_id, transport)
     system = await _require_bridge_system(
         db,
         user_id=user_id,
@@ -546,13 +572,18 @@ async def issue_moonraker_usage_bridge(
     Each installation gets its own connector, so two of them watching one
     printer are told apart and only one of them is deducted.
     """
+    # The installation's own connection names the card; a workshop member's
+    # card gets the connector as the owner's, like every connection of it.
+    requester_id = user_id
+    user_id = await _bridge_card_owner(db, requester_id, physical_printer_id, BAMBU_TRANSPORT)
     # Discovery and concurrent first-time grants must agree on one bound source.
-    await hold_account_import_lock(db, user_id)
+    for account_id in sorted({requester_id, user_id}):
+        await hold_account_import_lock(db, account_id)
     await require_physical_printer(db, user_id, physical_printer_id)
     bound = await db.scalar(
         select(PrinterConnectionBinding.id)
         .where(
-            PrinterConnectionBinding.user_id == user_id,
+            PrinterConnectionBinding.user_id == requester_id,
             PrinterConnectionBinding.physical_printer_id == physical_printer_id,
             PrinterConnectionBinding.source_instance_id == source_instance_id,
             PrinterConnectionBinding.status == "bound",

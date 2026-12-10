@@ -543,6 +543,7 @@
     },
     "shared": {
       "connectionByOwner": "The connection, address and keys of this printer are set up by its owner, {{owner}}. Every workshop member can change its name, feed, presets and spools.",
+      "connectionHelper": "You can connect your own OrcaSlicer to this printer as well. The owner's connection stays as it is, and each print is counted once.",
       "profilesByOwner": "This printer's profiles are kept by its owner, {{owner}}. They reach OrcaSlicer together with the shared printer."
     }
   },
