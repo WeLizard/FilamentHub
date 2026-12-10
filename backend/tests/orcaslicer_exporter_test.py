@@ -461,6 +461,16 @@ async def test_only_an_imported_preset_leaves_the_bare_sync_placeholder_to_its_p
     assert "nozzle_temperature" not in enriched_earlier
     assert "hot_plate_temp" not in enriched_earlier
 
+    # Any key the column is read from makes the temperature the profile's own.
+    customised_plate = await preset_to_orcaslicer_json(
+        placeholder_preset(
+            import_evidence={"original": {"settings": {}}},
+            orcaslicer_settings={"customized_plate_temp": ["60"]},
+        ),
+        _filament(),
+    )
+    assert customised_plate["hot_plate_temp"] == ["60"]
+
 
 async def test_a_fan_speed_alone_does_not_invent_the_maximum_or_overhang_fan():
     # A filament preset value overrides the parent profile in Orca; the export

@@ -21,17 +21,21 @@ MANUALLY_OVERRIDABLE_KEYS = frozenset({"filament_density"})
 INHERITED_TEMPERATURES_KEY = "fhub_inherited_temperatures"
 # What the sync stores in a required column when the profile has no temperature.
 TEMPERATURE_PLACEHOLDERS = {"extruder_temp": 200.0, "bed_temp": 60.0}
-# Orca keys that carry a temperature of the profile's own for each column.
+# Orca keys a temperature column is read from, in order of preference. Orca's
+# own plates come before keys Orca no longer reads. A profile holding any of
+# them has a temperature of its own for that column.
 ORCA_TEMPERATURE_KEYS = {
     "extruder_temp": ("nozzle_temperature", "nozzle_temperature_initial_layer"),
     "bed_temp": (
-        "bed_temperature",
         "hot_plate_temp",
         "textured_plate_temp",
         "cool_plate_temp",
         "eng_plate_temp",
         "supertack_plate_temp",
         "textured_cool_plate_temp",
+        "bed_temperature",
+        "customized_plate_temp",
+        "epoxy_resin_plate_temp",
     ),
 }
 
@@ -281,25 +285,15 @@ def extract_structured_filament_values(settings: Mapping[str, Any] | None) -> di
         return None
 
     result: dict[str, Any] = {}
-    extruder_temp = first(("nozzle_temperature", "nozzle_temperature_initial_layer"))
+    extruder_temp = first(ORCA_TEMPERATURE_KEYS["extruder_temp"])
     if extruder_temp is not None:
         result["extruder_temp"] = extruder_temp
 
-    # Orca's own plates come before keys Orca no longer reads, and 0 marks a
-    # plate the filament does not support, so it is never the main temperature.
+    # 0 marks a plate the filament does not support, so it is never the main
+    # temperature.
     bed_candidates = [
         values[0]
-        for key in (
-            "hot_plate_temp",
-            "textured_plate_temp",
-            "cool_plate_temp",
-            "eng_plate_temp",
-            "supertack_plate_temp",
-            "textured_cool_plate_temp",
-            "bed_temperature",
-            "customized_plate_temp",
-            "epoxy_resin_plate_temp",
-        )
+        for key in ORCA_TEMPERATURE_KEYS["bed_temp"]
         if (values := _numeric_values(settings, key))
     ]
     bed_temp = next((value for value in bed_candidates if value > 0), None)
