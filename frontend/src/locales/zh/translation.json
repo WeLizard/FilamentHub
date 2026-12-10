@@ -1031,6 +1031,14 @@
   },
   "pluginOAuth": {
     "continueInBrowser": "我们已打开您的网页浏览器以完成登录。完成后请返回 OrcaSlicer。",
+    "confirmTitle": "登录 OrcaSlicer？",
+    "confirmText": "OrcaSlicer 请求通过 {{provider}} 登录您的 FilamentHub 账户。",
+    "confirmWarning": "仅当您刚刚在自己电脑上的 OrcaSlicer 中点击了“登录”时才继续。如果此链接是别人发给您的，请关闭页面，否则对方将获得您账户的访问权限。",
+    "confirmButton": "通过 {{provider}} 继续",
+    "provider": {
+      "google": "Google",
+      "yandex": "Yandex"
+    },
     "startRedirecting": "正在跳转到登录页面…",
     "startError": "此登录链接无效或已过期。请返回 OrcaSlicer 重新开始。",
     "completeTitle": "已登录 FilamentHub",

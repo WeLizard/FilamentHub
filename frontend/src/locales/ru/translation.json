@@ -1064,6 +1064,14 @@
   },
   "pluginOAuth": {
     "continueInBrowser": "Мы открыли ваш браузер, чтобы завершить вход. Вернитесь в OrcaSlicer, когда закончите.",
+    "confirmTitle": "Войти в OrcaSlicer?",
+    "confirmText": "OrcaSlicer просит войти в ваш аккаунт FilamentHub через {{provider}}.",
+    "confirmWarning": "Продолжайте, только если вы сами только что нажали «Войти» в OrcaSlicer на своём компьютере. Если ссылку прислал кто-то другой, закройте страницу: иначе он получит доступ к вашему аккаунту.",
+    "confirmButton": "Продолжить через {{provider}}",
+    "provider": {
+      "google": "Google",
+      "yandex": "Яндекс"
+    },
     "startRedirecting": "Перенаправляем на страницу входа…",
     "startError": "Ссылка для входа недействительна или устарела. Вернитесь в OrcaSlicer и начните заново.",
     "completeTitle": "Вход в FilamentHub выполнен",

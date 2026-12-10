@@ -1041,6 +1041,14 @@
   },
   "pluginOAuth": {
     "continueInBrowser": "We've opened your web browser to finish signing in. Come back to OrcaSlicer once you're done.",
+    "confirmTitle": "Sign in to OrcaSlicer?",
+    "confirmText": "OrcaSlicer is asking to sign in to your FilamentHub account with {{provider}}.",
+    "confirmWarning": "Continue only if you just clicked \"Sign in\" in OrcaSlicer on your own computer. If someone else sent you this link, close the page: otherwise they will get access to your account.",
+    "confirmButton": "Continue with {{provider}}",
+    "provider": {
+      "google": "Google",
+      "yandex": "Yandex"
+    },
     "startRedirecting": "Redirecting you to sign in…",
     "startError": "This sign-in link is invalid or has expired. Return to OrcaSlicer and start again.",
     "completeTitle": "Signed in to FilamentHub",
