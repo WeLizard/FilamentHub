@@ -1232,6 +1232,65 @@ async def test_a_temperature_left_to_the_orca_parent_is_never_exported_as_the_st
 
 
 @pytest.mark.asyncio
+async def test_moderation_does_not_reject_a_stand_in_nobody_entered(
+    client: AsyncClient, db_session: AsyncSession
+):
+    """A PA child left to its parent was rejected as «nozzle 200 °C too low»."""
+    brand = Brand(name="Nylon Vendor", slug="nylon-vendor", active=True)
+    db_session.add(brand)
+    await db_session.flush()
+    filament = Filament(
+        brand_id=brand.id,
+        name="Child PA",
+        slug="child-pa",
+        material_type="PA",
+        diameter=1.75,
+        active=True,
+    )
+    db_session.add(filament)
+    await db_session.flush()
+    filament_id = filament.id
+    headers, _ = await _signed_in(client, db_session, "orca-inherited-pa")
+    child_settings = {"filament_type": ["PA"], "inherits": "Generic PA @System"}
+    imported = await _import(
+        client,
+        headers,
+        _preset(
+            "Child PA",
+            extruder_temp=None,
+            bed_temp=None,
+            capture_mode="recovered_backup_json",
+            orcaslicer_settings=child_settings,
+        ),
+    )
+    assert imported.status_code == 200, imported.text
+    draft_id = imported.json()["results"][0]["fhub_id"]
+
+    published = await client.patch(
+        f"/api/v1/presets/{draft_id}",
+        headers=headers,
+        json={
+            "name": "Child PA",
+            "filament_id": filament_id,
+            "active": True,
+            "orcaslicer_settings": child_settings,
+        },
+    )
+
+    assert published.status_code == 200, published.text
+    body = published.json()
+    assert body["active"] is True
+    assert body["moderation_status"] == "approved", body.get("moderation_reason")
+
+    # A nozzle temperature the person does type is still judged.
+    too_cold = await client.patch(
+        f"/api/v1/presets/{draft_id}", headers=headers, json={"extruder_temp": 200}
+    )
+    assert too_cold.status_code == 200, too_cold.text
+    assert too_cold.json()["moderation_status"] == "rejected"
+
+
+@pytest.mark.asyncio
 async def test_a_draft_is_recognised_by_its_marker_after_orca_renumbers_it(
     client: AsyncClient, db_session: AsyncSession
 ):

@@ -8,9 +8,26 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.filament import Filament
 from app.models.preset import Preset, PresetModerationStatus
+from app.services.orcaslicer_preset_contract import came_from_orca, is_inherited_temperature
 from app.services.text_moderation import moderate_public_text
 
 logger = logging.getLogger(__name__)
+
+
+def _own_temperature(preset: Preset, field: str) -> float | None:
+    """The preset's own temperature, or None for a stand-in nobody set.
+
+    A temperature an Orca profile leaves to its parent sits in the required
+    column as 200 / 60 °C; judging it would reject a PA child for a number
+    its owner never entered.
+    """
+    value = getattr(preset, field)
+    settings = preset.orcaslicer_settings
+    if is_inherited_temperature(
+        field, value, settings, imported=came_from_orca(preset.import_evidence, settings)
+    ):
+        return None
+    return value
 
 # Справочные данные для типов материалов (температуры в градусах Цельсия)
 # Структура: {"min": минимальное значение (жёсткое ограничение),
@@ -176,19 +193,22 @@ def validate_preset_settings(
     else:
         ranges = MATERIAL_SETTINGS_RANGES[material_type]
 
+    extruder_temp = _own_temperature(preset, "extruder_temp")
+    bed_temp = _own_temperature(preset, "bed_temp")
+
     # Проверка температуры экструдера
-    if preset.extruder_temp:
-        if preset.extruder_temp < ranges["extruder_temp"]["min"]:
-            return False, {"code": "ERR_EXTRUDER_TEMP_TOO_LOW", "params": {"value": preset.extruder_temp, "min": ranges["extruder_temp"]["min"]}}
-        if preset.extruder_temp > ranges["extruder_temp"]["max"]:
-            return False, {"code": "ERR_EXTRUDER_TEMP_TOO_HIGH", "params": {"value": preset.extruder_temp, "max": ranges["extruder_temp"]["max"]}}
+    if extruder_temp:
+        if extruder_temp < ranges["extruder_temp"]["min"]:
+            return False, {"code": "ERR_EXTRUDER_TEMP_TOO_LOW", "params": {"value": extruder_temp, "min": ranges["extruder_temp"]["min"]}}
+        if extruder_temp > ranges["extruder_temp"]["max"]:
+            return False, {"code": "ERR_EXTRUDER_TEMP_TOO_HIGH", "params": {"value": extruder_temp, "max": ranges["extruder_temp"]["max"]}}
 
     # Проверка температуры стола
-    if preset.bed_temp:
-        if preset.bed_temp < ranges["bed_temp"]["min"]:
-            return False, {"code": "ERR_BED_TEMP_TOO_LOW", "params": {"value": preset.bed_temp, "min": ranges["bed_temp"]["min"]}}
-        if preset.bed_temp > ranges["bed_temp"]["max"]:
-            return False, {"code": "ERR_BED_TEMP_TOO_HIGH", "params": {"value": preset.bed_temp, "max": ranges["bed_temp"]["max"]}}
+    if bed_temp:
+        if bed_temp < ranges["bed_temp"]["min"]:
+            return False, {"code": "ERR_BED_TEMP_TOO_LOW", "params": {"value": bed_temp, "min": ranges["bed_temp"]["min"]}}
+        if bed_temp > ranges["bed_temp"]["max"]:
+            return False, {"code": "ERR_BED_TEMP_TOO_HIGH", "params": {"value": bed_temp, "max": ranges["bed_temp"]["max"]}}
 
     # Проверка скорости вентилятора (всегда 0-100%)
     if preset.fan_speed is not None:
@@ -212,9 +232,9 @@ def validate_preset_settings(
             return False, {"code": "ERR_RETRACTION_SPEED_TOO_HIGH", "params": {"value": preset.retraction_speed, "max": ranges["retraction_speed"]["max"]}}
 
     # Температура стола значительно выше температуры экструдера (абсурдно)
-    if preset.bed_temp and preset.extruder_temp:
-        if preset.bed_temp > preset.extruder_temp + 80:
-            return False, {"code": "ERR_BED_TEMP_EXCEEDS_EXTRUDER", "params": {"bed_temp": preset.bed_temp, "extruder_temp": preset.extruder_temp}}
+    if bed_temp and extruder_temp:
+        if bed_temp > extruder_temp + 80:
+            return False, {"code": "ERR_BED_TEMP_EXCEEDS_EXTRUDER", "params": {"bed_temp": bed_temp, "extruder_temp": extruder_temp}}
 
     return True, None
 
@@ -230,8 +250,8 @@ def _collect_soft_range_flags(preset: Preset, filament: Filament) -> list[dict[s
 
     ranges = MATERIAL_SETTINGS_RANGES[material_type]
     checks: list[tuple[str, float | int | None]] = [
-        ("extruder_temp", preset.extruder_temp),
-        ("bed_temp", preset.bed_temp),
+        ("extruder_temp", _own_temperature(preset, "extruder_temp")),
+        ("bed_temp", _own_temperature(preset, "bed_temp")),
         ("fan_speed", preset.fan_speed),
         ("retraction_length", preset.retraction_length),
         ("retraction_speed", preset.retraction_speed),
@@ -294,8 +314,8 @@ def _is_setting_close(a: float | int | None, b: float | int | None, tolerance: f
 
 def _looks_like_duplicate_settings(preset: Preset, candidate: Preset) -> bool:
     comparisons = [
-        (preset.extruder_temp, candidate.extruder_temp, 3.0),
-        (preset.bed_temp, candidate.bed_temp, 3.0),
+        (_own_temperature(preset, "extruder_temp"), _own_temperature(candidate, "extruder_temp"), 3.0),
+        (_own_temperature(preset, "bed_temp"), _own_temperature(candidate, "bed_temp"), 3.0),
         (preset.flow_rate, candidate.flow_rate, 4.0),
         (preset.fan_speed, candidate.fan_speed, 12.0),
         (preset.retraction_length, candidate.retraction_length, 0.8),
