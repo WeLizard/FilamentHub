@@ -129,12 +129,13 @@ async def require_device(
     user_id: int,
     device_id: int,
 ) -> UserPrinterDevice:
-    result = await db.execute(select(UserPrinterDevice).where(UserPrinterDevice.id == device_id))
-    device = result.scalars().first()
+    # Someone else's printer answers like a missing one, as /physical-printers
+    # does, so ids cannot be probed for which printers exist.
+    device = await db.scalar(
+        select(UserPrinterDevice).where(UserPrinterDevice.id == device_id, UserPrinterDevice.user_id == user_id)
+    )
     if not device:
         raise_error(404, ERR_DEVICE_NOT_FOUND)
-    if device.user_id != user_id:
-        raise_error(403, ERR_DEVICE_NOT_OWNER)
     return device
 
 

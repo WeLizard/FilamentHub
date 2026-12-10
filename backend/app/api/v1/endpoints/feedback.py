@@ -188,6 +188,7 @@ def _protect_message_plugin_log(message: FeedbackMessage, plugin_log: str | None
 
 
 @router.post("/", response_model=FeedbackResponse, status_code=status.HTTP_201_CREATED)
+@limiter.limit("10/hour")
 async def create_feedback(
     feedback_data: FeedbackCreate,
     request: Request,
@@ -898,7 +899,9 @@ async def read_feedback_attachment(
 
 
 @router.post("/{feedback_id}/messages", response_model=FeedbackDetailResponse)
+@limiter.limit("60/hour")
 async def add_feedback_message(
+    request: Request,
     feedback_id: int,
     message_data: FeedbackMessageCreate,
     current_user: Annotated[User, Depends(get_current_active_user)],

@@ -9,6 +9,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from starlette.requests import Request
 
 from app.api.v1.endpoints import feedback as endpoint
 from app.models.feedback import Feedback, FeedbackMessage, FeedbackStatus, FeedbackType
@@ -44,6 +45,8 @@ async def test_concurrent_feedback_changes_preserve_unread_suffix(
     expected_messages: int,
 ) -> None:
     assert POSTGRES_URL is not None
+    # The endpoints are called directly, outside the app the limiter counts for.
+    monkeypatch.setattr(endpoint.limiter, "enabled", False)
     engine = create_async_engine(POSTGRES_URL, pool_pre_ping=True)
     assert engine.dialect.name == "postgresql"
     sessions = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
@@ -132,13 +135,14 @@ async def test_concurrent_feedback_changes_preserve_unread_suffix(
                     )
                 else:
                     result = await endpoint.add_feedback_message(
-                        feedback_id,
-                        FeedbackMessageCreate(
+                        request=Request({"type": "http", "headers": [], "client": ("127.0.0.1", 0)}),
+                        feedback_id=feedback_id,
+                        message_data=FeedbackMessageCreate(
                             message="Another detail",
                             idempotency_key=first_key if index == 0 else second_key,
                         ),
-                        owner,
-                        db,
+                        current_user=owner,
+                        db=db,
                     )
                 # The request dependency also commits idempotent early returns.
                 await db.commit()

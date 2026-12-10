@@ -117,3 +117,17 @@ async def test_clear_selection(
     body = resp.json()
     assert body["recommend_physical_printer_id"] is None
     assert body["recommend_printer_profile_id"] is None
+
+
+@pytest.mark.asyncio
+async def test_someone_elses_printer_answers_like_a_missing_one(
+    auth_client: AsyncClient, db_session: AsyncSession, auth_user: User
+) -> None:
+    """A 403 for a foreign id told anyone which printer ids exist."""
+    other = await _other_user(db_session, "s")
+    foreign_device = await _device(db_session, other, name="Not yours")
+
+    foreign = await auth_client.get(f"/api/v1/devices/{foreign_device.id}/state")
+    missing = await auth_client.get(f"/api/v1/devices/{foreign_device.id + 1000}/state")
+    assert (foreign.status_code, foreign.json()) == (missing.status_code, missing.json())
+    assert foreign.json()["detail"]["code"] == "ERR_DEVICE_NOT_FOUND"

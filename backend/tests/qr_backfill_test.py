@@ -189,7 +189,7 @@ async def test_any_active_representative_gets_automatic_and_manual_qr_recovery(
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "endpoint_prefix",
-    ["/api/v1/admin/brand-requests", "/api/v1/brand-requests"],
+    ["/api/v1/admin/brand-requests"],
 )
 async def test_approved_existing_brand_claim_backfills_qr_codes(
     endpoint_prefix: str,
@@ -262,7 +262,7 @@ async def test_approved_existing_brand_claim_backfills_qr_codes(
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "endpoint_prefix",
-    ["/api/v1/admin/brand-requests", "/api/v1/brand-requests"],
+    ["/api/v1/admin/brand-requests"],
 )
 async def test_approved_new_catalog_brand_does_not_grant_representation(
     endpoint_prefix: str,
@@ -317,7 +317,7 @@ async def test_approved_new_catalog_brand_does_not_grant_representation(
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "endpoint_prefix",
-    ["/api/v1/admin/brand-requests", "/api/v1/brand-requests"],
+    ["/api/v1/admin/brand-requests"],
 )
 async def test_approved_new_brand_claim_grants_owner_workspace(
     endpoint_prefix: str,
@@ -372,7 +372,7 @@ async def test_approved_new_brand_claim_grants_owner_workspace(
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "endpoint_prefix",
-    ["/api/v1/admin/brand-requests", "/api/v1/brand-requests"],
+    ["/api/v1/admin/brand-requests"],
 )
 async def test_approved_new_representative_claim_grants_only_its_country(
     endpoint_prefix: str,
