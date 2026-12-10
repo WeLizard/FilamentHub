@@ -19,10 +19,11 @@ import type {
   Brand,
   Printer,
 } from '../types/api';
-import { applyMaterialDefaults, sortMaterialTypes } from '../data/materialDefaults';
+import { sortMaterialTypes } from '../data/materialDefaults';
+import { fetchTypicalMaterialValues, useTypicalMaterialValues } from '../hooks/useTypicalMaterialValues';
 import { type SettingMode, isVisibleAtMode } from '../data/orcaFieldModes';
 import { safeStorage } from '../utils/storage';
-import { densityForMaterial, STANDARD_DIAMETERS } from '../utils/materialDensity';
+import { STANDARD_DIAMETERS } from '../utils/materialDensity';
 import { MaterialTypeSelect } from './MaterialTypeSelect';
 import { SettingModeSelector } from './SettingModeSelector';
 import { EditGCodeModal } from './EditGCodeModal';
@@ -1423,15 +1424,22 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
     return isInitialLayer && bedTempInitialDefault !== '' ? bedTempInitialDefault : bedTemp;
   };
 
-  const applyDefaultsByMaterialType = (materialTypeValue?: string | null) => {
-    if (!materialTypeValue) {
-      return;
-    }
-
-    applyMaterialDefaults(materialTypeValue, {
-      setExtruderTemp,
-      setBedTemp,
-    });
+  // A new preset starts from the material type's typical temperatures (site
+  // reference and catalog). `then` runs once they are in, so a filament's own
+  // recommended range still wins; a later choice of type supersedes this one.
+  const typicalTempsRequestRef = useRef(0);
+  const applyDefaultsByMaterialType = async (
+    materialTypeValue?: string | null,
+    then?: () => void,
+  ) => {
+    const request = ++typicalTempsRequestRef.current;
+    const typical = materialTypeValue
+      ? await fetchTypicalMaterialValues(queryClient, materialTypeValue)
+      : null;
+    if (request !== typicalTempsRequestRef.current) return;
+    if (typical?.nozzle_temp != null) setExtruderTemp(Math.round(typical.nozzle_temp));
+    if (typical?.bed_temp != null) setBedTemp(Math.round(typical.bed_temp));
+    then?.();
   };
 
   // Диапазон «min–max» для подсказки (одна из границ может отсутствовать).
@@ -1514,8 +1522,10 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
     // Material defaults start a new preset. An existing one keeps its print
     // settings when it moves to another material.
     if (!preset) {
-      applyDefaultsByMaterialType(filament.material_type);
-      applyRecommendedTempsFromFilament(fullFilament);
+      void applyDefaultsByMaterialType(
+        filament.material_type,
+        () => applyRecommendedTempsFromFilament(fullFilament),
+      );
     }
   };
 
@@ -2471,6 +2481,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
   };
 
   const cardFilament: Filament | null = selectedFilament ?? editingFilament ?? null;
+  const typicalValues = useTypicalMaterialValues(cardFilament?.material_type ?? materialType);
   // A draft or a relink may pick another material; its colour replaces the stored one.
   const pickedOtherFilament = !!selectedFilament && selectedFilament.id !== editingFilament?.id;
   const colourFilament = pickedOtherFilament ? selectedFilament : editingFilament ?? null;
@@ -2982,24 +2993,13 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                         placeholder={t('presetModal.selectMaterialTypePlaceholder')}
                         disabled={materialOnly && !!materialDraft?.requireColor}
                         onChange={(value) => {
-                          setMaterialType(value);
-                          // Type density is a suggestion only; the saved value
+                          // Typical density is shown as a hint only; the saved value
                           // belongs to the concrete filament being created.
-                          const density = densityForMaterial(value) ?? null;
-                          if (density) {
-                            setFilamentDensity(density);
-                          } else {
-                            if (!filamentDensity) {
-                              setFilamentDensity(1.24);
-                            }
-                          }
+                          setMaterialType(value);
                         }}
                         onSelect={(value) => {
                           // Стандартные параметры пресета — только при явном выборе типа из списка.
-                          applyMaterialDefaults(value, {
-                            setExtruderTemp,
-                            setBedTemp,
-                          });
+                          void applyDefaultsByMaterialType(value);
                         }}
                       />
                     </div>
@@ -3463,8 +3463,9 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                       placeholder={t('presetModal.selectDiameter')}
                     />
                     <DensityField
-                      value={filamentDensity === '' ? (densityForMaterial(materialType) ?? 1.24) : filamentDensity}
+                      value={filamentDensity}
                       onChange={setFilamentDensity}
+                      typical={typicalValues}
                       locked={!canManageTechnicalFacts}
                       label={t('presetModal.density')}
                     />
@@ -4103,10 +4104,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                           </label>
                         )}
                       </div>
-                    ) : orcaExtraField(
-                      'filament_density',
-                      densityForMaterial(cardFilament?.material_type ?? materialType) ?? 1.24,
-                    )}
+                    ) : orcaExtraField('filament_density', null, typicalValues?.density)}
                     {showAtMode('required_nozzle_HRC') && (
                       <NozzleHardnessField
                         value={orcaExtraFields.required_nozzle_HRC

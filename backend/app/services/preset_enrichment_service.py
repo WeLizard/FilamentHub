@@ -1,20 +1,18 @@
 """Service for enriching draft/orphaned presets with material defaults."""
 
-import json
 import logging
 import re
 from datetime import datetime, timezone
-from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.preset import Preset
+from app.services.material_reference_service import load_material_reference, material_reference
 
 logger = logging.getLogger(__name__)
 
 # Cached material defaults (loaded once)
-_material_defaults: dict | None = None
 
 # Dummy defaults used in orca_sync.py when no real values are available.
 # If a preset has these exact values, it likely needs enrichment.
@@ -69,20 +67,7 @@ _MATERIAL_PATTERNS = [
 ]
 
 
-def _load_material_defaults() -> dict:
-    """Load material defaults from JSON file. Cached after first call."""
-    global _material_defaults
-    if _material_defaults is not None:
-        return _material_defaults
-
-    defaults_path = Path(__file__).parent.parent / "data" / "material_defaults.json"
-    with open(defaults_path, "r", encoding="utf-8") as f:
-        data = json.load(f)
-
-    # Remove comment key
-    data.pop("_comment", None)
-    _material_defaults = data
-    return _material_defaults
+_KNOWN_MATERIAL_TYPES = frozenset(_MATERIAL_PATTERNS)
 
 
 def detect_material_type(preset: Preset) -> tuple[str | None, float]:
@@ -104,15 +89,13 @@ def detect_material_type(preset: Preset) -> tuple[str | None, float]:
             filament_type = filament_type[0]
         if isinstance(filament_type, str) and filament_type.strip():
             ft_upper = filament_type.strip().upper()
-            defaults = _load_material_defaults()
             # Direct match
-            if ft_upper in defaults:
+            if ft_upper in _KNOWN_MATERIAL_TYPES:
                 return ft_upper, 1.0
             # Try pattern matching for composite types
             for pattern in _MATERIAL_PATTERNS:
                 if pattern.upper() in ft_upper or ft_upper in pattern.upper():
-                    if pattern in defaults:
-                        return pattern, 0.95
+                    return pattern, 0.95
 
     # Priority 2: inherits field
     inherits = settings.get("inherits", "")
@@ -134,7 +117,6 @@ def detect_material_type(preset: Preset) -> tuple[str | None, float]:
 
 def _extract_material_from_string(text: str) -> str | None:
     """Extract material type from a string using pattern matching."""
-    defaults = _load_material_defaults()
     text_upper = text.upper()
 
     for pattern in _MATERIAL_PATTERNS:
@@ -142,14 +124,12 @@ def _extract_material_from_string(text: str) -> str | None:
         # e.g., "PA" shouldn't match "SPACE" or "PATH"
         escaped = re.escape(pattern)
         if re.search(rf'(?:^|[\s\-_@(])({escaped})(?:$|[\s\-_@)])', text_upper):
-            if pattern in defaults:
-                return pattern
+            return pattern
 
     # Fallback: simple substring for less ambiguous types (3+ chars)
     for pattern in _MATERIAL_PATTERNS:
         if len(pattern) >= 3 and pattern.upper() in text_upper:
-            if pattern in defaults:
-                return pattern
+            return pattern
 
     return None
 
@@ -218,10 +198,14 @@ def enrich_preset(preset: Preset) -> dict:
 
     # An unknown material gets no temperatures: guessing PLA is worse than
     # leaving the placeholder for the person to see and fix.
-    material_defaults = _load_material_defaults().get(material_type or "", {})
+    typical = material_reference().typical(material_type) if material_type else None
+    typical_values = {
+        "extruder_temp": typical.nozzle.value if typical and typical.nozzle else None,
+        "bed_temp": typical.bed.value if typical and typical.bed else None,
+    }
     for field in _ENRICHABLE_FIELDS:
         current_value = getattr(preset, field, None)
-        default_value = material_defaults.get(field)
+        default_value = typical_values.get(field)
         if default_value is not None and _is_dummy_value(field, current_value, settings):
             setattr(preset, field, default_value)
             result["filled_fields"].append(field)
@@ -266,6 +250,7 @@ async def enrich_drafts_batch(db: AsyncSession) -> dict:
     drafts = result.scalars().all()
 
     stats = {"total": len(drafts), "enriched": 0, "skipped": 0, "errors": 0}
+    await load_material_reference(db)
 
     for preset in drafts:
         # Skip already enriched presets

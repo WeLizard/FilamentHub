@@ -44,6 +44,7 @@ from app.models.revoked_token import RevokedToken
 from app.models.user import User, UserRole
 from app.services.account_session_service import validate_access_family
 from app.services.legal_acceptance_service import requires_current_legal_acceptance
+from app.services.material_reference_service import load_material_reference
 from app.services.workstation_key_service import (
     WORKSTATION_KEY_PREFIX,
     authenticate_workstation_key,
@@ -580,3 +581,8 @@ def require_service_scope(scope: str):
 
 # Account-level API-key dependencies were retired; device credentials remain
 # scoped to their adapter endpoints.
+
+
+async def warm_material_reference(db: Annotated[AsyncSession, Depends(get_db)]) -> None:
+    """Load typical material values before a router's synchronous payload builders read them."""
+    await load_material_reference(db)

@@ -772,6 +772,27 @@ class MaterialTypeGroup(BaseModel):
     filament_count: int = 0
 
 
+class TypicalMaterialValues(BaseModel):
+    """Typical density and temperatures of a material type, for hints and prefills.
+
+    Each value comes from the material reference or from the catalog median of
+    the most specific group that has enough data; ``*_group`` names that group
+    (``PA6+GF``, ``PA``…). A value nobody published is null.
+    """
+
+    material_type: str
+    density: float | None = None
+    density_group: str | None = None
+    nozzle_temp: float | None = None
+    nozzle_temp_low: float | None = None
+    nozzle_temp_high: float | None = None
+    nozzle_group: str | None = None
+    bed_temp: float | None = None
+    bed_temp_low: float | None = None
+    bed_temp_high: float | None = None
+    bed_group: str | None = None
+
+
 class CatalogBrandFamily(BaseModel):
     """How many of a brand's matching materials belong to one base polymer."""
 

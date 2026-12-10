@@ -34,7 +34,7 @@
       "count": 1
     },
     "react-hooks/set-state-in-effect": {
-      "count": 7
+      "count": 6
     }
   },
   "src/components/CreatePresetModal.tsx": {
@@ -80,7 +80,7 @@
   },
   "src/components/FilamentPaletteForm.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 4
+      "count": 3
     }
   },
   "src/components/FilamentPreview.tsx": {

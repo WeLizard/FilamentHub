@@ -21,14 +21,15 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
+from app.core.dependencies import warm_material_reference
 from app.db.session import get_db
 from app.models.brand import Brand
 from app.models.filament import Filament
-from app.services.preset_enrichment_service import _load_material_defaults
+from app.services.material_reference_service import material_reference
 
 from .spool_compat_catalog import catalog_external_id
 
-router = APIRouter(tags=["spool_compat"])
+router = APIRouter(tags=["spool_compat"], dependencies=[Depends(warm_material_reference)])
 
 # The catalog changes rarely and the list is the same for every account, so one
 # rendering per worker is reused for a while instead of being rebuilt per client.
@@ -140,18 +141,16 @@ async def match_catalog_filament(
 
 
 def external_materials() -> list[dict]:
+    """Material types with a typical density, from the material reference."""
     materials = []
-    for name, defaults in sorted(_load_material_defaults().items()):
-        if not isinstance(defaults, dict) or defaults.get("filament_density") is None:
+    for name, typical in material_reference().listing():
+        if typical.density is None:
             continue
         materials.append({
             "material": name,
-            "density": defaults["filament_density"],
-            **{
-                key: int(defaults[key])
-                for key in ("extruder_temp", "bed_temp")
-                if defaults.get(key) is not None
-            },
+            "density": typical.density.value,
+            **({"extruder_temp": int(typical.nozzle.value)} if typical.nozzle else {}),
+            **({"bed_temp": int(typical.bed.value)} if typical.bed else {}),
         })
     return materials
 

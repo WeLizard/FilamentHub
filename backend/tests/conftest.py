@@ -30,6 +30,16 @@ from app.services.currency_service import ensure_currency_reference
 TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
 
 
+@pytest.fixture(autouse=True)
+def _fresh_material_reference():
+    """Each test reads typical material values from its own catalog only."""
+    from app.services.material_reference_service import reset_material_reference
+
+    reset_material_reference()
+    yield
+    reset_material_reference()
+
+
 @pytest_asyncio.fixture(scope="function")
 async def db_session() -> AsyncGenerator[AsyncSession, None]:
     """Create a test database session.

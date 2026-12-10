@@ -93,6 +93,7 @@ from app.services.calculator_preflight_service import calculate_material_preflig
 from app.services.calculator_printer_suggestion_service import (
     attach_suggested_physical_printers,
 )
+from app.services.material_reference_service import load_material_reference
 from app.services.printer_economics_service import (
     account_economics_readiness,
     clear_incompatible_account_money,
@@ -569,9 +570,11 @@ def _compact_history_projection() -> tuple:
 async def estimate_cost(
     current_user: Annotated[User, Depends(get_current_active_user)],
     data: CalculatorEstimateRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
 ) -> CalculatorEstimateResponse:
     """Рассчитать стоимость печати; учесть расчёт в статистике только если он удался."""
-    estimate = await _build_estimate(data)
+    reference = await load_material_reference(db)
+    estimate = await _build_estimate(data, unknown_density=reference.density(None))
     await record_calculator_estimate(current_user.id, data.pricing_method.value)
     return estimate
 
@@ -590,7 +593,9 @@ async def calculate_preflight(
     )
 
 
-async def _build_estimate(data: CalculatorEstimateRequest) -> CalculatorEstimateResponse:
+async def _build_estimate(
+    data: CalculatorEstimateRequest, *, unknown_density: float
+) -> CalculatorEstimateResponse:
     """
     Рассчитать стоимость печати по различным методам.
 
@@ -799,7 +804,7 @@ async def _build_estimate(data: CalculatorEstimateRequest) -> CalculatorEstimate
                     (
                         line.weight_g
                         * _material_line_multiplier(line.job_key, quantity, repeats_by_job)
-                        / (line.density_g_cm3 or 1.24)
+                        / (line.density_g_cm3 or unknown_density)
                     )
                     * (line.abrasiveness or 1.0)
                     for line in data.material_lines
@@ -808,7 +813,7 @@ async def _build_estimate(data: CalculatorEstimateRequest) -> CalculatorEstimate
                     wear_equivalent_volume_cm3 / data.nozzle_life_cm3
                 )
             elif data.weight_g:
-                density = data.filament_density or 1.24
+                density = data.filament_density or unknown_density
                 total_weight_g = (
                     data.weight_g * quantity + (data.supports_weight_g or 0.0) * quantity
                 )

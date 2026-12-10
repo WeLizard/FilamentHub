@@ -8,7 +8,7 @@ from functools import reduce
 from operator import add
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
 from sqlalchemy import String, and_, case, cast, func, or_, select
@@ -70,6 +70,7 @@ from app.schemas.filament import (
     FilamentTechnicalDataContract,
     FilamentUpdate,
     MaterialTypeGroup,
+    TypicalMaterialValues,
     main_packaging_values,
     normalize_ral_code,
 )
@@ -108,6 +109,7 @@ from app.services.filament_preset_summary import (
     summaries_for,
     summary_query,
 )
+from app.services.material_reference_service import load_material_reference
 from app.services.material_types import (
     BY_CODE,
     MATERIAL_TYPES,
@@ -873,6 +875,32 @@ async def get_material_types(
     all_material_types = sorted(mapping_types | filament_types)
 
     return all_material_types
+
+
+@router.get("/material-types/typical", response_model=TypicalMaterialValues)
+async def get_typical_material_values(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    response: Response,
+    material_type: str = Query(..., min_length=1, max_length=100),
+) -> TypicalMaterialValues:
+    """Typical density and print temperatures of a material type, from the catalog."""
+    typical = (await load_material_reference(db)).typical(material_type)
+    response.headers["Cache-Control"] = "public, max-age=600"
+    values = TypicalMaterialValues(material_type=material_type)
+    if typical.density is not None:
+        values.density = typical.density.value
+        values.density_group = typical.density.group
+    if typical.nozzle is not None:
+        values.nozzle_temp = typical.nozzle.value
+        values.nozzle_temp_low = typical.nozzle.low
+        values.nozzle_temp_high = typical.nozzle.high
+        values.nozzle_group = typical.nozzle.group
+    if typical.bed is not None:
+        values.bed_temp = typical.bed.value
+        values.bed_temp_low = typical.bed.low
+        values.bed_temp_high = typical.bed.high
+        values.bed_group = typical.bed.group
+    return values
 
 
 @router.get("/material-types/groups", response_model=list[MaterialTypeGroup])

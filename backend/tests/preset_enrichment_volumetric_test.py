@@ -9,13 +9,15 @@ printer, and a 5 mm retraction broke a Bambu A1's prints (production,
 
 from app.models.preset import Preset
 from app.services.preset_enrichment_service import enrich_preset
+from tests.material_reference_helpers import catalog_says
 
 
 def _preset(settings: dict, **columns) -> Preset:
     return Preset(id=1, name="Test PLA", active=False, orcaslicer_settings=settings, **columns)
 
 
-def test_settings_the_profile_left_out_stay_inherited():
+def test_settings_the_profile_left_out_stay_inherited(monkeypatch):
+    catalog_says(monkeypatch, PLA=(215.0, 60.0))
     preset = _preset({"filament_type": ["PLA"]}, extruder_temp=200.0, bed_temp=60.0)
     enrich_preset(preset)
 

@@ -30,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app.core.config import settings
+from app.core.dependencies import warm_material_reference
 from app.core.security import device_api_key_lookup_candidates
 from app.core.tag_identity import (
     happy_hare_tag_value,
@@ -49,7 +50,7 @@ from app.models.user_printer_device import UserPrinterDevice
 from app.models.user_spool import UserSpool, UserSpoolState
 from app.services.contact_status_service import NATIVE_MIRROR_TRANSPORTS, NativeLease
 from app.services.material_contract_service import MAX_GATE_INDEX
-from app.services.preset_enrichment_service import _load_material_defaults
+from app.services.material_reference_service import load_material_reference, material_reference
 from app.services.preset_slot_sync_service import (
     claim_printer_hostname,
     touch_device_last_seen,
@@ -112,7 +113,7 @@ from .spool_compat_ws import SPOOL_POOL, TAG_SCAN_POOL, Pool, spool_ws_manager
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(tags=["spool_compat"])
+router = APIRouter(tags=["spool_compat"], dependencies=[Depends(warm_material_reference)])
 
 _SPOOL_LINKED_TO_ORDERS = (
     "This spool is linked to orders and cannot be deleted. Archive it instead."
@@ -123,7 +124,6 @@ _LOCATION_FALLBACK_PATTERN = re.compile(r"^(?P<device>.+):\s*(?P<gate>\d+)$")
 _LOCATION_HH_PATTERN = re.compile(r"^(?P<device>.+?)\s*@\s*MMU\s+Gate\s*:\s*(?P<gate>\d+)$", re.IGNORECASE)
 _LOCATION_FILTER_TOOL = re.compile(r"^[Tt](\d+)$")
 _LOCATION_FILTER_GATE = re.compile(r"^[Gg]ate\s*(\d+)$")
-_DEFAULT_FILAMENT_DENSITY = 1.24
 _DEFAULT_FILAMENT_DIAMETER = 1.75
 
 
@@ -267,7 +267,7 @@ def _weight_from_length(length_mm: float, density: float, diameter_mm: float) ->
 def _filament_density(filament: Filament | None) -> float:
     if filament is not None and filament.density and filament.density > 0:
         return filament.density
-    return _DEFAULT_FILAMENT_DENSITY
+    return material_reference().density(filament.material_type if filament is not None else None)
 
 
 def _filament_diameter(filament: Filament | None) -> float:
@@ -301,23 +301,27 @@ def _preset_temps(preset: Preset) -> tuple[float, float]:
 
 
 def _material_default_temps(filament: Filament | None) -> tuple[float | None, float | None]:
-    """Per-material default temperatures, used when no preset is available.
+    """Typical temperatures of the material, used when no preset is available.
 
     Happy Hare maps these onto the gate map and runs int(temp) on them, so a
-    None value crashes the whole MMU_GATE_MAP update; material defaults keep the
-    value numeric for every known material.
+    None value crashes the whole MMU_GATE_MAP update. The filament's own
+    published range wins; then the catalog's typical values for its type; a
+    type the catalog knows nothing about gets the catalog-wide typical values.
     """
     if filament is None:
         return None, None
-    defaults = _load_material_defaults()
-    material = (filament.material_type or "").upper()
-    material_defaults = defaults.get(material) or defaults.get("PLA", {})
-    extruder = material_defaults.get("extruder_temp")
-    bed = material_defaults.get("bed_temp")
+    own_nozzle = _midpoint(filament.recommended_nozzle_temp_min, filament.recommended_nozzle_temp_max)
+    own_bed = _midpoint(filament.recommended_bed_temp_min, filament.recommended_bed_temp_max)
+    typical_nozzle, typical_bed = material_reference().temperatures(filament.material_type)
     return (
-        float(extruder) if extruder is not None else None,
-        float(bed) if bed is not None else None,
+        own_nozzle if own_nozzle is not None else typical_nozzle,
+        own_bed if own_bed is not None else typical_bed,
     )
+
+
+def _midpoint(low: int | None, high: int | None) -> float | None:
+    points = [float(value) for value in (low, high) if value is not None]
+    return sum(points) / len(points) if points else None
 
 
 def _filament_temps(filament: Filament | None) -> tuple[float | None, float | None]:
@@ -564,6 +568,7 @@ def _to_spool_payload(
 
 
 async def _material_parameters(db: AsyncSession, spool: UserSpool) -> tuple[float, float]:
+    await load_material_reference(db)
     if spool.filament is not None:
         return _filament_density(spool.filament), _filament_diameter(spool.filament)
     ref = await get_spool_material_context(db, user_id=spool.user_id, spool=spool)
@@ -601,6 +606,7 @@ async def _spool_tare(db: AsyncSession, spool: UserSpool) -> float | None:
 
 async def project_gate_material(db: AsyncSession, spool: UserSpool, ref, gate_meta_map: dict) -> dict:
     """Shared native gate-material projection for HTTP inventory and Edge targets."""
+    await load_material_reference(db)
     material = await spool_compat_catalog.project_filament(db, user_id=spool.user_id, ref=ref)
     if spool.id in gate_meta_map:
         gate_preset = gate_meta_map[spool.id][3]

@@ -65,6 +65,7 @@ from app.schemas.printer_bridge import (
     PrinterBridgeDesiredSpoolSnapshot,
 )
 from app.services.material_assignment_service import sync_legacy_material_assignment
+from app.services.material_reference_service import load_material_reference
 from app.services.printer_capability_service import refresh_material_system_capabilities
 from app.services.printer_confirmation_service import (
     confirm_printer_if_needed,
@@ -91,7 +92,6 @@ HAPPY_HARE_CAPABILITIES = [
 # indices through 1023, so the last value is a stable local identity for the
 # optional direct bypass route and can never collide with a real HH gate.
 HAPPY_HARE_BYPASS_PROVIDER_INDEX = 1023
-DEFAULT_DENSITY_G_CM3 = 1.24
 DEFAULT_DIAMETER_MM = 1.75
 
 
@@ -975,6 +975,7 @@ async def build_printer_bridge_desired_snapshot(
         raise_error(404, ERR_MATERIAL_SYSTEM_NOT_FOUND)
 
     slots: list[PrinterBridgeDesiredSlotSnapshot] = []
+    reference = await load_material_reference(db)
     for slot in sorted(system.slots, key=lambda item: (item.provider_index, item.id)):
         assignment = slot.assignment
         spool_snapshot = None
@@ -998,7 +999,7 @@ async def build_printer_bridge_desired_snapshot(
                 density_g_cm3=(
                     filament.density
                     if filament is not None and filament.density and filament.density > 0
-                    else DEFAULT_DENSITY_G_CM3
+                    else reference.density(filament.material_type if filament is not None else None)
                 ),
                 diameter_mm=(
                     filament.diameter

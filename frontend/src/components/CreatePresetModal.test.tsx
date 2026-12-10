@@ -52,6 +52,13 @@ vi.mock('../api/client', () => ({
   filamentsAPI: {
     list: (...args: unknown[]) => listFilamentsMock(...args),
     get: (...args: unknown[]) => getFilamentMock(...args),
+    // The site's material reference: typical values of the type start a new preset.
+    getTypicalMaterialValues: vi.fn(async (materialType: string) => ({
+      material_type: materialType,
+      density: null, density_group: null,
+      nozzle_temp: 240, nozzle_temp_low: 230, nozzle_temp_high: 250, nozzle_group: materialType,
+      bed_temp: 80, bed_temp_low: 70, bed_temp_high: 90, bed_group: materialType,
+    })),
   },
   brandsAPI: {
     list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, size: 20, pages: 0 }),

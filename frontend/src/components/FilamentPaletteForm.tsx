@@ -1,9 +1,10 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Plus, X, Loader2, CheckCircle } from 'lucide-react';
 import { brandsAPI, filamentLinesAPI, filamentsAPI } from '../api/client';
-import { densityForMaterial, STANDARD_DIAMETERS } from '../utils/materialDensity';
+import { STANDARD_DIAMETERS } from '../utils/materialDensity';
+import { useTypicalMaterialValues } from '../hooks/useTypicalMaterialValues';
 import { HSLColorPicker } from './HSLColorPicker';
 import { Dropdown } from './Dropdown';
 import { MaterialTypeSelect } from './MaterialTypeSelect';
@@ -99,7 +100,7 @@ export function FilamentPaletteForm({
   const [newLineName, setNewLineName] = useState(sourceFilament && !sourceFilament.line_id ? sourceFilament.name : '');
   const [materialType, setMaterialType] = useState(sourceFilament?.material_type ?? '');
   const [diameter, setDiameter] = useState(sourceFilament?.diameter ?? 1.75);
-  const [density, setDensity] = useState(sourceFilament?.density ?? 1.24);
+  const [density, setDensity] = useState<number | ''>(sourceFilament?.density ?? '');
   const [handling, setHandling] = useState<FilamentHandlingFormValue>({
     dryingRequired: sourceFilament?.drying_required ?? false,
     dryingTemperatureC: sourceFilament?.drying_temperature_c ?? '',
@@ -151,17 +152,8 @@ export function FilamentPaletteForm({
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<FilamentImportResult | null>(null);
 
-  // Авто-плотность по материалу (как в основной форме). В режиме sourceFilament
-  // не перезатираем плотность исходного материала на первом рендере.
-  const skipInitialDensityRef = useRef(!!sourceFilament);
-  useEffect(() => {
-    if (skipInitialDensityRef.current) {
-      skipInitialDensityRef.current = false;
-      return;
-    }
-    const d = densityForMaterial(materialType);
-    if (d) setDensity(d);
-  }, [materialType]);
+  // Типичная плотность материала — только подсказка в пустом поле (как в основной форме).
+  const typicalValues = useTypicalMaterialValues(materialType);
 
   // Синхронизация цены за кг ↔ за катушку (как в основной форме).
   useEffect(() => {
@@ -248,7 +240,7 @@ export function FilamentPaletteForm({
         property_claims: propertyClaims,
         diameter,
         ...(canManageTechnicalFacts ? {
-          density: density || null,
+          density: density === '' ? null : density,
           drying_required: handling.dryingRequired,
           drying_temperature_c: handling.dryingRequired && handling.dryingTemperatureC !== '' ? handling.dryingTemperatureC : null,
           drying_duration_hours: handling.dryingRequired && handling.dryingDurationHours !== '' ? handling.dryingDurationHours : null,
@@ -400,6 +392,7 @@ export function FilamentPaletteForm({
             value={density}
             onChange={setDensity}
             locked={!canManageTechnicalFacts}
+            typical={typicalValues}
           />
           {scopeCountry ? (
             <Dropdown

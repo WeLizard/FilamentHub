@@ -61,6 +61,30 @@ async def test_catalog_is_served_in_the_shape_clients_match_tags_against(
     }]
     assert (await client.get(f"{BASE}/not-a-key/v1/external/filament")).status_code == 401
     materials = (await client.get(f"{BASE}/{KEY}/v1/external/material")).json()
+    # One PETG card is too little to call anything typical.
+    assert materials == []
+
+
+@pytest.mark.asyncio
+async def test_materials_list_the_catalogs_typical_values(
+    client: AsyncClient, db_session: AsyncSession,
+) -> None:
+    await _catalog(db_session)
+    brands = [Brand(name=f"PLA Maker {n}", slug=f"pla-maker-{n}") for n in range(2)]
+    db_session.add_all(brands)
+    await db_session.flush()
+    db_session.add_all(
+        Filament(
+            name=f"PLA {n}", slug=f"pla-{n}", brand_id=brands[n % 2].id, material_type="PLA",
+            density=1.24, recommended_nozzle_temp_min=210, recommended_nozzle_temp_max=220,
+            recommended_bed_temp_min=55, recommended_bed_temp_max=65,
+        )
+        for n in range(3)
+    )
+    await db_session.commit()
+
+    materials = (await client.get(f"{BASE}/{KEY}/v1/external/material")).json()
+
     assert {"material": "PLA", "density": 1.24, "extruder_temp": 215, "bed_temp": 60} in materials
 
 

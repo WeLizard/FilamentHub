@@ -1392,6 +1392,14 @@ export const filamentsAPI = {
     const response = await api.get<string[]>('/filaments/material-types');
     return response.data;
   },
+  /** Typical density and print temperatures of a material type, from the reference and catalog. */
+  getTypicalMaterialValues: async (materialType: string, signal?: AbortSignal) => {
+    const response = await api.get<TypicalMaterialValues>('/filaments/material-types/typical', {
+      params: { material_type: materialType },
+      signal,
+    });
+    return response.data;
+  },
   getMaterialTypeGroups: async (params?: { include_reference?: boolean }) => {
     const response = await api.get<import('../types/api').MaterialTypeGroup[]>(
       '/filaments/material-types/groups',
@@ -5464,6 +5472,21 @@ export interface PrinterMergePreview {
 }
 
 /** Two workshop cards that recorded the same prints at the same time. */
+/** Typical values of a material type; a group nobody published a value for gives null. */
+export interface TypicalMaterialValues {
+  material_type: string;
+  density: number | null;
+  density_group: string | null;
+  nozzle_temp: number | null;
+  nozzle_temp_low: number | null;
+  nozzle_temp_high: number | null;
+  nozzle_group: string | null;
+  bed_temp: number | null;
+  bed_temp_low: number | null;
+  bed_temp_high: number | null;
+  bed_group: string | null;
+}
+
 export interface DuplicatePrinterPair {
   printer_ids: [number, number];
   shared_prints: number;

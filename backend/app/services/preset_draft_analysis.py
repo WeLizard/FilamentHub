@@ -2,12 +2,9 @@
 
 from __future__ import annotations
 
-import json
 import re
 import unicodedata
 from dataclasses import dataclass, field
-from functools import lru_cache
-from pathlib import Path
 from typing import Any
 
 from sqlalchemy import func, or_, select
@@ -25,6 +22,7 @@ from app.schemas.preset import (
     PresetDraftSuggestion,
 )
 from app.services.catalog_feature_search import resolve_catalog_feature_codes
+from app.services.material_reference_service import load_material_reference
 from app.services.preset_demand import demand_counts, preset_demand_signature
 from app.services.preset_import_evidence import latest_evidence_settings
 from app.services.slug_service import slugify
@@ -379,15 +377,6 @@ async def _match_filaments(
     return [item for _score, item in scored[:5]]
 
 
-@lru_cache(maxsize=1)
-def _material_defaults() -> dict[str, dict[str, Any]]:
-    path = Path(__file__).resolve().parent.parent / "data" / "material_defaults.json"
-    with path.open("r", encoding="utf-8") as handle:
-        data = json.load(handle)
-    data.pop("_comment", None)
-    return data
-
-
 def _add(
     suggestions: dict[str, PresetDraftSuggestion],
     field: str,
@@ -535,12 +524,12 @@ async def analyze_preset_draft(
 
     # A genuinely absent value may get a visible FilamentHub suggestion. Exact
     # Orca values such as 200/60 are never treated as placeholders.
-    defaults = _material_defaults().get(material_type or "", {})
+    typical = (await load_material_reference(db)).typical(material_type) if material_type else None
     if "extruder_temp" not in suggestions:
         _add(
             suggestions,
             "extruder_temp",
-            defaults.get("extruder_temp"),
+            typical.nozzle.value if typical and typical.nozzle else None,
             source="filamenthub_default",
             confidence="suggested",
             direct=False,
@@ -549,7 +538,7 @@ async def analyze_preset_draft(
         _add(
             suggestions,
             "bed_temp",
-            defaults.get("bed_temp"),
+            typical.bed.value if typical and typical.bed else None,
             source="filamenthub_default",
             confidence="suggested",
             direct=False,
@@ -558,7 +547,7 @@ async def analyze_preset_draft(
         _add(
             suggestions,
             "density",
-            defaults.get("filament_density"),
+            typical.density.value if typical and typical.density else None,
             source="filamenthub_default",
             confidence="suggested",
             direct=False,

@@ -12,6 +12,7 @@ from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, joinedload, selectinload
 
+from app.core.dependencies import warm_material_reference
 from app.db.session import get_db
 from app.models.brand import Brand
 from app.models.filament import Filament
@@ -30,7 +31,7 @@ from app.services.spool_compat_resource_service import (
     validate_declared_extra,
 )
 
-router = APIRouter(tags=["spool_compat"])
+router = APIRouter(tags=["spool_compat"], dependencies=[Depends(warm_material_reference)])
 Kind = Literal["vendor", "filament"]
 
 # A catalog filament's id in the external filament database this API serves.

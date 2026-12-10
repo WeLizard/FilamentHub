@@ -28,6 +28,7 @@ from app.models.preset_usage_event import PresetUsageEvent
 from app.models.user import User
 from app.models.user_printer_device import UserPrinterDevice
 from app.models.user_spool import UserSpool, UserSpoolState
+from tests.material_reference_helpers import catalog_says
 
 
 async def _seed_spool_context(db: AsyncSession) -> tuple[User, UserSpool, UserPrinterDevice]:
@@ -1175,22 +1176,36 @@ def test_filament_temps_prefers_official_over_user_preset():
     assert _filament_temps(filament) == (215.0, 60.0)
 
 
-def test_filament_temps_falls_back_to_material_defaults():
-    """No preset → material defaults so Happy Hare never receives None."""
+def test_filament_temps_falls_back_to_typical_catalog_values(monkeypatch):
+    """No preset → the catalog's typical values, so Happy Hare never receives None."""
+    catalog_says(monkeypatch, PETG=(240.0, 80.0))
     filament = Filament(name="PETG Z", slug="petg-z", material_type="PETG")
     filament.presets = []
-    extruder, bed = _filament_temps(filament)
-    assert extruder == 240.0
-    assert bed == 80.0
+    assert _filament_temps(filament) == (240.0, 80.0)
 
 
-def test_filament_temps_ignores_unapproved_and_inactive_presets():
+def test_filament_temps_prefer_the_filaments_own_published_range(monkeypatch):
+    catalog_says(monkeypatch, PETG=(240.0, 80.0))
+    filament = Filament(
+        name="PETG V",
+        slug="petg-v",
+        material_type="PETG",
+        recommended_nozzle_temp_min=225,
+        recommended_nozzle_temp_max=245,
+        recommended_bed_temp_min=70,
+    )
+    filament.presets = []
+    assert _filament_temps(filament) == (235.0, 70.0)
+
+
+def test_filament_temps_ignores_unapproved_and_inactive_presets(monkeypatch):
+    catalog_says(monkeypatch, PLA=(215.0, 60.0))
     filament = Filament(name="PLA W", slug="pla-w", material_type="PLA")
     filament.presets = [
         _approved_preset(moderation_status=PresetModerationStatus.PENDING, extruder_temp=999.0),
         _approved_preset(active=False, extruder_temp=999.0),
     ]
-    # All candidates filtered out → material defaults for PLA.
+    # All candidates filtered out → typical catalog values for PLA.
     assert _filament_temps(filament) == (215.0, 60.0)
 
 
@@ -1227,9 +1242,10 @@ def test_spool_payload_uses_gate_bound_preset_temp():
     assert payload["filament"]["settings_bed_temp"] == 90.0
 
 
-def test_spool_payload_gate_without_preset_uses_material_default():
-    """Gate with a spool but no bound preset → material default, not the
+def test_spool_payload_gate_without_preset_uses_material_default(monkeypatch):
+    """Gate with a spool but no bound preset → typical material values, not the
     filament's representative preset."""
+    catalog_says(monkeypatch, PETG=(240.0, 80.0))
     filament = Filament(name="PETG H", slug="petg-h", material_type="PETG")
     filament.presets = [_approved_preset(extruder_temp=999.0, bed_temp=999.0)]
     spool = _spool_for_payload(filament)

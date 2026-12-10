@@ -33,6 +33,7 @@ from app.models.printer_bridge_receipt import PrinterBridgeReceipt
 from app.models.user_spool import UserSpool
 from app.schemas.printer_usage import PrinterUsageEvent
 from app.services.material_contract_service import require_physical_printer
+from app.services.material_reference_service import load_material_reference
 from app.services.print_job_service import (
     confirmed_consumption_for_job,
     ensure_provider_job_event,
@@ -46,7 +47,6 @@ from app.services.spool_usage_service import (
 from app.services.stock_alert_service import announce_spool_out_by_estimate
 from app.services.workshop_scope import held_spool_filter
 
-DEFAULT_DENSITY_G_CM3 = 1.24
 DEFAULT_DIAMETER_MM = 1.75
 USAGE_RECEIPT_KIND = "usage_event"
 LEGACY_EDGE_BATCH_PAGE_SIZE = 64
@@ -625,6 +625,7 @@ async def process_printer_usage_event(
         return PrinterUsageResult(payload.event_id, True, consumed_weight_g)
 
     total_consumed = 0.0
+    reference = await load_material_reference(db)
     for item in payload.items:
         spool = spools_by_id[item.spool_id]
         route = routes.get(item.slot_index)
@@ -632,7 +633,7 @@ async def process_printer_usage_event(
         density = (
             filament.density
             if filament is not None and filament.density and filament.density > 0
-            else DEFAULT_DENSITY_G_CM3
+            else reference.density(filament.material_type if filament is not None else None)
         )
         diameter = (
             filament.diameter

@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { filamentsAPI, brandsAPI, qrAPI, filamentLinesAPI } from '../api/client';
 import { translateApiError } from '../utils/translateApiError';
 import { filamentHolderMessage, readFilamentSlugHolder } from '../utils/filamentDuplicate';
-import { MATERIAL_DENSITY } from '../utils/materialDensity';
+import { useTypicalMaterialValues } from '../hooks/useTypicalMaterialValues';
 import { normalizeColorHex } from '../utils/colorHex';
 import { ColorMaterialSection } from './ColorMaterialSection';
 import { ColorGroupPalette } from './ColorGroupPalette';
@@ -124,7 +124,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
   const [openColorPickers, setOpenColorPickers] = useState<boolean[]>([]);
   const colorPickerButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [diameter, setDiameter] = useState(1.75);
-  const [density, setDensity] = useState(1.24);
+  const [density, setDensity] = useState<number | ''>('');
   const [handling, setHandling] = useState<FilamentHandlingFormValue>({
     dryingRequired: false,
     dryingTemperatureC: '',
@@ -399,7 +399,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
       setPropertyClaims(filament.property_claims || []);
       setOpenColorPickers([]);
       setDiameter(filament.diameter || 1.75);
-      setDensity(filament.density || 1.24);
+      setDensity(filament.density ?? '');
       setHandling({
         dryingRequired: filament.drying_required ?? false,
         dryingTemperatureC: filament.drying_temperature_c ?? '',
@@ -454,7 +454,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
       setShowAdvancedVisual(false);
       setOpenColorPickers([]);
       setDiameter(1.75);
-      setDensity(1.24);
+      setDensity('');
       setHandling({
         dryingRequired: false,
         dryingTemperatureC: '',
@@ -513,13 +513,10 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
     i18n.language,
   ]);
 
-  // Автоопределение плотности по типу материала (только при создании нового)
-  useEffect(() => {
-    if (filament) return; // При редактировании не трогаем
-    const mt = materialType === 'Other' ? customMaterialType.trim() : materialType;
-    const d = MATERIAL_DENSITY[mt] ?? MATERIAL_DENSITY[mt.toUpperCase()];
-    if (d) setDensity(d);
-  }, [materialType, customMaterialType, filament]);
+  // Типичная плотность материала — только подсказка в пустом поле.
+  const typicalValues = useTypicalMaterialValues(
+    materialType === 'Other' ? customMaterialType : materialType,
+  );
 
   // Автоматический пересчет при изменении цены за кг (режим "за кг") или веса катушки
   useEffect(() => {
@@ -669,7 +666,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
         if (touched.has('property_claims') && (filament.property_claims?.length ?? 0) === 0 && propertyClaims.length > 0) {
           commonGaps.property_claims = propertyClaims;
         }
-        if (touched.has('density') && filament.density == null && density > 0) {
+        if (touched.has('density') && filament.density == null && density !== '' && density > 0) {
           commonGaps.density = density;
         }
         if (touched.has('handling')) {
@@ -729,7 +726,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
           property_claims: propertyClaims,
           diameter,
           ...(canManageTechnicalFacts ? {
-            density,
+            density: density === '' ? undefined : density,
             drying_required: handling.dryingRequired,
             drying_temperature_c: handling.dryingRequired && handling.dryingTemperatureC !== '' ? handling.dryingTemperatureC : null,
             drying_duration_hours: handling.dryingRequired && handling.dryingDurationHours !== '' ? handling.dryingDurationHours : null,
@@ -777,7 +774,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
         property_claims: propertyClaims,
         diameter,
         ...(canManageTechnicalFacts ? {
-          density,
+          density: density === '' ? undefined : density,
           drying_required: handling.dryingRequired,
           drying_temperature_c: handling.dryingRequired && handling.dryingTemperatureC !== '' ? handling.dryingTemperatureC : null,
           drying_duration_hours: handling.dryingRequired && handling.dryingDurationHours !== '' ? handling.dryingDurationHours : null,
@@ -1428,6 +1425,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
               value={density}
               onChange={(value) => { touchCommonGap('density'); setDensity(value); }}
               locked={!canManageTechnicalFacts || densityLocked}
+              typical={typicalValues}
             />
           </div>
 

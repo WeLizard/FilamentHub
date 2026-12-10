@@ -509,7 +509,7 @@ class CalculatorEstimateRequest(BaseModel):
         None, ge=0.5, le=5.0, description="Коэффициент абразивности материала (PLA=1.0, PETG=1.2, Carbon=2.5, Glass=3.0)"
     )
     filament_density: float | None = Field(
-        None, gt=0, le=10.0, description="Плотность филамента г/см³ (PLA=1.24, PETG=1.27, ABS=1.04, Nylon=1.14)"
+        None, gt=0, le=10.0, description="Плотность филамента г/см³; без неё берётся типичная плотность каталога"
     )
 
     # ========== Мониторинг (пассивное время оператора) ==========
