@@ -7,6 +7,7 @@ Newest first. The numbered entry matching the plugin version is used for release
 - A slice exported again under another file name is called by the latest name, so a calculation opened on FilamentHub names the file you saved last.
 - A Bambu printer whose FilamentHub card was merged into another card (two workshop members had each connected the same printer) moves over to the kept card by itself. The connection keeps working without being set up again, and usage recorded before the merge is still sent and counted once.
 - Workshop members no longer get a second card for a printer another member already has. When you search for printers, a Bambu the workshop already has is shown as already added, and a Klipper printer or a printer linked by its own protocol is attached to the existing card on sync. The plugin recognises the machine by a code made from its serial number with the workshop's key; the serial number itself stays on your computer. Requires the matching website update.
+- A workshop member who connected the workshop's Bambu printer from their own OrcaSlicer keeps that connection: the plugin shows it as saved and can repair it, instead of asking to pair the printer again.
 
 ## 0.3.3
 - Elegoo Centauri Carbon: a print is deducted even though the printer goes from printing straight to idle. The plugin closes the job by what the idle printer says of it, or by the time the job had left.

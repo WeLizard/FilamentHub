@@ -10240,16 +10240,34 @@ def _bambu_local_binding(physical_printer_id, material_system_id):
     return local, binding
 
 
+def _saved_bambu_is_ours(item, context):
+    """Whether a saved Bambu connection belongs to this account or its workshop.
+
+    Its identity is signed with the key of the card's owner. A workshop member
+    connecting the owner's printer saves it under the owner's key, so for them
+    the proof is the workshop's own record of that serial on that card.
+    """
+    if not context or _valid_bambu_device_identity(item.get("device_identity")) is None:
+        return False
+    if item["device_identity"] == _bambu_device_identity(context.get("discovery_key"), item.get("serial")):
+        return True
+    shared = _shared_identity(
+        "bambu_serial", _normalized_bambu_serial(item.get("serial")), context.get("shared_discovery_key") or "",
+    )
+    return shared is not None and any(
+        isinstance(known, dict) and known.get("kind") == "bambu_serial"
+        and known.get("token") == shared["token"]
+        and known.get("physical_printer_id") == item.get("physical_printer_id")
+        for known in context.get("workshop_identities") or ()
+    )
+
+
 def _owned_bambu_connection(local, context, physical_printer_id, material_system_id):
     """Prove account ownership before reusing a saved local credential."""
-    if not context:
-        return None
     return next((item for item in local["printers"]
                  if item.get("physical_printer_id") == physical_printer_id
                  and item.get("material_system_id") == material_system_id
-                 and _valid_bambu_device_identity(item.get("device_identity")) is not None
-                 and item["device_identity"] == _bambu_device_identity(
-                     context.get("discovery_key"), item.get("serial"))), None)
+                 and _saved_bambu_is_ours(item, context)), None)
 
 
 def _bambu_server_assignments(device, material_system_id):
@@ -19342,9 +19360,7 @@ class FilamentHubCatalog(
             network, complete = discover_lan_printers()
         else:
             network, complete = [], False
-        known_bambu = [item for item in load_bambu_config()["printers"]
-                       if item.get("device_identity") and item["device_identity"] ==
-                       _bambu_device_identity(context["discovery_key"], item.get("serial"))]
+        known_bambu = [item for item in load_bambu_config()["printers"] if _saved_bambu_is_ours(item, context)]
         bound = {item["connection_ref"]: item for item in context["bindings"]
                  if item.get("status") == "bound"}
         # Another member's card for the same machine: shown as already there.

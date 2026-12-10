@@ -504,3 +504,28 @@ def test_a_device_is_signed_for_the_workshop_only_when_the_site_gave_its_key(plu
         "kind": "sdcp_mainboard",
         "token": plugin_module._printer_evidence_token(WORKSHOP_KEY, "device", "sdcp_mainboard\0mainboard-7"),
     }}
+
+
+def test_a_members_saved_connection_to_the_workshops_bambu_is_recognised(plugin_module):
+    """It is signed with the owner's key, so the member's own key never matched it.
+
+    The member then could not repair or reuse it and was asked to pair again.
+    """
+    owner_identity = plugin_module._bambu_device_identity("a" * 64, "SERIAL-42")
+    saved = {
+        "physical_printer_id": 9, "material_system_id": 12, "serial": "SERIAL-42", "host": "192.168.1.42",
+        "device_identity": owner_identity,
+    }
+    shared = plugin_module._printer_evidence_token(WORKSHOP_KEY, "device", "bambu_serial\0SERIAL-42")
+    context = {"discovery_key": "b" * 64, "shared_discovery_key": WORKSHOP_KEY, "workshop_identities": [
+        {"physical_printer_id": 9, "kind": "bambu_serial", "token": shared},
+    ]}
+    local = {"printers": [saved]}
+    assert plugin_module._owned_bambu_connection(local, context, 9, 12) is saved
+
+    # Not the workshop's record for this card, or outside the workshop: not ours.
+    context["workshop_identities"][0]["physical_printer_id"] = 10
+    assert plugin_module._owned_bambu_connection(local, context, 9, 12) is None
+    assert plugin_module._owned_bambu_connection(local, {"discovery_key": "b" * 64}, 9, 12) is None
+    # The owner's own machine still proves it with the personal key.
+    assert plugin_module._owned_bambu_connection(local, {"discovery_key": "a" * 64}, 9, 12) is saved
