@@ -8,7 +8,7 @@ describe('CalculatorPage mobile responsive structure', () => {
       'grid w-full min-w-0 grid-cols-1 gap-2 [&_input]:min-h-11 sm:w-[21rem] sm:grid-cols-2',
     );
     expect(calculatorPageSource).toContain(
-      'min-h-11 min-w-0 py-1.5 text-xs sm:max-w-[24rem]',
+      'flex w-full min-w-0 flex-col gap-2 sm:w-[24rem]',
     );
     expect(calculatorPageSource).toContain(
       'flex min-h-11 w-full min-w-0 items-start justify-between',

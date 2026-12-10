@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Calculator,
   BriefcaseBusiness,
@@ -26,6 +26,7 @@ import {
   Loader2,
   Plus,
   RefreshCw,
+  Search,
   Save,
   Settings2,
   Sparkles,
@@ -71,6 +72,7 @@ import { ConfirmDeleteModal } from '../components/ConfirmDeleteModal';
 import { ModalOverlay } from '../components/ModalOverlay';
 import { QuotePdfPreview } from '../components/QuotePdfPreview';
 import { useAuth } from '../contexts/AuthContext';
+import { useDebounce } from '../hooks/useDebounce';
 import { useHeaderVisible } from '../hooks/useHeaderVisible';
 import { USER_PREFERENCES_QUERY_KEY } from '../hooks/useUserCurrency';
 import { translateApiError } from '../utils/translateApiError';
@@ -155,6 +157,8 @@ const compactNumericInputClass = `${inputClass} ${numberInputResetClass} w-full 
 const ghostButtonClass =
   'inline-flex items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm font-medium text-white transition-all hover:bg-white/10';
 const HISTORY_FEEDBACK_DISMISS_MS = 10_000;
+const CATALOG_SEARCH_MIN_LENGTH = 2;
+const CATALOG_SEARCH_RESULTS = 40;
 
 type CalculatorTab = 'calculator' | 'history';
 type QuoteDisclaimerMode = 'not_offer' | 'offer';
@@ -2266,16 +2270,28 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
   calcCurrencyRef.current = quoteProfile.currency;
   const confirmedEconomicsCurrencyRef = useRef<CurrencyCode>(quoteProfile.currency);
 
+  // The catalog holds tens of thousands of materials, so the picker asks the
+  // server for what the person types instead of loading an arbitrary first page.
+  const [catalogSearchInput, setCatalogSearchInput] = useState('');
+  const catalogSearch = useDebounce(catalogSearchInput.trim());
+  const catalogSearchActive = catalogSearch.length >= CATALOG_SEARCH_MIN_LENGTH;
   const filamentsQuery = useQuery({
-    queryKey: ['calculator-pro', 'filaments'],
-    queryFn: () =>
+    queryKey: ['calculator-pro', 'filaments', catalogSearch],
+    queryFn: ({ signal }) =>
       filamentsAPI.list({
         active_only: true,
-        size: 100,
-      }),
+        size: CATALOG_SEARCH_RESULTS,
+        search: catalogSearch,
+        search_mode: 'identity',
+      }, { signal }),
     staleTime: 60_000,
-    enabled: accountReady,
+    placeholderData: keepPreviousData,
+    enabled: accountReady && catalogSearchActive,
   });
+  // A material the person picked from one search stays in the list after the next one.
+  const [pickedCatalogFilaments, setPickedCatalogFilaments] = useState<ReadonlyMap<number, Filament>>(
+    () => new Map(),
+  );
 
   const spoolsQuery = useQuery({
     queryKey: ['calculator-pro', 'spools'],
@@ -2301,11 +2317,25 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
     )).sort((left, right) => left - right);
   }, [parsedGcode, parsedJobs]);
 
-  const baseCatalogFilaments = filamentsQuery.data?.items ?? [];
+  const searchedCatalogFilaments = useMemo(
+    () => (catalogSearchActive ? filamentsQuery.data?.items ?? [] : []),
+    [catalogSearchActive, filamentsQuery.data],
+  );
+  const baseCatalogFilaments = useMemo(() => {
+    const byId = new Map(pickedCatalogFilaments);
+    for (const filament of searchedCatalogFilaments) byId.set(filament.id, filament);
+    return Array.from(byId.values());
+  }, [pickedCatalogFilaments, searchedCatalogFilaments]);
+  // Materials the server recognised in the G-code, or restored from history,
+  // load on their own: the search can change under them at any moment.
   const supplementalFilamentIds = useMemo(() => {
-    const loadedIds = new Set(baseCatalogFilaments.map((filament) => filament.id));
-    return resolvedFilamentIds.filter((filamentId) => !loadedIds.has(filamentId));
-  }, [baseCatalogFilaments, resolvedFilamentIds]);
+    const wanted = typeof form.selectedFilamentId === 'number'
+      ? [...resolvedFilamentIds, form.selectedFilamentId]
+      : resolvedFilamentIds;
+    return Array.from(new Set(wanted))
+      .filter((filamentId) => !pickedCatalogFilaments.has(filamentId))
+      .sort((left, right) => left - right);
+  }, [form.selectedFilamentId, pickedCatalogFilaments, resolvedFilamentIds]);
 
   const supplementalFilamentsQuery = useQuery({
     queryKey: ['calculator-pro', 'resolved-filaments', supplementalFilamentIds],
@@ -2313,10 +2343,7 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
       supplementalFilamentIds.map((filamentId) => filamentsAPI.get(filamentId)),
     ),
     staleTime: 60_000,
-    enabled:
-      accountReady
-      && !filamentsQuery.isPending
-      && supplementalFilamentIds.length > 0,
+    enabled: accountReady && supplementalFilamentIds.length > 0,
   });
 
   const catalogFilaments = useMemo(() => {
@@ -2327,7 +2354,7 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
     return Array.from(byId.values());
   }, [baseCatalogFilaments, supplementalFilamentsQuery.data]);
   const catalogFilamentsPending =
-    filamentsQuery.isPending
+    (catalogSearchActive && filamentsQuery.isPending)
     || (supplementalFilamentIds.length > 0 && supplementalFilamentsQuery.isPending);
   const catalogFilamentsError = filamentsQuery.isError || supplementalFilamentsQuery.isError;
 
@@ -2784,7 +2811,14 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
     }));
   };
 
+  const rememberPickedFilament = (filamentId: number) => {
+    const filament = catalogFilaments.find((item) => item.id === filamentId);
+    if (!filament || pickedCatalogFilaments.has(filamentId)) return;
+    setPickedCatalogFilaments((current) => new Map(current).set(filamentId, filament));
+  };
+
   const handleSelectCatalogFilament = (filamentId: number | '') => {
+    if (filamentId !== '') rememberPickedFilament(filamentId);
     setAutoMaterialMatch(null);
     skipNextFilamentDefaultsRef.current = false;
     priceManuallyEditedRef.current = false;
@@ -2802,6 +2836,9 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
   };
 
   const handleMaterialLineSelection = (lineId: string, selectionValue: string) => {
+    if (selectionValue.startsWith('filament:')) {
+      rememberPickedFilament(Number(selectionValue.slice('filament:'.length)));
+    }
     setMaterialLinesError(null);
     setPreflightSpoolIdsByLine((current) => {
       const next = { ...current };
@@ -4474,6 +4511,10 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
           dragActive={dragActive}
           filaments={catalogFilaments}
           isFilamentsLoading={catalogFilamentsPending}
+          catalogSearch={catalogSearchInput}
+          onCatalogSearchChange={setCatalogSearchInput}
+          catalogSearchActive={catalogSearchActive}
+          isCatalogSearching={catalogSearchActive && filamentsQuery.isFetching}
           filamentsLoadError={catalogFilamentsError ? tc('materialsLoadError') : null}
           spools={availableSpools}
           isSpoolsLoading={spoolsQuery.isPending}
@@ -4657,6 +4698,10 @@ interface CalculatorViewProps {
   dragActive: boolean;
   filaments: Filament[];
   isFilamentsLoading: boolean;
+  catalogSearch: string;
+  onCatalogSearchChange: (value: string) => void;
+  catalogSearchActive: boolean;
+  isCatalogSearching: boolean;
   filamentsLoadError: string | null;
   spools: UserSpool[];
   isSpoolsLoading: boolean;
@@ -4722,6 +4767,59 @@ interface CalculatorViewProps {
   formatCurrency: (value: number | null | undefined) => string;
 }
 
+const CatalogSearchField: React.FC<{
+  value: string;
+  onChange: (value: string) => void;
+  searching: boolean;
+  className?: string;
+}> = ({ value, onChange, searching, className = '' }) => {
+  const { t } = useTranslation();
+  return (
+    <label className={`relative block ${className}`}>
+      <span className="sr-only">{t('profilePage.calculator.catalogSearchLabel')}</span>
+      {searching ? (
+        <Loader2 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-slate-400" />
+      ) : (
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+      )}
+      <input
+        type="search"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={t('profilePage.calculator.catalogSearchPlaceholder')}
+        className={`${inputClass} pl-9`}
+      />
+    </label>
+  );
+};
+
+/** The catalog part of a material select: what the search found and what the calculation already uses. */
+const CatalogFilamentOptions: React.FC<{
+  filaments: Filament[];
+  keyPrefix: string;
+  searchActive: boolean;
+  searching: boolean;
+}> = ({ filaments, keyPrefix, searchActive, searching }) => {
+  const { t } = useTranslation();
+  const hint = filaments.length > 0
+    ? null
+    : !searchActive
+      ? t('profilePage.calculator.catalogSearchHint')
+      : searching
+        ? t('profilePage.calculator.catalogSearching')
+        : t('profilePage.calculator.catalogSearchEmpty');
+  return (
+    <optgroup label={t('profilePage.calculator.chooseFromCatalog')}>
+      {hint ? <option disabled value="">{hint}</option> : null}
+      {filaments.map((filament) => (
+        <option key={`${keyPrefix}-${filament.id}`} value={`filament:${filament.id}`}>
+          {buildFilamentLabel(filament)}
+        </option>
+      ))}
+    </optgroup>
+  );
+};
+
 const CalculatorView: React.FC<CalculatorViewProps> = ({
   embedded,
   staticSettingsOpen,
@@ -4749,6 +4847,10 @@ const CalculatorView: React.FC<CalculatorViewProps> = ({
   dragActive,
   filaments,
   isFilamentsLoading,
+  catalogSearch,
+  onCatalogSearchChange,
+  catalogSearchActive,
+  isCatalogSearching,
   filamentsLoadError,
   spools,
   isSpoolsLoading,
@@ -5311,8 +5413,9 @@ const CalculatorView: React.FC<CalculatorViewProps> = ({
       {rowOpen ? (
       <div className="mt-3 space-y-3 rounded-xl border border-white/15 bg-black/25 p-3">
         <div className="flex flex-wrap items-end gap-3">
+        <div className="flex w-full min-w-0 flex-col gap-2 sm:w-[24rem]">
         <select
-          className={`${inputClass} min-h-11 min-w-0 py-1.5 text-xs sm:max-w-[24rem]`}
+          className={`${inputClass} min-h-11 min-w-0 py-1.5 text-xs`}
           value={line.selectionValue}
           onChange={(event) => {
             const selectionValue = event.target.value;
@@ -5328,14 +5431,20 @@ const CalculatorView: React.FC<CalculatorViewProps> = ({
               </option>
             ))}
           </optgroup>
-          <optgroup label={tc('chooseFromCatalog')}>
-            {filaments.map((filament) => (
-              <option key={`line-filament-${line.line_id}-${filament.id}`} value={`filament:${filament.id}`}>
-                {buildFilamentLabel(filament)}
-              </option>
-            ))}
-          </optgroup>
+          <CatalogFilamentOptions
+            filaments={filaments}
+            keyPrefix={`line-filament-${line.line_id}`}
+            searchActive={catalogSearchActive}
+            searching={isCatalogSearching}
+          />
         </select>
+        <CatalogSearchField
+          value={catalogSearch}
+          onChange={onCatalogSearchChange}
+          searching={isCatalogSearching}
+          className="min-w-0 [&_input]:min-h-11 [&_input]:py-1.5 [&_input]:text-xs"
+        />
+        </div>
         <div className={`grid w-full min-w-0 grid-cols-1 gap-2 [&_input]:min-h-11 sm:w-[21rem] sm:grid-cols-2 ${compactFieldsClass}`}>
           <FieldBlock label={tc('spoolPrice')}>
             <InputWithSuffix
@@ -6626,14 +6735,19 @@ const CalculatorView: React.FC<CalculatorViewProps> = ({
                           </option>
                         ))}
                       </optgroup>
-                      <optgroup label={tc('chooseFromCatalog')}>
-                        {filaments.map((filament) => (
-                          <option key={`filament-${filament.id}`} value={`filament:${filament.id}`}>
-                            {buildFilamentLabel(filament)}
-                          </option>
-                        ))}
-                      </optgroup>
+                      <CatalogFilamentOptions
+                        filaments={filaments}
+                        keyPrefix="filament"
+                        searchActive={catalogSearchActive}
+                        searching={isCatalogSearching}
+                      />
                     </select>
+                    <CatalogSearchField
+                      value={catalogSearch}
+                      onChange={onCatalogSearchChange}
+                      searching={isCatalogSearching}
+                      className="mt-2"
+                    />
                   </FieldBlock>
                 )}
 
