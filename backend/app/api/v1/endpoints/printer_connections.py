@@ -38,6 +38,7 @@ from app.services.physical_printer_discovery_service import (
     resolve_pending_connection,
 )
 from app.services.printer_connection_observation_service import record_observations
+from app.services.workshop_scope import visible_printer_clause
 
 router = APIRouter(prefix="/orcaslicer/printer-connections", tags=["printer-connections"])
 
@@ -62,7 +63,8 @@ async def setup_context(
         # Never give the local client a truncated inventory as if it were complete.
         raise_error(409, ERR_PRINTER_SETUP_LIMIT)
     keys = dict((await db.execute(select(UserPrinterDevice.id, UserPrinterDevice.api_key).where(
-        UserPrinterDevice.user_id == current_user.id,
+        # A connection may name a workshop member's printer after a merge.
+        await visible_printer_clause(db, current_user.id),
         UserPrinterDevice.id.in_({binding.physical_printer_id for binding in bindings}),
     ))).all())
     await db.commit()
@@ -157,7 +159,7 @@ async def list_connection_bindings(
         (
             await db.execute(
                 select(UserPrinterDevice.id, UserPrinterDevice.name).where(
-                    UserPrinterDevice.user_id == current_user.id
+                    await visible_printer_clause(db, current_user.id)
                 )
             )
         ).all()

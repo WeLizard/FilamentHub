@@ -420,6 +420,17 @@ async def process_printer_usage_event(
     routes = await resolve_usage_routes(
         db, connector=connector, source_instance_id=source_instance_id, items=payload.items
     )
+    stale = [
+        item for item in payload.items
+        if item.usage_route_proof is not None and item.slot_index not in routes
+    ]
+    if stale:
+        # Routes to a slot of a card merged into this one. The slot is gone, so
+        # the run is recorded and nothing is charged through it; refusing would
+        # stall every later report of the helper behind this one.
+        payload = payload.model_copy(
+            update={"items": [item for item in payload.items if item not in stale]}
+        )
     spool_ids = {item.spool_id for item in payload.items}
     spools = list(
         (

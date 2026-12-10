@@ -180,6 +180,14 @@ async def resolve_usage_routes(
         receipt = receipts.get(receipt_id)
         route = (receipt.response_payload or {}).get("route", {}) if receipt else {}
         if (
+            receipt is not None
+            and connector.merged_material_system_id is not None
+            and route.get("material_system_id") == connector.merged_material_system_id
+        ):
+            # Issued for a slot of the card this connection was merged away
+            # from. That slot is gone; the caller charges nothing through it.
+            continue
+        if (
             receipt is None
             or not hmac.compare_digest(
                 receipt.payload_hash, hashlib.sha256(secret.encode("ascii")).hexdigest()

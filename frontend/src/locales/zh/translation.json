@@ -816,6 +816,14 @@
     "collapse": "收起",
     "error": "操作失败"
   },
+  "printerDuplicates": {
+    "title": "这似乎是同一台打印机",
+    "body": "{{first}}和{{second}}在同一时间记录了相同的打印（匹配 {{count}} 次）。合并卡片，使打印和耗材用量只计算一次。",
+    "card": "“{{name}}”",
+    "cardOf": "“{{name}}”（{{owner}}）",
+    "keep": "保留“{{name}}”",
+    "different": "这是不同的打印机"
+  },
   "printerConnections": {
     "awaitingTopology": "等待槽位图",
     "status": {
@@ -834,10 +842,13 @@
     "mergeChoose": "保留哪张卡片？",
     "previewMerge": "检查合并",
     "mergeAction": "合并卡片",
-    "mergeConfirm": "将“{{source}}”合并到“{{target}}”。将转移配置：{{configurations}}，连接：{{connections}}，历史记录：{{history}}。保留卡片的料卷、槽位和供料系统不会丢失。是否继续？",
+    "mergeConfirm": "将“{{source}}”合并到“{{target}}”。将转移配置：{{configurations}}，连接：{{connections}}，历史记录：{{history}}。保留卡片的料卷、槽位和供料系统不会丢失。{{repeated}}是否继续？",
+    "mergeRepeated": "同一打印的重复记录将被删除：{{count}}。",
     "mergeReasons": {
       "source_connected": "此卡片已配置供料系统或设备连接。请保留它：打开重复卡片并将此卡片选为目标。",
-      "facts_conflict": "卡片的型号或成本设置不同。请先检查再合并。"
+      "facts_conflict": "卡片的型号或成本设置不同。请先检查再合并。",
+      "source_loaded": "此卡片的供料系统中有料卷或预设。请先清空其槽位，再进行合并。",
+      "owner_decides": "只有卡片所有者或工作室管理员可以移除其他成员的卡片。请保留该卡片并将您的卡片合并进去，或联系其所有者。"
     }
   },
   "sharedQuotePage": {

@@ -451,6 +451,13 @@ class PhysicalPrinterStatusObservationResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class DuplicatePrinterPair(BaseModel):
+    """Two cards that recorded the same prints at the same time."""
+
+    printer_ids: list[int]
+    shared_prints: int
+
+
 class PhysicalPrinterSuggestion(BaseModel):
     id: int
     name: str

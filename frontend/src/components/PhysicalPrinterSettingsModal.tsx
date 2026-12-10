@@ -635,6 +635,9 @@ export const PhysicalPrinterSettingsModal: React.FC<PhysicalPrinterSettingsModal
           target: `${mergePreview.target_name} · #${mergePreview.target_id}`,
           configurations: mergePreview.configurations, connections: mergePreview.connections,
           history: mergePreview.history,
+          repeated: mergePreview.repeated_prints > 0
+            ? ` ${t('printerConnections.mergeRepeated', { count: mergePreview.repeated_prints })}`
+            : '',
         }) : ''}
         confirmText={t('printerConnections.mergeAction')} cancelText={t('common.cancel')} />
 

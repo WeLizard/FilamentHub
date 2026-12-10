@@ -228,6 +228,11 @@ async def observed_snapshot(
         provider=payload.provider,
         transport=payload.transport,
     )
+    if payload.material_system_id != context.connector.material_system_id:
+        # A helper paired before its card was merged names the old feed system.
+        payload = payload.model_copy(
+            update={"material_system_id": context.connector.material_system_id}
+        )
     if payload.slots:
         require_printer_bridge_capability(context.connector, "presence")
     if any(slot.spool_id is not None or slot.spool_identity_known for slot in payload.slots):

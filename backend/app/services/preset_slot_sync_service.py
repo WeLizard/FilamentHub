@@ -81,7 +81,11 @@ from app.services.spool_service import (
     shelf_spool_if_unassigned,
 )
 from app.services.stock_alert_service import refresh_stock_alerts
-from app.services.workshop_scope import printer_scope, workshop_peer_ids
+from app.services.workshop_scope import (
+    printer_scope,
+    visible_printer_clause,
+    workshop_peer_ids,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -816,7 +820,11 @@ async def build_plugin_material_topology_context(
     FilamentHub physical printer.  Endpoints, credentials, names and unrelated
     account data deliberately never cross this capability boundary.
     """
-    printers = await list_physical_printers(db, user_id)
+    # A workshop printer this installation watches (its connection joined the
+    # card when duplicates were merged) is offered like one's own.
+    printers = await list_physical_printers(
+        db, user_id, scope=await visible_printer_clause(db, user_id)
+    )
     bindings = await list_user_bindings(db, user_id)
     refs_by_printer: dict[int, set[str]] = {}
     for binding in bindings:

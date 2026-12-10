@@ -36,6 +36,7 @@ from app.services.printer_identity_service import (
     host_token as make_host_token,
 )
 from app.services.printer_setup_service import same_host_printer
+from app.services.workshop_scope import visible_printer_clause
 
 
 def _endpoint_fingerprint(value: str, provider: str | None) -> str:
@@ -158,10 +159,11 @@ async def assign_user_binding(
     if binding is None:
         raise_error(404, ERR_PRINTER_CONNECTION_NOT_FOUND)
 
+    # Any printer of the person's workshop: one machine, watched from here too.
     target = await db.scalar(
         select(UserPrinterDevice).where(
             UserPrinterDevice.id == physical_printer_id,
-            UserPrinterDevice.user_id == user_id,
+            await visible_printer_clause(db, user_id),
         )
     )
     if target is None:
@@ -617,7 +619,8 @@ async def resolve_pending_connection(
     if physical_printer_id is not None:
         if not await db.scalar(
             select(UserPrinterDevice.id).where(
-                UserPrinterDevice.id == physical_printer_id, UserPrinterDevice.user_id == user_id
+                UserPrinterDevice.id == physical_printer_id,
+                await visible_printer_clause(db, user_id),
             )
         ):
             raise_error(404, ERR_DEVICE_NOT_FOUND)

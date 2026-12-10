@@ -1036,6 +1036,18 @@ async def revoke_printer_bridge_for_user(
     await db.commit()
 
 
+def reported_material_system_ids(connector: PhysicalPrinterConnector) -> set[int | None]:
+    """Feed system ids this connector may name in its reports.
+
+    After its card was merged into another one, a helper paired earlier still
+    names the feed system it was paired to; it is the same connection.
+    """
+    ids = {connector.material_system_id}
+    if connector.material_system_id is not None and connector.merged_material_system_id is not None:
+        ids.add(connector.merged_material_system_id)
+    return ids
+
+
 def validate_snapshot_context(
     context: PrinterBridgeContext,
     *,
@@ -1046,7 +1058,7 @@ def validate_snapshot_context(
 ) -> None:
     connector = context.connector
     if (
-        connector.material_system_id != material_system_id
+        material_system_id not in reported_material_system_ids(connector)
         or connector.provider != provider
         or connector.transport != transport
         or connector.source_instance_id != source_instance_id
@@ -1113,7 +1125,7 @@ async def record_printer_bridge_heartbeat(
         )
         if "read" not in context.connector.capabilities:
             context.connector.topology_authority = False
-        await refresh_material_system_capabilities(db, payload.material_system_id)
+        await refresh_material_system_capabilities(db, context.connector.material_system_id)
     printer.last_seen_at = received_at
     printer.reports_feed = True
     confirm_printer_if_needed(printer, received_at)

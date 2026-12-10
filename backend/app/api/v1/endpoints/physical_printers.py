@@ -42,6 +42,7 @@ from app.models.user import User
 from app.models.user_printer_device import UserPrinterDevice
 from app.models.user_spool import UserSpool
 from app.schemas.material_contract import (
+    DuplicatePrinterPair,
     MaterialSlotAssignmentUpdate,
     MaterialSystemAssignmentsClearRequest,
     MaterialSystemCreate,
@@ -384,6 +385,17 @@ async def printer_usage_setup(
         has_spools=has_spools is not None,
         last_usage_at=dict(rows.tuples().all()),
     )
+
+
+@router.get("/duplicates", response_model=list[DuplicatePrinterPair])
+async def list_duplicates(
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> list[dict]:
+    """Pairs of workshop cards that look like one machine, for a merge hint."""
+    from app.services.printer_merge_service import find_duplicate_printers
+
+    return await find_duplicate_printers(db, current_user.id)
 
 
 @router.get("/suggestions", response_model=list[PhysicalPrinterSuggestion])

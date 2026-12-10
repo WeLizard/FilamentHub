@@ -826,6 +826,14 @@
     "collapse": "Collapse",
     "error": "The action failed"
   },
+  "printerDuplicates": {
+    "title": "These look like one printer",
+    "body": "{{first}} and {{second}} recorded the same prints at the same time ({{count}} matches). Merge the cards so prints and filament usage are counted once.",
+    "card": "“{{name}}”",
+    "cardOf": "“{{name}}” ({{owner}})",
+    "keep": "Keep “{{name}}”",
+    "different": "These are different printers"
+  },
   "printerConnections": {
     "awaitingTopology": "Waiting for slot map",
     "status": {
@@ -844,10 +852,13 @@
     "mergeChoose": "Which card should remain?",
     "previewMerge": "Review merge",
     "mergeAction": "Merge cards",
-    "mergeConfirm": "“{{source}}” will be merged into “{{target}}”. Configurations to transfer: {{configurations}}, connections: {{connections}}, history records: {{history}}. Spools, gates and the remaining card’s material system will be preserved. Continue?",
+    "mergeConfirm": "“{{source}}” will be merged into “{{target}}”. Configurations to transfer: {{configurations}}, connections: {{connections}}, history records: {{history}}. Spools, gates and the remaining card’s material system will be preserved.{{repeated}} Continue?",
+    "mergeRepeated": "Repeated records of the same prints will be removed: {{count}}.",
     "mergeReasons": {
       "source_connected": "This card has a material system or device connection. Keep it: open the duplicate card and select this one as the destination.",
-      "facts_conflict": "The cards have different models or saved cost settings. Review those before merging."
+      "facts_conflict": "The cards have different models or saved cost settings. Review those before merging.",
+      "source_loaded": "This card's material system holds spools or presets. Unload its slots, then merge.",
+      "owner_decides": "Only the card's owner or a workshop administrator can remove another member's card. Keep that card and merge yours into it, or ask its owner."
     }
   },
   "sharedQuotePage": {

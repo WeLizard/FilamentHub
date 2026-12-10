@@ -222,6 +222,10 @@ class PhysicalPrinterConnector(Base):
     last_topology_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # The feed system this connector reported to before its card was merged
+    # into another one. Not a foreign key: that system no longer exists. A
+    # helper paired before the merge still names it until it learns the new one.
+    merged_material_system_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

@@ -35,6 +35,7 @@ import { GuidedEmptyState } from './GuidedEmptyState';
 import { PrinterRecoveryModal } from './PrinterRecoveryModal';
 import { PrinterConnectionReview } from './PrinterConnectionReview';
 import { PrinterSuggestions } from './PrinterSuggestions';
+import { DuplicatePrintersHint } from './DuplicatePrintersHint';
 import { usePrinterContactEvents } from '../hooks/usePrinterContactEvents';
 import { useNow } from '../utils/deviceLink';
 import { useStoredUiFlags } from '../hooks/useStoredUiFlags';
@@ -516,6 +517,8 @@ export function MyPrintersList({
           </button>
         </div>
       </div>
+
+      <DuplicatePrintersHint userId={currentUserId} />
 
       {showCompletedBanner && (
         <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3">

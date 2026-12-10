@@ -5454,11 +5454,19 @@ export interface PrinterMergePreview {
   source_name: string;
   target_name: string;
   allowed: boolean;
-  reason: 'source_connected' | 'facts_conflict' | null;
+  reason: 'source_connected' | 'source_loaded' | 'owner_decides' | 'facts_conflict' | null;
   revision: string;
   configurations: number;
   connections: number;
   history: number;
+  /** Prints the kept card already holds: recorded twice, kept once. */
+  repeated_prints: number;
+}
+
+/** Two workshop cards that recorded the same prints at the same time. */
+export interface DuplicatePrinterPair {
+  printer_ids: [number, number];
+  shared_prints: number;
 }
 
 /** What OrcaSlicer had selected at the last sync. */
@@ -5639,6 +5647,9 @@ export const physicalPrintersAPI = {
   merge: async (sourceId: number, targetId: number, revision: string): Promise<void> => {
     await api.post(`/physical-printers/${sourceId}/merge`, { target_id: targetId, revision });
   },
+  listDuplicates: async (signal?: AbortSignal): Promise<DuplicatePrinterPair[]> => (
+    await api.get<DuplicatePrinterPair[]>('/physical-printers/duplicates', { signal })
+  ).data,
   list: async (signal?: AbortSignal): Promise<PhysicalPrinter[]> => {
     const response = await api.get<PhysicalPrinter[]>('/physical-printers', { signal });
     return response.data;
