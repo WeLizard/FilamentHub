@@ -764,7 +764,6 @@
       "next": "Далее"
     },
     "preview": {
-      "title": "Итог по карточке",
       "untitled": "Новый принтер",
       "mappingExisting": "Обновление карточки: «{{name}}»",
       "queueAnother": "В список и добавить ещё",

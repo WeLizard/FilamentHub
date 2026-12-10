@@ -745,7 +745,6 @@
       "next": "Next"
     },
     "preview": {
-      "title": "Card summary",
       "untitled": "New printer",
       "mappingExisting": "Updating card: \"{{name}}\"",
       "queueAnother": "Queue & add another",
