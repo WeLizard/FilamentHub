@@ -163,6 +163,7 @@ from app.services.legal_document_service import (
     normalize_legal_pack,
     resolve_legal_pack,
 )
+from app.services.orcaslicer_exporter import ORCA_FILAMENT_EXPORT_REVISION
 from app.services.organization_access import can_select_active_workspace, list_accessible_brands
 from app.services.plugin_oauth_handoff_service import (
     POLL_INTERVAL_SECONDS,
@@ -1275,6 +1276,7 @@ async def get_my_presets(
         response.update_available = bool(
             selected is not None and latest is not None and selected[0] != latest[0]
         )
+        response.export_revision = ORCA_FILAMENT_EXPORT_REVISION
         preset_responses.append(response)
 
     return PresetListResponse(

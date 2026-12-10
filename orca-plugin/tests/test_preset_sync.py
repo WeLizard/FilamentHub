@@ -2210,29 +2210,44 @@ def test_a_draft_upload_carries_the_values_its_vendor_parent_supplies(plugin_mod
     assert plugin_module.complete_filament_draft(saved, None) is saved
 
 
-def test_a_file_from_an_older_export_is_downloaded_again_once(
-    plugin_module, monkeypatch, tmp_path
+_PETG_GOLD = {
+    "name": "PETG • PETG Gold",
+    "filament_settings_id": ["PETG • PETG Gold"],
+    "filament_type": ["PETG"],
+    "inherits": "Bambu PLA Basic @BBL X1",
+    "bundle_id": "filamenthub:42",
+}
+
+
+def _sync_managed_petg_gold(
+    plugin_module,
+    monkeypatch,
+    tmp_path,
+    *,
+    record_extra=None,
+    remote_extra=None,
+    local_edit=None,
+    allow_push=True,
 ):
+    """Run a session sync and a manual sync over one managed PETG preset.
+
+    The file on disk is the last downloaded profile, plus local_edit when Orca
+    saved a change. Returns the ordered pull/push calls and the final state."""
     live = tmp_path / "user" / "default" / "_local" / "filamenthub" / "filament"
     live.mkdir(parents=True)
-    profile = {
-        "name": "PETG • PETG Gold",
-        "filament_settings_id": ["PETG • PETG Gold"],
-        "filament_type": ["PETG"],
-        "inherits": "Bambu PLA Basic @BBL X1",
-        "bundle_id": "filamenthub:42",
-    }
-    (live / "PETG • PETG Gold.json").write_text(json.dumps(profile), encoding="utf-8")
+    on_disk = {**_PETG_GOLD, **(local_edit or {})}
+    (live / "PETG • PETG Gold.json").write_text(json.dumps(on_disk), encoding="utf-8")
     (live / "PETG • PETG Gold.info").write_text(
         "sync_info = filamenthub:preset:42\nfhub_version_id = 100\n", encoding="utf-8"
     )
     stored = {"state": {"42": {
         "updated_at": "2026-08-20T00:00:00Z",
-        "hash": plugin_module.preset_content_hash(profile),
+        "hash": plugin_module.preset_content_hash(_PETG_GOLD),
         "name": "PETG • PETG Gold",
         "version_id": 100,
+        **(record_extra or {}),
     }}}
-    pulls = []
+    calls = []
 
     monkeypatch.setattr(plugin_module, "DATA_DIR", str(tmp_path))
     monkeypatch.setattr(plugin_module, "_user_preset_folder", "default")
@@ -2245,7 +2260,9 @@ def test_a_file_from_an_older_export_is_downloaded_again_once(
         "managed_preset_quarantine_dir",
         lambda: str(tmp_path / "quarantine"),
     )
-    monkeypatch.setattr(plugin_module, "load_sync_state", lambda: json.loads(json.dumps(stored["state"])))
+    monkeypatch.setattr(
+        plugin_module, "load_sync_state", lambda: json.loads(json.dumps(stored["state"]))
+    )
     monkeypatch.setattr(
         plugin_module, "save_sync_state", lambda state: stored.update(state=state)
     )
@@ -2256,7 +2273,7 @@ def test_a_file_from_an_older_export_is_downloaded_again_once(
             "available": True,
             "auto_import_local_presets": False,
             "sync_printer_endpoints": False,
-            "allow_filament_presets_import": True,
+            "allow_filament_presets_import": allow_push,
             "allow_filament_presets_export": True,
             "allow_printer_profiles_import": False,
             "allow_printer_profiles_export": False,
@@ -2264,39 +2281,129 @@ def test_a_file_from_an_older_export_is_downloaded_again_once(
             "allow_print_profiles_export": False,
         },
     )
+    remote_item = {
+        "id": 42,
+        "name": "PETG Gold",
+        "updated_at": "2026-08-20T00:00:00Z",
+        "selected_version_id": 100,
+        "latest_version_id": 100,
+        **(remote_extra or {}),
+    }
     monkeypatch.setattr(
         plugin_module,
         "http_get",
         lambda path, token=None, **_kwargs: (
             200,
-            json.dumps({"items": [{
-                "id": 42,
-                "name": "PETG Gold",
-                "updated_at": "2026-08-20T00:00:00Z",
-                "selected_version_id": 100,
-                "latest_version_id": 100,
-            }]}).encode("utf-8"),
+            json.dumps({"items": [remote_item]}).encode("utf-8"),
         ) if path == "/auth/my-presets" else pytest.fail(path),
     )
     catalog = plugin_module.FilamentHubCatalog()
-    monkeypatch.setattr(
-        catalog, "_push_one", lambda *_args: pytest.fail("nothing was edited")
-    )
 
-    def pull(preset_id, *_args):
-        pulls.append(preset_id)
-        return {
+    def pull(preset_id, _token, _known, _folder, remote):
+        calls.append(("pull", preset_id))
+        record = {
             "updated_at": "2026-08-20T00:00:00Z",
             "version_id": 100,
-            "hash": plugin_module.preset_content_hash(profile),
+            "hash": plugin_module.preset_content_hash(_PETG_GOLD),
             "name": "PETG • PETG Gold",
             "export_format": plugin_module.MANAGED_EXPORT_FORMAT,
         }
+        revision = plugin_module.remote_export_revision(remote)
+        if revision is not None:
+            record["export_revision"] = revision
+        return record
+
+    def push(preset_id, _token, local_entry, _remote):
+        calls.append(("push", preset_id))
+        return {
+            "updated_at": "2026-08-20T00:00:00Z",
+            "version_id": 100,
+            "hash": local_entry["hash"],
+            "name": "PETG • PETG Gold",
+            "preset_id": preset_id,
+            "path": local_entry["path"],
+        }
 
     monkeypatch.setattr(catalog, "_pull_one", pull)
+    monkeypatch.setattr(catalog, "_push_one", push)
     monkeypatch.setattr(catalog, "_deliver_sync_result", lambda *_args, **_kwargs: None)
 
     for trigger in ("session-auth", "manual"):
         catalog._do_sync("token", set(), announce=False, scope="filament", trigger=trigger)
 
-    assert pulls == [42]
+    return calls, stored["state"]
+
+
+def test_a_file_from_an_older_export_is_downloaded_again_once(
+    plugin_module, monkeypatch, tmp_path
+):
+    calls, _state = _sync_managed_petg_gold(plugin_module, monkeypatch, tmp_path)
+
+    assert calls == [("pull", 42)]
+
+
+def test_a_file_from_an_older_server_export_revision_is_downloaded_again_once(
+    plugin_module, monkeypatch, tmp_path
+):
+    # The server fixed its export while the preset itself stayed unchanged:
+    # neither updated_at nor the selected version moves, only the revision.
+    calls, state = _sync_managed_petg_gold(
+        plugin_module,
+        monkeypatch,
+        tmp_path,
+        record_extra={"export_format": plugin_module.MANAGED_EXPORT_FORMAT},
+        remote_extra={"export_revision": 1},
+    )
+
+    assert calls == [("pull", 42)]
+    assert state["42"]["export_revision"] == 1
+
+
+def test_a_server_without_an_export_revision_leaves_current_files_alone(
+    plugin_module, monkeypatch, tmp_path
+):
+    calls, _state = _sync_managed_petg_gold(
+        plugin_module,
+        monkeypatch,
+        tmp_path,
+        record_extra={
+            "export_format": plugin_module.MANAGED_EXPORT_FORMAT,
+            "export_revision": 1,
+        },
+    )
+
+    assert calls == []
+
+
+def test_an_orca_edit_is_sent_before_a_new_export_revision_downloads(
+    plugin_module, monkeypatch, tmp_path
+):
+    # The edit reaches FilamentHub first; only the next sync rewrites the file,
+    # from the server's export of what was just sent.
+    calls, _state = _sync_managed_petg_gold(
+        plugin_module,
+        monkeypatch,
+        tmp_path,
+        record_extra={"export_format": plugin_module.MANAGED_EXPORT_FORMAT},
+        remote_extra={"export_revision": 1},
+        local_edit={"nozzle_temperature": ["245"]},
+    )
+
+    assert calls == [("push", 42), ("pull", 42)]
+
+
+def test_an_unsent_orca_edit_survives_a_new_export_revision(
+    plugin_module, monkeypatch, tmp_path
+):
+    calls, state = _sync_managed_petg_gold(
+        plugin_module,
+        monkeypatch,
+        tmp_path,
+        record_extra={"export_format": plugin_module.MANAGED_EXPORT_FORMAT},
+        remote_extra={"export_revision": 1},
+        local_edit={"nozzle_temperature": ["245"]},
+        allow_push=False,
+    )
+
+    assert calls == []
+    assert "export_revision" not in state["42"]

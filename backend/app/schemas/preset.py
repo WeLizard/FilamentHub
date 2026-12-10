@@ -176,6 +176,9 @@ class PresetResponse(PresetBase):
     latest_version_id: int | None = None
     latest_version_number: int | None = None
     update_available: bool = False
+    # Revision of the server's Orca filament export. The plugin downloads a
+    # managed copy written under another revision again.
+    export_revision: int | None = None
     printers: list[PrinterResponse] = Field(
         default_factory=list,
         description="Printers tested with this preset; recommendation evidence, not compatibility restrictions",

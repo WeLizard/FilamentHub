@@ -28,6 +28,15 @@ from app.services.profile_validator import (
 
 logger = logging.getLogger(__name__)
 
+# Raised whenever the export of an unchanged preset starts producing different
+# content. The Orca desired-state manifest reports it with every preset, and the
+# plugin downloads a managed copy written under another revision once again, so
+# an export fix reaches profiles installed before it without touching the
+# presets themselves.
+#   1 (2026-12-10): a temperature left to the Orca parent is no longer
+#     exported as the 200/60 stand-in.
+ORCA_FILAMENT_EXPORT_REVISION = 1
+
 
 # Identity / profile-header fields set authoritatively or deliberately reserved
 # by FilamentHub (name, type, ids…). They must never be re-processed by the generic

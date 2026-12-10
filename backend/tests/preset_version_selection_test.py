@@ -12,6 +12,7 @@ from app.models.preset_version import PresetVersionSource
 from app.models.user import User
 from app.models.user_saved_preset import UserSavedPreset
 from app.services import preset_version_service
+from app.services.orcaslicer_exporter import ORCA_FILAMENT_EXPORT_REVISION
 from app.services.preset_publication import apply_managed_orca_identity
 from tests.conftest import registration_payload
 
@@ -158,6 +159,10 @@ async def test_saved_user_keeps_selected_version_until_accepting_update(
     assert desired_item["latest_version_id"] == v3.id
     assert desired_item["latest_version_number"] == 3
     assert desired_item["update_available"] is True
+    # The plugin downloads an installed copy again when this differs from the
+    # revision it was written under; without it an export fix never reaches
+    # profiles already in OrcaSlicer.
+    assert desired_item["export_revision"] == ORCA_FILAMENT_EXPORT_REVISION
 
 
 @pytest.mark.asyncio

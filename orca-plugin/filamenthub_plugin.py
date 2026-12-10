@@ -7950,6 +7950,17 @@ SYNC_STATE_FILE = os.path.join(PLUGIN_DIR, ".fh_sync.json")
 _HASH_IGNORE = {"bundle_id", "updated_at", "setting_id", "filament_settings_id", "user_id", "from"}
 
 
+def remote_export_revision(remote):
+    """The server's export revision from a my-presets item, or None.
+
+    FilamentHub raises it when its export of an unchanged preset changes, and
+    a managed file written under another revision is downloaded again once. A
+    server that does not report it leaves the decision to updated_at and
+    MANAGED_EXPORT_FORMAT alone."""
+    value = (remote or {}).get("export_revision") if isinstance(remote, dict) else None
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
 def preset_id_from_bundle(bundle_id):
     if isinstance(bundle_id, str) and bundle_id.startswith(BUNDLE_PREFIX):
         tail = bundle_id[len(BUNDLE_PREFIX):]
@@ -8093,6 +8104,11 @@ def recover_sync_record(pid, token, known_presets, local_entry, remote_updated):
               "name": local_entry["profile"].get("name") or ""}
     if isinstance(version_id, int):
         record["version_id"] = version_id
+    # The local copy matches the server's current export, so it already holds
+    # what this revision writes.
+    export_revision = remote_export_revision(remote_updated)
+    if export_revision is not None:
+        record["export_revision"] = export_revision
     return record
 
 
@@ -21983,10 +21999,14 @@ class FilamentHubCatalog(
         except OSError as exc:
             fh_log("pull %d FAILED: write error at %s: %r" % (pid, profile_path, exc))
             return None
-        return {"updated_at": (remote or {}).get("updated_at") or "",
-                "version_id": version_id,
-                "hash": preset_content_hash(profile), "name": name,
-                "export_format": MANAGED_EXPORT_FORMAT}
+        record = {"updated_at": (remote or {}).get("updated_at") or "",
+                  "version_id": version_id,
+                  "hash": preset_content_hash(profile), "name": name,
+                  "export_format": MANAGED_EXPORT_FORMAT}
+        export_revision = remote_export_revision(remote)
+        if export_revision is not None:
+            record["export_revision"] = export_revision
+        return record
 
     def _push_one(self, pid, token, local_entry, remote):
         # Send a locally-edited preset back to FilamentHub. The backend updates the
@@ -22347,6 +22367,11 @@ class FilamentHubCatalog(
                             remote_newer = remote_updated > (
                                 record.get("updated_at") or ""
                             )
+                        remote_revision = remote_export_revision(remote)
+                        export_revision_stale = (
+                            remote_revision is not None
+                            and remote_revision != record.get("export_revision")
+                        )
                         if local_changed and remote_newer:
                             conflicts += 1
                             filament_status = "warning"
@@ -22373,6 +22398,11 @@ class FilamentHubCatalog(
                                     # Orca saved an edit of a file this format
                                     # already wrote; it needs no second download.
                                     state_record["export_format"] = record["export_format"]
+                                if pushed_id == preset_id and "export_revision" in record:
+                                    # The edited file still holds what the old
+                                    # export wrote; the server's revision is
+                                    # compared against that on the next sync.
+                                    state_record["export_revision"] = record["export_revision"]
                                 state[str(pushed_id)] = state_record
                                 if pushed_id != preset_id:
                                     remote_ids.add(pushed_id)
@@ -22399,6 +22429,7 @@ class FilamentHubCatalog(
                         elif (
                             remote_newer
                             or record.get("export_format") != MANAGED_EXPORT_FORMAT
+                            or export_revision_stale
                         ):
                             result = self._pull_one(
                                 preset_id, token, known_presets, folder, remote
