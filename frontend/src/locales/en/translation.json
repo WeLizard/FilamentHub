@@ -9489,6 +9489,7 @@
     "ERR_LABEL_BRAND_LOGO_UNAVAILABLE": "The brand logo is unavailable. Select None or Mark + name.",
     "ERR_LABEL_PRESET_CONFLICT": "The layout changed in another tab. Reopen the editor and try again.",
     "ERR_PRINTER_IDENTITY_CONFLICT": "The device identity conflicts with the saved connection. Review connections in My printers; do not merge distinct devices.",
+    "ERR_PRINTER_IN_WORKSHOP": "This printer is already in your workshop as “{{name}}” ({{owner}}). It is shared with you; its connection stays with {{owner}}.",
     "ERR_PRINTER_MERGE_CONFLICT": "The cards changed or contain incompatible data. Review the merge again.",
     "ERR_PRINTER_ECONOMICS_RESIDUAL_ABOVE_PURCHASE": "The residual value cannot exceed the printer purchase price.",
     "ERR_ADMIN_CONFIRMATION_REQUIRED": "Confirm this administrator action with the code sent to your email.",

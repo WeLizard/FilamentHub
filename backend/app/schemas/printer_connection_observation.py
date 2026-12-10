@@ -24,6 +24,8 @@ class PrinterConnectionObservationIn(BaseModel):
     # The address alone, keyed like the endpoint token; older plugins send none.
     host_token: str | None = Field(None, pattern=r"^[0-9a-f]{64}$")
     device_identity: PrinterIdentityEvidence | None = None
+    # The same device signed with the workshop's key: one value for every member.
+    shared_identity: PrinterIdentityEvidence | None = None
     has_connection: bool | None = None
     preset_name: str | None = Field(None, max_length=200)
     printer_settings_id: str | None = Field(None, max_length=200)

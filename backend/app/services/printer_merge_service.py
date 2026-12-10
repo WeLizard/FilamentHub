@@ -39,7 +39,7 @@ from app.models.print_job import PrintJob
 from app.models.printer_bridge_observation import MaterialSlotObservation
 from app.models.printer_connection_binding import PrinterConnectionBinding
 from app.models.printer_connection_recovery import PrinterConnectionRecovery
-from app.models.printer_identity import PrinterIdentity
+from app.models.printer_identity import PrinterIdentity, WorkshopPrinterIdentity
 from app.models.user import User
 from app.models.user_printer_device import UserPrinterDevice
 from app.services.orca_import_guard import hold_account_import_lock
@@ -60,6 +60,7 @@ REFERENCES = (
 # join the kept card's feed system.
 COUNTED = (
     (PrinterIdentity, "physical_printer_id"),
+    (WorkshopPrinterIdentity, "physical_printer_id"),
     (PhysicalPrinterConnector, "physical_printer_id"),
     (MaterialSystem, "physical_printer_id"),
     (PresetGateState, "device_id"),
@@ -412,6 +413,19 @@ async def _move_identities(
                     last_seen_at=identity.last_seen_at,
                 )
             )
+    # The workshop's own evidence: a token names one card in the workshop,
+    # so it simply moves.
+    shared = list(
+        (
+            await db.scalars(
+                select(WorkshopPrinterIdentity).where(
+                    WorkshopPrinterIdentity.physical_printer_id == source.id
+                )
+            )
+        ).all()
+    )
+    for identity in shared:
+        identity.physical_printer_id = target.id
     await db.flush()
 
 

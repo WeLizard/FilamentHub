@@ -28,6 +28,8 @@ from app.services.printer_identity_service import (
     identity_printer,
     normalize_endpoint,
     remember_identity,
+    remember_workshop_identity,
+    workshop_identity_printer,
 )
 from app.services.printer_identity_service import (
     endpoint_token as make_endpoint_token,
@@ -55,6 +57,10 @@ def _binding_storage_key(
         return "ref:" + hashlib.sha256(stable.encode("utf-8")).hexdigest()
     stable = f"{source_instance_id or ''}|{endpoint_fingerprint or 'unknown'}"
     return "endpoint:" + hashlib.sha256(stable.encode("utf-8")).hexdigest()
+
+
+def _evidence(payload: dict, field: str) -> PrinterIdentityEvidence | None:
+    return PrinterIdentityEvidence.model_validate(payload[field]) if payload.get(field) else None
 
 
 async def _ensure_profile_link(
@@ -354,11 +360,8 @@ async def reconcile_user_printers(
             "endpoint_token"
         )
         observed_host_token = make_host_token(key, raw_endpoint) or payload.get("host_token")
-        evidence = (
-            PrinterIdentityEvidence.model_validate(payload["device_identity"])
-            if payload.get("device_identity")
-            else None
-        )
+        evidence = _evidence(payload, "device_identity")
+        shared = _evidence(payload, "shared_identity")
         binding = next(
             (
                 b
@@ -443,6 +446,10 @@ async def reconcile_user_printers(
             if binding
             else (identified if identified is not None else next(iter(local_ids), None))
         )
+        if physical_id is None and shared:
+            # A machine another member of the workshop already has: watch
+            # their card instead of making a second one.
+            physical_id = await workshop_identity_printer(db, user_id, shared)
         if physical_id is None and observed_host_token:
             # The same address under another connection type in this
             # installation: one machine reached two ways, not a second printer.
@@ -515,6 +522,7 @@ async def reconcile_user_printers(
                 _resolution(obs, "pending", [physical_id])
                 continue
             binding.identity_kind, binding.identity_token = evidence.kind, evidence.token
+        await remember_workshop_identity(db, user_id, physical_id, shared)
         await db.flush()
         if obs.matched_printer_profile_id:
             await _ensure_profile_link(db, user_id, physical_id, obs.matched_printer_profile_id)
@@ -632,11 +640,7 @@ async def resolve_pending_connection(
         db.add(printer)
         await db.flush()
         physical_printer_id = printer.id
-    evidence = (
-        PrinterIdentityEvidence.model_validate(payload["device_identity"])
-        if payload.get("device_identity")
-        else None
-    )
+    evidence = _evidence(payload, "device_identity")
     if evidence and not await remember_identity(
         db,
         user_id,
@@ -645,6 +649,10 @@ async def resolve_pending_connection(
         allow_replacement=not create_new,
     ):
         raise_error(409, ERR_PRINTER_IDENTITY_CONFLICT)
+    await remember_workshop_identity(
+        db, user_id, physical_printer_id, _evidence(payload, "shared_identity"),
+        allow_replacement=not create_new,
+    )
     binding = (
         await db.scalar(
             select(PrinterConnectionBinding).where(

@@ -380,6 +380,7 @@ async def record_observations(
             "endpoint_token": obs.endpoint_token,
             "host_token": obs.host_token,
             "device_identity": obs.device_identity.model_dump() if obs.device_identity else None,
+            "shared_identity": obs.shared_identity.model_dump() if obs.shared_identity else None,
             "has_connection": obs.has_connection,
             "connection_ref": obs.connection_ref,
             "preset_name": obs.preset_name,

@@ -5591,6 +5591,8 @@ export interface PrinterSetupConnection {
   /** The address alone, keyed by the plugin; tells one machine under several connection types. */
   host_token?: string;
   device_identity?: { kind: string; token: string };
+  /** The same device signed with the workshop's key; finds a card another member already has. */
+  shared_identity?: { kind: string; token: string };
 }
 
 export interface MaterialSystemCreate {

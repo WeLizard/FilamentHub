@@ -43,6 +43,10 @@ class Workshop(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+    # Encrypted HMAC key the members' plugins use for a second, workshop-wide
+    # printer identity, so a printer one member connected is recognised when
+    # another connects it too. Made on first use.
+    printer_discovery_key: Mapped[str | None] = mapped_column(String(300), nullable=True)
 
     members: Mapped[list["WorkshopMember"]] = relationship(
         "WorkshopMember", back_populates="workshop", cascade="all, delete-orphan"

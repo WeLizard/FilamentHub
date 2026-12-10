@@ -129,6 +129,8 @@ class PrinterSetupConnection(BaseModel):
     # setup context.
     host_token: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     device_identity: PrinterIdentityEvidence | None = None
+    # Signed with the workshop's key; sent by clients that got that key.
+    shared_identity: PrinterIdentityEvidence | None = None
 
     model_config = {"extra": "forbid"}
 
@@ -704,6 +706,7 @@ class PrinterBridgeSlotSnapshot(BaseModel):
 
 class PrinterBridgeSnapshotRequest(BaseModel):
     device_identity: PrinterIdentityEvidence | None = None
+    shared_identity: PrinterIdentityEvidence | None = None
     material_system_id: int = Field(ge=1)
     provider: str = Field(min_length=1, max_length=50)
     transport: Literal["orca_plugin_lan", "edge_agent"]

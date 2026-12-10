@@ -6,11 +6,23 @@ from datetime import datetime, timezone
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ERR_MATERIAL_SYSTEM_EXISTS, ERR_PRINTER_IDENTITY_CONFLICT, raise_error
+from app.core.errors import (
+    ERR_MATERIAL_SYSTEM_EXISTS,
+    ERR_PRINTER_IDENTITY_CONFLICT,
+    ERR_PRINTER_IN_WORKSHOP,
+    raise_error,
+)
 from app.models.material_system import MaterialSystem
 from app.models.printer_connection_binding import PrinterConnectionBinding
+from app.models.user import User
+from app.models.user_printer_device import UserPrinterDevice
 from app.schemas.material_contract import MaterialSystemCreate, PrinterSetupConnection
-from app.services.printer_identity_service import identity_printer, remember_identity
+from app.services.printer_identity_service import (
+    identity_printer,
+    remember_identity,
+    remember_workshop_identity,
+    workshop_identity_printer,
+)
 
 
 async def find_setup_printer(
@@ -39,6 +51,11 @@ async def find_setup_printer(
             ids.add(identified)
     if len(ids) > 1:
         raise_error(409, ERR_PRINTER_IDENTITY_CONFLICT)
+    if not ids and connection.shared_identity:
+        shared_id = await workshop_identity_printer(db, user_id, connection.shared_identity)
+        if shared_id is not None:
+            await _refuse_peer_printer(db, user_id, shared_id)
+            return shared_id
     if not ids:
         return await same_host_printer(
             db, user_id,
@@ -47,6 +64,21 @@ async def find_setup_printer(
             provider=connection.provider,
         )
     return next(iter(ids), None)
+
+
+async def _refuse_peer_printer(db: AsyncSession, user_id: int, printer_id: int) -> None:
+    """Another member's machine is the workshop's already: no second card, no second link.
+
+    Its connection stays with its owner (owner decision 2026-12-09); the person
+    sees it among the workshop's printers.
+    """
+    row = (await db.execute(
+        select(UserPrinterDevice.user_id, UserPrinterDevice.name, User.username)
+        .join(User, User.id == UserPrinterDevice.user_id)
+        .where(UserPrinterDevice.id == printer_id)
+    )).first()
+    if row is not None and row.user_id != user_id:
+        raise_error(409, ERR_PRINTER_IN_WORKSHOP, params={"name": row.name, "owner": row.username})
 
 
 async def same_host_printer(
@@ -93,6 +125,7 @@ async def attach_setup_connection(
         db, user_id, printer_id, connection.device_identity,
     ):
         raise_error(409, ERR_PRINTER_IDENTITY_CONFLICT)
+    await remember_workshop_identity(db, user_id, printer_id, connection.shared_identity)
     binding = await db.scalar(select(PrinterConnectionBinding).where(
         PrinterConnectionBinding.user_id == user_id,
         PrinterConnectionBinding.source_instance_id == connection.source_instance_id,

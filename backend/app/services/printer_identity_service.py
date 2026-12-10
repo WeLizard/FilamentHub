@@ -6,12 +6,15 @@ import secrets
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.field_encryption import decrypt_field, encrypt_field
-from app.models.printer_identity import PrinterIdentity
+from app.models.printer_identity import PrinterIdentity, WorkshopPrinterIdentity
 from app.models.user import User
+from app.models.user_printer_device import UserPrinterDevice
+from app.models.workshop import Workshop, WorkshopMember
 from app.schemas.printer_connection_observation import PrinterIdentityEvidence
 
 DEFAULT_PORTS = {
@@ -150,3 +153,164 @@ async def remember_identity(
         )
         await db.flush()
     return True
+# One machine, several accounts: a workshop's members each sign a serial with
+# their own key, so their personal tokens never meet. Each plugin also signs it
+# with the workshop's key; that token is the same for every member and names
+# the card the workshop already has for the machine.
+
+
+async def _workshop_id(db: AsyncSession, user_id: int) -> int | None:
+    return await db.scalar(
+        select(WorkshopMember.workshop_id).where(WorkshopMember.user_id == user_id)
+    )
+
+
+async def workshop_discovery_key(db: AsyncSession, user_id: int) -> str | None:
+    """The workshop's key, made on first use; none outside a workshop."""
+    workshop_id = await _workshop_id(db, user_id)
+    if workshop_id is None:
+        return None
+    stored = await db.scalar(
+        select(Workshop.printer_discovery_key).where(Workshop.id == workshop_id)
+    )
+    if not stored:
+        workshop = await db.scalar(
+            select(Workshop)
+            .where(Workshop.id == workshop_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        if not workshop.printer_discovery_key:
+            workshop.printer_discovery_key = encrypt_field(secrets.token_hex(32))
+            await db.flush()
+        stored = workshop.printer_discovery_key
+    return decrypt_field(stored)
+
+
+def _workshop_identity_query(workshop_id: int):
+    """Rows of ``(identity, card owner if still a member)``."""
+    return (
+        select(WorkshopPrinterIdentity, WorkshopMember.user_id)
+        .join(UserPrinterDevice, UserPrinterDevice.id == WorkshopPrinterIdentity.physical_printer_id)
+        .join(
+            WorkshopMember,
+            (WorkshopMember.user_id == UserPrinterDevice.user_id)
+            & (WorkshopMember.workshop_id == workshop_id),
+            isouter=True,
+        )
+        .where(WorkshopPrinterIdentity.workshop_id == workshop_id)
+    )
+
+
+async def workshop_identity_printer(
+    db: AsyncSession, user_id: int, evidence: PrinterIdentityEvidence | None,
+) -> int | None:
+    """The workshop card this machine already has, if a member's printer.
+
+    A card whose owner has left the workshop no longer counts: the machine
+    left with them.
+    """
+    if evidence is None:
+        return None
+    workshop_id = await _workshop_id(db, user_id)
+    if workshop_id is None:
+        return None
+    row = (
+        await db.execute(
+            _workshop_identity_query(workshop_id).where(
+                WorkshopMember.user_id.is_not(None),
+                WorkshopPrinterIdentity.kind == evidence.kind,
+                WorkshopPrinterIdentity.token == evidence.token,
+            )
+        )
+    ).first()
+    return row[0].physical_printer_id if row else None
+
+
+async def workshop_identities(db: AsyncSession, user_id: int, *, limit: int = 1024) -> list[dict]:
+    """Shared tokens of the workshop's printers, for a plugin matching what it finds on the network."""
+    workshop_id = await _workshop_id(db, user_id)
+    if workshop_id is None:
+        return []
+    rows = (
+        await db.execute(
+            _workshop_identity_query(workshop_id)
+            .where(WorkshopMember.user_id.is_not(None))
+            .order_by(WorkshopPrinterIdentity.last_seen_at.desc())
+            .limit(limit)
+        )
+    ).all()
+    return [
+        {"physical_printer_id": row[0].physical_printer_id, "kind": row[0].kind, "token": row[0].token}
+        for row in rows
+    ]
+
+
+async def remember_workshop_identity(
+    db: AsyncSession,
+    user_id: int,
+    physical_printer_id: int,
+    evidence: PrinterIdentityEvidence | None,
+    *,
+    allow_replacement: bool = False,
+) -> None:
+    """Record that this workshop machine is this card; best effort, never moves a live claim.
+
+    A token another member's card already holds stays where it is: the
+    duplicate hint lets people merge the cards. A token left behind by a card
+    whose owner has left the workshop is taken over.
+    """
+    if evidence is None:
+        return
+    workshop_id = await _workshop_id(db, user_id)
+    if workshop_id is None:
+        return
+    printer_owner = await db.scalar(
+        select(UserPrinterDevice.user_id).where(UserPrinterDevice.id == physical_printer_id)
+    )
+    if printer_owner is None or (
+        printer_owner != user_id and await _workshop_id(db, printer_owner) != workshop_id
+    ):
+        return
+    found = (
+        await db.execute(
+            _workshop_identity_query(workshop_id).where(
+                WorkshopPrinterIdentity.kind == evidence.kind,
+                WorkshopPrinterIdentity.token == evidence.token,
+            )
+        )
+    ).first()
+    now = datetime.now(timezone.utc)
+    if found is not None:
+        identity, member = found
+        if identity.physical_printer_id == physical_printer_id:
+            identity.last_seen_at = now
+        elif member is None:
+            identity.physical_printer_id = physical_printer_id
+            identity.last_seen_at = now
+        await db.flush()
+        return
+    if allow_replacement:
+        await db.execute(
+            delete(WorkshopPrinterIdentity).where(
+                WorkshopPrinterIdentity.workshop_id == workshop_id,
+                WorkshopPrinterIdentity.physical_printer_id == physical_printer_id,
+                WorkshopPrinterIdentity.kind == evidence.kind,
+            )
+        )
+    try:
+        async with db.begin_nested():
+            db.add(
+                WorkshopPrinterIdentity(
+                    workshop_id=workshop_id,
+                    physical_printer_id=physical_printer_id,
+                    kind=evidence.kind,
+                    token=evidence.token,
+                    last_seen_at=now,
+                )
+            )
+            await db.flush()
+    except IntegrityError:
+        # Another member recorded the same machine a moment earlier.
+        pass
+

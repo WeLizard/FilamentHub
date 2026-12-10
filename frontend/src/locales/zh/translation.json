@@ -9455,6 +9455,7 @@
     "ERR_LABEL_BRAND_LOGO_UNAVAILABLE": "品牌标志不可用。请选择「不显示」或「标志及名称」。",
     "ERR_LABEL_PRESET_CONFLICT": "该版式已在其他标签页中更改。请重新打开编辑器后再试。",
     "ERR_PRINTER_IDENTITY_CONFLICT": "设备标识与已保存的连接冲突。请在“我的打印机”中检查连接；不要合并不同设备。",
+    "ERR_PRINTER_IN_WORKSHOP": "这台打印机已在你的工作室中：“{{name}}”（{{owner}}）。它与你共享，连接仍由 {{owner}} 管理。",
     "ERR_PRINTER_MERGE_CONFLICT": "卡片已更改或包含不兼容的数据。请重新检查合并。",
     "ERR_PRINTER_ECONOMICS_RESIDUAL_ABOVE_PURCHASE": "残值不能高于打印机的购买价格。",
     "ERR_ADMIN_CONFIRMATION_REQUIRED": "请输入发送到您邮箱的验证码以确认此管理员操作。",

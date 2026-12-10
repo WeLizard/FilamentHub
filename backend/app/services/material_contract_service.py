@@ -1085,7 +1085,10 @@ async def ingest_printer_bridge_snapshot(
     """
     from app.core.errors import ERR_PRINTER_IDENTITY_CONFLICT
     from app.services.orca_import_guard import hold_account_import_lock
-    from app.services.printer_identity_service import remember_identity
+    from app.services.printer_identity_service import (
+        remember_identity,
+        remember_workshop_identity,
+    )
 
     await hold_account_import_lock(db, user_id)
     printer = await require_physical_printer(db, user_id, physical_printer_id)
@@ -1200,6 +1203,7 @@ async def ingest_printer_bridge_snapshot(
         payload.device_identity,
     ):
         raise_error(409, ERR_PRINTER_IDENTITY_CONFLICT)
+    await remember_workshop_identity(db, user_id, physical_printer_id, payload.shared_identity)
 
     connector.material_system_id = system.id
     connector.source_instance_id = payload.source_instance_id

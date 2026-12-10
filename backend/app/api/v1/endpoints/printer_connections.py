@@ -51,9 +51,15 @@ async def setup_context(
     current_user: Annotated[User, Depends(require_material_topology_read)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
-    from app.services.printer_identity_service import discovery_key
+    from app.services.printer_identity_service import (
+        discovery_key,
+        workshop_discovery_key,
+        workshop_identities,
+    )
 
     key = await discovery_key(db, current_user.id)
+    shared_key = await workshop_discovery_key(db, current_user.id)
+    shared = await workshop_identities(db, current_user.id) if shared_key else []
     bindings = (await db.execute(select(PrinterConnectionBinding).where(
         PrinterConnectionBinding.user_id == current_user.id,
         PrinterConnectionBinding.source_instance_id == source_instance_id,
@@ -70,6 +76,10 @@ async def setup_context(
     await db.commit()
     return {
         "discovery_key": key,
+        "shared_discovery_key": shared_key,
+        # The workshop's machines as the members' plugins signed them, newest
+        # first, so a printer found on the network is shown as already there.
+        "workshop_identities": shared,
         "source_instance_id": source_instance_id,
         # A client that sees this may send `host_token` in its setup evidence.
         "accepts_host_token": True,
