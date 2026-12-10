@@ -412,8 +412,8 @@ async def test_hh_snapshot_cannot_target_another_users_physical_printer(
         headers=intruder_headers,
     )
 
-    assert response.status_code == 403
-    assert response.json()["detail"]["code"] == "ERR_DEVICE_NOT_OWNER"
+    assert response.status_code == 404
+    assert response.json()["detail"]["code"] == "ERR_DEVICE_NOT_FOUND"
 
 
 @pytest.mark.asyncio
@@ -555,8 +555,8 @@ async def test_plugin_material_topology_is_minimal_scoped_and_owned(
         },
         headers=plugin_headers,
     )
-    assert foreign_snapshot.status_code == 403
-    assert foreign_snapshot.json()["detail"]["code"] == "ERR_DEVICE_NOT_OWNER"
+    assert foreign_snapshot.status_code == 404
+    assert foreign_snapshot.json()["detail"]["code"] == "ERR_DEVICE_NOT_FOUND"
 
 
 @pytest.mark.asyncio
