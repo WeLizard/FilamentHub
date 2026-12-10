@@ -79,9 +79,11 @@ from app.services.orcaslicer_exporter import generate_profile_info, preset_to_or
 from app.services.orcaslicer_preset_contract import (
     apply_structured_filament_updates,
     extract_structured_filament_values,
+    inherited_temperatures,
     is_allowed_orca_preset_name,
     is_valid_orca_preset_name,
     validate_orca_filament_settings,
+    with_inherited_temperatures,
 )
 from app.services.preset_matcher import get_recommended_presets
 from app.services.preset_moderation import moderate_preset
@@ -893,6 +895,19 @@ async def update_preset(
         update_data["orcaslicer_settings"] = apply_structured_filament_updates(
             raw_settings,
             explicit_structured_changes,
+        )
+
+    # The record of temperatures left to the Orca parent is the server's own:
+    # a client sending the settings back cannot drop it, and only a
+    # temperature set in this request ends it.
+    if isinstance(update_data.get("orcaslicer_settings"), dict):
+        update_data["orcaslicer_settings"] = with_inherited_temperatures(
+            update_data["orcaslicer_settings"],
+            {
+                field: stand_in
+                for field, stand_in in inherited_temperatures(preset.orcaslicer_settings).items()
+                if update_data.get(field) is None
+            },
         )
 
     # Определяем filament_id: из update_data (если передан) или из preset

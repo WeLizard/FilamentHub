@@ -1111,6 +1111,126 @@ async def test_official_round_trip_is_immutable_and_a_change_becomes_a_personal_
     assert official.extruder_temp == 215
 
 
+_TEMPERATURE_EXPORT_KEYS = (
+    "nozzle_temperature",
+    "nozzle_temperature_initial_layer",
+    "hot_plate_temp",
+    "hot_plate_temp_initial_layer",
+    "textured_plate_temp",
+    "textured_plate_temp_initial_layer",
+)
+
+
+@pytest.mark.asyncio
+async def test_a_temperature_left_to_the_orca_parent_is_never_exported_as_the_stand_in(
+    client: AsyncClient, db_session: AsyncSession
+):
+    """A recovered child profile prints at its parent's temperature, not at 200 / 60 °C.
+
+    The required columns hold a stand-in; written to Orca it overrode the parent
+    and a PETG printed at 200 °C. A temperature set on the site still reaches Orca.
+    """
+    brand = Brand(name="Parent Vendor", slug="parent-vendor", active=True)
+    db_session.add(brand)
+    await db_session.flush()
+    filament = Filament(
+        brand_id=brand.id,
+        name="Parent PETG",
+        slug="parent-petg",
+        material_type="PETG",
+        diameter=1.75,
+        active=True,
+    )
+    db_session.add(filament)
+    await db_session.flush()
+    filament_id = filament.id
+    headers, _ = await _signed_in(client, db_session, "orca-inherited-temps")
+    child_settings = {
+        "filament_type": ["PETG"],
+        "inherits": "Generic PETG @System",
+        "filament_flow_ratio": ["0.95"],
+    }
+
+    imported = await _import(
+        client,
+        headers,
+        _preset(
+            "Child PETG",
+            extruder_temp=None,
+            bed_temp=None,
+            capture_mode="recovered_live_json",
+            orcaslicer_settings=child_settings,
+        ),
+    )
+    assert imported.status_code == 200, imported.text
+    draft_id = imported.json()["results"][0]["fhub_id"]
+    draft = await db_session.get(Preset, draft_id)
+    assert (draft.extruder_temp, draft.bed_temp) == (200, 60)
+    assert draft.orcaslicer_settings["fhub_inherited_temperatures"] == {
+        "bed_temp": 60.0,
+        "extruder_temp": 200.0,
+    }
+
+    # The editor sends the settings back; the server keeps its own record.
+    published = await client.patch(
+        f"/api/v1/presets/{draft_id}",
+        headers=headers,
+        json={
+            "name": "Child PETG",
+            "filament_id": filament_id,
+            "active": True,
+            "orcaslicer_settings": child_settings,
+        },
+    )
+    assert published.status_code == 200, published.text
+    assert published.json()["orcaslicer_settings"]["fhub_inherited_temperatures"] == {
+        "bed_temp": 60.0,
+        "extruder_temp": 200.0,
+    }
+
+    async def exported() -> dict:
+        response = await client.get(
+            f"/api/v1/presets/{draft_id}/export/orcaslicer.json", headers=headers
+        )
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    profile = await exported()
+    for key in _TEMPERATURE_EXPORT_KEYS:
+        assert key not in profile, key
+    assert "fhub_inherited_temperatures" not in profile
+    assert profile["filament_flow_ratio"] == ["0.95"]
+
+    nozzle_set = await client.patch(
+        f"/api/v1/presets/{draft_id}", headers=headers, json={"extruder_temp": 245}
+    )
+    assert nozzle_set.status_code == 200, nozzle_set.text
+    profile = await exported()
+    assert profile["nozzle_temperature"] == ["245"]
+    assert profile["nozzle_temperature_initial_layer"] == ["245"]
+    assert "hot_plate_temp" not in profile
+
+    # The site editor sets the bed through the plate table in the settings.
+    bed_set = await client.patch(
+        f"/api/v1/presets/{draft_id}",
+        headers=headers,
+        json={
+            "orcaslicer_settings": {
+                **nozzle_set.json()["orcaslicer_settings"],
+                "hot_plate_temp": ["80"],
+                "hot_plate_temp_initial_layer": ["80"],
+            }
+        },
+    )
+    assert bed_set.status_code == 200, bed_set.text
+    profile = await exported()
+    assert profile["hot_plate_temp"] == ["80"]
+    assert profile["nozzle_temperature"] == ["245"]
+    db_session.expire_all()
+    stored = await db_session.get(Preset, draft_id)
+    assert "fhub_inherited_temperatures" not in stored.orcaslicer_settings
+
+
 @pytest.mark.asyncio
 async def test_a_draft_is_recognised_by_its_marker_after_orca_renumbers_it(
     client: AsyncClient, db_session: AsyncSession

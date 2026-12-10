@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from decimal import Decimal
 from math import isfinite
 from typing import Any
@@ -12,6 +12,28 @@ ORCA_INVALID_PRESET_NAME_CHARS = frozenset('<>[]:/\\|?*"')
 # Settings a person explicitly set by hand for this preset over the filament card value.
 MANUAL_OVERRIDES_KEY = "fhub_manual_overrides"
 MANUALLY_OVERRIDABLE_KEYS = frozenset({"filament_density"})
+
+# Temperatures the Orca profile left to its parent. The two temperature columns
+# are required, so the sync stores a stand-in there and records it under this
+# key ({column: stand-in}); the export leaves such a column out and Orca takes
+# the parent's value. A column that no longer holds its recorded stand-in, or a
+# temperature the settings carry themselves, is the preset's own value.
+INHERITED_TEMPERATURES_KEY = "fhub_inherited_temperatures"
+# What the sync stores in a required column when the profile has no temperature.
+TEMPERATURE_PLACEHOLDERS = {"extruder_temp": 200.0, "bed_temp": 60.0}
+# Orca keys that carry a temperature of the profile's own for each column.
+ORCA_TEMPERATURE_KEYS = {
+    "extruder_temp": ("nozzle_temperature", "nozzle_temperature_initial_layer"),
+    "bed_temp": (
+        "bed_temperature",
+        "hot_plate_temp",
+        "textured_plate_temp",
+        "cool_plate_temp",
+        "eng_plate_temp",
+        "supertack_plate_temp",
+        "textured_cool_plate_temp",
+    ),
+}
 
 _ORCA_NUMERIC_RANGES = {
     "nozzle_temperature": (0, 1500),
@@ -116,6 +138,94 @@ def manual_overrides(settings: Mapping[str, Any] | None) -> frozenset[str]:
     if not isinstance(raw, list):
         return frozenset()
     return frozenset(key for key in raw if key in MANUALLY_OVERRIDABLE_KEYS)
+
+
+def inherited_temperatures(settings: Mapping[str, Any] | None) -> dict[str, float]:
+    """Recorded stand-ins by column; tolerant of malformed data."""
+    raw = settings.get(INHERITED_TEMPERATURES_KEY) if isinstance(settings, Mapping) else None
+    if not isinstance(raw, Mapping):
+        return {}
+    return {
+        field: float(value)
+        for field, value in raw.items()
+        if field in TEMPERATURE_PLACEHOLDERS
+        and isinstance(value, (int, float))
+        and not isinstance(value, bool)
+    }
+
+
+def with_inherited_temperatures(
+    settings: Mapping[str, Any] | None,
+    stand_ins: Mapping[str, float],
+) -> dict[str, Any]:
+    """Copy of ``settings`` whose record holds exactly ``stand_ins``."""
+    result = dict(settings or {})
+    if stand_ins:
+        result[INHERITED_TEMPERATURES_KEY] = {
+            field: float(value) for field, value in sorted(stand_ins.items())
+        }
+    else:
+        result.pop(INHERITED_TEMPERATURES_KEY, None)
+    return result
+
+
+def forget_inherited_temperatures(
+    settings: Mapping[str, Any] | None,
+    fields: Iterable[str],
+) -> dict[str, Any]:
+    """Copy of ``settings`` in which ``fields`` are the preset's own temperatures."""
+    known = set(fields)
+    return with_inherited_temperatures(
+        settings,
+        {
+            field: value
+            for field, value in inherited_temperatures(settings).items()
+            if field not in known
+        },
+    )
+
+
+def has_own_temperature(settings: Mapping[str, Any] | None, field: str) -> bool:
+    """The Orca settings carry this temperature themselves."""
+    if not isinstance(settings, Mapping):
+        return False
+    return any(settings.get(key) for key in ORCA_TEMPERATURE_KEYS.get(field, ()))
+
+
+def came_from_orca(import_evidence: Any, settings: Mapping[str, Any] | None) -> bool:
+    """The preset was imported from OrcaSlicer rather than made on the site."""
+    return isinstance(import_evidence, Mapping) or bool(
+        isinstance(settings, Mapping) and settings.get("fhub_draft_id")
+    )
+
+
+def is_inherited_temperature(
+    field: str,
+    value: float | None,
+    settings: Mapping[str, Any] | None,
+    *,
+    imported: bool,
+) -> bool:
+    """The column holds a stand-in, not a temperature anyone set for this preset.
+
+    ``imported`` says the preset came from OrcaSlicer: rows synced before the
+    record existed are recognised by the bare sync placeholder or by the
+    enrichment note that replaced it with a typical value, and only there,
+    because a preset made on the site may well print at exactly 200 / 60 °C.
+    """
+    if value is None:
+        return True
+    if field not in TEMPERATURE_PLACEHOLDERS or has_own_temperature(settings, field):
+        return False
+    if isinstance(settings, Mapping) and INHERITED_TEMPERATURES_KEY in settings:
+        return inherited_temperatures(settings).get(field) == float(value)
+    if not imported:
+        return False
+    if float(value) == TEMPERATURE_PLACEHOLDERS[field]:
+        return True
+    enrichment = settings.get("enrichment") if isinstance(settings, Mapping) else None
+    filled = enrichment.get("filled_fields") if isinstance(enrichment, Mapping) else None
+    return isinstance(filled, list) and field in filled
 
 
 def validate_orca_filament_settings(settings: Mapping[str, Any] | None) -> None:
@@ -288,4 +398,11 @@ def apply_structured_filament_updates(
         else:
             settings["filament_retraction_speed"] = [format_orca_number(changes["retraction_speed"])]
 
-    return settings
+    return forget_inherited_temperatures(
+        settings,
+        (
+            field
+            for field in TEMPERATURE_PLACEHOLDERS
+            if changes.get(field) is not None
+        ),
+    )

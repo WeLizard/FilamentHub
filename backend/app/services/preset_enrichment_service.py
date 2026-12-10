@@ -9,17 +9,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.preset import Preset
 from app.services.material_reference_service import load_material_reference, material_reference
+from app.services.orcaslicer_preset_contract import (
+    inherited_temperatures,
+    is_inherited_temperature,
+    with_inherited_temperatures,
+)
 
 logger = logging.getLogger(__name__)
 
 # Cached material defaults (loaded once)
-
-# Dummy defaults used in orca_sync.py when no real values are available.
-# If a preset has these exact values, it likely needs enrichment.
-_DUMMY_DEFAULTS = {
-    "extruder_temp": 200.0,
-    "bed_temp": 60.0,
-}
 
 # Only the two required temperature columns are ever filled. Flow, fan,
 # retraction and volumetric speed left out of an imported profile are inherited
@@ -30,19 +28,6 @@ _ENRICHABLE_FIELDS = [
     "extruder_temp",
     "bed_temp",
 ]
-
-# Orca keys that already carry a real temperature for each column.
-_ORCA_TEMPERATURE_KEYS = {
-    "extruder_temp": ("nozzle_temperature",),
-    "bed_temp": (
-        "hot_plate_temp",
-        "textured_plate_temp",
-        "cool_plate_temp",
-        "eng_plate_temp",
-        "supertack_plate_temp",
-        "textured_cool_plate_temp",
-    ),
-}
 
 # Material detection patterns — order matters: specific first
 _MATERIAL_PATTERNS = [
@@ -134,19 +119,6 @@ def _extract_material_from_string(text: str) -> str | None:
     return None
 
 
-def _is_dummy_value(field: str, value, settings: dict) -> bool:
-    """A temperature column holds a placeholder rather than the profile's value.
-
-    The sync placeholder (200 / 60) counts only when the Orca blob has no real
-    temperature of its own: an imported profile set to exactly 200 °C is real.
-    """
-    if value is None:
-        return True
-    if field not in _DUMMY_DEFAULTS or value != _DUMMY_DEFAULTS[field]:
-        return False
-    return not any(settings.get(key) for key in _ORCA_TEMPERATURE_KEYS.get(field, ()))
-
-
 # Max volumetric speed below this (mm³/s) is a placeholder, not a real material
 # limit — even slow flexibles run well above it. Such values (e.g. 1) leak in from
 # imported profiles; enrichment removes them so Orca's parent profile applies.
@@ -206,8 +178,16 @@ def enrich_preset(preset: Preset) -> dict:
     for field in _ENRICHABLE_FIELDS:
         current_value = getattr(preset, field, None)
         default_value = typical_values.get(field)
-        if default_value is not None and _is_dummy_value(field, current_value, settings):
+        # A draft always comes from OrcaSlicer, so the bare sync placeholder counts.
+        if default_value is not None and is_inherited_temperature(
+            field, current_value, settings, imported=True
+        ):
             setattr(preset, field, default_value)
+            # The typical value is for people reading the site; the export still
+            # leaves the temperature to the Orca parent.
+            settings = with_inherited_temperatures(
+                settings, {**inherited_temperatures(settings), field: default_value}
+            )
             result["filled_fields"].append(field)
         else:
             result["skipped_fields"].append(field)

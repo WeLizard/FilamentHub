@@ -1184,6 +1184,23 @@ def test_filament_temps_falls_back_to_typical_catalog_values(monkeypatch):
     assert _filament_temps(filament) == (240.0, 80.0)
 
 
+def test_a_preset_temperature_left_to_the_orca_parent_is_not_sent_as_200(monkeypatch):
+    """The 200 °C stand-in of a recovered Orca child must not heat a PETG gate."""
+    catalog_says(monkeypatch, PETG=(240.0, 80.0))
+    filament = Filament(name="PETG U", slug="petg-u", material_type="PETG")
+    filament.presets = [
+        _approved_preset(
+            extruder_temp=200.0,
+            bed_temp=75.0,
+            orcaslicer_settings={
+                "fhub_inherited_temperatures": {"extruder_temp": 200.0},
+                "hot_plate_temp": ["75"],
+            },
+        )
+    ]
+    assert _filament_temps(filament) == (240.0, 75.0)
+
+
 def test_filament_temps_prefer_the_filaments_own_published_range(monkeypatch):
     catalog_says(monkeypatch, PETG=(240.0, 80.0))
     filament = Filament(

@@ -414,6 +414,54 @@ def test_info_marker_identifies_every_filamenthub_managed_preset():
 
 
 @pytest.mark.asyncio
+async def test_only_an_imported_preset_leaves_the_bare_sync_placeholder_to_its_parent():
+    # Rows synced before the stand-in record existed hold a bare 200 / 60.
+    # On a preset made on the site the same numbers are a real choice.
+    def placeholder_preset(**fields) -> Preset:
+        preset = _preset({})
+        preset.extruder_temp = 200
+        preset.bed_temp = 60
+        for name, value in fields.items():
+            setattr(preset, name, value)
+        return preset
+
+    legacy = await preset_to_orcaslicer_json(
+        placeholder_preset(import_evidence={"original": {"settings": {}}}), _filament()
+    )
+    site_made = await preset_to_orcaslicer_json(placeholder_preset(), _filament())
+    # Enrichment shows a typical value on the site and records it as a stand-in.
+    enriched = await preset_to_orcaslicer_json(
+        placeholder_preset(
+            extruder_temp=215,
+            orcaslicer_settings={"fhub_inherited_temperatures": {"extruder_temp": 215}},
+        ),
+        _filament(),
+    )
+
+    assert "nozzle_temperature" not in legacy
+    assert "hot_plate_temp" not in legacy
+    assert site_made["nozzle_temperature"] == ["200"]
+    assert site_made["hot_plate_temp"] == ["60"]
+    # Enrichment before the record existed left only its own note behind.
+    enriched_earlier = await preset_to_orcaslicer_json(
+        placeholder_preset(
+            extruder_temp=230,
+            bed_temp=80,
+            import_evidence={"original": {"settings": {}}},
+            orcaslicer_settings={
+                "enrichment": {"material_type": "PETG", "filled_fields": ["extruder_temp", "bed_temp"]}
+            },
+        ),
+        _filament(),
+    )
+
+    assert "nozzle_temperature" not in enriched
+    assert "fhub_inherited_temperatures" not in enriched
+    assert enriched["hot_plate_temp"] == ["60"]
+    assert "nozzle_temperature" not in enriched_earlier
+    assert "hot_plate_temp" not in enriched_earlier
+
+
 async def test_a_fan_speed_alone_does_not_invent_the_maximum_or_overhang_fan():
     # A filament preset value overrides the parent profile in Orca; the export
     # used to add 100 % for both, values nobody had set.

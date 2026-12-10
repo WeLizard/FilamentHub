@@ -88,8 +88,12 @@ from app.services.orca_schema_observer import observe_orca_schema_fields
 from app.services.orca_settings_security import sanitize_orca_settings_for_storage
 from app.services.orca_transport import merge_orca_roundtrip_settings
 from app.services.orcaslicer_preset_contract import (
+    TEMPERATURE_PLACEHOLDERS,
     extract_structured_filament_values,
+    forget_inherited_temperatures,
+    inherited_temperatures,
     is_allowed_orca_preset_name,
+    with_inherited_temperatures,
 )
 from app.services.preset_moderation import moderate_preset
 from app.services.print_profile_configuration_service import (
@@ -121,6 +125,15 @@ def _is_shareable_preset_source(preset: Preset) -> bool:
     return preset.is_official or (
         preset.active and preset.moderation_status in PUBLIC_PRESET_STATUSES
     )
+
+
+def _sent_temperatures(payload: Any, extracted: dict[str, Any]) -> set[str]:
+    """Temperature columns this sync carries a real value for."""
+    return {
+        field
+        for field in TEMPERATURE_PLACEHOLDERS
+        if getattr(payload, field) is not None or extracted.get(field) is not None
+    }
 
 
 def _serialize_moderation_reason(reason: Any) -> str | None:
@@ -2717,6 +2730,11 @@ async def _upsert_filament_preset(
                         logger.info(f"Added fhub_id and fhub_source to preset {preset.id} (found by cleaned name)")
 
                 preset.orcaslicer_settings = updated_settings
+            if inherited_temperatures(preset.orcaslicer_settings):
+                preset.orcaslicer_settings = forget_inherited_temperatures(
+                    preset.orcaslicer_settings,
+                    _sent_temperatures(payload, extracted),
+                )
             if not is_our_preset:
                 preset.import_evidence = refresh_import_evidence(
                     preset.import_evidence,
@@ -2853,6 +2871,11 @@ async def _upsert_filament_preset(
                         updated_settings["fhub_source"] = existing_fhub_source
 
                 preset.orcaslicer_settings = updated_settings
+            if inherited_temperatures(preset.orcaslicer_settings):
+                preset.orcaslicer_settings = forget_inherited_temperatures(
+                    preset.orcaslicer_settings,
+                    _sent_temperatures(payload, extracted),
+                )
             if not is_our_preset:
                 preset.import_evidence = refresh_import_evidence(
                     preset.import_evidence,
@@ -2890,8 +2913,18 @@ async def _upsert_filament_preset(
         # Используем проверенные реальные значения из orcaslicer_settings
         extruder_temp = payload.extruder_temp if payload.extruder_temp is not None else extracted.get("extruder_temp")
         bed_temp = payload.bed_temp if payload.bed_temp is not None else extracted.get("bed_temp")
-        extruder_temp = 200.0 if extruder_temp is None else extruder_temp
-        bed_temp = 60.0 if bed_temp is None else bed_temp
+        # The columns are required, so a temperature the profile leaves to its
+        # Orca parent gets a stand-in that is recorded and never exported.
+        sent_temperatures = _sent_temperatures(payload, extracted)
+        stand_ins = {
+            field: placeholder
+            for field, placeholder in TEMPERATURE_PLACEHOLDERS.items()
+            if field not in sent_temperatures
+        }
+        if extruder_temp is None:
+            extruder_temp = TEMPERATURE_PLACEHOLDERS["extruder_temp"]
+        if bed_temp is None:
+            bed_temp = TEMPERATURE_PLACEHOLDERS["bed_temp"]
 
         # Убираем постфиксы FilamentHub из названия для отображения на сайте
         clean_name = payload.name if payload.name else 'Unnamed Preset'
@@ -2899,7 +2932,9 @@ async def _upsert_filament_preset(
             clean_name = clean_name.replace(suffix, '')
 
         # Подготавливаем orcaslicer_settings с метками
-        preset_orcaslicer_settings = dict(payload.orcaslicer_settings or {})
+        preset_orcaslicer_settings = with_inherited_temperatures(
+            payload.orcaslicer_settings, stand_ins
+        )
 
         # Если это не наш пресет (черновик) - добавляем fhub_draft_id для предотвращения дубликатов
         if not is_our_preset:

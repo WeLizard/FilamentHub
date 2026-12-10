@@ -14,8 +14,10 @@ from app.services.orca_printer_identity import (
 )
 from app.services.orca_transport import build_orca_transport_settings
 from app.services.orcaslicer_preset_contract import (
+    came_from_orca,
     format_orca_flow_ratio,
     format_orca_number,
+    is_inherited_temperature,
     manual_overrides,
 )
 from app.services.profile_validator import (
@@ -208,6 +210,24 @@ async def preset_to_orcaslicer_json(
     def preset_value(field: str) -> Any:
         return structured.get(field, getattr(preset, field, None))
 
+    source_settings = (
+        settings_override
+        if settings_override is not None
+        else preset.orcaslicer_settings
+    )
+    # Only a temperature the preset holds itself is written. A stand-in for one
+    # the Orca profile left to its parent stays out, so Orca keeps the parent's
+    # value instead of printing PETG at the sync's 200 °C.
+    imported = came_from_orca(preset.import_evidence, source_settings)
+
+    def own_temperature(field: str) -> Any:
+        value = preset_value(field)
+        if not value or is_inherited_temperature(
+            field, value, source_settings, imported=imported
+        ):
+            return None
+        return value
+
     export_name = preset_value("name") or preset.name
     profile = {
         "version": "2.3.0.0",  # Версия профиля OrcaSlicer (совместимость с OrcaSlicer 2.3.x)
@@ -241,13 +261,13 @@ async def preset_to_orcaslicer_json(
         return [str(value)]
 
     # Температуры экструдера
-    extruder_temp = preset_value("extruder_temp")
+    extruder_temp = own_temperature("extruder_temp")
     if extruder_temp:
         profile["nozzle_temperature"] = to_array(int(extruder_temp))
         profile["nozzle_temperature_initial_layer"] = to_array(int(extruder_temp))
 
     # Температуры стола (bed_temp)
-    bed_temp_value = preset_value("bed_temp")
+    bed_temp_value = own_temperature("bed_temp")
     if bed_temp_value:
         bed_temp = int(bed_temp_value)
         # The single bed temperature means the standard PEI plates. Other
@@ -313,11 +333,6 @@ async def preset_to_orcaslicer_json(
     # Расширенные параметры из JSON поля orcaslicer_settings.
     # The stored blob is the round-trip authority for everything not rewritten
     # above and is never mutated here — the export gets its own transport copy.
-    source_settings = (
-        settings_override
-        if settings_override is not None
-        else preset.orcaslicer_settings
-    )
     profile.update(_filament_transport(source_settings, preset.id))
     # Cost is personal: only the exporting user's own spool price is written; neither a
     # price stored in the preset nor the catalogue price is ever shared.

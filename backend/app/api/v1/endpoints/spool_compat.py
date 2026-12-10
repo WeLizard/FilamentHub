@@ -51,6 +51,7 @@ from app.models.user_spool import UserSpool, UserSpoolState
 from app.services.contact_status_service import NATIVE_MIRROR_TRANSPORTS, NativeLease
 from app.services.material_contract_service import MAX_GATE_INDEX
 from app.services.material_reference_service import load_material_reference, material_reference
+from app.services.orcaslicer_preset_contract import came_from_orca, is_inherited_temperature
 from app.services.preset_slot_sync_service import (
     claim_printer_hostname,
     touch_device_last_seen,
@@ -295,9 +296,28 @@ def _representative_preset(filament: Filament) -> Preset | None:
     return max(pool, key=lambda p: (p.rating or 0.0, p.usage_count or 0, p.id or 0))
 
 
-def _preset_temps(preset: Preset) -> tuple[float, float]:
-    """Extruder/bed temperatures of a concrete preset."""
-    return float(preset.extruder_temp), float(preset.bed_temp)
+def _preset_temps(preset: Preset, filament: Filament | None) -> tuple[float, float]:
+    """Extruder/bed temperatures of a concrete preset.
+
+    A temperature the preset leaves to its Orca parent is only a stand-in in
+    the column (200 / 60 °C); the gate gets the material's typical value
+    instead, as it does for a gate with no preset.
+    """
+    settings = preset.orcaslicer_settings
+    imported = came_from_orca(preset.import_evidence, settings)
+    defaults = _material_default_temps(filament)
+
+    def pick(field: str, value: float, default: float | None) -> float:
+        if default is not None and is_inherited_temperature(
+            field, value, settings, imported=imported
+        ):
+            return float(default)
+        return float(value)
+
+    return (
+        pick("extruder_temp", preset.extruder_temp, defaults[0]),
+        pick("bed_temp", preset.bed_temp, defaults[1]),
+    )
 
 
 def _material_default_temps(filament: Filament | None) -> tuple[float | None, float | None]:
@@ -334,7 +354,7 @@ def _filament_temps(filament: Filament | None) -> tuple[float | None, float | No
         return None, None
     preset = _representative_preset(filament)
     if preset is not None:
-        return _preset_temps(preset)
+        return _preset_temps(preset, filament)
     return _material_default_temps(filament)
 
 
@@ -512,7 +532,9 @@ def _to_spool_payload(
     if gate_meta_map and spool.id in gate_meta_map:
         _device_name, gate_index, printer_hostname, gate_preset = gate_meta_map[spool.id]
         temp_override = (
-            _preset_temps(gate_preset) if gate_preset is not None else _material_default_temps(filament)
+            _preset_temps(gate_preset, filament)
+            if gate_preset is not None
+            else _material_default_temps(filament)
         )
         # HH reads: json.loads(extra.get('printer_name', '""')) and int(extra.get('mmu_gate_map', -1))
         # So printer_name must be JSON-encoded string ('"voron"'), mmu_gate_map must be string int ('0')
@@ -611,7 +633,9 @@ async def project_gate_material(db: AsyncSession, spool: UserSpool, ref, gate_me
     if spool.id in gate_meta_map:
         gate_preset = gate_meta_map[spool.id][3]
         if gate_preset is not None:
-            material["settings_extruder_temp"], material["settings_bed_temp"] = _preset_temps(gate_preset)
+            material["settings_extruder_temp"], material["settings_bed_temp"] = _preset_temps(
+                gate_preset, spool.filament
+            )
         elif spool.filament is not None:
             material["settings_extruder_temp"], material["settings_bed_temp"] = _material_default_temps(spool.filament)
     return material

@@ -15,7 +15,12 @@ from app.services.orca_transport import (
     ORCA_VECTOR_FIELDS,
     project_orca_setting,
 )
-from app.services.orcaslicer_preset_contract import MANUAL_OVERRIDES_KEY, manual_overrides
+from app.services.orcaslicer_preset_contract import (
+    MANUAL_OVERRIDES_KEY,
+    inherited_temperatures,
+    manual_overrides,
+    with_inherited_temperatures,
+)
 
 _PRIVATE_EXACT_KEYS = frozenset(
     {
@@ -115,7 +120,9 @@ def public_orca_settings(settings: dict[str, Any] | None) -> dict[str, Any]:
         accepted, projected = project_orca_setting(key, value, "filament")
         if accepted:
             published[key] = deepcopy(projected)
-    return published
+    # The published preset still has no temperature of its own; without the
+    # record its stand-ins would reach Orca as if someone had set them.
+    return with_inherited_temperatures(published, inherited_temperatures(settings))
 
 
 def apply_managed_orca_identity(preset: Preset) -> None:
