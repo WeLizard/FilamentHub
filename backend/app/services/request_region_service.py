@@ -176,6 +176,9 @@ def resolve_request_country_code(request: Request) -> str | None:
     client in one place: ``GET /auth/reader-country`` tells a reader their own
     country, so a public brand page can open on that country's version (owner
     decision, 2026-11-25). No other reader's country is ever returned.
+
+    An agent asking for a key is not a reader: its country is kept with the
+    connect request for a week and shown only to the administrator deciding it.
     """
     cached = getattr(request.state, "request_country_code", None)
     if cached is not None:

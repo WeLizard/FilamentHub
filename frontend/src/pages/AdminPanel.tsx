@@ -2,7 +2,7 @@
 
 import { lazy, Suspense, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Shield, FileText, Building2, Users, BarChart3, CheckCircle, Home, Package, User, LogOut, Database, Mail, MessageCircle, MessageSquareWarning, Settings, BookOpen, ScanSearch, Layers, Loader2, Calculator, FileSpreadsheet, ClipboardList, Bot } from 'lucide-react';
 import { Printer3DIcon } from '../components/icons/Printer3DIcon';
@@ -36,7 +36,10 @@ export function AdminPanel() {
   const { t } = useTranslation();
   const { user, logout } = useAuth();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<AdminTab>('requests');
+  // An agent asking for a key sends a link with its code: open that request.
+  const [searchParams] = useSearchParams();
+  const agentConnectCode = searchParams.get('agent_code');
+  const [activeTab, setActiveTab] = useState<AdminTab>(agentConnectCode ? 'agent' : 'requests');
   const [showFilamentCorrections, setShowFilamentCorrections] = useState(false);
   // An agent proposal opened in the form that carries out its action.
   const [agentDraft, setAgentDraft] = useState<AgentDraft | null>(null);
@@ -266,7 +269,7 @@ export function AdminPanel() {
             {activeTab === 'stats' && <AdminStats />}
             {activeTab === 'database' && <AdminDatabaseDiagnostics />}
             {activeTab === 'orca-schema' && <AdminOrcaSchemaObservations />}
-            {activeTab === 'agent' && <AdminAgent onOpenDraft={openAgentDraft} pendingCount={pendingProposals} />}
+            {activeTab === 'agent' && <AdminAgent onOpenDraft={openAgentDraft} pendingCount={pendingProposals} connectCode={agentConnectCode} />}
             {activeTab === 'calculator' && (
 <AdminCalculatorDefaults />
             )}

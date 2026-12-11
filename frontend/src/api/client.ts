@@ -8,7 +8,7 @@ import type { BrandAnalytics } from '../types/api';
 import type { AdminAchievementOverview } from '../types/api';
 import type { FilamentColorVariant } from '../types/api';
 import type { FilamentCorrectionList, FilamentCorrectionResolution, FilamentCorrectionRequest, FilamentCorrectionStatus } from '../types/api';
-import type { CatalogCurationInput, CatalogCurationList, CatalogQuoteCheckReport, CatalogCurationPreview, CatalogCurationProposal, AgentAccessLogList, AgentProposal, AgentProposalBatchResult, AgentProposalKind, AgentProposalList, AgentProposalStatus, AgentServiceAccount, AgentServiceAccountCreated, AgentServiceAccountList } from '../types/api';
+import type { CatalogCurationInput, CatalogCurationList, CatalogQuoteCheckReport, CatalogCurationPreview, CatalogCurationProposal, AgentAccessLogList, AgentConnectRequestList, AgentProposal, AgentProposalBatchResult, AgentProposalKind, AgentProposalList, AgentProposalStatus, AgentServiceAccount, AgentServiceAccountCreated, AgentServiceAccountList } from '../types/api';
 import type { AccessibleBrand, AdminUserListResponse, AuthMethods, Brand, BrandDuplicatePair, BrandMergePreview, BrandRatingStats, FilamentMergeCandidatesResponse, FilamentDuplicateReviewList, BrandUsage, BrandCountryCell, BrandRepresentative, BrandRepresentativeInvite, BrandRequest, BrandRequestStatus, BrandTeamInvite, BrandTeamRole, BrandTeamWorkspace, Filament, FilamentAdditive, FilamentPackaging, FilamentPropertyClaim, FilamentLine, FilamentImportPreviewResult, FilamentImportResult, FilamentListResponse, FilamentPalettePayload, BrandInvitePublic, BrandInviteAdmin, BrandInviteAcceptResult, BrandInviteBatchPreview, BrandInviteBatchSendResult, FilamentAvailability, CountryAvailability, FilamentCountryCell, FilamentVisualSettings, FilamentReview, FilamentRatingStats, Notification, NotificationFeedResponse, NotificationListResponse, DeletedPresetDecisionFeedResponse, Preset, RecommendedPreset, RecommendedForPrinterResponse, Printer, PrinterProfile, PrintProfile, PrinterRequest, User, Token, RefreshTokenRequest, RefreshTokenResponse, ListResponse, AccountDeletionStats, UserSavedPreset, CalculatorEstimateRequest, CalculatorEstimateResponse, CalculatorProfileResponse, CalculatorProfileUpdate, Feedback, FeedbackDetail, FeedbackListResponse, FeedbackType, PluginDownloadsResponse, WikiCategory, WikiCategoryListResponse, WikiArticle, WikiArticleListResponse, WikiArticleTranslation, WikiFeedbackStats, WikiFeedbackCreate, WikiFeedback, WikiGuideProgressResponse, WikiLanguage, WikiMediaAsset, WikiReviewVerdict, WikiRevision, WikiRevisionListResponse, WikiPublicRevisionListResponse, WikiRevisionStatus, WikiSpace, WikiSpaceKey, EmailThreadDetail, EmailThreadListResponse, EmailThreadStatus, EmailMessage, EmailSenderProfile, EmailLanguage, NotificationCampaignAudience, NotificationCampaignHistoryResponse, NotificationCampaignPreview, NotificationCampaignSendResult, LegalAcceptancePayload, LegalDocument, LegalDocumentType, LegalPack, LegalRequirements, RegistrationPayload, SpoolUsageEvent, OrcaSliceReport, OrcaSliceReportAccepted, OrcaSliceReportInput, OrcaPresetScope, OrcaSchemaObservation, OrcaSchemaObservationListResponse, OrcaSchemaObservationStatus, UnreadCommunicationsCount, CatalogImportDraft, CatalogImportPreview, CatalogImportApplyResponse, CatalogImportHistory } from '../types/api';
 import { clearLogoutPending, getCsrfToken, getRefreshToken, getToken, isCookieAuthMode, isJwtAuthMode, isLogoutPending, isOrcaEmbedded, markLogoutPending, removeToken, setRefreshToken, setToken, shouldPersistTokensLocally } from '../utils/auth';
 import { isPluginEmbed, reportPluginSessionToPlugin } from '../utils/pluginBridge';
@@ -3616,6 +3616,19 @@ export const adminAgentServiceAccountAPI = {
     (await api.get<AgentAccessLogList>(`${AGENT_KEYS}/access-log`, {
       params: { account_id: params.accountId, offset: params.offset ?? 0, size: params.size ?? 50 },
     })).data,
+};
+
+const AGENT_CONNECT = '/admin/agent/connect-requests';
+
+export const adminAgentConnectAPI = {
+  /** Open requests only; decided and expired ones are not listed. */
+  list: async (): Promise<AgentConnectRequestList> =>
+    (await api.get<AgentConnectRequestList>(AGENT_CONNECT)).data,
+  approve: async (id: number, scopes: string[], expiresAt: string): Promise<AgentServiceAccount> =>
+    (await api.post<AgentServiceAccount>(`${AGENT_CONNECT}/${id}/approve`, { scopes, expires_at: expiresAt })).data,
+  reject: async (id: number): Promise<void> => {
+    await api.post(`${AGENT_CONNECT}/${id}/reject`);
+  },
 };
 
 const AGENT_PROPOSALS = '/admin/agent/proposals';

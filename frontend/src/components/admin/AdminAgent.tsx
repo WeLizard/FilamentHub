@@ -10,9 +10,14 @@ import { AgentServiceAccounts } from './AgentServiceAccounts';
 type AgentSection = 'proposals' | 'keys' | 'log';
 
 /** What the agent proposes, the keys it works with, and what it has done. */
-export function AdminAgent({ onOpenDraft, pendingCount = 0 }: { onOpenDraft: (draft: AgentDraft) => void; pendingCount?: number }) {
+export function AdminAgent({ onOpenDraft, pendingCount = 0, connectCode = null }: {
+  onOpenDraft: (draft: AgentDraft) => void;
+  pendingCount?: number;
+  /** Code from the link an agent sent: opens the keys with its request marked. */
+  connectCode?: string | null;
+}) {
   const { t } = useTranslation();
-  const [section, setSection] = useState<AgentSection>('proposals');
+  const [section, setSection] = useState<AgentSection>(connectCode ? 'keys' : 'proposals');
   const sections = [
     { id: 'proposals' as const, icon: Inbox, label: t('adminAgent.sections.proposals'), count: pendingCount },
     { id: 'keys' as const, icon: KeyRound, label: t('adminAgent.sections.keys') },
@@ -47,7 +52,7 @@ export function AdminAgent({ onOpenDraft, pendingCount = 0 }: { onOpenDraft: (dr
       </header>
 
       {section === 'proposals' && <AgentProposals onOpenDraft={onOpenDraft} />}
-      {section === 'keys' && <AgentServiceAccounts />}
+      {section === 'keys' && <AgentServiceAccounts linkCode={connectCode} />}
       {section === 'log' && <AgentAccessLog />}
     </div>
   );

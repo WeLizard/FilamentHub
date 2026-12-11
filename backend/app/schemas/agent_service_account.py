@@ -11,6 +11,16 @@ def _unique_scopes(value: list[str]) -> list[str]:
     return list(dict.fromkeys(value))
 
 
+def _validate_expiration(value: datetime) -> datetime:
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise ValueError("Expiration must include a timezone")
+    normalized = value.astimezone(timezone.utc)
+    now = datetime.now(timezone.utc)
+    if normalized <= now or normalized > now + timedelta(days=365):
+        raise ValueError("Expiration must be within the next 365 days")
+    return normalized
+
+
 class AgentServiceAccountCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -33,13 +43,7 @@ class AgentServiceAccountCreate(BaseModel):
     @field_validator("expires_at")
     @classmethod
     def validate_expiration(cls, value: datetime) -> datetime:
-        if value.tzinfo is None or value.utcoffset() is None:
-            raise ValueError("Expiration must include a timezone")
-        normalized = value.astimezone(timezone.utc)
-        now = datetime.now(timezone.utc)
-        if normalized <= now or normalized > now + timedelta(days=365):
-            raise ValueError("Expiration must be within the next 365 days")
-        return normalized
+        return _validate_expiration(value)
 
     @field_validator("scopes")
     @classmethod
@@ -101,3 +105,85 @@ class AgentAccessLogItem(BaseModel):
 class AgentAccessLogList(BaseModel):
     items: list[AgentAccessLogItem]
     total: int
+
+
+class AgentConnectStart(BaseModel):
+    """What an agent sends to ask for a key: who it is and what it wants."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=120)
+    scopes: list[AgentScope] = Field(min_length=1)
+
+    @field_validator("name")
+    @classmethod
+    def normalize_name(cls, value: str) -> str:
+        value = " ".join(value.split())
+        if not value:
+            raise ValueError("Name must not be blank")
+        return value
+
+    @field_validator("scopes")
+    @classmethod
+    def unique_scopes(cls, value: list[str]) -> list[str]:
+        return _unique_scopes(value)
+
+
+class AgentConnectStarted(BaseModel):
+    # Shown to the administrator; useless without the device code.
+    user_code: str
+    # The agent's secret half. It becomes the key on approval: keep it like one.
+    device_code: str
+    verification_url: str
+    expires_in: int
+    interval: int
+
+
+class AgentConnectPoll(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    device_code: str = Field(min_length=16, max_length=128)
+
+
+class AgentConnectPollResult(BaseModel):
+    # pending | approved | rejected | expired | delivered
+    status: str
+    interval: int | None = None
+    # Only in the single "approved" answer.
+    token: str | None = None
+    scopes: list[str] | None = None
+    key_expires_at: datetime | None = None
+
+
+class AgentConnectRequestItem(BaseModel):
+    id: int
+    user_code: str
+    # Written by the agent: untrusted text.
+    name: str
+    requested_scopes: list[str]
+    client_ip: str | None
+    country_code: str | None
+    created_at: datetime
+    expires_at: datetime
+
+
+class AgentConnectRequestList(BaseModel):
+    items: list[AgentConnectRequestItem]
+    available_scopes: list[str]
+
+
+class AgentConnectApprove(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    scopes: list[AgentScope] = Field(min_length=1)
+    expires_at: datetime
+
+    @field_validator("scopes")
+    @classmethod
+    def unique_scopes(cls, value: list[str]) -> list[str]:
+        return _unique_scopes(value)
+
+    @field_validator("expires_at")
+    @classmethod
+    def validate_expiration(cls, value: datetime) -> datetime:
+        return _validate_expiration(value)

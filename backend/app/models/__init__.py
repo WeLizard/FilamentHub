@@ -2,6 +2,7 @@
 
 from app.models.account_email_change_confirmation import AccountEmailChangeConfirmation
 from app.models.admin_action_confirmation import AdminActionConfirmation
+from app.models.agent_connect_request import AgentConnectRequest
 from app.models.agent_proposal import AgentProposal
 from app.models.app_setting import AppSetting
 from app.models.audit_event import AuditEvent
@@ -201,6 +202,7 @@ __all__ = [
     "CalculatorGcodeArtifact",
     "CatalogCurationProposal",
     "CatalogCurationServiceAccount",
+    "AgentConnectRequest",
     "ServiceAccountAccessLog",
     "AgentProposal",
     "CatalogImportBatch",

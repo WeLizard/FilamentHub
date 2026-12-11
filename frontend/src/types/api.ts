@@ -1516,6 +1516,25 @@ export interface AgentServiceAccountCreated {
   token: string;
 }
 
+/** An agent asking for a key; the administrator approves it by comparing the code. */
+export interface AgentConnectRequest {
+  id: number;
+  /** XXXX-XXXX, the same code the agent shows its owner. */
+  user_code: string;
+  /** Written by the agent itself: untrusted text. */
+  name: string;
+  requested_scopes: string[];
+  client_ip: string | null;
+  country_code: string | null;
+  created_at: string;
+  expires_at: string;
+}
+
+export interface AgentConnectRequestList {
+  items: AgentConnectRequest[];
+  available_scopes: string[];
+}
+
 export interface AgentAccessLogEntry {
   id: number;
   service_account_id: number;

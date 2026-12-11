@@ -1,38 +1,19 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, KeyRound, Loader2 } from 'lucide-react';
+import { Check, ChevronDown, Copy, KeyRound, Loader2, PlugZap } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { adminAgentServiceAccountAPI } from '../../api/client';
 import type { AgentServiceAccount } from '../../types/api';
 import { AdminPager } from './AdminPager';
-import { AGENT_KEYS_QUERY, DEFAULT_SCOPES, buildAgentInstructions, scopeKey } from './agentKeys';
+import { AgentConnectRequests } from './AgentConnectRequests';
+import { ScopeChecklist } from './AgentScopeChecklist';
+import { AGENT_KEYS_QUERY, DEFAULT_SCOPES, buildAgentInstructions, buildConnectInstructions } from './agentKeys';
 
 const PAGE_SIZE = 20;
 
-function ScopeChecklist({ available, selected, disabled, onToggle }: {
-  available: string[];
-  selected: string[];
-  disabled?: boolean;
-  onToggle: (scope: string, enabled: boolean) => void;
-}) {
-  const { t } = useTranslation();
-  return <div className="flex flex-wrap gap-2">
-    {available.map((scope) => {
-      const checked = selected.includes(scope);
-      return <label key={scope} title={t(`adminAgent.scopes.${scopeKey(scope)}.hint`, { defaultValue: scope })}
-        className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition ${
-          checked ? 'border-cyan-400/50 bg-cyan-400/10 text-cyan-100' : 'border-white/10 bg-white/[0.03] text-gray-400 hover:text-gray-200'
-        } ${disabled ? 'pointer-events-none opacity-50' : ''}`}>
-        <input type="checkbox" className="h-3.5 w-3.5 accent-cyan-400" checked={checked} disabled={disabled}
-          onChange={(event) => onToggle(scope, event.target.checked)} />
-        {t(`adminAgent.scopes.${scopeKey(scope)}.label`, { defaultValue: scope })}
-      </label>;
-    })}
-  </div>;
-}
-
-export function AgentServiceAccounts() {
+/** Agents ask for keys by code; a key issued by hand stays for agents that cannot. */
+export function AgentServiceAccounts({ linkCode }: { linkCode?: string | null } = {}) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const [page, setPage] = useState(0);
@@ -40,7 +21,9 @@ export function AgentServiceAccounts() {
   const [newScopes, setNewScopes] = useState<string[]>(DEFAULT_SCOPES);
   const [issued, setIssued] = useState<{ token: string; scopes: string[] } | null>(null);
   const [confirmRevokeId, setConfirmRevokeId] = useState<number | null>(null);
-  const [copied, setCopied] = useState(false);
+  // What was last copied: the connect text, the instructions or the key itself.
+  const [copied, setCopied] = useState<'connect' | 'instructions' | 'key' | null>(null);
+  const [manualOpen, setManualOpen] = useState(false);
   // Read once: whether a key is still live does not need to tick while the page is open.
   const [now] = useState(() => Date.now());
   const accounts = useQuery({
@@ -52,7 +35,7 @@ export function AgentServiceAccounts() {
     mutationFn: () => adminAgentServiceAccountAPI.create(name.trim(), newScopes),
     onSuccess: ({ token, account }) => {
       setIssued({ token, scopes: account.scopes });
-      setCopied(false);
+      setCopied(null);
       setName('');
       setNewScopes(DEFAULT_SCOPES);
       void refresh();
@@ -75,14 +58,45 @@ export function AgentServiceAccounts() {
     !account.revoked_at && new Date(account.expires_at).getTime() > now;
   const date = (value: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }).format(new Date(value));
   const dateTime = (value: string) => new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short', timeStyle: 'short' }).format(new Date(value));
-  const instructions = issued ? buildAgentInstructions(window.location.origin, issued.token, issued.scopes) : '';
+  const instructions = issued ? buildAgentInstructions(window.location.origin, issued.scopes) : '';
+  const copy = async (what: 'connect' | 'instructions' | 'key', text: string) => {
+    try { await navigator.clipboard.writeText(text); setCopied(what); }
+    catch { setCopied(null); }
+  };
+  const copyButton = (what: 'connect' | 'instructions' | 'key', text: string, label: string) =>
+    <button type="button" onClick={() => void copy(what, text)}
+      className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/40 px-3 py-2 text-sm font-semibold text-cyan-200 transition hover:bg-cyan-500/10">
+      {copied === what ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+      {copied === what ? t('adminAgent.keys.copied') : label}
+    </button>;
   const totalPages = Math.ceil((accounts.data?.total ?? 0) / PAGE_SIZE);
   const toggle = (scopes: string[], scope: string, enabled: boolean) =>
     enabled ? [...scopes, scope] : scopes.filter((item) => item !== scope);
 
   return (
     <div className="space-y-4">
-      <section className="rounded-2xl border border-white/10 bg-black/15 p-4 sm:p-5">
+      <section className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-white/10 bg-black/15 p-4 sm:p-5">
+        <div className="flex min-w-0 items-start gap-3">
+          <PlugZap className="mt-0.5 h-5 w-5 shrink-0 text-cyan-300" />
+          <div>
+            <h3 className="text-base font-semibold text-white">{t('adminAgent.connect.title')}</h3>
+            <p className="mt-1 max-w-2xl text-sm leading-5 text-gray-400">{t('adminAgent.connect.description')}</p>
+          </div>
+        </div>
+        {copyButton('connect', buildConnectInstructions(window.location.origin), t('adminAgent.connect.copyInstructions'))}
+      </section>
+
+      <AgentConnectRequests linkCode={linkCode} />
+
+      <section className="rounded-2xl border border-white/10 bg-black/15">
+        <button type="button" aria-expanded={manualOpen || !!issued} onClick={() => setManualOpen((open) => !open)}
+          className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left sm:px-5">
+          <span className="flex items-center gap-2 text-sm font-semibold text-gray-200">
+            <KeyRound className="h-4 w-4 text-cyan-300" />{t('adminAgent.keys.manualTitle')}
+          </span>
+          <ChevronDown className={`h-4 w-4 shrink-0 text-gray-400 transition ${manualOpen || issued ? 'rotate-180' : ''}`} />
+        </button>
+        {(manualOpen || issued) && <div className="border-t border-white/10 p-4 sm:p-5">
         {issued ? <div className="space-y-3">
           <p className="text-sm font-semibold text-amber-100">{t('adminAgent.keys.tokenOnce')}</p>
           <label className="block max-w-2xl text-xs text-gray-400">{t('adminAgent.keys.token')}
@@ -95,28 +109,18 @@ export function AgentServiceAccounts() {
             <pre aria-label={t('adminAgent.keys.connect')}
               className="mt-1 max-h-56 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-white/10 bg-slate-950 p-3 text-xs leading-5 text-gray-200">{instructions}</pre>
           </div>
+          <p className="max-w-2xl text-xs text-gray-400">{t('adminAgent.keys.keySeparately')}</p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={async () => {
-              try { await navigator.clipboard.writeText(instructions); setCopied(true); }
-              catch { setCopied(false); }
-            }} className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/40 px-3 py-2 text-sm font-semibold text-cyan-200 transition hover:bg-cyan-500/10">
-              {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-              {t(copied ? 'adminAgent.keys.copied' : 'adminAgent.keys.copyForAgent')}
-            </button>
-            <button type="button" onClick={() => { setIssued(null); void refresh(); }}
+            {copyButton('instructions', instructions, t('adminAgent.keys.copyForAgent'))}
+            {copyButton('key', issued.token, t('adminAgent.keys.copyKey'))}
+            <button type="button" onClick={() => { setIssued(null); setManualOpen(false); void refresh(); }}
               className="rounded-lg bg-cyan-400 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-cyan-300">
               {t('adminAgent.keys.done')}
             </button>
           </div>
         </div> : <form className="space-y-3"
           onSubmit={(event) => { event.preventDefault(); if (name.trim() && !create.isPending) create.mutate(); }}>
-          <div className="flex items-start gap-3">
-            <KeyRound className="mt-0.5 h-5 w-5 shrink-0 text-cyan-300" />
-            <div>
-              <h3 className="text-base font-semibold text-white">{t('adminAgent.keys.issueTitle')}</h3>
-              <p className="mt-1 max-w-2xl text-sm leading-5 text-gray-400">{t('adminAgent.keys.description')}</p>
-            </div>
-          </div>
+          <p className="max-w-2xl text-sm leading-5 text-gray-400">{t('adminAgent.keys.description')}</p>
           <label className="block w-full max-w-sm text-sm text-gray-300">
             {t('adminAgent.keys.name')}
             <input value={name} maxLength={120} onChange={(event) => setName(event.target.value)}
@@ -134,6 +138,7 @@ export function AgentServiceAccounts() {
           </button>
           {create.isError && <p role="alert" className="text-sm text-red-300">{t('adminAgent.keys.createError')}</p>}
         </form>}
+        </div>}
       </section>
 
       <section className="space-y-2" aria-label={t('adminAgent.keys.listTitle')}>
