@@ -29,7 +29,7 @@ export function WorkshopWishBox() {
       feedbackAPI.create({
         type: 'feature',
         subject: t('settings.workshopWish.subject'),
-        message: draft.trim(),
+        message: draft.trim() || t('settings.workshopWish.emptyMessage'),
         source: 'profile_workshop_tab',
       }),
     onSuccess: (_, submittedDraft) => {
@@ -50,8 +50,11 @@ export function WorkshopWishBox() {
   });
 
   const trimmed = message.trim();
+  // The click itself says "I want Pro"; text is optional. An empty wish already
+  // sent here needs no second copy until something is written.
+  const blocked = mutation.isPending || (sent && !trimmed);
   const submit = () => {
-    if (!trimmed || mutation.isPending) return;
+    if (blocked) return;
     setSent(false);
     mutation.mutate(message);
   };
@@ -100,7 +103,7 @@ export function WorkshopWishBox() {
         <button
           type="button"
           onClick={submit}
-          disabled={!trimmed || mutation.isPending}
+          disabled={blocked}
           className="inline-flex items-center gap-2 rounded-xl border border-cyan-400/30 bg-cyan-400/10 px-4 py-2.5 text-sm font-medium text-cyan-50 transition hover:bg-cyan-400/20 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {mutation.isPending ? (

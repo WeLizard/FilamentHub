@@ -42,10 +42,7 @@ describe('WorkshopWishBox', () => {
     const submit = screen.getByRole('button', {
       name: 'settings.workshopWish.submit',
     });
-    expect(submit).toBeDisabled();
-
     fireEvent.change(textarea, { target: { value: 'Хочу фирменные КП' } });
-    expect(submit).toBeEnabled();
     fireEvent.click(submit);
 
     await waitFor(() =>
@@ -80,7 +77,7 @@ describe('WorkshopWishBox', () => {
     expect(textarea).toHaveValue('Хочу отчёты');
   });
 
-  it('does not send an empty wish', () => {
+  it('counts a click without text as interest, once', async () => {
     renderWishBox();
     const submit = screen.getByRole('button', {
       name: 'settings.workshopWish.submit',
@@ -88,7 +85,25 @@ describe('WorkshopWishBox', () => {
 
     fireEvent.click(submit);
 
-    expect(mocks.create).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(mocks.create).toHaveBeenCalledWith({
+        type: 'feature',
+        subject: 'settings.workshopWish.subject',
+        message: 'settings.workshopWish.emptyMessage',
+        source: 'profile_workshop_tab',
+      }),
+    );
+    expect(await screen.findByText('settings.workshopWish.success')).toBeInTheDocument();
+    expect(submit).toBeDisabled();
+    fireEvent.click(submit);
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+
+    // Something written afterwards is a new wish worth sending.
+    fireEvent.change(
+      screen.getByRole('textbox', { name: 'settings.workshopWish.label' }),
+      { target: { value: 'Хочу отчёты' } },
+    );
+    expect(submit).toBeEnabled();
   });
 
   it('shows an error when sending fails', async () => {

@@ -7323,7 +7323,7 @@
     "workshopWish": {
       "title": "What would you like to get?",
       "intro": "Write which paid capabilities would be useful to you. This is not an order or a publication: only we will see the wish.",
-      "label": "Wish",
+      "label": "Wish (optional)",
       "placeholder": "For example: I want to send quotes with my logo and see the actual cost of an order.",
       "examples": {
         "printers": "more printers",
@@ -7340,6 +7340,7 @@
       "success": "Thank you! Your wish has been sent. We do not publish it and do not promise implementation.",
       "error": "Could not send the wish. Please try again.",
       "subject": "Wish for Pro",
+      "emptyMessage": "Waiting for paid features, no specific wishes.",
       "counter": "{{count}} / {{max}}"
     },
     "profile": "Profile",
