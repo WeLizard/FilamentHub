@@ -3624,8 +3624,9 @@ export const adminAgentConnectAPI = {
   /** Open requests only; decided and expired ones are not listed. */
   list: async (): Promise<AgentConnectRequestList> =>
     (await api.get<AgentConnectRequestList>(AGENT_CONNECT)).data,
-  approve: async (id: number, scopes: string[], expiresAt: string): Promise<AgentServiceAccount> =>
-    (await api.post<AgentServiceAccount>(`${AGENT_CONNECT}/${id}/approve`, { scopes, expires_at: expiresAt })).data,
+  /** The server counts the term from its own clock. */
+  approve: async (id: number, scopes: string[], days: number): Promise<AgentServiceAccount> =>
+    (await api.post<AgentServiceAccount>(`${AGENT_CONNECT}/${id}/approve`, { scopes, days })).data,
   reject: async (id: number): Promise<void> => {
     await api.post(`${AGENT_CONNECT}/${id}/reject`);
   },

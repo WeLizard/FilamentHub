@@ -176,14 +176,11 @@ class AgentConnectApprove(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     scopes: list[AgentScope] = Field(min_length=1)
-    expires_at: datetime
+    # A term, not a date: the server counts it from its own clock, so a
+    # browser clock a few seconds ahead cannot push "365 days" past the limit.
+    days: int = Field(ge=1, le=365)
 
     @field_validator("scopes")
     @classmethod
     def unique_scopes(cls, value: list[str]) -> list[str]:
         return _unique_scopes(value)
-
-    @field_validator("expires_at")
-    @classmethod
-    def validate_expiration(cls, value: datetime) -> datetime:
-        return _validate_expiration(value)

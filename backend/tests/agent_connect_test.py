@@ -21,10 +21,6 @@ def bearer(user):
     return {"Authorization": f"Bearer {create_access_token({'sub': user.email})}"}
 
 
-def key_expiry(days: int = 30) -> str:
-    return (datetime.now(timezone.utc) + timedelta(days=days)).isoformat()
-
-
 async def start(client: AsyncClient, scopes=("feedback:read", "logs:read")) -> dict:
     response = await client.post(START, json={"name": "triage  agent", "scopes": list(scopes)})
     assert response.status_code == 201, response.text
@@ -52,10 +48,14 @@ async def test_approved_agent_gets_the_scopes_the_admin_chose_once(
     approved = await client.post(
         f"{ADMIN}/{listed[0]['id']}/approve",
         headers=admin,
-        json={"scopes": ["feedback:read"], "expires_at": key_expiry()},
+        json={"scopes": ["feedback:read"], "days": 365},
     )
     assert approved.status_code == 200, approved.text
     assert approved.json()["scopes"] == ["feedback:read"]
+    # The longest term is counted on the server, so a fast browser clock cannot break it.
+    expires_at = datetime.fromisoformat(approved.json()["expires_at"].replace("Z", "+00:00"))
+    term = expires_at.replace(tzinfo=expires_at.tzinfo or timezone.utc) - datetime.now(timezone.utc)
+    assert timedelta(days=364, hours=23) < term <= timedelta(days=365)
 
     delivered = (await client.post(POLL, json={"device_code": started["device_code"]})).json()
     assert delivered["status"] == "approved"
@@ -87,7 +87,7 @@ async def test_rejected_or_expired_request_gives_no_key(
     late = await client.post(
         f"{ADMIN}/{items[rejected['user_code']]}/approve",
         headers=admin,
-        json={"scopes": ["feedback:read"], "expires_at": key_expiry()},
+        json={"scopes": ["feedback:read"], "days": 30},
     )
     assert late.status_code == 409
     assert late.json()["detail"]["code"] == "ERR_AGENT_CONNECT_CLOSED"
@@ -102,7 +102,7 @@ async def test_rejected_or_expired_request_gives_no_key(
     stale = await client.post(
         f"{ADMIN}/{items[expired['user_code']]}/approve",
         headers=admin,
-        json={"scopes": ["feedback:read"], "expires_at": key_expiry()},
+        json={"scopes": ["feedback:read"], "days": 30},
     )
     assert stale.status_code == 409
     assert await db_session.scalar(select(CatalogCurationServiceAccount)) is None
@@ -113,7 +113,7 @@ async def test_only_an_admin_sees_and_decides_requests(client: AsyncClient, auth
     assert (await client.get(ADMIN)).status_code == 401
     assert (await client.get(ADMIN, headers=bearer(auth_user))).status_code == 403
     assert (await client.post(f"{ADMIN}/1/approve", headers=bearer(auth_user),
-                              json={"scopes": ["feedback:read"], "expires_at": key_expiry()})).status_code == 403
+                              json={"scopes": ["feedback:read"], "days": 30})).status_code == 403
     assert (await client.post(POLL, json={"device_code": "x" * 43})).status_code == 404
     assert (await client.post(POLL, json={"device_code": started["device_code"]})).json()["status"] == "pending"
 

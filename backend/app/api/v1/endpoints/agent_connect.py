@@ -247,7 +247,7 @@ async def approve_connect_request(
         key_hash=connect.key_hash,
         scopes=list(body.scopes),
         created_by_user_id=admin.id,
-        expires_at=body.expires_at,
+        expires_at=_now() + timedelta(days=body.days),
     )
     db.add(account)
     await db.flush()

@@ -43,11 +43,7 @@ describe('agent connect requests', () => {
     fireEvent.click(screen.getByRole('button', { name: 'adminAgent.connect.approve' }));
 
     await waitFor(() => expect(connect.approve).toHaveBeenCalledTimes(1));
-    const [id, scopes, expiresAt] = connect.approve.mock.calls[0];
-    expect([id, scopes]).toEqual([5, ['feedback:read']]);
-    const days = (new Date(expiresAt).getTime() - Date.now()) / 86_400_000;
-    expect(days).toBeGreaterThan(89.9);
-    expect(days).toBeLessThan(90.1);
+    expect(connect.approve).toHaveBeenCalledWith(5, ['feedback:read'], 90);
     expect(await screen.findByText('adminAgent.connect.approved')).toBeVisible();
   });
 
