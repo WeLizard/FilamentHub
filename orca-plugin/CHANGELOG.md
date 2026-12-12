@@ -2,6 +2,11 @@
 
 Newest first. The numbered entry matching the plugin version is used for release notes.
 
+## 0.3.5
+- A problem report says why the plugin could not reach FilamentHub or a printer: OrcaSlicer's permission was refused, the computer does not trust the site's certificate, a firewall or antivirus blocked the connection, the name was not found, or the request timed out. A run of identical failures is one line, and the line after it says when the connection came back.
+- The report starts with the plugin's state: which FilamentHub server it uses, whether you are signed in, whether OrcaSlicer allowed its background work, how many printers of each kind are connected, current connection failures, the Windows build and your time zone. Addresses, keys and access codes are still not included.
+- Routine lines no longer fill the log: messages the FilamentHub tab sends on every load, a missing Bambu setup and a printer that keeps reconnecting for the same reason are written once, so a report covers far more of your recent work.
+
 ## 0.3.4
 - OrcaSlicer no longer asks for permission on every slice. The plugin keeps its copy of the last few slices under the same few file names and only reads OrcaSlicer's own G-code file, so a permission you gave once still holds on the next slice. Saving the plugin's own files no longer asks again after each OrcaSlicer restart either.
 - A slice exported again under another file name is called by the latest name, so a calculation opened on FilamentHub names the file you saved last.

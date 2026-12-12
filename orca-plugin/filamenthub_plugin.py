@@ -7,7 +7,7 @@
 # name = "FilamentHub"
 # description = "Browse and sync community-rated filament profiles from FilamentHub, with spool inventory and print-cost tools."
 # author = "FilamentHub"
-# version = "0.3.4"
+# version = "0.3.5"
 #
 # # Informational metadata; runtime grants are declared with
 # # orca.request_permissions() during capability registration.
@@ -683,14 +683,14 @@ def push_native_notification(level_name, text, hyper_text=None, on_click=None):
     except PluginLifecycleStopped:
         return False
     except Exception as exc:
-        fh_log("native notification failed: %s" % type(exc).__name__)
+        fh_log("native notification failed: %s" % failure_text(exc))
         return False
 
 
 # --------------------------------------------------------------------------- #
 # Configuration
 # --------------------------------------------------------------------------- #
-PLUGIN_VERSION = "0.3.4"
+PLUGIN_VERSION = "0.3.5"
 PLUGIN_CAPABILITIES = (
     "printer-bundle-install",
     "printer-bundle-result-v1",
@@ -1251,7 +1251,7 @@ def _host_local_bundle_ids():
     try:
         return set(list_ids())
     except Exception as exc:
-        fh_log("local bundle listing failed: %s" % type(exc).__name__)
+        fh_log("local bundle listing failed: %s" % failure_text(exc))
         return None
 
 
@@ -1841,6 +1841,224 @@ def read_sync_log():
         return ""
 
 
+# A state that recurs on every poll is written when it changes, not each time:
+# repeats used to push everything useful out of the part a report can carry.
+_LOGGED_STATES = {}
+_LOGGED_STATES_LOCK = threading.Lock()
+
+
+def fh_log_change(key, state, msg):
+    """Log ``msg`` only when ``state`` differs from the last one logged for ``key``."""
+    with _LOGGED_STATES_LOCK:
+        if key in _LOGGED_STATES and _LOGGED_STATES[key] == state:
+            return False
+        _LOGGED_STATES[key] = state
+    fh_log(msg)
+    return True
+
+
+def forget_logged_state(key):
+    with _LOGGED_STATES_LOCK:
+        _LOGGED_STATES.pop(key, None)
+
+
+# Addresses never go into the log, not even inside an exception message.
+_LOG_ADDRESS_PATTERNS = (
+    # Quoted names, IPv6 (anything with two colons among hex digits), IPv4 and
+    # host names with a port, then any dotted name.
+    re.compile(r"'[^']*'|\"[^\"]*\""),
+    re.compile(r"\[?[0-9A-Fa-f]*:[0-9A-Fa-f]*:[0-9A-Fa-f:.%\w]*\]?"),
+    re.compile(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+(?::\d+)?"),
+)
+
+
+def _safe_failure_detail(text):
+    text = str(text or "")
+    for pattern in _LOG_ADDRESS_PATTERNS:
+        text = pattern.sub("[address]", text)
+    return " ".join(text.split())[:120]
+
+
+def network_failure_reason(exc):
+    """Why no answer came: (category, detail), or None for a non-network error.
+
+    The detail names the cause in the library's own words (a certificate check,
+    an error number), never an address, a path or a key.
+    """
+    reason = getattr(exc, "reason", None)
+    if isinstance(exc, urllib.error.URLError) and isinstance(reason, BaseException):
+        exc = reason
+    codes = []
+    for attribute in ("errno", "winerror"):
+        value = getattr(exc, attribute, None)
+        if isinstance(value, int) and str(value) not in codes:
+            codes.append(str(value))
+    code = ("error " + "/".join(codes)) if codes else ""
+    if isinstance(exc, ssl.SSLCertVerificationError):
+        return "certificate", _safe_failure_detail(
+            getattr(exc, "verify_message", "") or getattr(exc, "reason", "")
+        )
+    if isinstance(exc, ssl.SSLError):
+        return "tls", _safe_failure_detail(getattr(exc, "reason", "") or code)
+    if isinstance(exc, PermissionError):
+        # OrcaSlicer's permission audit raises a plain PermissionError without
+        # an error number; a firewall or antivirus blocking the socket comes
+        # back from the system with one. The plugin's own subclasses (a printer
+        # rejecting its access code) are not about the network path.
+        if codes:
+            return "blocked by the system (firewall or antivirus)", code
+        if type(exc) is PermissionError:
+            return "refused by OrcaSlicer permission", ""
+        return None
+    if isinstance(exc, socket.gaierror):
+        return "name lookup", code
+    if isinstance(exc, (TimeoutError, socket.timeout)):
+        return "timeout", code
+    if isinstance(exc, ConnectionRefusedError):
+        return "connection refused", code
+    if isinstance(exc, (ConnectionResetError, ConnectionAbortedError, BrokenPipeError)):
+        return "connection dropped", code
+    if isinstance(exc, urllib.error.URLError):
+        return "request", _safe_failure_detail(reason)
+    if isinstance(exc, OSError):
+        return "network", code or type(exc).__name__
+    return None
+
+
+def failure_text(exc):
+    """An exception for the log: its class and, for the network, the cause."""
+    name = type(exc).__name__
+    reason = network_failure_reason(exc)
+    if reason is None:
+        return name
+    category, detail = reason
+    return "%s (%s%s)" % (name, category, ": " + detail if detail else "")
+
+
+# Per destination: how requests that got no HTTP answer at all are failing.
+_NETWORK_FAILURES = {}
+_NETWORK_FAILURES_LOCK = threading.Lock()
+
+
+def _network_target(url):
+    """The destination's log label and private key; the address is never logged."""
+    try:
+        host = (urllib.parse.urlsplit(url).hostname or "").lower()
+    except ValueError:
+        host = ""
+    api_host = (urllib.parse.urlsplit(API_BASE).hostname or "").lower()
+    return ("FilamentHub" if host and host == api_host else "printer"), host
+
+
+def note_network_failure(url, exc):
+    """Log why a request got no answer, once per change of cause."""
+    reason = network_failure_reason(exc) or (type(exc).__name__, "")
+    label, host = _network_target(url)
+    stamp = time.strftime("%H:%M:%S")
+    with _NETWORK_FAILURES_LOCK:
+        entry = _NETWORK_FAILURES.get(host)
+        changed = entry is None or entry["reason"] != reason
+        if entry is None:
+            entry = _NETWORK_FAILURES[host] = {"label": label, "since": stamp, "count": 0}
+        entry["reason"] = reason
+        entry["count"] += 1
+    if changed:
+        category, detail = reason
+        fh_log("network: %s unreachable, %s%s" % (label, category, ": " + detail if detail else ""))
+
+
+def note_network_answer(url):
+    """A destination that answered again closes its failure run in the log."""
+    label, host = _network_target(url)
+    with _NETWORK_FAILURES_LOCK:
+        entry = _NETWORK_FAILURES.pop(host, None)
+    if entry is not None:
+        fh_log(
+            "network: %s answers again after %d failed requests since %s (%s)"
+            % (label, entry["count"], entry["since"], entry["reason"][0])
+        )
+
+
+def _network_state_line():
+    with _NETWORK_FAILURES_LOCK:
+        entries = [dict(entry) for entry in _NETWORK_FAILURES.values()]
+    if not entries:
+        return "no failures since start"
+    parts = []
+    for entry in sorted(entries, key=lambda item: item["label"]):
+        category, detail = entry["reason"]
+        parts.append(
+            "%s failing since %s, %d requests, %s%s"
+            % (entry["label"], entry["since"], entry["count"], category,
+               ": " + detail if detail else "")
+        )
+    return "; ".join(parts)
+
+
+def _thread_permission_state():
+    if _THREADS_REFUSED:
+        return "refused"
+    if _THREAD_GRANT_SEEN:
+        return "allowed"
+    return "not asked yet" if _THREAD_PERMISSION_ASKED else "not audited by this OrcaSlicer"
+
+
+def _printer_connections_line():
+    """How many printers of each connection type this computer keeps."""
+    counts = []
+
+    def count(label, read):
+        try:
+            counts.append("%s %d" % (label, len(read())))
+        except Exception as exc:
+            counts.append("%s unreadable (%s)" % (label, type(exc).__name__))
+
+    try:
+        payload, status = load_bambu_config_diagnostic()
+        counts.append("Bambu %d (%s)" % (len(payload.get("printers") or []), status))
+    except Exception as exc:
+        counts.append("Bambu unreadable (%s)" % type(exc).__name__)
+    count("Klipper", _load_moonraker_usage_links)
+    count("Flashforge", _load_flashforge_bindings)
+    count("Anycubic", _load_anycubic_bindings)
+    count("PrusaLink", _load_prusalink_bindings)
+    count("Creality", _load_creality_bindings)
+    for provider in PROFILE_LAN_PROVIDERS:
+        count(provider, lambda provider=provider: _load_profile_lan_bindings(provider))
+    return ", ".join(counts)
+
+
+def _os_version_text():
+    """The platform and, on Windows, its build: old builds lack newer root certificates."""
+    get_version = getattr(sys, "getwindowsversion", None)
+    if not callable(get_version):
+        return sys.platform
+    try:
+        version = get_version()
+        return "%s %d.%d.%d" % (sys.platform, version.major, version.minor, version.build)
+    except (AttributeError, OSError, ValueError):
+        return sys.platform
+
+
+def _diagnostic_state_text():
+    """What the person sees as the plugin's state, for whoever reads the report."""
+    now = datetime.datetime.now().astimezone()
+    offset = now.strftime("%z")
+    return (
+        "Server %s\nSigned in %s\nBackground threads %s\nPrinter connections %s\n"
+        "Network %s\nReport made %s UTC%s:%s\n"
+    ) % (
+        urllib.parse.urlsplit(API_BASE).hostname or "unknown",
+        "yes" if load_saved_auth() else "no",
+        _thread_permission_state(),
+        _printer_connections_line(),
+        _network_state_line(),
+        now.strftime("%Y-%m-%d %H:%M:%S"),
+        offset[:3] or "+00",
+        offset[3:] or "00",
+    )
+
+
 DIAGNOSTIC_REPORT_MAX_BYTES = 64 * 1024
 # The log is written without credentials; these are a second line of defence
 # for anything an exception message might have carried into it.
@@ -1866,15 +2084,16 @@ def diagnostic_report_text():
     """The newest part of the log, prepared for a user-sent problem report."""
     header = (
         "FilamentHub plugin %s\nOrcaSlicer %s (%s)\nPython %s\nOS %s\n"
-        "TLS certificates %s\nLanguage %s\n\n"
+        "TLS certificates %s\nLanguage %s\n%s\n"
     ) % (
         PLUGIN_VERSION,
         _CACHED_HOST_VERSION or "unknown",
         _CACHED_HOST_BUILD or "unknown",
         ".".join(str(part) for part in sys.version_info[:3]),
-        sys.platform,
+        _os_version_text(),
         _SSL_CA_SOURCE,
         _CACHED_UI_LANGUAGE or "en",
+        _diagnostic_state_text(),
     )
     text = redact_home(read_sync_log()).replace("\r\n", "\n")
     for pattern, replacement in _DIAGNOSTIC_SECRET_PATTERNS:
@@ -2644,13 +2863,13 @@ def load_bambu_config_diagnostic():
         with open(BAMBU_CONFIG_FILE, "r", encoding="utf-8") as handle:
             payload = json.load(handle)
     except FileNotFoundError:
-        fh_log("bambu_local_config_missing")
+        fh_log_change("bambu_local_config", "missing", "bambu_local_config_missing")
         return _empty_bambu_config(), "missing"
     except OSError:
-        fh_log("bambu_local_config_unreadable")
+        fh_log_change("bambu_local_config", "unreadable", "bambu_local_config_unreadable")
         return _empty_bambu_config(), "unreadable"
     except ValueError:
-        fh_log("bambu_local_config_corrupt")
+        fh_log_change("bambu_local_config", "corrupt", "bambu_local_config_corrupt")
         return _empty_bambu_config(), "corrupt"
     # Never sanitize a partial/corrupt file into an apparently valid empty
     # store: a later mutation would otherwise erase recoverable credentials.
@@ -2692,8 +2911,9 @@ def load_bambu_config_diagnostic():
             break
         seen.add(physical_id)
     if not valid:
-        fh_log("bambu_local_config_corrupt")
+        fh_log_change("bambu_local_config", "corrupt", "bambu_local_config_corrupt")
         return _empty_bambu_config(), "corrupt"
+    fh_log_change("bambu_local_config", "valid", "bambu_local_config_valid")
     return payload, "valid"
 
 
@@ -3996,9 +4216,24 @@ def _plugin_request(url, data=None, headers=None, method="GET"):
     return request
 
 
+def _urlopen_noted(request, timeout):
+    """Open a request; a failure before any HTTP answer is logged with its cause."""
+    try:
+        response = urllib.request.urlopen(request, timeout=timeout, context=_SSL_CTX)
+    except urllib.error.HTTPError:
+        note_network_answer(request.full_url)
+        raise
+    except (OSError, ValueError) as exc:
+        note_network_failure(request.full_url, exc)
+        raise
+    note_network_answer(request.full_url)
+    return response
+
+
 def _urlopen_authorized(request, timeout):
     with external_operation():
-        return urllib.request.urlopen(request, timeout=timeout, context=_SSL_CTX)
+        pass
+    return _urlopen_noted(request, timeout)
 
 
 def http_get(path, token=None):
@@ -4196,7 +4431,7 @@ def _http_delete_bridge(path, bridge_token, allow_retired_generation=False):
     req = _plugin_request(API_BASE + path, headers=headers, method="DELETE")
     try:
         opener = (
-            urllib.request.urlopen(req, timeout=HTTP_TIMEOUT, context=_SSL_CTX)
+            _urlopen_noted(req, HTTP_TIMEOUT)
             if allow_retired_generation
             else _urlopen_authorized(req, HTTP_TIMEOUT)
         )
@@ -6052,7 +6287,7 @@ def _snapshot_klipper_profile_hosts():
             ):
                 hosts.append({"label": name[:200], "print_host": host, "api_key": api_key})
     except Exception as exc:
-        fh_log("local Klipper profile scan failed: %s" % type(exc).__name__)
+        fh_log("local Klipper profile scan failed: %s" % failure_text(exc))
     return hosts
 
 
@@ -7060,7 +7295,7 @@ def _sync_happy_hare_topologies(token, local_connections, inventory):
     except PluginLifecycleStopped:
         raise
     except Exception as exc:
-        fh_log("Moonraker usage link failed: %s" % type(exc).__name__)
+        fh_log("Moonraker usage link failed: %s" % failure_text(exc))
     synced = failed = 0
     for device in inventory["printers"]:
         physical_printer_id = device.get("id")
@@ -7385,7 +7620,7 @@ def scan_managed_host_filaments():
             profile["name"] = name or str(profile.get("name") or "")
             resolved[preset_id] = profile
     except Exception as exc:
-        fh_log("managed material host scan failed: %s" % type(exc).__name__)
+        fh_log("managed material host scan failed: %s" % failure_text(exc))
     return resolved
 
 
@@ -7408,7 +7643,7 @@ def _snapshot_loaded_managed_presets(*, log_errors=True):
                     legacy_ids.add(preset_id)
     except Exception as exc:
         if log_errors:
-            fh_log("loaded managed preset scan unavailable: %s" % type(exc).__name__)
+            fh_log("loaded managed preset scan unavailable: %s" % failure_text(exc))
         return None
     return legacy_ids, local_files
 
@@ -7703,7 +7938,7 @@ def _remember_bridge_host_tokens(discovery_key):
                 if changed:
                     _save_profile_lan_bindings(provider, bindings)
         except (OSError, ValueError) as exc:
-            fh_log("%s address token not saved: %s" % (provider, type(exc).__name__))
+            fh_log("%s address token not saved: %s" % (provider, failure_text(exc)))
 
 
 def _observe_moonraker_identity(connection):
@@ -7757,7 +7992,7 @@ def _observations_for_sync(observations, share_endpoints=False, discovery_key=""
             _remember_bridge_host_tokens(discovery_key)
             bridge_identities = _bridge_identities_by_host()
         except Exception as exc:
-            fh_log("linked printer identities unavailable: %s" % type(exc).__name__)
+            fh_log("linked printer identities unavailable: %s" % failure_text(exc))
     for observation in observations or []:
         item = dict(observation)
         host = str(item.get("print_host") or "")
@@ -11479,11 +11714,22 @@ class BambuBridgeRuntime:
                                 failures = denied = 0
                             failures += 1
                             denied = denied + 1 if bambu_host_denied(exc) else 0
-                            fh_log("Bambu LAN stream reconnecting: %s" % type(exc).__name__)
-                            if denied:
-                                fh_log("bambu_lan_host_permission")
-                            elif isinstance(exc, PermissionError):
-                                fh_log("bambu_lan_auth_rejected")
+                            # One line per cause: an offline printer retries
+                            # every minute and would fill the log.
+                            log_key = ("bambu-stream", id(stream))
+                            if was_live:
+                                forget_logged_state(log_key)
+                            cause = failure_text(exc)
+                            marker = (
+                                "bambu_lan_host_permission" if denied
+                                else "bambu_lan_auth_rejected"
+                                if isinstance(exc, PermissionError) else ""
+                            )
+                            if fh_log_change(
+                                log_key, (cause, marker),
+                                "Bambu LAN stream reconnecting: %s" % cause,
+                            ) and marker:
+                                fh_log(marker)
                             deadline = time.monotonic() + bambu_stream_retry_wait(denied, failures)
                             while (
                                 time.monotonic() < deadline
@@ -11900,7 +12146,7 @@ class BambuBridgeRuntime:
                         except Exception as exc:
                             if self._stop.is_set():
                                 break
-                            fh_log("Bambu bridge heartbeat failed: %s" % type(exc).__name__)
+                            fh_log("Bambu bridge heartbeat failed: %s" % failure_text(exc))
                     continue
                 lan_read = False
                 try:
@@ -12034,7 +12280,7 @@ class BambuBridgeRuntime:
                         max(0.0, base_delay - spread),
                         min(BAMBU_RETRY_MAX_SECONDS, base_delay + spread),
                     )
-                    fh_log("Bambu bridge poll failed: %s" % type(exc).__name__)
+                    fh_log("Bambu bridge poll failed: %s" % failure_text(exc))
                     if isinstance(exc, BambuAuthRejected):
                         fh_log("bambu_lan_auth_rejected")
                     if not lan_read:
@@ -12361,7 +12607,7 @@ class StockAlertRuntime(_BoundedDaemonRuntime):
             except Exception as exc:
                 if self._stop.is_set():
                     break
-                fh_log("stock alert poll failed: %s" % type(exc).__name__)
+                fh_log("stock alert poll failed: %s" % failure_text(exc))
                 delay = self._failure_delay(None)
             if self._stop.is_set():
                 break
@@ -12458,7 +12704,7 @@ class StockAlertRuntime(_BoundedDaemonRuntime):
                 try:
                     open_site_path(_path)
                 except Exception as exc:
-                    fh_log("stock alert link failed: %s" % type(exc).__name__)
+                    fh_log("stock alert link failed: %s" % failure_text(exc))
 
             if not push_native_notification(
                 "WarningNotificationLevel", text,
@@ -12467,7 +12713,7 @@ class StockAlertRuntime(_BoundedDaemonRuntime):
                 try:
                     save_stock_alert_cursor(previous)
                 except Exception as exc:
-                    fh_log("stock alert cursor rollback failed: %s" % type(exc).__name__)
+                    fh_log("stock alert cursor rollback failed: %s" % failure_text(exc))
                 return self._failure_delay(None)
         if len(fresh) >= STOCK_ALERT_PAGE_LIMIT:
             return STOCK_ALERT_FIRST_POLL_RANGE[0]
@@ -12526,7 +12772,7 @@ def resume_deferred_background_threads():
                     if _load_profile_lan_bindings(provider):
                         runtime.start()
             except Exception as exc:
-                fh_log("deferred background start failed: %s" % type(exc).__name__)
+                fh_log("deferred background start failed: %s" % failure_text(exc))
 
 
 def start_plugin_runtime(storage_initialized=False):
@@ -12715,7 +12961,7 @@ def _snapshot_local_flashforge_connections():
                 )),
             })
     except Exception as exc:
-        fh_log("local Flashforge scan failed: %s" % type(exc).__name__)
+        fh_log("local Flashforge scan failed: %s" % failure_text(exc))
     else:
         # Only a completed scan replaces what the watcher works from.
         with _FLASHFORGE_CONNECTIONS_LOCK:
@@ -12886,7 +13132,7 @@ def _flashforge_search_if_needed(connections):
         try:
             discover_lan_printers(FLASHFORGE_DISCOVERY_SECONDS)
         except OSError as exc:
-            fh_log("Flashforge search failed: %s" % type(exc).__name__)
+            fh_log("Flashforge search failed: %s" % failure_text(exc))
 
 
 def _flashforge_binding_connection(binding, connections):
@@ -13398,7 +13644,7 @@ def handle_flashforge_message(catalog, msg):
             except PluginLifecycleStopped:
                 raise
             except Exception as exc:
-                fh_log("Flashforge setup failed: %s" % type(exc).__name__)
+                fh_log("Flashforge setup failed: %s" % failure_text(exc))
                 result = {"ok": False, "code": "invalid"}
             catalog._deliver("flashforge-setup-result", requestId=request_id, result=result)
             if result.get("ok"):
@@ -13418,7 +13664,7 @@ def handle_flashforge_message(catalog, msg):
             except PluginLifecycleStopped:
                 raise
             except Exception as exc:
-                fh_log("Flashforge slot delivery failed: %s" % type(exc).__name__)
+                fh_log("Flashforge slot delivery failed: %s" % failure_text(exc))
                 result = {"ok": False, "code": "command_failed"}
             catalog._deliver("flashforge-assign-result", requestId=request_id, result=result)
     else:
@@ -13430,7 +13676,7 @@ def handle_flashforge_message(catalog, msg):
             except PluginLifecycleStopped:
                 raise
             except Exception as exc:
-                fh_log("Flashforge refresh failed: %s" % type(exc).__name__)
+                fh_log("Flashforge refresh failed: %s" % failure_text(exc))
                 code = "invalid"
             catalog._deliver(
                 "flashforge-refresh-result",
@@ -13460,7 +13706,7 @@ def refresh_flashforge_bindings_after_sync():
         except PluginLifecycleStopped:
             raise
         except Exception as exc:
-            fh_log("Flashforge refresh failed: %s" % type(exc).__name__)
+            fh_log("Flashforge refresh failed: %s" % failure_text(exc))
 
     BACKGROUND_WORKER.submit(job)
 
@@ -14580,7 +14826,7 @@ def _snapshot_local_anycubic_connections():
             if host:
                 connections.append({"label": str(preset.name or "")[:200], "host": host})
     except Exception as exc:
-        fh_log("local Anycubic scan failed: %s" % type(exc).__name__)
+        fh_log("local Anycubic scan failed: %s" % failure_text(exc))
     else:
         # Only a completed scan replaces what the watcher works from.
         with _ANYCUBIC_CONNECTIONS_LOCK:
@@ -15084,7 +15330,7 @@ def handle_anycubic_message(catalog, msg):
             except PluginLifecycleStopped:
                 raise
             except Exception as exc:
-                fh_log("Anycubic setup failed: %s" % type(exc).__name__)
+                fh_log("Anycubic setup failed: %s" % failure_text(exc))
                 result = {"ok": False, "code": "invalid"}
             if not result.get("ok"):
                 fh_log("Anycubic setup: %s" % result.get("code"))
@@ -15100,7 +15346,7 @@ def handle_anycubic_message(catalog, msg):
             except PluginLifecycleStopped:
                 raise
             except Exception as exc:
-                fh_log("Anycubic refresh failed: %s" % type(exc).__name__)
+                fh_log("Anycubic refresh failed: %s" % failure_text(exc))
                 code = "invalid"
             catalog._deliver(
                 "anycubic-refresh-result",
@@ -15130,7 +15376,7 @@ def refresh_anycubic_bindings_after_sync():
         except PluginLifecycleStopped:
             raise
         except Exception as exc:
-            fh_log("Anycubic refresh failed: %s" % type(exc).__name__)
+            fh_log("Anycubic refresh failed: %s" % failure_text(exc))
 
     BACKGROUND_WORKER.submit(job)
 
@@ -15307,7 +15553,7 @@ def _snapshot_local_prusalink_connections():
                 )),
             })
     except Exception as exc:
-        fh_log("local PrusaLink scan failed: %s" % type(exc).__name__)
+        fh_log("local PrusaLink scan failed: %s" % failure_text(exc))
     else:
         # Only a completed scan replaces what the watcher works from.
         with _PRUSALINK_CONNECTIONS_LOCK:
@@ -15778,7 +16024,7 @@ def handle_prusalink_message(catalog, msg):
             except PluginLifecycleStopped:
                 raise
             except Exception as exc:
-                fh_log("PrusaLink setup failed: %s" % type(exc).__name__)
+                fh_log("PrusaLink setup failed: %s" % failure_text(exc))
                 result = {"ok": False, "code": "invalid"}
             if not result.get("ok"):
                 fh_log("PrusaLink setup: %s" % result.get("code"))
@@ -15794,7 +16040,7 @@ def handle_prusalink_message(catalog, msg):
             except PluginLifecycleStopped:
                 raise
             except Exception as exc:
-                fh_log("PrusaLink refresh failed: %s" % type(exc).__name__)
+                fh_log("PrusaLink refresh failed: %s" % failure_text(exc))
                 code = "invalid"
             catalog._deliver(
                 "prusalink-refresh-result",
@@ -15824,7 +16070,7 @@ def refresh_prusalink_bindings_after_sync():
         except PluginLifecycleStopped:
             raise
         except Exception as exc:
-            fh_log("PrusaLink refresh failed: %s" % type(exc).__name__)
+            fh_log("PrusaLink refresh failed: %s" % failure_text(exc))
 
     BACKGROUND_WORKER.submit(job)
 
@@ -15980,7 +16226,7 @@ def _snapshot_local_creality_connections():
                     "label": str(preset.name or "")[:200], "host": host, "route": route,
                 })
     except Exception as exc:
-        fh_log("local Creality scan failed: %s" % type(exc).__name__)
+        fh_log("local Creality scan failed: %s" % failure_text(exc))
     else:
         # Only a completed scan replaces what the watcher works from.
         with _CREALITY_CONNECTIONS_LOCK:
@@ -16508,7 +16754,7 @@ def handle_creality_message(catalog, msg):
             except PluginLifecycleStopped:
                 raise
             except Exception as exc:
-                fh_log("Creality setup failed: %s" % type(exc).__name__)
+                fh_log("Creality setup failed: %s" % failure_text(exc))
                 result = {"ok": False, "code": "invalid"}
             catalog._deliver("creality-setup-result", requestId=request_id, result=result)
             if result.get("ok"):
@@ -16522,7 +16768,7 @@ def handle_creality_message(catalog, msg):
             except PluginLifecycleStopped:
                 raise
             except Exception as exc:
-                fh_log("Creality refresh failed: %s" % type(exc).__name__)
+                fh_log("Creality refresh failed: %s" % failure_text(exc))
                 code = "invalid"
             catalog._deliver(
                 "creality-refresh-result",
@@ -16552,7 +16798,7 @@ def refresh_creality_bindings_after_sync():
         except PluginLifecycleStopped:
             raise
         except Exception as exc:
-            fh_log("Creality refresh failed: %s" % type(exc).__name__)
+            fh_log("Creality refresh failed: %s" % failure_text(exc))
 
     BACKGROUND_WORKER.submit(job)
 
@@ -16824,7 +17070,7 @@ def _snapshot_profile_lan_connections():
             if route:
                 connections[SDCP_PROVIDER].append({"label": label, "host": host, "route": route})
     except Exception as exc:
-        fh_log("local SDCP and Elegoo MQTT scan failed: %s" % type(exc).__name__)
+        fh_log("local SDCP and Elegoo MQTT scan failed: %s" % failure_text(exc))
     else:
         # Only a completed scan replaces what the watchers work from.
         with _PROFILE_LAN_CONNECTIONS_LOCK:
@@ -17533,7 +17779,7 @@ def handle_profile_lan_message(catalog, msg):
             except PluginLifecycleStopped:
                 raise
             except Exception as exc:
-                fh_log("%s setup failed: %s" % (provider, type(exc).__name__))
+                fh_log("%s setup failed: %s" % (provider, failure_text(exc)))
                 result = {"ok": False, "code": "invalid"}
             catalog._deliver(result_type, requestId=request_id, result=result)
             if result.get("ok"):
@@ -17547,7 +17793,7 @@ def handle_profile_lan_message(catalog, msg):
             except PluginLifecycleStopped:
                 raise
             except Exception as exc:
-                fh_log("%s refresh failed: %s" % (provider, type(exc).__name__))
+                fh_log("%s refresh failed: %s" % (provider, failure_text(exc)))
                 code = "invalid"
             catalog._deliver(
                 result_type, requestId=request_id, result={"ok": code == "ok", "code": code}
@@ -17575,7 +17821,7 @@ def refresh_profile_lan_bindings_after_sync():
             except PluginLifecycleStopped:
                 raise
             except Exception as exc:
-                fh_log("%s refresh failed: %s" % (provider, type(exc).__name__))
+                fh_log("%s refresh failed: %s" % (provider, failure_text(exc)))
 
     BACKGROUND_WORKER.submit(job)
 
@@ -18431,7 +18677,7 @@ def note_host_print_event(event, ctx):
             remember_sent_print(getattr(ctx, "name", ""), getattr(ctx, "device_id", ""))
         hurry_usage_watchers()
     except Exception as exc:
-        fh_log("host print event failed: %s" % type(exc).__name__)
+        fh_log("host print event failed: %s" % failure_text(exc))
 
 
 def _event_succeeded(event, ctx):
@@ -18491,7 +18737,7 @@ def notify_uncounted_prints(events):
                 ui_text(_UNCOUNTED_PRINT_TEXT.get(reason, "usageNotDeducted")),
             )
         except Exception as exc:
-            fh_log("uncounted print notice failed: %s" % type(exc).__name__)
+            fh_log("uncounted print notice failed: %s" % failure_text(exc))
 
 
 _SLICE_DELIVERY_TARGET_LOCK = threading.Lock()
@@ -18655,7 +18901,7 @@ def slice_reporting_enabled(capability):
     try:
         settings = json.loads(get_config())
     except Exception as exc:
-        fh_log("slice settings unreadable: %s" % type(exc).__name__)
+        fh_log("slice settings unreadable: %s" % failure_text(exc))
         return False
     # Reporting is on until the user turns it off; unreadable settings never send.
     return isinstance(settings, dict) and settings.get(
@@ -18734,6 +18980,16 @@ else:
 # --------------------------------------------------------------------------- #
 # The capability
 # --------------------------------------------------------------------------- #
+
+# Messages the FilamentHub page sends on every load, focus or poll.
+_ROUTINE_HOST_MESSAGES = frozenset({
+    "plugin-capabilities-request",
+    "request-slice-reports",
+    "auth-state",
+    "auth-token",
+    "host-ready",
+})
+
 class FilamentHubCatalog(
     _PluginRuntimeLifecycleMixin,
     orca.script.ScriptPluginCapabilityBase,
@@ -19130,7 +19386,7 @@ class FilamentHubCatalog(
             ):
                 push_background_denied_notice_once()
         except Exception as exc:
-            fh_log("preset-saved sync not started: %s" % type(exc).__name__)
+            fh_log("preset-saved sync not started: %s" % failure_text(exc))
 
     def _do_preset_saved_sync(self, scope, sequence, *sync_args):
         # The worker is serial and must not sleep to debounce: a job queued
@@ -19222,7 +19478,7 @@ class FilamentHubCatalog(
                 name=workstation_key_name(),
             )
         except Exception as exc:
-            fh_log("workstation key state not delivered: %s" % type(exc).__name__)
+            fh_log("workstation key state not delivered: %s" % failure_text(exc))
 
     def _deliver_local(self, message_type, **data):
         payload = {"source": "filamenthub-host", "type": message_type}
@@ -19618,7 +19874,7 @@ class FilamentHubCatalog(
                 stage, key = bambu_setup_failure(exc, bool(serial))
                 if key == "bambuLanAuthRejected":
                     fh_log("bambu_lan_auth_rejected")
-                fh_log("bambu_setup_failed: stage=%s code=%s error=%s" % (stage, key, type(exc).__name__))
+                fh_log("bambu_setup_failed: stage=%s code=%s error=%s" % (stage, key, failure_text(exc)))
                 finish(key, "error", stage)
                 return
             connected_serial = _normalized_bambu_serial(discovered_serial)
@@ -19798,7 +20054,7 @@ class FilamentHubCatalog(
             UnicodeDecodeError,
             PluginLifecycleStopped,
         ) as exc:
-            fh_log("Bambu setup failed: %s" % type(exc).__name__)
+            fh_log("Bambu setup failed: %s" % failure_text(exc))
             # Pairing consumes the one-time code.  If local persistence fails
             # afterwards, revoke the fresh server credential so the site never
             # remains green while no local reader can possibly use it.
@@ -20952,15 +21208,22 @@ class FilamentHubCatalog(
         if not isinstance(msg, dict):
             fh_log("Plugin host message rejected: non-object (%s)" % original_type)
             return
-        fh_log(
-            "Plugin host message received: type=%s source=%s has_bridge=%s has_local=%s"
-            % (
-                str(msg.get("type") or "")[:80],
-                str(msg.get("source") or "")[:80],
-                bool(msg.get("bridgeSession")),
-                bool(msg.get("localDialogSession")),
-            )
+        received = (
+            str(msg.get("type") or "")[:80],
+            str(msg.get("source") or "")[:80],
+            bool(msg.get("bridgeSession")),
+            bool(msg.get("localDialogSession")),
         )
+        line = (
+            "Plugin host message received: type=%s source=%s has_bridge=%s has_local=%s"
+            % received
+        )
+        if received[0] in _ROUTINE_HOST_MESSAGES:
+            # The page asks these on every load and focus; the first of each
+            # kind per start is enough to show the bridge works.
+            fh_log_change(("host-message",) + received, True, line)
+        else:
+            fh_log(line)
         if msg.get("source") != "filamenthub-plugin":
             fh_log("Plugin host message ignored: source mismatch")
             return
@@ -22805,7 +23068,7 @@ if _PAGE_CAPABILITY_BASE is not None:
                 apply_plugin_settings(read_capability_settings(self))
                 self._catalog._on_preset_saved(ctx)
             except Exception as exc:
-                fh_log("preset-saved handler failed: %s" % type(exc).__name__)
+                fh_log("preset-saved handler failed: %s" % failure_text(exc))
 
         def on_unload(self):
             self._catalog.on_close()
@@ -22964,7 +23227,7 @@ var timer = setInterval(function () {
                     try:
                         failure = self._queue_sync(catalog, snapshot=snapshot, submit=submit)
                     except (OSError, RuntimeError) as exc:
-                        fh_log("Speed Dial sync preparation failed: %s" % type(exc).__name__)
+                        fh_log("Speed Dial sync preparation failed: %s" % failure_text(exc))
             if failure:
                 message = ui_text(failure)
                 window.post({"text": message})

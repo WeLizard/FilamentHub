@@ -222,7 +222,8 @@ def test_loading_signin_and_diagnostics_never_query_the_computer_hostname(
     assert all(item["name"] == "OrcaSlicer" and item["keyId"] is None for item in states)
     report = module.diagnostic_report_text()
     assert "Python %s\n" % ".".join(map(str, module.sys.version_info[:3])) in report
-    assert "OS %s\n" % module.sys.platform in report
+    # The Windows build follows the platform: old builds lack newer root certificates.
+    assert "\nOS %s" % module.sys.platform in report
     assert "TLS certificates %s\n" % module._SSL_CA_SOURCE in report
 
 
