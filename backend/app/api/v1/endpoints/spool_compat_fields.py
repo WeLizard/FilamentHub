@@ -12,6 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import ERR_INVALID_API_KEY, raise_error
 from app.db.session import get_db
 
+from .spool_compat_wire import drop_none
+
 router = APIRouter()
 
 
@@ -76,7 +78,7 @@ async def _get_entity_fields(
         for field in await list_field_defs(db, user_id=user_id, kind=entity_type.value)
         if field.get("key") not in builtin_keys
     ]
-    return builtins + custom
+    return drop_none(builtins + custom)
 
 
 async def _resolve_user_id(db: AsyncSession, api_key: str | None) -> int | None:

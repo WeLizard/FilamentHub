@@ -31,6 +31,8 @@ from app.services.spool_compat_resource_service import (
     validate_declared_extra,
 )
 
+from .spool_compat_wire import SpoolmanJSONResponse
+
 router = APIRouter(tags=["spool_compat"], dependencies=[Depends(warm_material_reference)])
 Kind = Literal["vendor", "filament"]
 
@@ -386,7 +388,7 @@ async def _list(db: AsyncSession, *, user_id: int, kind: Kind, request: Request)
     payloads = [await (project_vendor(db, user_id=user_id, ref=ref) if kind == "vendor" else
                        project_filament(db, user_id=user_id, ref=ref)) for ref in refs]
     await db.commit()
-    return JSONResponse(content=payloads)
+    return SpoolmanJSONResponse(content=payloads)
 
 
 async def _get(db: AsyncSession, *, user_id: int, kind: Kind, wire_id: int) -> JSONResponse:
@@ -397,7 +399,7 @@ async def _get(db: AsyncSession, *, user_id: int, kind: Kind, wire_id: int) -> J
     payload = await (project_vendor(db, user_id=user_id, ref=ref) if kind == "vendor" else
                      project_filament(db, user_id=user_id, ref=ref))
     await db.commit()
-    return JSONResponse(content=payload)
+    return SpoolmanJSONResponse(content=payload)
 
 
 async def _create(db: AsyncSession, *, user_id: int, kind: Kind, request: Request) -> JSONResponse:
@@ -436,7 +438,7 @@ async def _create(db: AsyncSession, *, user_id: int, kind: Kind, request: Reques
             db.info.pop("spool_compat_projection", None)
             payload = await project_filament(db, user_id=user_id, ref=catalog_ref)
             await db.commit()
-            return JSONResponse(content=payload)
+            return SpoolmanJSONResponse(content=payload)
     try:
         ref = await create_import_ref(db, user_id=user_id, kind=kind, payload=data,
             source_namespace="spoolman", external_id=external_id)
@@ -451,7 +453,7 @@ async def _create(db: AsyncSession, *, user_id: int, kind: Kind, request: Reques
                      project_filament(db, user_id=user_id, ref=ref))
     await db.commit()
     await _legacy().broadcast_change(user_id, kind, "added", payload)
-    return JSONResponse(status_code=status.HTTP_201_CREATED, content=payload)
+    return SpoolmanJSONResponse(status_code=status.HTTP_201_CREATED, content=payload)
 
 
 async def _patch(db: AsyncSession, *, user_id: int, kind: Kind, wire_id: int, request: Request) -> JSONResponse:
@@ -522,7 +524,7 @@ async def _patch(db: AsyncSession, *, user_id: int, kind: Kind, wire_id: int, re
                      project_filament(db, user_id=user_id, ref=ref))
     await db.commit()
     await _legacy().broadcast_change(user_id, kind, "updated", payload)
-    return JSONResponse(content=payload)
+    return SpoolmanJSONResponse(content=payload)
 
 
 async def _dispatch(db: AsyncSession, *, api_key: str | None, kind: Kind,

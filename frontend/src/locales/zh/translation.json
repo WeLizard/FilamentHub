@@ -10561,6 +10561,7 @@
         "title": "Happy Hare 设置",
         "description": "创建系统前请准备好这两个 Happy Hare 参数。创建后，FilamentHub 会提供可直接粘贴到 moonraker.conf 的配置块。",
         "pull": "Happy Hare 从 FilamentHub 获取所选料盘、材料和槽位分配。",
+        "pullWhy": "Happy Hare 安装程序推荐 push，但这样网站上的分配不会传到打印机。pull 模式下请在网站上更改槽位，而不是使用 MMU_GATE_MAP。",
         "gatemap": "Mainsail 和 Fluidd 显示槽位映射中的实际料盘颜色。",
         "modes": "其他模式的含义",
         "spoolmanOff": "off — 禁用集成",

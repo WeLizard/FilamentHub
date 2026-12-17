@@ -1078,6 +1078,11 @@ export function ConsumptionSetupModal({
           <pre className="overflow-x-auto rounded-xl border border-white/10 bg-[#10131b] p-3 text-xs leading-relaxed text-purple-100">
             {moonrakerSnippet}
           </pre>
+          {apiKey && (
+            <p className="text-xs text-amber-200/80">
+              {t('presetSlots.happyHare.guide.pullWhy')}
+            </p>
+          )}
         </div>
 
         {/* Step 3 */}

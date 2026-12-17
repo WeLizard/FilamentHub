@@ -179,6 +179,9 @@ function HappyHareCreationGuide() {
           <p className="mt-1 text-[11px] leading-4 text-gray-400">
             {t('presetSlots.happyHare.guide.pull')}
           </p>
+          <p className="mt-1 text-[11px] leading-4 text-amber-200/80">
+            {t('presetSlots.happyHare.guide.pullWhy')}
+          </p>
         </div>
         <div className="rounded-lg border border-white/10 bg-black/15 p-3">
           <code className="text-xs font-semibold text-emerald-300">t_macro_color: gatemap</code>
@@ -337,6 +340,7 @@ function HappyHareSetup(context: AdapterViewContext) {
           {t('presetSlots.happyHare.connectionTitle')}
         </summary>
         <p className="my-2 text-xs text-purple-100/85">{t('presetSlots.happyHare.connectionGuide')}</p>
+        <p className="mb-2 text-xs text-amber-200/80">{t('presetSlots.happyHare.guide.pullWhy')}</p>
         <a href="https://moggieuk.github.io/Happy-Hare-Doc/Feature-Spoolman/#filamenthub"
           target="_blank" rel="noopener noreferrer" className="text-xs text-sky-200 underline">
           {t('presetSlots.happyHare.documentation')}

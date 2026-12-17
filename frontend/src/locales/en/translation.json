@@ -10602,6 +10602,7 @@
         "title": "Happy Hare setup",
         "description": "Prepare these two Happy Hare settings before creating the system. FilamentHub will then provide a ready-to-paste moonraker.conf block.",
         "pull": "Happy Hare receives the selected spools, materials, and slot assignments from FilamentHub.",
+        "pullWhy": "The Happy Hare installer suggests push, but then site assignments never reach the printer. In pull mode, change gates on the site, not with MMU_GATE_MAP.",
         "gatemap": "Mainsail and Fluidd display the actual spool colors from the gate map.",
         "modes": "What the other modes mean",
         "spoolmanOff": "off — integration is disabled",

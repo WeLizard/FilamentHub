@@ -231,3 +231,83 @@ async def test_null_extra_value_removes_only_the_named_key(
     assert response.status_code == 200
     assert response.json()["extra"]["keep"] == '"a"'
     assert "remove" not in response.json()["extra"]
+
+
+def _null_paths(value, path="$"):
+    if value is None:
+        return [path]
+    if isinstance(value, dict):
+        return [p for key, item in value.items() for p in _null_paths(item, f"{path}.{key}")]
+    if isinstance(value, list):
+        return [p for index, item in enumerate(value) for p in _null_paths(item, f"{path}[{index}]")]
+    return []
+
+
+def _happy_hare_filament_attr(spool_info: dict) -> dict:
+    """The lookups Happy Hare 4.2.0 mmu_server._get_filament_attr makes per spool."""
+    filament = spool_info["filament"]
+    return {
+        "color": filament.get("color_hex", "").strip("#")[:8].lower(),
+        "vendor": filament.get("vendor", {}).get("name", ""),
+        "name": filament.get("name", ""),
+        "material": filament.get("material", ""),
+    }
+
+
+@pytest.mark.asyncio
+async def test_spools_without_color_or_vendor_carry_no_nulls(client, db_session, monkeypatch):
+    """Spoolman omits unset fields; Happy Hare reads them with .get(key, default).
+
+    A null color or vendor raised in Happy Hare and aborted its whole spool
+    refresh, so no gate got any data.
+    """
+    from app.api.v1.endpoints import spool_compat
+
+    user, catalog_spool, device = await _seed_spool_context(db_session)
+    catalog_spool.filament.color_hex = None
+    legacy = UserSpool(
+        user_id=user.id, filament_id=None, initial_weight_g=1000, used_weight_g=0,
+        source="spoolmanager", extra={"material": "PLA"},
+    )
+    db_session.add(legacy)
+    await db_session.commit()
+    base = f"/api/v1/spool_compat/{device.api_key}/v1"
+    bare = await client.post(f"{base}/filament", json={
+        "name": "No vendor, no color", "material": "PETG", "density": 1.27, "diameter": 1.75,
+    })
+    assert bare.status_code in {200, 201}, bare.text
+    created = await client.post(f"{base}/spool", json={"filament_id": bare.json()["id"]})
+    assert created.status_code in {200, 201}, created.text
+
+    events: list[dict] = []
+
+    async def capture(user_id, event, pool=()):
+        events.append(event)
+
+    monkeypatch.setattr(spool_compat.spool_ws_manager, "broadcast", capture)
+    patched = await client.patch(f"{base}/spool/{created.json()['id']}", json={"comment": "x"})
+    assert patched.status_code == 200, patched.text
+
+    listed = await client.get(f"{base}/spool")
+    assert listed.status_code == 200
+    spools = listed.json()
+    assert {catalog_spool.id, legacy.id, created.json()["id"]} <= {row["id"] for row in spools}
+    bodies = {
+        "list": spools,
+        "created": created.json(),
+        "patched": patched.json(),
+        "one": (await client.get(f"{base}/spool/{created.json()['id']}")).json(),
+        "filaments": (await client.get(f"{base}/filament")).json(),
+        "vendors": (await client.get(f"{base}/vendor")).json(),
+        "fields": (await client.get(f"{base}/field/spool")).json(),
+        "events": events,
+    }
+    assert events, "the spool change must be announced"
+    for name, body in bodies.items():
+        assert _null_paths(body) == [], name
+    by_id = {row["id"]: _happy_hare_filament_attr(row) for row in spools}
+    assert by_id[catalog_spool.id]["color"] == ""
+    assert by_id[catalog_spool.id]["vendor"] == "Spool Compat Test Brand"
+    assert by_id[created.json()["id"]] == {
+        "color": "", "vendor": "", "name": "No vendor, no color", "material": "PETG",
+    }

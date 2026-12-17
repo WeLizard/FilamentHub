@@ -110,6 +110,7 @@ from . import (
     spool_compat_fields,
     spool_compat_tags,
 )
+from .spool_compat_wire import SpoolmanJSONResponse, drop_none
 from .spool_compat_ws import SPOOL_POOL, TAG_SCAN_POOL, Pool, spool_ws_manager
 
 logger = logging.getLogger(__name__)
@@ -963,7 +964,8 @@ async def broadcast_change(user_id: int, resource: str, event_type: str, payload
                 "type": event_type,
                 "resource": resource,
                 "date": _iso(datetime.now(timezone.utc)),
-                "payload": payload,
+                # Events carry Spoolman's wire shape: unset fields are absent.
+                "payload": drop_none(payload),
             },
             pool=(resource, str(payload.get("id", ""))),
         )
@@ -1339,7 +1341,7 @@ async def _list_spools_impl(
     if device is not None:
         device.reports_feed = True
     await db.commit()
-    return JSONResponse(content=payloads, headers={"x-total-count": str(total_count)})
+    return SpoolmanJSONResponse(content=payloads, headers={"x-total-count": str(total_count)})
 
 
 async def _get_spool_impl(
@@ -1355,7 +1357,7 @@ async def _get_spool_impl(
     tag_map = await list_spool_tags(db, user_id=user.id, spool_ids=[spool.id])
     payload = await _project_spool(db, spool, location_map, gate_meta_map, tag_map)
     await db.commit()
-    return JSONResponse(content=payload)
+    return SpoolmanJSONResponse(content=payload)
 
 
 @router.get("/v1/spool/{spool_id}")
@@ -1738,7 +1740,7 @@ async def create_spool(
     payload = await _project_spool(db, created, location_map, gate_meta_map, tag_map)
     await db.commit()
     await _broadcast_spool_event(db, user.id, "added", payload)
-    return JSONResponse(content=payload)
+    return SpoolmanJSONResponse(content=payload)
 
 
 @router.patch("/{api_key}/v1/spool/{spool_id}")
@@ -1923,7 +1925,7 @@ async def patch_spool(
     payload = await _project_spool(db, updated, location_map, gate_meta_map, tag_map)
     await db.commit()
     await _broadcast_spool_event(db, user.id, "updated", payload)
-    return JSONResponse(content=payload)
+    return SpoolmanJSONResponse(content=payload)
 
 
 async def _use_spool_impl(
@@ -2112,7 +2114,7 @@ async def _use_spool_impl(
     await db.commit()
     if checkpoint is None:
         await _broadcast_spool_event(db, user.id, "updated", payload)
-    return JSONResponse(
+    return SpoolmanJSONResponse(
         content=payload,
         headers=(
             {"X-FilamentHub-Coalesced": "true"}
@@ -2232,7 +2234,7 @@ async def measure_spool(
     payload = await _project_spool(db, updated, location_map, gate_meta_map, tag_map)
     await db.commit()
     await _broadcast_spool_event(db, user.id, "updated", payload)
-    return JSONResponse(content=payload)
+    return SpoolmanJSONResponse(content=payload)
 
 
 @router.delete("/{api_key}/v1/spool/{spool_id}")
