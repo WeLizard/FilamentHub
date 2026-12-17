@@ -351,7 +351,7 @@
       "spoolsAssigned": "Катушки: {{assigned}} из {{total}}",
       "spoolsLater": "Катушки — можно позже",
       "accountingVerified": "Источник учёта проверен",
-      "accountingLater": "Учёт — настроить",
+      "accountingLater": "Учёт начнётся, когда принтер выйдет на связь",
       "finish": "Завершить настройку",
       "sharedOwner": "Общий принтер мастерской, владелец — {{owner}}."
     },

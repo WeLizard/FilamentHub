@@ -27,7 +27,6 @@ import {
   Wifi,
 } from 'lucide-react';
 import {
-  devicesAPI,
   physicalPrintersAPI,
   presetsAPI,
   spoolsAPI,
@@ -59,7 +58,6 @@ import {
   CandidateProfilesModal,
   ClarifyCandidateModal,
   ConnectionHelpModal,
-  ConsumptionSetupModal,
   FeedTopologyModal,
   ManualPrinterModal,
   OrcaPermissionSimulationModal,
@@ -125,7 +123,6 @@ export function PrinterOnboardingPageWizard({
     initialStep: 1 | 2;
   }>({ open: false, draftId: null, initialStep: 1 });
   const [topologyDraftId, setTopologyDraftId] = useState<string | null>(null);
-  const [accountingDraftId, setAccountingDraftId] = useState<string | null>(null);
   const [permissionQueue, setPermissionQueue] = useState<{
     ids: string[];
     index: number;
@@ -454,7 +451,6 @@ export function PrinterOnboardingPageWizard({
     ? drafts.find((d) => d.id === manualModalState.draftId) ?? null
     : null;
   const topologyTarget = drafts.find((d) => d.id === topologyDraftId) ?? null;
-  const accountingTarget = drafts.find((d) => d.id === accountingDraftId) ?? null;
   const currentPermissionDraft = permissionQueue
     ? drafts.find((d) => d.id === permissionQueue.ids[permissionQueue.index]) ?? null
     : null;
@@ -1728,31 +1724,6 @@ export function PrinterOnboardingPageWizard({
                 toast.error(t('printerWizard.toast.feedUpdateFailed'));
               }
             }
-          }}
-        />
-      )}
-
-      {accountingTarget && (
-        <ConsumptionSetupModal
-          draft={accountingTarget}
-          onClose={() => setAccountingDraftId(null)}
-          onIssueKey={async () => {
-            if (!accountingTarget.existingPrinterId) return null;
-            try {
-              const res = await devicesAPI.regenerateKey(
-                accountingTarget.existingPrinterId,
-              );
-              return res.api_key ?? null;
-            } catch {
-              return null;
-            }
-          }}
-          onConfirmAccounting={(apiKey) => {
-            updateDraft(accountingTarget.id, (d) => ({
-              ...d,
-              accountingVerified: true,
-              issuedApiKey: apiKey ?? d.issuedApiKey,
-            }));
           }}
         />
       )}

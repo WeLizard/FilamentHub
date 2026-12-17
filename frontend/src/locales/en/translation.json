@@ -337,7 +337,7 @@
       "spoolsAssigned": "Spools: {{assigned}} of {{total}}",
       "spoolsLater": "Spools: can be added later",
       "accountingVerified": "Usage source verified",
-      "accountingLater": "Usage tracking: set up",
+      "accountingLater": "Usage tracking starts once the printer connects",
       "finish": "Finish setup",
       "sharedOwner": "A shared workshop printer; its owner is {{owner}}."
     },

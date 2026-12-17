@@ -330,7 +330,7 @@
       "spoolsAssigned": "料卷：{{assigned}} / {{total}}",
       "spoolsLater": "料卷：可稍后添加",
       "accountingVerified": "用量来源已验证",
-      "accountingLater": "用量统计：待设置",
+      "accountingLater": "打印机连接后开始用量统计",
       "finish": "完成设置",
       "sharedOwner": "工坊共享打印机，所有者是 {{owner}}。"
     },
