@@ -123,6 +123,7 @@
   "bambuRepairRequired": "La connexió local està desada. Repareu la connexió amb FilamentHub amb el codi d’accés LAN desat.",
   "bambuRepairUnavailable": "No s’ha pogut verificar la connexió desada per a aquest compte i aquesta impressora. Torneu a obrir la configuració amb la sessió iniciada al compte del propietari.",
   "bambuLanAuthRejected": "La impressora ha rebutjat l’accés LAN. Comproveu el codi d’accés a la configuració de la impressora. S’ha conservat la connexió desada.",
+  "bambuLanLoginRefused": "La impressora no ha acceptat la connexió LAN, però no ha rebutjat el codi d’accés. Espereu un minut i torneu-ho a provar. Si es repeteix, envieu a l’assistència la versió del microprogramari i el registre del connector. S’ha conservat la connexió desada.",
   "bambuHostPermission": "OrcaSlicer encara no ha permès que FilamentHub es connecti a aquesta impressora. Responeu \"Sí\" a la pregunta d’OrcaSlicer i torneu-ho a provar. El codi d’accés no s’ha comprovat.",
   "bambuCertificateRejected": "El dispositiu d’aquesta adreça no és la impressora connectada: presenta un altre certificat. Comproveu l’adreça de la impressora. Si s’ha substituït o reparat la impressora, elimineu la connexió local i torneu-la a connectar.",
   "bambuLocalConfigCorrupt": "El fitxer de connexió de Bambu desat no es pot llegir de manera segura. S’ha conservat sense canvis; abans de la configuració, recupereu l’accés al fitxer o una còpia vàlida.",

@@ -123,6 +123,7 @@
   "bambuRepairRequired": "Místní připojení je uloženo. Opravte připojení k FilamentHubu pomocí uloženého přístupového kódu LAN.",
   "bambuRepairUnavailable": "Uložené připojení se pro tento účet a tiskárnu nepodařilo ověřit. Otevřete nastavení znovu po přihlášení k účtu jejího vlastníka.",
   "bambuLanAuthRejected": "Tiskárna odmítla přístup přes LAN. Zkontrolujte přístupový kód v nastavení tiskárny. Uložené připojení zůstalo zachováno.",
+  "bambuLanLoginRefused": "Tiskárna nepřijala připojení přes LAN, ale přístupový kód neodmítla. Počkejte minutu a zkuste to znovu. Pokud se to opakuje, pošlete podpoře verzi firmwaru a protokol pluginu. Uložené připojení zůstalo zachováno.",
   "bambuHostPermission": "OrcaSlicer zatím FilamentHubu nepovolil připojit se k této tiskárně. Odpovězte na dotaz OrcaSliceru „Ano“ a zkuste to znovu. Přístupový kód nebyl ověřen.",
   "bambuCertificateRejected": "Na této adrese neodpovídá připojená tiskárna: zařízení předkládá jiný certifikát. Zkontrolujte adresu tiskárny. Pokud byla tiskárna vyměněna nebo opravena, odeberte místní připojení a připojte ji znovu.",
   "bambuLocalConfigCorrupt": "Uložený soubor připojení Bambu nelze bezpečně přečíst. Zůstal beze změny; před nastavením obnovte přístup k souboru nebo jeho platnou kopii.",

@@ -123,6 +123,7 @@
   "bambuRepairRequired": "La connessione locale è salvata. Ripara la connessione a FilamentHub con il codice di accesso LAN salvato.",
   "bambuRepairUnavailable": "Non è stato possibile verificare la connessione salvata per questo account e questa stampante. Riapri la configurazione dopo aver effettuato l’accesso all’account del proprietario.",
   "bambuLanAuthRejected": "La stampante ha rifiutato l’accesso LAN. Controlla il codice di accesso nelle impostazioni della stampante. La connessione salvata è stata mantenuta.",
+  "bambuLanLoginRefused": "La stampante non ha accettato la connessione LAN, ma non ha rifiutato il codice di accesso. Attendi un minuto e riprova. Se si ripete, invia all’assistenza la versione del firmware e il registro del plugin. La connessione salvata è stata mantenuta.",
   "bambuHostPermission": "OrcaSlicer non ha ancora consentito a FilamentHub di connettersi a questa stampante. Rispondi \"Sì\" alla domanda di OrcaSlicer e riprova. Il codice di accesso non è stato verificato.",
   "bambuCertificateRejected": "Il dispositivo a questo indirizzo non è la stampante connessa: presenta un certificato diverso. Controlla l’indirizzo della stampante. Se la stampante è stata sostituita o riparata, rimuovi la connessione locale e connettila di nuovo.",
   "bambuLocalConfigCorrupt": "Il file di connessione Bambu salvato non può essere letto in modo sicuro. È stato lasciato invariato; ripristina l’accesso al file o recupera una copia valida prima della configurazione.",

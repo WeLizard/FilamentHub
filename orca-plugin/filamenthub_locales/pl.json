@@ -123,6 +123,7 @@
   "bambuRepairRequired": "Połączenie lokalne jest zapisane. Napraw połączenie z FilamentHub, używając zapisanego kodu dostępu LAN.",
   "bambuRepairUnavailable": "Nie udało się potwierdzić zapisanego połączenia dla tego konta i tej drukarki. Otwórz konfigurację ponownie po zalogowaniu na konto jej właściciela.",
   "bambuLanAuthRejected": "Drukarka odrzuciła dostęp przez LAN. Sprawdź kod dostępu w ustawieniach drukarki. Zapisane połączenie zostało zachowane.",
+  "bambuLanLoginRefused": "Drukarka nie przyjęła połączenia przez LAN, ale nie odrzuciła kodu dostępu. Odczekaj minutę i spróbuj ponownie. Jeśli to się powtórzy, prześlij do pomocy technicznej wersję firmware i dziennik wtyczki. Zapisane połączenie zostało zachowane.",
   "bambuHostPermission": "OrcaSlicer jeszcze nie zezwolił FilamentHub na połączenie z tą drukarką. Odpowiedz „Tak” na pytanie OrcaSlicer i spróbuj ponownie. Kod dostępu nie został sprawdzony.",
   "bambuCertificateRejected": "Pod tym adresem odpowiada inne urządzenie niż połączona drukarka: przedstawia inny certyfikat. Sprawdź adres drukarki. Jeśli drukarkę wymieniono lub naprawiono, usuń połączenie lokalne i połącz ją ponownie.",
   "bambuLocalConfigCorrupt": "Zapisanego pliku połączenia Bambu nie można bezpiecznie odczytać. Pozostawiono go bez zmian; przed konfiguracją przywróć dostęp do pliku lub jego poprawną kopię.",

@@ -123,6 +123,7 @@
   "bambuRepairRequired": "Kết nối cục bộ đã được lưu. Hãy sửa kết nối với FilamentHub bằng mã truy cập LAN đã lưu.",
   "bambuRepairUnavailable": "Không thể xác minh kết nối đã lưu cho tài khoản và máy in này. Hãy mở lại phần thiết lập khi đã đăng nhập tài khoản chủ sở hữu.",
   "bambuLanAuthRejected": "Máy in đã từ chối truy cập LAN. Hãy kiểm tra mã truy cập trong cài đặt máy in. Kết nối đã lưu vẫn được giữ nguyên.",
+  "bambuLanLoginRefused": "Máy in không chấp nhận kết nối LAN, nhưng không từ chối mã truy cập. Hãy đợi một phút rồi thử lại. Nếu lỗi lặp lại, hãy gửi phiên bản firmware và nhật ký plugin cho bộ phận hỗ trợ. Kết nối đã lưu vẫn được giữ nguyên.",
   "bambuHostPermission": "OrcaSlicer chưa cho phép FilamentHub kết nối với máy in này. Hãy chọn \"Có\" khi OrcaSlicer hỏi rồi thử lại. Mã truy cập chưa được kiểm tra.",
   "bambuCertificateRejected": "Thiết bị ở địa chỉ này không phải máy in đã kết nối: nó dùng chứng chỉ khác. Hãy kiểm tra địa chỉ máy in. Nếu máy in đã được thay hoặc sửa chữa, hãy xóa kết nối cục bộ và kết nối lại.",
   "bambuLocalConfigCorrupt": "Không thể đọc an toàn tệp kết nối Bambu đã lưu. Tệp được giữ nguyên; hãy khôi phục quyền truy cập tệp hoặc một bản sao hợp lệ trước khi thiết lập.",

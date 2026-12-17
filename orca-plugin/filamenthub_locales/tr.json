@@ -123,6 +123,7 @@
   "bambuRepairRequired": "Yerel bağlantı kaydedildi. Kayıtlı LAN erişim koduyla FilamentHub bağlantısını onarın.",
   "bambuRepairUnavailable": "Kayıtlı bağlantı bu hesap ve yazıcı için doğrulanamadı. Kurulumu yazıcının sahibinin hesabıyla oturum açmışken yeniden açın.",
   "bambuLanAuthRejected": "Yazıcı LAN erişimini reddetti. Yazıcı ayarlarındaki erişim kodunu kontrol edin. Kayıtlı bağlantınız korundu.",
+  "bambuLanLoginRefused": "Yazıcı LAN bağlantısını kabul etmedi, ancak erişim kodunu reddetmedi. Bir dakika bekleyip yeniden deneyin. Sorun tekrarlanırsa destek ekibine ürün yazılımı sürümünü ve eklenti günlüğünü gönderin. Kayıtlı bağlantınız korundu.",
   "bambuHostPermission": "OrcaSlicer, FilamentHub’ın bu yazıcıya bağlanmasına henüz izin vermedi. OrcaSlicer’ın sorusuna \"Evet\" yanıtını verin ve tekrar deneyin. Erişim kodu kontrol edilmedi.",
   "bambuCertificateRejected": "Bu adresteki cihaz bağlanan yazıcı değil: farklı bir sertifika sunuyor. Yazıcı adresini kontrol edin. Yazıcı değiştirildiyse veya onarıldıysa yerel bağlantıyı kaldırıp yeniden bağlayın.",
   "bambuLocalConfigCorrupt": "Kayıtlı Bambu bağlantı dosyası güvenli şekilde okunamıyor. Dosya değiştirilmeden bırakıldı; kurulumdan önce dosyaya erişimi veya geçerli bir kopyasını geri getirin.",

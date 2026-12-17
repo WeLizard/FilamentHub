@@ -123,6 +123,7 @@
   "bambuRepairRequired": "Vietinis ryšys išsaugotas. Atkurkite ryšį su FilamentHub naudodami išsaugotą LAN prieigos kodą.",
   "bambuRepairUnavailable": "Nepavyko patvirtinti išsaugoto ryšio šiai paskyrai ir spausdintuvui. Atidarykite sąranką iš naujo prisijungę prie savininko paskyros.",
   "bambuLanAuthRejected": "Spausdintuvas atmetė LAN prieigą. Patikrinkite prieigos kodą spausdintuvo nustatymuose. Išsaugotas ryšys paliktas.",
+  "bambuLanLoginRefused": "Spausdintuvas nepriėmė LAN ryšio, bet prieigos kodo neatmetė. Palaukite minutę ir bandykite dar kartą. Jei tai kartojasi, nusiųskite pagalbos tarnybai programinės aparatinės įrangos versiją ir papildinio žurnalą. Išsaugotas ryšys paliktas.",
   "bambuHostPermission": "OrcaSlicer dar neleido FilamentHub prisijungti prie šio spausdintuvo. Į OrcaSlicer klausimą atsakykite „Taip“ ir bandykite dar kartą. Prieigos kodas nebuvo tikrintas.",
   "bambuCertificateRejected": "Šiuo adresu atsako ne prijungtas spausdintuvas: jis pateikia kitą sertifikatą. Patikrinkite spausdintuvo adresą. Jei spausdintuvas buvo pakeistas ar remontuotas, pašalinkite vietinį ryšį ir prijunkite jį iš naujo.",
   "bambuLocalConfigCorrupt": "Išsaugoto Bambu ryšio failo nepavyksta saugiai perskaityti. Jis paliktas nepakeistas; prieš sąranką atkurkite prieigą prie failo arba tinkamą jo kopiją.",

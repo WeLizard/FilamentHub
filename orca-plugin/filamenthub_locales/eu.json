@@ -123,6 +123,7 @@
   "bambuRepairRequired": "Konexio lokala gordeta dago. Konpondu FilamentHub-ekiko konexioa gordetako LAN sarbide-kodearekin.",
   "bambuRepairUnavailable": "Ezin izan da gordetako konexioa egiaztatu kontu eta inprimagailu honetarako. Ireki berriro konfigurazioa jabearen kontuan saioa hasita.",
   "bambuLanAuthRejected": "Inprimagailuak LAN sarbidea ukatu du. Egiaztatu sarbide-kodea inprimagailuaren ezarpenetan. Gordetako konexioa mantendu da.",
+  "bambuLanLoginRefused": "Inprimagailuak ez du LAN konexioa onartu, baina ez du sarbide-kodea ukatu. Itxaron minutu bat eta saiatu berriro. Errepikatzen bada, bidali laguntza-zerbitzura firmware-bertsioa eta pluginaren erregistroa. Gordetako konexioa mantendu da.",
   "bambuHostPermission": "OrcaSlicer-ek oraindik ez dio FilamentHub-i inprimagailu honetara konektatzen utzi. Erantzun \"Bai\" OrcaSlicer-en galderari eta saiatu berriro. Sarbide-kodea ez da egiaztatu.",
   "bambuCertificateRejected": "Helbide honetako gailua ez da konektatutako inprimagailua: beste ziurtagiri bat aurkezten du. Egiaztatu inprimagailuaren helbidea. Inprimagailua ordezkatu edo konpondu bada, kendu konexio lokala eta konektatu berriro.",
   "bambuLocalConfigCorrupt": "Gordetako Bambu konexio-fitxategia ezin da modu seguruan irakurri. Aldatu gabe gorde da; konfiguratu aurretik, berreskuratu fitxategirako sarbidea edo kopia baliodun bat.",

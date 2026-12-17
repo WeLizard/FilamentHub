@@ -123,6 +123,7 @@
   "bambuRepairRequired": "De lokale verbinding is opgeslagen. Herstel de verbinding met FilamentHub met de opgeslagen LAN-toegangscode.",
   "bambuRepairUnavailable": "De opgeslagen verbinding kon niet worden bevestigd voor dit account en deze printer. Open de installatie opnieuw terwijl u bent aangemeld bij het account van de eigenaar.",
   "bambuLanAuthRejected": "De printer heeft LAN-toegang geweigerd. Controleer de toegangscode in de printerinstellingen. Uw opgeslagen verbinding is behouden.",
+  "bambuLanLoginRefused": "De printer heeft de LAN-verbinding niet geaccepteerd, maar de toegangscode niet geweigerd. Wacht een minuut en probeer het opnieuw. Gebeurt dit opnieuw, stuur dan de firmwareversie en het pluginlogboek naar support. Uw opgeslagen verbinding is behouden.",
   "bambuHostPermission": "OrcaSlicer heeft FilamentHub nog geen toestemming gegeven om met deze printer te verbinden. Beantwoord de vraag van OrcaSlicer met \"Ja\" en probeer het opnieuw. De toegangscode is niet gecontroleerd.",
   "bambuCertificateRejected": "Het apparaat op dit adres is niet de printer die is verbonden: het toont een ander certificaat. Controleer het printeradres. Is de printer vervangen of gerepareerd, verwijder dan de lokale verbinding en verbind hem opnieuw.",
   "bambuLocalConfigCorrupt": "Het opgeslagen Bambu-verbindingsbestand kan niet veilig worden gelezen. Het is ongewijzigd gelaten; herstel de toegang tot het bestand of zet een geldige kopie terug voordat u de installatie start.",

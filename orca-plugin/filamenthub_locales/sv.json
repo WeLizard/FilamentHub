@@ -123,6 +123,7 @@
   "bambuRepairRequired": "Den lokala anslutningen är sparad. Reparera anslutningen till FilamentHub med den sparade LAN-åtkomstkoden.",
   "bambuRepairUnavailable": "Den sparade anslutningen kunde inte verifieras för det här kontot och den här skrivaren. Öppna konfigurationen igen när du är inloggad på ägarens konto.",
   "bambuLanAuthRejected": "Skrivaren nekade LAN-åtkomst. Kontrollera åtkomstkoden i skrivarens inställningar. Din sparade anslutning har behållits.",
+  "bambuLanLoginRefused": "Skrivaren tog inte emot LAN-anslutningen, men nekade inte åtkomstkoden. Vänta en minut och försök igen. Om det upprepas, skicka firmwareversionen och pluginloggen till supporten. Din sparade anslutning har behållits.",
   "bambuHostPermission": "OrcaSlicer har ännu inte tillåtit FilamentHub att ansluta till den här skrivaren. Svara \"Ja\" på frågan från OrcaSlicer och försök igen. Åtkomstkoden kontrollerades inte.",
   "bambuCertificateRejected": "Enheten på den här adressen är inte skrivaren som anslöts: den visar ett annat certifikat. Kontrollera skrivarens adress. Om skrivaren har bytts ut eller reparerats tar du bort den lokala anslutningen och ansluter den igen.",
   "bambuLocalConfigCorrupt": "Den sparade Bambu-anslutningsfilen kan inte läsas på ett säkert sätt. Den har lämnats oförändrad; återställ åtkomsten till filen eller en giltig kopia innan konfigurationen.",

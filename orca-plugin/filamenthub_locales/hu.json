@@ -123,6 +123,7 @@
   "bambuRepairRequired": "A helyi kapcsolat mentve. Javítsa a FilamentHub-kapcsolatot a mentett LAN-hozzáférési kóddal.",
   "bambuRepairUnavailable": "A mentett kapcsolatot nem sikerült ellenőrizni ehhez a fiókhoz és nyomtatóhoz. Nyissa meg újra a beállítást a tulajdonos fiókjába bejelentkezve.",
   "bambuLanAuthRejected": "A nyomtató elutasította a LAN-hozzáférést. Ellenőrizze a hozzáférési kódot a nyomtató beállításaiban. A mentett kapcsolat megmaradt.",
+  "bambuLanLoginRefused": "A nyomtató nem fogadta el a LAN-kapcsolatot, de a hozzáférési kódot nem utasította el. Várjon egy percet, és próbálja újra. Ha ismétlődik, küldje el a támogatásnak a firmware-verziót és a bővítmény naplóját. A mentett kapcsolat megmaradt.",
   "bambuHostPermission": "Az OrcaSlicer még nem engedélyezte, hogy a FilamentHub csatlakozzon ehhez a nyomtatóhoz. Válaszoljon „Igen”-nel az OrcaSlicer kérdésére, és próbálja újra. A hozzáférési kód nem lett ellenőrizve.",
   "bambuCertificateRejected": "Ezen a címen nem a csatlakoztatott nyomtató válaszol: más tanúsítványt mutat. Ellenőrizze a nyomtató címét. Ha a nyomtatót kicserélték vagy javították, törölje a helyi kapcsolatot, és csatlakoztassa újra.",
   "bambuLocalConfigCorrupt": "A mentett Bambu-kapcsolatfájl nem olvasható biztonságosan. Változatlanul megmaradt; a beállítás előtt állítsa helyre a fájl elérését vagy egy érvényes másolatát.",

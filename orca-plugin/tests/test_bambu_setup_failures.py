@@ -33,6 +33,34 @@ def test_refused_access_code_is_marked_as_the_auth_step(plugin_module, monkeypat
     assert getattr(raised.value, "fh_bambu_stage", None) == "auth"
 
 
+@pytest.mark.parametrize(
+    ("connack_code", "error_class", "key"),
+    [
+        (4, "BambuAuthRejected", "bambuLanAuthRejected"),
+        (5, "BambuAuthRejected", "bambuLanAuthRejected"),
+        # A busy or picky broker is not a wrong code: an A1 in cloud mode
+        # reported "check the access code" for every refused login.
+        (1, "BambuLoginRefused", "bambuLanLoginRefused"),
+        (2, "BambuLoginRefused", "bambuLanLoginRefused"),
+        (3, "BambuLoginRefused", "bambuLanLoginRefused"),
+    ],
+)
+def test_only_a_refused_password_blames_the_access_code(
+    plugin_module, monkeypatch, connack_code, error_class, key
+):
+    logged = []
+    monkeypatch.setattr(plugin_module, "fh_log", logged.append)
+    with pytest.raises(getattr(plugin_module, error_class)) as raised:
+        _read(plugin_module, monkeypatch, _bambu_snapshot_socket(plugin_module, connack_code=connack_code))
+
+    assert plugin_module.bambu_setup_failure(raised.value, True) == ("auth", key)
+    assert "bambu_lan_connack=%d" % connack_code in logged
+    assert ("bambu_lan_auth_rejected" in logged) == (connack_code in (4, 5))
+    # The stream retries a refused login as an ordinary failure, not as
+    # OrcaSlicer withholding the address.
+    assert not plugin_module.bambu_host_denied(raised.value)
+
+
 def test_refused_subscription_is_marked_as_its_own_step(plugin_module, monkeypatch):
     # SUBACK return code 0x80: the broker took the login but refused the topic.
     sock = _BambuMqttSocket([
@@ -100,7 +128,7 @@ def test_every_failure_message_is_translated_in_english(plugin_module):
     )
     for key in ("bambuNotLocal", "bambuUnreachable", "bambuTlsFailed", "bambuSubscriptionRejected",
                 "bambuNoReport", "bambuNoReportSerial", "bambuPairingExpired", "bambuPairingRenewFailed",
-                "bambuSiteUnreachable"):
+                "bambuSiteUnreachable", "bambuLanLoginRefused"):
         assert english[key]
 
 

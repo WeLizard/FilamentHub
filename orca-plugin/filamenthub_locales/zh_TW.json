@@ -39,6 +39,7 @@
   "bambuRepairRequired": "本機連線已儲存。請使用已儲存的區域網路存取碼修復與 FilamentHub 的連線。",
   "bambuRepairUnavailable": "無法為此帳戶和印表機確認已儲存的連線。請登入擁有者帳戶後重新開啟設定。",
   "bambuLanAuthRejected": "印表機拒絕了區域網路存取。請檢查印表機設定中的存取碼。已儲存的連線仍保留。",
+  "bambuLanLoginRefused": "印表機沒有接受區域網路連線，但並未拒絕存取碼。請等待一分鐘後再試。如果重複發生，請將韌體版本和外掛記錄傳送給客服。已儲存的連線仍保留。",
   "bambuHostPermission": "OrcaSlicer 尚未允許 FilamentHub 連線到此印表機。請在 OrcaSlicer 的提示中選擇「是」，然後重試。存取碼尚未檢查。",
   "bambuCertificateRejected": "此位址上的裝置不是先前連線的印表機：它提供了不同的憑證。請檢查印表機位址。如果印表機已更換或維修，請刪除本機連線並重新連線。",
   "bambuLocalConfigCorrupt": "無法安全讀取已儲存的 Bambu 連線檔案。檔案保持不變；設定前請恢復檔案存取權限或有效的副本。",

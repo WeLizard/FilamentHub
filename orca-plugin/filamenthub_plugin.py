@@ -9525,6 +9525,32 @@ class BambuAuthRejected(PermissionError):
     """
 
 
+class BambuLoginRefused(ConnectionError):
+    """The printer's MQTT server refused the login for a reason other than the code.
+
+    CONNACK 1-3 (protocol, client id, server unavailable): retrying later can
+    succeed, and telling the person to re-enter the code would send them the
+    wrong way.
+    """
+
+
+def _check_bambu_connack(header, connack):
+    """Raise unless the printer accepted the MQTT login; the answer code goes to the log.
+
+    Only CONNACK 4 and 5 are about the access code.
+    """
+    if (header & 0xF0) != 0x20 or len(connack) < 2:
+        raise ConnectionError("Bambu MQTT login answer malformed")
+    code = connack[1]
+    if code == 0:
+        return
+    fh_log("bambu_lan_connack=%d" % code)
+    if code in (4, 5):
+        fh_log("bambu_lan_auth_rejected")
+        raise BambuAuthRejected("Bambu MQTT authentication rejected (CONNACK %d)" % code)
+    raise BambuLoginRefused("Bambu MQTT login refused (CONNACK %d)" % code)
+
+
 def bambu_host_denied(exc):
     """Whether OrcaSlicer, not the printer, refused this Bambu LAN operation."""
     return isinstance(exc, PermissionError) and not isinstance(exc, BambuAuthRejected)
@@ -9564,6 +9590,8 @@ def bambu_setup_failure(exc, serial_given):
         return "tls", "bambuCertificateRejected"
     if isinstance(exc, BambuAuthRejected):
         return "auth", "bambuLanAuthRejected"
+    if isinstance(exc, BambuLoginRefused):
+        return "auth", "bambuLanLoginRefused"
     if isinstance(exc, PermissionError):
         # OrcaSlicer has not allowed the address yet; the code was never tried.
         # The site knows the steps by name, and this one stops the connection.
@@ -9843,9 +9871,7 @@ def read_bambu_lan_snapshot(config, timeout=BAMBU_MQTT_TIMEOUT, on_report=None):
             with external_operation():
                 sock.sendall(b"\x10" + _mqtt_len(len(connection)) + connection)
             header, connack = _mqtt_read_packet(sock, deadline)
-            if (header & 0xF0) != 0x20 or len(connack) < 2 or connack[1] != 0:
-                fh_log("bambu_lan_auth_rejected")
-                raise BambuAuthRejected("Bambu MQTT authentication rejected")
+            _check_bambu_connack(header, connack)
         _remember_bambu_certificate(config, sock)
 
         report_topic = (
@@ -10033,9 +10059,7 @@ def _publish_bambu_json(
                     "Bambu command deadline expired"
                 ) from exc
             raise
-        if (header & 0xF0) != 0x20 or len(connack) < 2 or connack[1] != 0:
-            fh_log("bambu_lan_auth_rejected")
-            raise BambuAuthRejected("Bambu MQTT authentication rejected")
+        _check_bambu_connack(header, connack)
         _remember_bambu_certificate(config, sock)
         topic = ("device/%s/request" % serial).encode("utf-8")
         body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
