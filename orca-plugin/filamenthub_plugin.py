@@ -16414,7 +16414,7 @@ CREALITY_READ_TIMEOUT = 8.0
 # How long the printer is given to list its CFS slots, and how long once it
 # has said that no CFS is connected.
 CREALITY_SLOTS_REPLY_SECONDS = 3.0
-CREALITY_NO_CFS_REPLY_SECONDS = 1.0
+CREALITY_NO_CFS_REPLY_SECONDS = 2.0  # SPARKX i7 lists its slots late (OrcaSlicer #17675)
 CREALITY_CONNECTIONS_MAX_AGE_SECONDS = 300.0
 _CREALITY_CONNECTIONS = {"items": None, "at": None}
 _CREALITY_CONNECTIONS_LOCK = threading.Lock()

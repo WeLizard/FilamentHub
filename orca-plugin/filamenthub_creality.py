@@ -46,7 +46,9 @@ CREALITY_MAX_BOXES = 4
 # The spool holder outside the CFS, numbered like the external holder of
 # other printers on FilamentHub.
 CREALITY_EXTERNAL_INDEX = 255
-CREALITY_MAX_FRAME_BYTES = 1024 * 1024
+# A printer with a large file list sends it as one frame of several MB (about
+# 1300 files closed other clients with 1009); that must not hide its status.
+CREALITY_MAX_FRAME_BYTES = 8 * 1024 * 1024
 CREALITY_MAX_JOB_LENGTH_MM = 10_000_000.0
 _CREALITY_WS_GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 _CREALITY_MAC = re.compile(r"[0-9A-F]{12}")
@@ -274,6 +276,9 @@ def creality_printer(status):
     elif code == 9:
         # The moment between accepting a job and printing it.
         state = "preparing"
+    elif code == 7:
+        # The tail of a cancelled print, after state 4 (real K1C capture).
+        state = "failed"
     else:
         state = "unknown"
     printer = {"state": state}

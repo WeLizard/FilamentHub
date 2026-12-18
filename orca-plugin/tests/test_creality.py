@@ -408,3 +408,17 @@ def test_a_link_the_site_revoked_is_dropped_by_the_watcher(linked, monkeypatch):
 
     assert linked.plugin._load_creality_bindings() == []
     assert linked.runtime.watch_once() is None
+
+
+def test_the_tail_of_a_cancelled_print_is_not_unknown(plugin_module):
+    # A real K1C capture shows state 7 for a while after the cancel (state 4).
+    status = {"state": 7, "printFileName": "/a/benchy.gcode"}
+    assert plugin_module.creality_printer(status)["state"] == "failed"
+
+
+def test_a_file_list_frame_of_a_few_megabytes_is_read(plugin_module):
+    import struct
+    payload = b"x" * 2_000_000
+    frame = b"\x81\x7f" + struct.pack("!Q", len(payload)) + payload
+    frames, rest = plugin_module.creality_ws_frames(frame)
+    assert [item[2] for item in frames] == [payload] and rest == b""
