@@ -716,3 +716,8 @@ def test_using_one_printers_card_does_not_ask_orcaslicer_about_the_others_again(
 
     assert not runtime._blocked(used, 101.0)
     assert runtime._blocked(other, 101.0)
+
+
+def test_the_5m_series_pause_status_is_a_pause(plugin_module):
+    # The 5M series reports "pause"; "paused" is not in its status list.
+    assert plugin_module.flashforge_printer({"status": "pause"})["state"] == "paused"

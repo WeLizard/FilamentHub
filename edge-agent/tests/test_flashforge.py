@@ -17,6 +17,7 @@ from unittest.mock import patch
 from filamenthub_edge.config import NodeConfig
 from filamenthub_edge.errors import ConfigurationError, HttpRequestError, ProviderUnavailable
 from filamenthub_edge.node import build_connection
+from filamenthub_edge.providers import flashforge
 from filamenthub_edge.providers.flashforge import FlashforgeProvider
 from filamenthub_edge.state import EdgeState
 from filamenthub_edge.usage import capture_usage_events
@@ -330,3 +331,10 @@ class FlashforgeConfigTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FlashforgePauseTest(unittest.TestCase):
+    def test_the_5m_series_pause_status_is_a_pause(self) -> None:
+        # The 5M series reports "pause"; "paused" is not in its status list.
+        self.assertEqual(flashforge.printer_state("pause"), "paused")
+        self.assertEqual(flashforge._USAGE_STATES["pause"], "paused")

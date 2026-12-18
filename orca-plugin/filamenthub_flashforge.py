@@ -105,6 +105,7 @@ _FLASHFORGE_STATES = {
     "calibrate_doing": "preparing",
     "printing": "printing",
     "pausing": "paused",
+    "pause": "paused",  # 5M series; "paused" is not in its status list
     "paused": "paused",
     "completed": "finished",
     "cancel": "failed",
@@ -115,6 +116,7 @@ _FLASHFORGE_USAGE_STATES = {
     "ready": "standby",
     "printing": "printing",
     "pausing": "paused",
+    "pause": "paused",  # 5M series; "paused" is not in its status list
     "paused": "paused",
     "completed": "complete",
     "cancel": "cancelled",
