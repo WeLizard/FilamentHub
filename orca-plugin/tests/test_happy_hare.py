@@ -1082,3 +1082,11 @@ def test_happy_hare_resolves_only_the_bound_connection_ref(
     assert connection is wanted
     assert result is snapshot
     assert printer["id"] == 3
+
+
+def test_happy_hare_gate_colour_with_alpha_keeps_its_colour(plugin_module):
+    # Happy Hare 4.x stores RRGGBBAA (a real answer has 7AADACFF).
+    topology = plugin_module.parse_happy_hare_status({"mmu": {
+        "num_gates": 2, "gate_status": [1, 1], "gate_color": ["7AADACFF", "nope"],
+    }})
+    assert [gate["color_hex"] for gate in topology["gates"]] == ["7AADAC", ""]

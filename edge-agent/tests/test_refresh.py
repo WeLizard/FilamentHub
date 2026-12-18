@@ -77,6 +77,15 @@ def provider(*, auto_refresh=True):
                              timeout=2, http_client=http, auto_refresh=auto_refresh), http
 
 
+def test_happy_hare_callback_naming_the_tag_rfid_confirms_the_map():
+    # Happy Hare sends the key "rfid", not "rfids"; a spool with a tag must still confirm.
+    p, http = provider()
+    assert refresh_happy_hare(p, TARGET, IDENTITY) == "pending:verification"
+    http.status["gcode_macro FH_EDGE_REFRESH"]["last_map"] = repr({0: {
+        "spool_id": 12, "rfid": "04CD,04AB"}})
+    assert refresh_happy_hare(p, TARGET, IDENTITY) == "applied"
+
+
 def test_false_http_success_retains_pending_then_ack_stops_commands():
     p, http = provider()
     assert refresh_happy_hare(p, TARGET, IDENTITY) == "pending:verification"

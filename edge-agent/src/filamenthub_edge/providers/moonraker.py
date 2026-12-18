@@ -28,7 +28,8 @@ HAPPY_HARE_FIELDS = [
     "filament_pos",
     "spoolman_support",
 ]
-COLOR_PATTERN = re.compile(r"^[0-9A-F]{6}$")
+# Happy Hare 4.x also stores RRGGBBAA; the alpha is not part of the colour.
+COLOR_PATTERN = re.compile(r"^[0-9A-F]{6}(?:[0-9A-F]{2})?$")
 TAG_UID_PATTERN = re.compile(r"^[0-9A-F]{2,64}$")
 BYPASS_PROVIDER_INDEX = 1023
 
@@ -380,7 +381,7 @@ class MoonrakerProvider:
             if material:
                 slot["material"] = material
             if COLOR_PATTERN.fullmatch(color):
-                slot["color_hex"] = color
+                slot["color_hex"] = color[:6]
             if tag_uid is not None:
                 slot["tag_uid"] = tag_uid
                 # Happy Hare exposes a UID but does not identify whether the

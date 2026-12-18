@@ -70,7 +70,7 @@ class MoonrakerProviderTest(unittest.TestCase):
                         "spoolman_support": "off",
                         "gate_status": [2, 0],
                         "gate_material": ["PLA", ""],
-                        "gate_color": ["ff6a13", "invalid"],
+                        "gate_color": ["ff6a13cc", "invalid"],
                         "gate_spool_id": [101, -1],
                         "gate_spool_rfid": ["04:a1-b2:c3", ""],
                         "has_bypass": True,

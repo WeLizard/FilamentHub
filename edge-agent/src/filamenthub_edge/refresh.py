@@ -67,7 +67,10 @@ def map_matches(target: dict[str, Any], status: dict[str, Any], default_temp: in
                 return False
             # Spoolman aliases are NOT the hardware gate_spool_rfid. The guard
             # records the exact successfully applied native callback instead.
-            if set(str(row.get("rfids", "")).split(",")) != set(gate["rfids"].split(",")):
+            # Happy Hare's own callback names the tag "rfid" (mmu_server.py); "rfids" is
+            # what this guard was first written against.
+            tags = row.get("rfid", row.get("rfids", ""))
+            if set(str(tags).split(",")) != set(gate["rfids"].split(",")):
                 return False
             if row.get("spool_id", -1) != gate["spool_id"]:
                 return False

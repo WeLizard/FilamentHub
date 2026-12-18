@@ -155,8 +155,10 @@ def parse_happy_hare_status(status_map):
             hh_status = -1
         material = str(value_at("gate_material", gate, "") or "")[:50]
         color = str(value_at("gate_color", gate, "") or "").lstrip("#").upper()
-        if not re.fullmatch(r"[0-9A-F]{6}", color):
+        # Happy Hare 4.x also stores RRGGBBAA; the alpha is not part of the colour.
+        if not re.fullmatch(r"[0-9A-F]{6}([0-9A-F]{2})?", color):
             color = ""
+        color = color[:6]
         try:
             temperature = max(0, int(value_at("gate_temperature", gate, 0) or 0))
         except (TypeError, ValueError):
