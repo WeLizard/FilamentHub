@@ -187,6 +187,63 @@ def _bambu_external_slots(report):
     return slots
 
 
+def _bambu_snow_index(report, units):
+    """The slot the active nozzle is fed from, read from ``device.extruder``.
+
+    Newer firmware reports it per nozzle as ``snow`` = unit << 8 | slot, where
+    unit 255 or 254 is an external holder and slot 255 means nothing is fed.
+    Returns ``(known, index)``; ``known`` is False when the report has no
+    usable ``device.extruder`` (Bambu Studio ParseV2_0).
+    """
+    device = report.get("device") if isinstance(report, dict) else None
+    extruder = device.get("extruder") if isinstance(device, dict) else None
+    infos = extruder.get("info") if isinstance(extruder, dict) else None
+    state = _bambu_int(extruder.get("state")) if isinstance(extruder, dict) else None
+    if not isinstance(infos, list) or state is None or state < 0:
+        return False, None
+    current = (state >> 4) & 0xF
+    for info in infos:
+        if isinstance(info, dict) and _bambu_int(info.get("id")) == current:
+            snow = _bambu_int(info.get("snow"))
+            break
+    else:
+        return False, None
+    if snow is None or not 0 <= snow <= 0xFFFF:
+        return False, None
+    unit, slot = snow >> 8, snow & 0xFF
+    if slot == 0xFF:
+        return True, None
+    if unit in (BAMBU_EXTERNAL_TRAY_MAIN, BAMBU_EXTERNAL_TRAY_DEPUTY):
+        return True, unit
+    unit_info = None
+    for item in units or []:
+        if isinstance(item, dict) and _bambu_int(item.get("id")) == unit:
+            unit_info = item.get("info")
+    return True, bambu_slot_index(unit, slot, unit_info)
+
+
+def _bambu_active_index(report, feed, units, slots):
+    """The slot the printer is feeding from, in the numbering of ``slots``.
+
+    The per-nozzle ``snow`` wins when the report has it: on the two-nozzle
+    printers ``ams.tray_now`` does not follow the nozzle. Otherwise
+    ``tray_now`` 255 means nothing is fed and 254 the external spool, whatever
+    number the report gives the external holder: P2S and X1C 01.12 list it as
+    255 in ``vir_slot`` (Bambu Studio DevExtruderSystem.cpp ParseV1_0).
+    """
+    known, index = _bambu_snow_index(report, units)
+    if known:
+        return index
+    tray_now = _bambu_int(feed.get("tray_now")) if isinstance(feed, dict) else None
+    if tray_now == BAMBU_EXTERNAL_TRAY_MAIN:
+        return None
+    if tray_now == BAMBU_EXTERNAL_TRAY_DEPUTY:
+        indexes = {slot["index"] for slot in slots}
+        if BAMBU_EXTERNAL_TRAY_MAIN in indexes and BAMBU_EXTERNAL_TRAY_DEPUTY not in indexes:
+            return BAMBU_EXTERNAL_TRAY_MAIN
+    return tray_now
+
+
 def parse_bambu_feed(report):
     """Flatten one Bambu status report into the slots FilamentHub talks about.
 
@@ -226,5 +283,5 @@ def parse_bambu_feed(report):
 
     slots.extend(external)
     slots.sort(key=lambda slot: slot["index"])
-    active = _bambu_int(feed.get("tray_now")) if isinstance(feed, dict) else None
+    active = _bambu_active_index(report, feed, units, slots)
     return {"slots": slots, "active_index": active}

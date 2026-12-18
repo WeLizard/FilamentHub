@@ -2964,3 +2964,67 @@ def test_bambu_monitoring_blocks_material_commands_before_lan_access(plugin_modu
     assert result["ok"] is False and result["code"] == "material_write_disabled"
     with pytest.raises(PermissionError, match="material_write_disabled"):
         plugin._publish_bambu_json(config, "SERIAL-2", {"print": {"command": "ams_filament_setting"}})
+
+
+def _p2s_report(tray_now):
+    # Shape of a P2S/X1C 01.12 report: one external holder numbered 255 in
+    # vir_slot, while ams.tray_now reports that holder as 254 and uses 255
+    # for "nothing is fed" (Bambu Studio DevExtruderSystem.cpp ParseV1_0).
+    return {
+        "gcode_state": "RUNNING",
+        "ams": {"tray_now": tray_now, "tray_exist_bits": "1", "ams": [
+            {"id": "0", "info": "1003", "tray": [{"id": "0", "tray_type": "PLA", "tray_color": "FF0000FF"}]},
+        ]},
+        "vir_slot": [{"id": "255", "tray_type": "PETG", "tray_color": "00FF00FF"}],
+    }
+
+
+def test_bambu_tray_now_254_is_the_external_holder_and_255_is_nothing(plugin_module):
+    # Printing from the external spool: the holder is numbered 255, tray_now says 254.
+    assert plugin_module.parse_bambu_feed(_p2s_report("254"))["active_index"] == 255
+    # Idle or between prints: nothing is fed, the external holder is not active.
+    assert plugin_module.parse_bambu_feed(_p2s_report("255"))["active_index"] is None
+    # A slot of the AMS keeps its own number.
+    assert plugin_module.parse_bambu_feed(_p2s_report("3"))["active_index"] == 3
+    # Older firmware numbers the holder 254 itself (vt_tray): that stays.
+    old = _p2s_report("254")
+    old["vt_tray"] = {"id": "254", "tray_type": "PLA", "tray_color": "FFFFFFFF"}
+    del old["vir_slot"]
+    assert plugin_module.parse_bambu_feed(old)["active_index"] == 254
+
+
+def _h2d_report(snow0, snow1, state=2, tray_now="3"):
+    # Shape of an H2D report: two nozzles, two AMS units and both external
+    # holders. ams.tray_now does not follow the active nozzle; only
+    # device.extruder.info[].snow does (ha-bambulab issue 1363).
+    units = [
+        {"id": str(unit), "info": "2003", "tray": [
+            {"id": str(slot), "tray_type": "PLA", "tray_color": "FF0000FF"} for slot in range(4)
+        ]}
+        for unit in range(2)
+    ]
+    return {
+        "gcode_state": "RUNNING",
+        "ams": {"tray_now": tray_now, "tray_exist_bits": "ff", "ams": units},
+        "vir_slot": [
+            {"id": "254", "tray_type": "PETG", "tray_color": "76D9F4FF"},
+            {"id": "255", "tray_type": "ABS", "tray_color": "9B9EA0FF"},
+        ],
+        "device": {"extruder": {"state": state, "info": [
+            {"id": 0, "snow": snow0}, {"id": 1, "snow": snow1},
+        ]}},
+    }
+
+
+def test_bambu_two_nozzle_printer_names_the_active_slot_from_snow(plugin_module):
+    parse = plugin_module.parse_bambu_feed
+    # Nozzle 0 is active and fed from AMS 2, slot 4 (snow 0x0103); tray_now is not it.
+    assert parse(_h2d_report(259, 65279))["active_index"] == 7
+    # Printing from the main external spool: snow 0xFF00, while tray_now says "0".
+    assert parse(_h2d_report(65280, 65279, tray_now="0"))["active_index"] == 255
+    # The active nozzle is the one in state bits 4..7: nozzle 1 here.
+    assert parse(_h2d_report(259, 1, state=0x12, tray_now="3"))["active_index"] == 1
+    # Nothing fed on the active nozzle.
+    assert parse(_h2d_report(65535, 65279, tray_now="255"))["active_index"] is None
+    # The idle nozzle's "external holder, nothing fed" default is not a feed.
+    assert parse(_h2d_report(65279, 259, state=2))["active_index"] is None
