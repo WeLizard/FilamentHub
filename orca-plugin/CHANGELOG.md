@@ -2,6 +2,11 @@
 
 Newest first. The numbered entry matching the plugin version is used for release notes.
 
+## 0.3.6
+- Far fewer OrcaSlicer permission questions. Opening a link, signing in with Google or Yandex, or a spool alert no longer asks each time: OrcaSlicer used to treat every new link as a new program. Links now open through Windows Explorer, which is named once in the question shown when the plugin loads.
+- After an update, your printers are no longer asked about one by one in the middle of work. OrcaSlicer forgets every answer when a plugin is updated; the plugin now remembers the printers you allowed and names them in that same single question. A printer you connect for the first time is still asked about once.
+- With a Bambu Lab, Anycubic, Elegoo or Prusa printer linked, slicing no longer asks to read a file: the plugin keeps a copy of each slice to count filament, and OrcaSlicer asked about every new slice file. The folder OrcaSlicer slices into is now named in the single question.
+
 ## 0.3.5
 - A problem report says why the plugin could not reach FilamentHub or a printer: OrcaSlicer's permission was refused, the computer does not trust the site's certificate, a firewall or antivirus blocked the connection, the name was not found, or the request timed out. A run of identical failures is one line, and the line after it says when the connection came back.
 - The report starts with the plugin's state: which FilamentHub server it uses, whether you are signed in, whether OrcaSlicer allowed its background work, how many printers of each kind are connected, current connection failures, the Windows build and your time zone. Addresses, keys and access codes are still not included.

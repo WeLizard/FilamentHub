@@ -4,7 +4,7 @@ Explore the full FilamentHub service: [filamenthub.ru](https://filamenthub.ru) Â
 
 https://youtu.be/xtKIKNYYaAk
 
-> **OrcaSlicer will ask for permission.** When the plugin loads, OrcaSlicer asks whether it may run work in the background. Answer "Yes": syncing and loading presets run in the background so the slicer does not freeze. OrcaSlicer remembers the answer; with "No" it does not load the plugin.
+> **OrcaSlicer will ask for permission once.** When the plugin is installed or updated, OrcaSlicer asks one question that lists everything it needs: the FilamentHub site, the printers you allowed before, the printer search, Windows Explorer to open links in your browser, reading the temporary folder where OrcaSlicer writes each sliced G-code, and work in the background so the slicer does not freeze. Answer "Yes"; with "No" it does not load the plugin. A printer you connect for the first time is asked about once, then joins that list.
 
 ![Find the right settings for your filament: the FilamentHub catalogue](https://api.orcaslicer.com/api/v1/bundles/media/36cc1c18-b99c-4acd-b19c-c9beeb77bef4/content)
 
@@ -69,8 +69,8 @@ FilamentHub is in beta. What is in progress and what comes next, without dates, 
 - **Slices.** Slice reporting is optional. FilamentHub receives the slice details needed for history and calculations, never the full G-code. With the FilamentHub slicing step chosen, the plugin adds comment lines with profile identifiers to the end of the G-code.
 - **Diagnostics.** The log stays on your computer. It records why a connection failed (permission, certificate, firewall, name lookup or timeout) without the address. **Report a problem** can attach its end with version details and the plugin's state: server, sign-in, permissions, how many printers of each kind are connected, the Windows build and time zone; you see it first, your home folder name is replaced and keys are masked. Nothing is sent automatically.
 - **At start-up** the plugin reads its settings and preset files and, if you already linked a printer, reads it again and sends its usage to FilamentHub. It does not open a browser or scan the network.
-- **What it opens and writes.** The browser opens only when you click a link or sign in. The plugin starts no other programs and writes only to its own storage folder and its FilamentHub preset folder. On update, it can read its previous local storage to keep printer connections and queued reports, using a file lock to prevent simultaneous copies. Quotations print from the FilamentHub tab (use Print and Save as PDF).
-- **Permissions.** The plugin declares what it needs when it loads, so you answer once. OrcaSlicer still asks the first time anything else is needed, such as a new network address.
+- **What it opens and writes.** The browser opens only when you click a link or sign in; on Windows the link is handed to Windows Explorer, so OrcaSlicer asks about it once instead of about every link. The plugin starts no other programs and writes only to its own storage folder and its FilamentHub preset folder. On update, it can read its previous local storage to keep printer connections and queued reports, using a file lock to prevent simultaneous copies. Quotations print from the FilamentHub tab (use Print and Save as PDF).
+- **Permissions.** The plugin declares what it needs when it loads, so you answer once. OrcaSlicer forgets its answers when the plugin is updated, so the plugin keeps the addresses of up to 16 printers you allowed, in `.filamenthub/printer-origins` inside OrcaSlicer's data folder, and names them in that one question. It also notes which temporary folder OrcaSlicer slices into, in `.filamenthub/slice-folder`, so that folder is named too. OrcaSlicer still asks the first time anything else is needed, such as a new printer.
 
 ## Requirements
 

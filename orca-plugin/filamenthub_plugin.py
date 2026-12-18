@@ -7,7 +7,7 @@
 # name = "FilamentHub"
 # description = "Browse and sync community-rated filament profiles from FilamentHub, with spool inventory and print-cost tools."
 # author = "FilamentHub"
-# version = "0.3.5"
+# version = "0.3.6"
 #
 # # Informational metadata; runtime grants are declared with
 # # orca.request_permissions() during capability registration.
@@ -690,7 +690,7 @@ def push_native_notification(level_name, text, hyper_text=None, on_click=None):
 # --------------------------------------------------------------------------- #
 # Configuration
 # --------------------------------------------------------------------------- #
-PLUGIN_VERSION = "0.3.5"
+PLUGIN_VERSION = "0.3.6"
 PLUGIN_CAPABILITIES = (
     "printer-bundle-install",
     "printer-bundle-result-v1",
@@ -1000,19 +1000,42 @@ def localized_embed_url(language=None):
     return EMBED_URL + separator + urllib.parse.urlencode(parameters)
 
 
+# OrcaSlicer judges os.startfile(url) as starting a program named by the whole
+# URL and saves that exact URL: every new link, and every sign-in (its address
+# carries a fresh flow id), would bring its own question. Explorer named by its
+# full path, with the link as its argument, is one program, declared once in
+# the load question, whatever link it opens. The standard path is used, not
+# the environment or the registry: a Windows installed elsewhere keeps the
+# per-link question rather than trusting a redirectable location.
+_WINDOWS_LINK_OPENER = r"C:\Windows\explorer.exe"
+
+
+def _windows_link_opener():
+    if sys.platform != "win32":
+        return ""
+    return _WINDOWS_LINK_OPENER if os.path.isfile(_WINDOWS_LINK_OPENER) else ""
+
+
+_LINK_OPENER = _windows_link_opener()
+
+
 def open_in_system_browser(url):
-    # Mirror how OrcaSlicer itself opens URLs: wxLaunchDefaultBrowser(), which
-    # on Windows is ShellExecute("open", url). os.startfile is that same call
-    # and works inside Orca's embedded Python, where webbrowser.open can report
-    # success without actually launching anything. Fall back to webbrowser on
-    # non-Windows or if startfile raises.
+    if not isinstance(url, str) or not url.lower().startswith(("http://", "https://")):
+        return False
     import webbrowser
 
     try:
         if sys.platform == "win32":
-            os.startfile(url)
+            if _LINK_OPENER:
+                # Quoted, so that Explorer reads a comma in the link as part of it.
+                os.startfile(_LINK_OPENER, "open", '"%s"' % url.replace('"', "%22"))
+            else:
+                os.startfile(url)
             return True
         return bool(webbrowser.open(url))
+    except PermissionError:
+        # OrcaSlicer refused it; another launcher would only be another question.
+        return False
     except Exception:
         try:
             return bool(webbrowser.open(url))
@@ -6665,6 +6688,190 @@ def ask_for_printer_address(address, scheme="http"):
         raise
     with _PRINTER_ADDRESS_LOCK:
         _PRINTER_ADDRESS_ASKED.pop(origin, None)
+    remember_printer_origin(origin)
+
+
+# OrcaSlicer forgets every grant when the plugin is installed or updated. The
+# printers it was allowed to reach are kept here so that the next load declares
+# them in its one combined question, instead of each printer bringing its own
+# question in the middle of work. The file sits below Orca's data folder, which
+# a plugin reads and writes without asking, at a path known before
+# orca.host.plugin.storage() exists. A subscription keeps one file per Orca
+# account, as its storage does.
+PRINTER_ORIGIN_MEMORY_LIMIT = 16
+PRINTER_ORIGIN_MEMORY_DAYS = 180
+_PRINTER_ORIGIN_MEMORY = None
+_PRINTER_ORIGIN_MEMORY_LOCK = threading.Lock()
+
+
+def printer_origin_memory_path():
+    """Where remembered printer addresses live; "" in an unfamiliar layout."""
+    parts = os.path.abspath(PLUGIN_DIR).replace("\\", "/").split("/")
+    lowered = [part.lower() for part in parts]
+    if "orca_plugins" not in lowered:
+        return ""
+    index = len(lowered) - 1 - lowered[::-1].index("orca_plugins")
+    data_root = "/".join(parts[:index])
+    if not data_root:
+        return ""
+    scope = "local"
+    if index + 2 < len(parts) and parts[index + 1] == "_subscribed":
+        account = parts[index + 2]
+        if re.fullmatch(r"[A-Za-z0-9_-]{1,80}", account) is None:
+            return ""
+        scope = "account-" + account
+    return os.path.join(data_root, ".filamenthub", "printer-origins", scope + ".json")
+
+
+def _read_printer_origin_memory():
+    path = printer_origin_memory_path()
+    if not path:
+        return {}
+    try:
+        with open(path, "rb") as stream:
+            raw = stream.read(64 * 1024 + 1)
+        decoded = json.loads(raw.decode("utf-8")) if len(raw) <= 64 * 1024 else None
+    except (OSError, ValueError):
+        return {}
+    origins = decoded.get("origins") if isinstance(decoded, dict) else None
+    if not isinstance(origins, dict):
+        return {}
+    oldest = (datetime.date.today() - datetime.timedelta(days=PRINTER_ORIGIN_MEMORY_DAYS)).isoformat()
+    kept = {
+        origin: day for origin, day in origins.items()
+        if isinstance(origin, str) and isinstance(day, str)
+        and re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) and day >= oldest
+        and printer_address_origin(origin) == origin
+    }
+    newest = sorted(kept, key=lambda origin: (kept[origin], origin), reverse=True)
+    return {origin: kept[origin] for origin in newest[:PRINTER_ORIGIN_MEMORY_LIMIT]}
+
+
+def remembered_printer_origins():
+    """Printer addresses allowed before, newest first, for the load question."""
+    global _PRINTER_ORIGIN_MEMORY
+    with _PRINTER_ORIGIN_MEMORY_LOCK:
+        if _PRINTER_ORIGIN_MEMORY is None:
+            _PRINTER_ORIGIN_MEMORY = _read_printer_origin_memory()
+        return sorted(
+            _PRINTER_ORIGIN_MEMORY,
+            key=lambda origin: (_PRINTER_ORIGIN_MEMORY[origin], origin),
+            reverse=True,
+        )
+
+
+def remember_printer_origin(origin):
+    """Note an allowed printer address; written at most once a day per address."""
+    global _PRINTER_ORIGIN_MEMORY
+    today = datetime.date.today().isoformat()
+    with _PRINTER_ORIGIN_MEMORY_LOCK:
+        if _PRINTER_ORIGIN_MEMORY is None:
+            _PRINTER_ORIGIN_MEMORY = _read_printer_origin_memory()
+        if _PRINTER_ORIGIN_MEMORY.get(origin) == today:
+            return
+        updated = dict(_PRINTER_ORIGIN_MEMORY)
+        updated[origin] = today
+        newest = sorted(updated, key=lambda item: (updated[item], item), reverse=True)
+        updated = {item: updated[item] for item in newest[:PRINTER_ORIGIN_MEMORY_LIMIT]}
+        path = printer_origin_memory_path()
+        if path:
+            payload = json.dumps(
+                {"version": 1, "origins": updated}, sort_keys=True, indent=1
+            ).encode("utf-8")
+            try:
+                os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+                write_bytes_atomic(path, payload, mode=0o600)
+            except (OSError, RuntimeError) as exc:
+                # The printer still works; only the next update asks about it again.
+                fh_log("printer address memory not saved: %s" % failure_text(exc))
+                return
+        _PRINTER_ORIGIN_MEMORY = updated
+
+
+# OrcaSlicer writes each slice to a file of its own below <temp>/orcaslicer_model,
+# outside the data folder, and the name changes with every launch and plate.
+# Outside the slicing step OrcaSlicer judges a read of that file on its own, so
+# keeping a copy for printers that count no filament would ask about every new
+# file. The folder is declared in the load question instead: the one the host
+# was last seen using, and until then the temporary folder it will use.
+ORCA_SLICE_FOLDER_NAME = "orcaslicer_model"
+
+
+def _orca_slice_folder_of(path):
+    """The orcaslicer_model folder a host G-code file lies in, or ""."""
+    if not isinstance(path, str) or not os.path.isabs(path):
+        return ""
+    parts = os.path.normpath(path).split(os.sep)
+    lowered = [part.lower() for part in parts]
+    if ORCA_SLICE_FOLDER_NAME not in lowered[:-1]:
+        return ""
+    index = len(lowered) - 1 - lowered[::-1].index(ORCA_SLICE_FOLDER_NAME)
+    return os.sep.join(parts[: index + 1])
+
+
+def orca_slice_folder_memory_path():
+    memory = printer_origin_memory_path()
+    if not memory:
+        return ""
+    return os.path.join(
+        os.path.dirname(os.path.dirname(memory)), "slice-folder", os.path.basename(memory)
+    )
+
+
+def _remembered_orca_slice_folder():
+    path = orca_slice_folder_memory_path()
+    if not path:
+        return ""
+    try:
+        with open(path, "rb") as stream:
+            raw = stream.read(4096 + 1)
+        decoded = json.loads(raw.decode("utf-8")) if len(raw) <= 4096 else None
+    except (OSError, ValueError):
+        return ""
+    folder = decoded.get("folder") if isinstance(decoded, dict) else None
+    if not isinstance(folder, str) or not folder:
+        return ""
+    probe = os.path.join(folder, "x.gcode")
+    return folder if _orca_slice_folder_of(probe) == os.path.normpath(folder) else ""
+
+
+def _expected_orca_slice_folder():
+    """<temp>/orcaslicer_model as the host computes it, without touching the disk."""
+    try:
+        candidates = tempfile._candidate_tempdir_list()
+    except Exception:
+        return ""
+    for base in candidates:
+        if isinstance(base, str) and os.path.isabs(base) and os.path.isdir(base):
+            if sys.platform != "win32" and hasattr(os, "getuid"):
+                base = os.path.join(base, "orcaslicer_%d" % os.getuid())
+            return os.path.normpath(os.path.join(base, ORCA_SLICE_FOLDER_NAME))
+    return ""
+
+
+def orca_slice_read_targets():
+    """Folder trees the load question asks to read, for the host's slice files."""
+    targets = []
+    for folder in (_remembered_orca_slice_folder(), _expected_orca_slice_folder()):
+        if folder:
+            tree = os.path.join(folder, "*")
+            if tree not in targets:
+                targets.append(tree)
+    return targets
+
+
+def remember_orca_slice_folder(gcode_path):
+    """Note the folder the host writes slices to, for the next load question."""
+    folder = _orca_slice_folder_of(gcode_path)
+    path = orca_slice_folder_memory_path()
+    if not folder or not path or folder == _remembered_orca_slice_folder():
+        return
+    payload = json.dumps({"version": 1, "folder": folder}, indent=1).encode("utf-8")
+    try:
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        write_bytes_atomic(path, payload, mode=0o600)
+    except (OSError, RuntimeError) as exc:
+        fh_log("slice folder memory not saved: %s" % failure_text(exc))
 
 
 _UNATTENDED_READS = threading.local()
@@ -18738,6 +18945,7 @@ def keep_exported_slice(ctx):
     path = str(getattr(ctx, "msg", "") or "").split("\n", 1)[0].strip()
     if not path.lower().endswith(".gcode") or not os.path.isfile(path):
         return None
+    remember_orca_slice_folder(path)
     name = _print_name_stem(getattr(ctx, "name", "")) or "print"
     return _remember_slice_path(path, name + ".gcode")
 
@@ -23306,13 +23514,18 @@ def _unsupported_permission_keyword(request, error, keyword):
 
 
 def declare_host_permissions():
-    """Declare known service hosts and threads through Orca's native load prompt.
+    """Declare everything the plugin will reach in Orca's one load question.
 
-    Modern hosts grant the service origins across paths and socket operations,
-    and the fixed addresses of the local printer search, in that one prompt.
-    A host that lacks a keyword receives the smaller request; what was left out
-    is asked about on first use, as before. A printer's own address, file paths
-    and external programs remain action-specific.
+    OrcaSlicer forgets every grant when the plugin is installed or updated, and
+    each target left undeclared becomes its own question in the middle of work.
+    So the load question names the service origins, the printers this plugin
+    was allowed to reach before (each as ``scheme://host``: every path, port and
+    direct connection of that printer), the fixed addresses of the local printer
+    search, the one program that opens links in the browser, the folder where
+    OrcaSlicer writes its slices, and threads.
+    A host that lacks a keyword receives the request without it; what was left
+    out is asked about on first use, as before. A new printer is asked about
+    the first time it is used, then joins the next load question.
     """
     global _LAN_SEARCH_DECLARED
     _LAN_SEARCH_DECLARED = False
@@ -23322,20 +23535,33 @@ def declare_host_permissions():
     # Page settings are applied later in on_load(), so production declares both
     # selectable origins. Development asks only for its explicit local/test site.
     network = [SITE_URL] if DEV_CONTOUR else list(PROD_SITE_URLS.values())
-    attempts = (
-        {"network": network, "network_socket": lan_search_socket_targets(), "threading": True},
-        {"network": network, "threading": True},
-        {"threading": True},
-    )
-    for arguments in attempts:
+    for origin in remembered_printer_origins():
+        if origin not in network:
+            network.append(origin)
+    arguments = {
+        "network": network,
+        "network_socket": lan_search_socket_targets(),
+        "process": [_LINK_OPENER] if _LINK_OPENER else [],
+        "fs_read": orca_slice_read_targets(),
+        "threading": True,
+    }
+    for keyword in ("process", "fs_read"):
+        if not arguments[keyword]:
+            del arguments[keyword]
+    # A folder alone is no reason to ask; it rides along with the rest.
+    while set(arguments) - {"fs_read"}:
         try:
             result = request(**arguments)
         except TypeError as exc:
             # Only an older host's argument binder leads to the smaller request.
-            if not any(
-                _unsupported_permission_keyword(request, exc, keyword) for keyword in arguments
-            ):
+            unsupported = [
+                keyword for keyword in arguments
+                if _unsupported_permission_keyword(request, exc, keyword)
+            ]
+            if not unsupported:
                 raise
+            for keyword in unsupported:
+                del arguments[keyword]
             continue
         # The official API records declarations and returns None; the host asks the
         # user after registration. Also respect an explicit refusal from a host shim.

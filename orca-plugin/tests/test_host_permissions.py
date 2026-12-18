@@ -1,5 +1,7 @@
 """Up-front permission declaration and the system-browser helper."""
 
+import datetime
+import json
 import os
 import platform
 import socket
@@ -295,13 +297,51 @@ def test_open_in_system_browser_falls_back_to_webbrowser(plugin_module, monkeypa
     assert opened == ["https://filamenthub.ru/x"]
 
 
-def test_open_in_system_browser_uses_startfile_on_windows(plugin_module, monkeypatch):
+def test_every_link_on_windows_goes_through_one_declared_program(plugin_module, monkeypatch):
+    # OrcaSlicer saves os.startfile(url) under the whole URL, so each new link
+    # and each sign-in (a fresh flow id) asked again. One program by its full
+    # path, with the link as its argument, is one grant, declared at load.
     started = []
+    opener = r"C:\Windows\explorer.exe"
     monkeypatch.setattr(plugin_module.sys, "platform", "win32")
-    monkeypatch.setattr(plugin_module.os, "startfile", started.append, raising=False)
+    monkeypatch.setattr(plugin_module, "_LINK_OPENER", opener)
+    monkeypatch.setattr(
+        plugin_module.os, "startfile", lambda *args: started.append(args), raising=False,
+    )
 
-    assert plugin_module.open_in_system_browser("https://filamenthub.ru/x") is True
-    assert started == ["https://filamenthub.ru/x"]
+    for url in (
+        "https://filamenthub.ru/auth/continue?flow=" + "a" * 32,
+        "https://filamenthub.ru/wiki?x=1,2&y=\"z\"",
+    ):
+        assert plugin_module.open_in_system_browser(url) is True
+    assert {args[0] for args in started} == {opener}
+    assert started[1] == (opener, "open", '"https://filamenthub.ru/wiki?x=1,2&y=%22z%22"')
+    assert plugin_module.open_in_system_browser("file:///C:/Windows/system32/calc.exe") is False
+    assert len(started) == 2
+
+    calls = []
+    monkeypatch.setattr(
+        plugin_module.orca, "request_permissions",
+        lambda **kwargs: calls.append(kwargs), raising=False,
+    )
+    assert plugin_module.declare_host_permissions() is True
+    assert calls[0]["process"] == [opener]
+
+
+def test_a_refused_link_program_is_not_retried_through_another_launcher(
+    plugin_module, monkeypatch,
+):
+    import webbrowser
+
+    def refused(*_args):
+        raise PermissionError("denied by the host audit")
+
+    monkeypatch.setattr(plugin_module.sys, "platform", "win32")
+    monkeypatch.setattr(plugin_module, "_LINK_OPENER", r"C:\Windows\explorer.exe")
+    monkeypatch.setattr(plugin_module.os, "startfile", refused, raising=False)
+    monkeypatch.setattr(webbrowser, "open", lambda _url: pytest.fail("a second launcher was tried"))
+
+    assert plugin_module.open_in_system_browser("https://filamenthub.ru/") is False
 
 
 def test_open_site_path_follows_the_server_setting_without_reload(plugin_module, monkeypatch):
@@ -773,3 +813,114 @@ def test_loading_does_nothing_that_needs_a_permission():
     result = json.loads(completed.stdout.strip().splitlines()[-1])
     assert "FilamentHubPage" in result["registered"]
     assert result["seen"] == []
+
+
+def _orca_layout(tmp_path, *install):
+    data = tmp_path / "OrcaSlicer"
+    plugin_dir = data.joinpath("orca_plugins", *install)
+    plugin_dir.mkdir(parents=True)
+    return data, str(plugin_dir)
+
+
+def test_printers_allowed_before_are_declared_in_the_next_load_question(
+    plugin_module, monkeypatch, tmp_path,
+):
+    # OrcaSlicer forgets every grant on install and update. Without this each
+    # printer asked again on its own, in the middle of work, after every update.
+    plugin = plugin_module
+    data, plugin_dir = _orca_layout(tmp_path, "_subscribed", "user-1", "34c1321c")
+    monkeypatch.setattr(plugin, "PLUGIN_DIR", plugin_dir)
+    monkeypatch.setattr(plugin, "_PRINTER_ORIGIN_MEMORY", None)
+    monkeypatch.setattr(plugin, "_PRINTER_ADDRESS_ASKED", {})
+    monkeypatch.setattr(plugin._PRINTER_ADDRESS_QUESTION, "open", lambda _origin: None)
+
+    plugin.ask_for_printer_address("192.168.1.50:7125/prefix")
+    plugin.ask_for_printer_address("https://voron.local:7130")
+    plugin.ask_for_printer_address("192.168.1.50")
+    saved = data / ".filamenthub" / "printer-origins" / "account-user-1.json"
+    assert set(json.loads(saved.read_text("utf-8"))["origins"]) == {
+        "http://192.168.1.50", "https://voron.local",
+    }
+
+    # The next load (a fresh process) reads the file before storage() exists.
+    monkeypatch.setattr(plugin, "_PRINTER_ORIGIN_MEMORY", None)
+    calls = []
+    monkeypatch.setattr(plugin, "DEV_CONTOUR", False)
+    monkeypatch.setattr(
+        plugin.orca, "request_permissions",
+        lambda **kwargs: calls.append(kwargs), raising=False,
+    )
+    assert plugin.declare_host_permissions() is True
+    assert set(calls[0]["network"]) == {
+        *plugin.PROD_SITE_URLS.values(), "http://192.168.1.50", "https://voron.local",
+    }
+
+    # Another Orca account on this computer does not inherit them.
+    _data, other = _orca_layout(tmp_path, "_subscribed", "user-2", "34c1321c")
+    monkeypatch.setattr(plugin, "PLUGIN_DIR", other)
+    monkeypatch.setattr(plugin, "_PRINTER_ORIGIN_MEMORY", None)
+    assert plugin.remembered_printer_origins() == []
+
+
+def test_printer_memory_keeps_only_recent_well_formed_addresses(
+    plugin_module, monkeypatch, tmp_path,
+):
+    plugin = plugin_module
+    data, plugin_dir = _orca_layout(tmp_path, "filamenthub")
+    monkeypatch.setattr(plugin, "PLUGIN_DIR", plugin_dir)
+    monkeypatch.setattr(plugin, "_PRINTER_ORIGIN_MEMORY", None)
+    today = datetime.date.today()
+    origins = {
+        "http://10.0.0.%d" % index: (today - datetime.timedelta(days=index)).isoformat()
+        for index in range(1, 21)
+    }
+    origins["http://10.0.0.99/path"] = today.isoformat()
+    origins["http://10.0.0.98"] = "2001-01-01"
+    path = data / ".filamenthub" / "printer-origins" / "local.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"version": 1, "origins": origins}), "utf-8")
+
+    remembered = plugin.remembered_printer_origins()
+    assert remembered == ["http://10.0.0.%d" % index for index in range(1, 17)]
+
+    monkeypatch.setattr(plugin, "PLUGIN_DIR", str(tmp_path / "elsewhere" / "plugin"))
+    monkeypatch.setattr(plugin, "_PRINTER_ORIGIN_MEMORY", None)
+    assert plugin.printer_origin_memory_path() == ""
+    assert plugin.remembered_printer_origins() == []
+
+
+def test_the_folder_orca_slices_into_is_declared_in_the_load_question(
+    plugin_module, monkeypatch, tmp_path,
+):
+    # OrcaSlicer writes every slice to a new file below <temp>/orcaslicer_model,
+    # outside its data folder. Undeclared, each copy kept for a printer that
+    # counts no filament was its own question, again after every launch.
+    plugin = plugin_module
+    _data, plugin_dir = _orca_layout(tmp_path, "_subscribed", "user-1", "34c1321c")
+    monkeypatch.setattr(plugin, "PLUGIN_DIR", plugin_dir)
+    temp = tmp_path / "Temp"
+    temp.mkdir()
+    monkeypatch.setattr(plugin.tempfile, "_candidate_tempdir_list", lambda: [str(tmp_path / "gone"), str(temp)])
+    monkeypatch.setattr(plugin, "DEV_CONTOUR", False)
+    calls = []
+    monkeypatch.setattr(
+        plugin.orca, "request_permissions", lambda **kwargs: calls.append(kwargs), raising=False,
+    )
+
+    expected = os.path.join(str(temp), "orcaslicer_model")
+    if sys.platform != "win32":
+        expected = os.path.join(str(temp), "orcaslicer_%d" % os.getuid(), "orcaslicer_model")
+    assert plugin.declare_host_permissions() is True
+    assert calls[-1]["fs_read"] == [os.path.join(expected, "*")]
+
+    # Orca turned out to use another temporary folder: the next load names it first.
+    other = tmp_path / "Elsewhere" / "orcaslicer_model"
+    sliced = other / "Fri_Dec_18" / "10_00_00#4242#1" / "Metadata" / ".4242.0.gcode"
+    sliced.parent.mkdir(parents=True)
+    sliced.write_text("G1 X1\n", encoding="utf-8")
+    plugin.remember_orca_slice_folder(str(sliced))
+    plugin.remember_orca_slice_folder(str(tmp_path / "Desktop" / "part.gcode"))
+    assert plugin.declare_host_permissions() is True
+    assert calls[-1]["fs_read"] == [
+        os.path.join(str(other), "*"), os.path.join(expected, "*"),
+    ]
