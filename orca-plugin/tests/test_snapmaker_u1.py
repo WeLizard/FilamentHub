@@ -70,3 +70,21 @@ def test_head_changes_are_counted_over_all_four_heads(plugin_module):
     assert plugin_module.snapmaker_switch_mark(status) == 6
     del status["extruder2"]
     assert plugin_module.snapmaker_switch_mark(status) is None
+
+
+def test_a_loaded_head_without_a_material_has_no_colour(plugin_module):
+    # A head with filament but no spool data reports the factory default
+    # FFFFFFFF; that means "unknown", not a white spool. A known material
+    # with the same value is a real white spool and keeps it.
+    slots = plugin_module.parse_snapmaker_slots(_heads(
+        filament_exist=[True, True, True, True],
+        filament_type=["NONE", "PLA", "NONE", "NONE"],
+        filament_sub_type=["NONE"] * 4,
+        filament_color_rgba=["FFFFFFFF", "FFFFFFFF", "1B5E20FF", "NONE"],
+    ))
+
+    assert [slot["present"] for slot in slots] == [True] * 4
+    assert "color_hex" not in slots[0] and "material" not in slots[0]
+    assert (slots[1]["material"], slots[1]["color_hex"]) == ("PLA", "FFFFFF")
+    assert slots[2]["color_hex"] == "1B5E20"
+    assert "color_hex" not in slots[3]

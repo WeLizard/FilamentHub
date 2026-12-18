@@ -473,7 +473,11 @@ def parse_snapmaker_slots(status_map):
             if material:
                 slot["material"] = material[:80]
             color = _snapmaker_text(colors, index).lstrip("#")
-            if re.fullmatch(r"[0-9A-F]{6}([0-9A-F]{2})?", color):
+            # FFFFFFFF is the firmware's default for a head with no spool
+            # data: unknown, not white (u1-enhanced-rfid issue 7). Next to a
+            # known material it is a real white spool.
+            unset_default = color == "FFFFFFFF" and not material
+            if re.fullmatch(r"[0-9A-F]{6}([0-9A-F]{2})?", color) and not unset_default:
                 slot["color_hex"] = color[:6]
         slots.append(slot)
     return slots
