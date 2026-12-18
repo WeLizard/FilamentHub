@@ -108,6 +108,24 @@ class QidiBoxTest(unittest.TestCase):
             [False, False, False, False],
         )
 
+    def test_new_firmware_slots_read_the_resolved_box_extras(self) -> None:
+        # A Q2 stores product codes ("QFA00") and colour lists (["060606"]):
+        # neither is a dictionary index, and black PLA Basic must not become
+        # the white PLA that index 1 stands for.
+        status = fixture("query_q2_new_format.json")["result"]["status"]
+        slots = {slot["provider_index"]: slot for slot in qidi_box.build_slots(status, {1: "PLA"}, {1: "FAFAFA"})}
+        self.assertEqual((slots[2]["material"], slots[2]["color_hex"]), ("PLA", "060606"))
+        self.assertEqual((slots[3]["material"], slots[3]["color_hex"]), ("PLA", "060606"))
+        self.assertNotIn("material", slots[0])
+
+    def test_without_box_extras_a_product_code_is_unknown_and_a_colour_list_is_read(self) -> None:
+        # The Box is off: box_extras is empty and the saved variables are all there is.
+        status = fixture("query_q2_new_format.json")["result"]["status"]
+        del status["box_extras"]
+        slots = {slot["provider_index"]: slot for slot in qidi_box.build_slots(status, {1: "#FAFAFA"}, {1: "PLA"})}
+        self.assertNotIn("material", slots[2])
+        self.assertEqual(slots[2]["color_hex"], "060606")
+
     def test_unknown_slot_count_is_capped(self) -> None:
         status = fixture("query.json")["result"]["status"]
         status["save_variables"]["variables"]["box_count"] = 40

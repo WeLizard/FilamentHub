@@ -30,7 +30,7 @@ def is_qidi_box(objects: list[Any]) -> bool:
 
 
 def query_objects() -> dict[str, list[str] | None]:
-    objects: dict[str, list[str] | None] = {"save_variables": ["variables"]}
+    objects: dict[str, list[str] | None] = {"save_variables": ["variables"], "box_extras": None}
     for index in range(MAX_SLOTS):
         objects[f"{BOX_STEPPER_PREFIX}{index}"] = ["runout_button"]
     return objects
@@ -94,6 +94,46 @@ def _integer(value: Any, default: int) -> int:
         return default
 
 
+def _resolved(status: dict[str, Any], index: int) -> tuple[str | None, str | None]:
+    """What the Box itself resolved for a slot: (material, colour).
+
+    Newer firmware publishes it in ``box_extras.boxes[N].filament_info[i]``;
+    both parts are None when the Box is off or the printer is older.
+    """
+    extras = status.get("box_extras")
+    boxes = extras.get("boxes") if isinstance(extras, dict) else None
+    box_index, slot_index = divmod(index, SLOTS_PER_BOX)
+    box = boxes[box_index] if isinstance(boxes, list) and box_index < len(boxes) else None
+    infos = box.get("filament_info") if isinstance(box, dict) else None
+    info = infos[slot_index] if isinstance(infos, list) and slot_index < len(infos) else None
+    if not isinstance(info, dict):
+        return None, None
+    material = info.get("filament_type")
+    colors = info.get("color_rgb_str")
+    first = colors[0] if isinstance(colors, list) and colors else colors
+    return (
+        normalize_material(material)[:80] if isinstance(material, str) and material.strip() else None,
+        _color(first) if isinstance(first, str) else None,
+    )
+
+
+def _choice(value: Any) -> int | None:
+    """An index into the printer's dictionary, or None for a value that is not one.
+
+    A missing value is the firmware's default 1. Newer firmware stores a
+    product code (``"QFA00"``) or a colour list instead: those name nothing in
+    the dictionary, and index 1 must not stand in for them.
+    """
+    if value is None:
+        return 1
+    if isinstance(value, bool) or not isinstance(value, int | float | str):
+        return None
+    try:
+        return int(value)
+    except ValueError:
+        return None
+
+
 def loaded_slot(variables: dict[str, Any]) -> int | None:
     """The slot loaded into the extruder; -1 for none, None when the Box does not say."""
     value = variables.get("last_load_slot")
@@ -136,10 +176,20 @@ def build_slots(
             # The one fact that lets a print be charged to a spool.
             slot["active_feed"] = index == loaded
         if present:
-            name = filaments.get(_integer(variables.get(f"filament_slot{index}"), 1))
-            if name:
-                slot["material"] = normalize_material(name)[:80]
-            color = _color(colors.get(_integer(variables.get(f"color_slot{index}"), 1)))
+            material, color = _resolved(status, index)
+            if material is None:
+                choice = _choice(variables.get(f"filament_slot{index}"))
+                name = filaments.get(choice) if choice is not None else None
+                material = normalize_material(name)[:80] if name else None
+            if color is None:
+                value = variables.get(f"color_slot{index}")
+                if isinstance(value, list):
+                    color = _color(value[0]) if value and isinstance(value[0], str) else None
+                else:
+                    choice = _choice(value)
+                    color = _color(colors.get(choice)) if choice is not None else None
+            if material:
+                slot["material"] = material
             if color:
                 slot["color_hex"] = color
         slots.append(slot)

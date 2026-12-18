@@ -99,3 +99,21 @@ def test_qidi_slots_upload_to_the_moonraker_endpoint(plugin_module, monkeypatch)
     path, body = calls[0]
     assert path == "/orcaslicer/preset-slot-sync/moonraker/snapshot"
     assert body["physical_printer_id"] == 7 and body["slots"][0]["provider_index"] == 0
+
+
+def test_new_firmware_slots_read_the_resolved_box_extras(plugin_module):
+    # A Q2 stores product codes ("QFA00") and colour lists (["060606"]); black
+    # PLA Basic must not become the white PLA that dictionary index 1 stands for.
+    state = json.loads(_fixture("query_q2_new_format.json"))["result"]["status"]
+    variables = state["save_variables"]["variables"]
+    dictionary = "[colordict]\n1 = #FAFAFA\n[fila1]\nfilament = PLA\n"
+
+    slots = plugin_module.parse_qidi_box_slots(state, variables, dictionary)
+    assert (slots[2]["material"], slots[2]["color_hex"]) == ("PLA", "060606")
+    assert (slots[3]["material"], slots[3]["color_hex"]) == ("PLA", "060606")
+    assert "material" not in slots[0]
+
+    # The Box is off: box_extras is empty, a product code is unknown, a colour list is read.
+    del state["box_extras"]
+    slots = plugin_module.parse_qidi_box_slots(state, variables, dictionary)
+    assert "material" not in slots[2] and slots[2]["color_hex"] == "060606"

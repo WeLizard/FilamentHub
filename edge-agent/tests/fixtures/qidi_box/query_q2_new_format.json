@@ -1,0 +1,14 @@
+{"_meta": "QIDI Q2, Box with firmware that stores product codes. Trimmed from tests/test_qidi_box.py of marcolivierarsenault/moonraker-home-assistant PR 859 (MIT, Copyright 2023 the moonraker-home-assistant contributors). Slots 3 and 4 hold black PLA Basic.",
+ "result": {"status": {
+  "box_extras": {"last_load_slot": "slot16", "loaded_slot": "slot16", "boxes": [{"filament_info": [
+    {"vendor_str": "Generic", "filament_str": "PLA", "filament_type": "PLA", "color_rgb_str": ["#F28636"], "min_temp": 190, "max_temp": 240},
+    {"vendor_str": "QIDI", "filament_str": "PLA Basic", "filament_type": "PLA", "color_rgb_str": ["#FAFAFA"], "min_temp": 190, "max_temp": 240},
+    {"vendor_str": "QIDI", "filament_str": "PLA Basic", "filament_type": "PLA", "color_rgb_str": ["#060606"], "min_temp": 190, "max_temp": 240},
+    {"vendor_str": "QIDI", "filament_str": "PLA Basic", "filament_type": "PLA", "color_rgb_str": ["#060606"], "min_temp": 190, "max_temp": 240}]}]},
+  "save_variables": {"variables": {
+    "color_slot0": ["F28636"], "color_slot1": 3, "color_slot2": ["060606"], "color_slot3": ["060606"],
+    "filament_slot0": "QFA90", "filament_slot1": 7, "filament_slot2": "QFA00", "filament_slot3": "QFA00"}},
+  "box_stepper slot0": {"runout_button": 1},
+  "box_stepper slot1": {"runout_button": 1},
+  "box_stepper slot2": {"runout_button": 0},
+  "box_stepper slot3": {"runout_button": 0}}}}

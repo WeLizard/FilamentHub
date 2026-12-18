@@ -290,6 +290,51 @@ def _qidi_int(value, default):
         return default
 
 
+def _qidi_color(value):
+    """A colour as a 6 or 8 digit hex string, or None when it is not one."""
+    color = str(value or "").strip().lstrip("#").upper()
+    return color if re.fullmatch(r"[0-9A-F]{6}([0-9A-F]{2})?", color) else None
+
+
+def _qidi_resolved(state, index):
+    """What the Box itself resolved for a slot: ``(material, colour)``.
+
+    Newer firmware publishes it in ``box_extras.boxes[N].filament_info[i]``;
+    both parts are None when the Box is off or the printer is older.
+    """
+    extras = state.get("box_extras") if isinstance(state, dict) else None
+    boxes = extras.get("boxes") if isinstance(extras, dict) else None
+    box = boxes[index // _QIDI_SLOTS_PER_BOX] if isinstance(boxes, list) and index // _QIDI_SLOTS_PER_BOX < len(boxes) else None
+    infos = box.get("filament_info") if isinstance(box, dict) else None
+    info = infos[index % _QIDI_SLOTS_PER_BOX] if isinstance(infos, list) and index % _QIDI_SLOTS_PER_BOX < len(infos) else None
+    if not isinstance(info, dict):
+        return None, None
+    material = info.get("filament_type")
+    colors = info.get("color_rgb_str")
+    first = colors[0] if isinstance(colors, list) and colors else colors
+    return (
+        _qidi_material(material)[:80] if isinstance(material, str) and material.strip() else None,
+        _qidi_color(first),
+    )
+
+
+def _qidi_variable_choice(value):
+    """An index into the printer's dictionary, or None for a value that is not one.
+
+    A missing value is the firmware's default 1. Newer firmware stores a
+    product code (``"QFA00"``) or a colour list instead: those name nothing in
+    the dictionary, and index 1 must not stand in for them.
+    """
+    if value is None:
+        return 1
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return None
+    try:
+        return int(value)
+    except ValueError:
+        return None
+
+
 def qidi_box_loaded_slot(variables):
     """The Box slot whose filament is loaded into the extruder.
 
@@ -309,7 +354,7 @@ def qidi_box_loaded_slot(variables):
 
 def qidi_box_query():
     """What one read of a QIDI Box asks Moonraker for."""
-    query = {"save_variables": ["variables"]}
+    query = {"save_variables": ["variables"], "box_extras": None}
     for index in range(_QIDI_MAX_SLOTS):
         query["%s%d" % (_QIDI_STEPPER_PREFIX, index)] = ["runout_button"]
     return query
@@ -352,12 +397,21 @@ def parse_qidi_box_slots(state, variables, dictionary_text):
         if loaded is not None:
             slot["active_feed"] = index == loaded
         if present:
-            name = filaments.get(_qidi_int(variables.get("filament_slot%d" % index), 1))
-            if name:
-                slot["material"] = _qidi_material(name)[:80]
-            color = str(colors.get(_qidi_int(variables.get("color_slot%d" % index), 1)) or "")
-            color = color.strip().lstrip("#").upper()
-            if re.fullmatch(r"[0-9A-F]{6}([0-9A-F]{2})?", color):
+            material, color = _qidi_resolved(state, index)
+            if material is None:
+                choice = _qidi_variable_choice(variables.get("filament_slot%d" % index))
+                name = filaments.get(choice) if choice is not None else None
+                material = _qidi_material(name)[:80] if name else None
+            if color is None:
+                value = variables.get("color_slot%d" % index)
+                if isinstance(value, list):
+                    color = _qidi_color(value[0] if value else None)
+                else:
+                    choice = _qidi_variable_choice(value)
+                    color = _qidi_color(colors.get(choice)) if choice is not None else None
+            if material:
+                slot["material"] = material
+            if color:
                 slot["color_hex"] = color[:6]
         slots.append(slot)
     return slots
