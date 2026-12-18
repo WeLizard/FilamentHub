@@ -338,3 +338,12 @@ class FlashforgePauseTest(unittest.TestCase):
         # The 5M series reports "pause"; "paused" is not in its status list.
         self.assertEqual(flashforge.printer_state("pause"), "paused")
         self.assertEqual(flashforge._USAGE_STATES["pause"], "paused")
+
+
+class FlashforgeChamberTest(unittest.TestCase):
+    def test_a_printer_without_a_chamber_sensor_shows_no_chamber_temperature(self) -> None:
+        # The 5M series and AD5X send chamberTemp 0; that is no reading.
+        self.assertNotIn("chamber_temperature", flashforge.build_printer({"chamberTemp": 0}))
+        self.assertEqual(
+            flashforge.build_printer({"chamberTemp": 41.5})["chamber_temperature"], 41.5
+        )

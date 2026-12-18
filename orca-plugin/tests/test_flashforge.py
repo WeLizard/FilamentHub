@@ -721,3 +721,9 @@ def test_using_one_printers_card_does_not_ask_orcaslicer_about_the_others_again(
 def test_the_5m_series_pause_status_is_a_pause(plugin_module):
     # The 5M series reports "pause"; "paused" is not in its status list.
     assert plugin_module.flashforge_printer({"status": "pause"})["state"] == "paused"
+
+
+def test_a_printer_without_a_chamber_sensor_shows_no_chamber_temperature(plugin_module):
+    # The 5M series and AD5X send chamberTemp 0; that is no reading.
+    assert "chamber_temperature" not in plugin_module.flashforge_printer({"chamberTemp": 0})
+    assert plugin_module.flashforge_printer({"chamberTemp": 41.5})["chamber_temperature"] == 41.5

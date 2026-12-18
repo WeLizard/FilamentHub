@@ -174,6 +174,9 @@ def build_printer(detail: dict[str, Any]) -> dict[str, Any]:
         ("bed_target_temperature", _temperature(detail.get("platTargetTemp"), low=0, high=250)),
         ("chamber_temperature", _temperature(detail.get("chamberTemp"), low=-50, high=150)),
     ):
+        # The 5M series and AD5X have no chamber sensor and send 0.
+        if key == "chamber_temperature" and value == 0:
+            continue
         if value is not None:
             printer[key] = value
     error = _text(detail.get("errorCode"), 80)

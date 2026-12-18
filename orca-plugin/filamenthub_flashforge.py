@@ -339,6 +339,9 @@ def flashforge_printer(detail):
         ("bed_target_temperature", _flashforge_temperature(detail.get("platTargetTemp"), 0, 250)),
         ("chamber_temperature", _flashforge_temperature(detail.get("chamberTemp"), -50, 150)),
     ):
+        # The 5M series and AD5X have no chamber sensor and send 0.
+        if key == "chamber_temperature" and value == 0:
+            continue
         if value is not None:
             printer[key] = value
     error = _flashforge_text(detail.get("errorCode"), 80)
