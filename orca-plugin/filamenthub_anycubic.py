@@ -94,11 +94,20 @@ _ANYCUBIC_MODEL_ID = re.compile(r"[0-9]{1,8}")
 _ANYCUBIC_TOKEN = re.compile(r"[\x21-\x7e]{32,256}")
 _ANYCUBIC_BROKER = re.compile(r"mqtts?://[^/:\s]+:([0-9]{1,5})/?")
 _ANYCUBIC_BASE64 = re.compile(r"(?:[A-Za-z0-9+/]{4}){1,4096}(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?")
-_ANYCUBIC_PREPARING = frozenset({"preheating", "auto_leveling", "vibrating", "flow_calibrating"})
+_ANYCUBIC_PREPARING = frozenset({
+    "preheating", "auto_leveling", "vibrating", "flow_calibrating",
+    "downloading", "checking", "init",
+    # The phases a Kobra X reports while starting a print (real print/start reports).
+    "hotbed_heating", "nozzle_heating", "z_offset_calibrating", "nozzle_wiping",
+    "nozzle_purging", "nozzle_cooling", "extfilbox_filament_feeding",
+    "extfilbox_filament_unfeeding", "ace_filament_feeding",
+})
 _ANYCUBIC_RUNNING = frozenset({"printing", "resuming", "resumed"})
 _ANYCUBIC_PAUSED = frozenset({"pausing", "paused"})
 # "stoped" is how the firmware spells it.
-_ANYCUBIC_STOPPED = frozenset({"stopping", "stoped", "stopped"})
+_ANYCUBIC_STOPPED = frozenset({
+    "stopping", "stoped", "stopped", "failed", "canceled", "cancelled",
+})
 
 
 def anycubic_profile(printer_model):
@@ -439,6 +448,8 @@ def _anycubic_job_name(value):
 def _anycubic_state(raw_state, project):
     phase = _anycubic_text(project.get("state"), 40).lower()
     if raw_state == "free":
+        if project.get("_last") and phase in _ANYCUBIC_STOPPED:
+            return "failed"
         return "finished" if phase == "finished" and project.get("_last") else "idle"
     if phase in _ANYCUBIC_PREPARING:
         return "preparing"
@@ -566,6 +577,13 @@ def anycubic_slots(boxes, holder=None):
             continue
         seen.add(unit_id)
         loaded = _anycubic_integer(unit.get("loaded_slot"))
+        if loaded == -1:
+            # During a print the unit may keep loaded_slot at -1 and name the
+            # feeding slot only in feed_status (real Kobra 4 report).
+            feed = unit.get("feed_status")
+            feeding = _anycubic_integer(feed.get("slot_index")) if isinstance(feed, dict) else None
+            if feeding is not None and 0 <= feeding < ANYCUBIC_SLOTS_PER_BOX:
+                loaded = feeding
         listed = unit.get("slots") if isinstance(unit.get("slots"), list) else []
         by_index = {}
         for slot in listed:

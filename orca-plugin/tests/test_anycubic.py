@@ -168,6 +168,9 @@ def test_an_idle_printer_shows_the_job_it_finished(plugin_module):
     ("busy", "resumed", 0, "printing"),
     ("busy", "stoped", 4, "failed"),
     ("busy", "drying", 0, "unknown"),
+    ("busy", "downloading", 0, "preparing"),
+    ("busy", "nozzle_heating", 0, "preparing"),
+    ("busy", "canceled", 0, "failed"),
     # A free printer has no job, whatever its last project still says.
     ("free", "paused", 1, "idle"),
     ("rebooting", "printing", 0, "unknown"),
@@ -615,3 +618,20 @@ def test_profiles_of_kobra_printers_are_offered_at_printer_setup(setup_flow, mon
     assert [item["label"] for item in listed] == ["Anycubic Kobra S1 0.4 nozzle", "Kobra 3 workshop"]
     assert all(item["source"] == "profile" and item["physicalPrinterId"] is None for item in listed)
     assert "192.168" not in json.dumps(results[-1])
+
+
+def test_a_cancelled_last_job_of_a_free_printer_is_a_failure_not_idle(plugin_module):
+    data = {"state": "free", "last_project": {"state": "stopped", "filename": "a.gcode"}}
+    assert plugin_module.anycubic_printer(data)["state"] == "failed"
+
+
+def test_the_feeding_slot_comes_from_feed_status_when_loaded_slot_is_minus_one(plugin_module):
+    # Shape of a real Kobra 4 print: loaded_slot -1 while feed_status names slot 1.
+    unit = {"id": 0, "loaded_slot": -1, "feed_status": {"current_status": 10, "slot_index": 1},
+            "slots": [{"index": i, "status": 4, "type": "PLA", "color": [1, 2, 3]} for i in range(4)]}
+    slots, _ = plugin_module.anycubic_slots({"multi_color_box": [unit]})
+    assert [slot["active_feed"] for slot in slots] == [False, True, False, False]
+    # An idle printer (slot_index -1) names no feeding slot.
+    unit["feed_status"] = {"current_status": -1, "slot_index": -1}
+    slots, _ = plugin_module.anycubic_slots({"multi_color_box": [unit]})
+    assert not any(slot["active_feed"] for slot in slots)
