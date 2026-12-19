@@ -189,7 +189,7 @@ export function GateMapGrid({
                 : 'border-white/[0.06] bg-white/[0.015]',
             ].join(' ')}
           >
-            <div className="flex min-h-5 w-full min-w-0 items-start justify-between gap-1">
+            <div className="flex min-h-5 w-full min-w-0 flex-wrap items-start justify-between gap-1">
               <span
                 className={[
                   'flex min-h-5 min-w-0 max-w-full items-center justify-start rounded-[5px] px-1.5 text-left text-[11px] font-bold @max-[3rem]:px-0',

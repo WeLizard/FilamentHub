@@ -61,6 +61,10 @@ ANYCUBIC_INFO_PORT = 18910
 ANYCUBIC_TOPIC_PREFIX = "anycubic/anycubicCloud/v1"
 ANYCUBIC_SLOTS_PER_BOX = 4
 ANYCUBIC_MAX_BOXES = 4
+# A Kobra X reports its built-in feeder as the unit with id -1. Its slots are
+# numbered after those of every ACE unit it may have beside it.
+_ANYCUBIC_BUILT_IN_UNIT = -1
+_ANYCUBIC_BUILT_IN_INDEX = ANYCUBIC_MAX_BOXES * ANYCUBIC_SLOTS_PER_BOX
 # The spool holder used without an ACE unit, numbered like the external
 # holder of other printers on FilamentHub.
 ANYCUBIC_EXTERNAL_INDEX = 255
@@ -558,7 +562,8 @@ def anycubic_slots(boxes, holder=None):
     """Turn the ACE units and the spool holder into slots: ``(slots, complete)``.
 
     ``boxes`` is the data of a ``multiColorBox`` answer, ``holder`` that of an
-    ``extfilbox`` one. An ACE unit has four slots, numbered unit * 4 + slot.
+    ``extfilbox`` one. An ACE unit has four slots, numbered unit * 4 + slot;
+    the built-in feeder of a Kobra X (unit -1) has its four after them.
     ``complete`` says the answer named every slot of every unit it listed; a
     report that carries only the slots that changed is not complete.
 
@@ -572,10 +577,16 @@ def anycubic_slots(boxes, holder=None):
     seen = set()
     for unit in (units if isinstance(units, list) else []):
         unit_id = _anycubic_integer(unit.get("id")) if isinstance(unit, dict) else None
-        if unit_id is None or not 0 <= unit_id < ANYCUBIC_MAX_BOXES or unit_id in seen:
+        built_in = unit_id == _ANYCUBIC_BUILT_IN_UNIT
+        if unit_id is None or unit_id in seen or not (
+            built_in or 0 <= unit_id < ANYCUBIC_MAX_BOXES
+        ):
             complete = False
             continue
         seen.add(unit_id)
+        first = (
+            _ANYCUBIC_BUILT_IN_INDEX if built_in else unit_id * ANYCUBIC_SLOTS_PER_BOX
+        )
         loaded = _anycubic_integer(unit.get("loaded_slot"))
         if loaded == -1:
             # During a print the unit may keep loaded_slot at -1 and name the
@@ -595,8 +606,9 @@ def anycubic_slots(boxes, holder=None):
                 complete = False
             slots.append(_anycubic_box_slot(
                 by_index.get(index),
-                unit_id * ANYCUBIC_SLOTS_PER_BOX + index,
-                "ACE %d slot %d" % (unit_id + 1, index + 1),
+                first + index,
+                "Built-in slot %d" % (index + 1) if built_in
+                else "ACE %d slot %d" % (unit_id + 1, index + 1),
                 loaded if loaded is not None and loaded >= -1 else None,
             ))
     if isinstance(holder, dict):

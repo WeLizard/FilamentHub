@@ -635,3 +635,37 @@ def test_the_feeding_slot_comes_from_feed_status_when_loaded_slot_is_minus_one(p
     unit["feed_status"] = {"current_status": -1, "slot_index": -1}
     slots, _ = plugin_module.anycubic_slots({"multi_color_box": [unit]})
     assert not any(slot["active_feed"] for slot in slots)
+
+
+def test_the_built_in_feeder_of_a_kobra_x_is_read_beside_an_ace(plugin_module):
+    # Shape of a real Kobra X report: its built-in feeder is the unit with id -1
+    # (model_id 40002); slot 4 waits to be confirmed (status 4).
+    def unit(unit_id, colours, loaded=-1):
+        return {"id": unit_id, "loaded_slot": loaded,
+                "feed_status": {"current_status": -1, "slot_index": -1},
+                "slots": [{"index": i, "status": 5 if i < 3 else 4, "type": "PLA",
+                           "color": colour, "consumables_percent": 100}
+                          for i, colour in enumerate(colours)]}
+    built_in = dict(unit(-1, [[255, 255, 255], [0, 71, 187], [140, 52, 0], [111, 111, 111]],
+                         loaded=2), model_id=40002)
+    ace = unit(0, [[1, 2, 3]] * 4)
+
+    slots, complete = plugin_module.anycubic_slots({"head_tools_model": 1,
+                                                    "multi_color_box": [built_in, ace]})
+
+    assert complete is True
+    assert [slot["provider_index"] for slot in slots] == [0, 1, 2, 3, 16, 17, 18, 19]
+    feeder = slots[4:]
+    assert [slot["label"] for slot in feeder] == [
+        "Built-in slot 1", "Built-in slot 2", "Built-in slot 3", "Built-in slot 4"]
+    assert [slot["color_hex"] for slot in feeder] == ["FFFFFF", "0047BB", "8C3400", "6F6F6F"]
+    assert all(slot["present"] for slot in feeder)
+    assert [slot["active_feed"] for slot in slots] == [False] * 6 + [True, False]
+
+    # A report about the built-in feeder alone is merged with what came before.
+    merged = plugin_module.anycubic_merge_boxes(
+        {"multi_color_box": [built_in, ace]},
+        {"multi_color_box": [{"id": -1, "slots": [{"index": 0, "status": 5, "type": "PETG",
+                                                   "color": [9, 9, 9]}]}]})
+    slots, complete = plugin_module.anycubic_slots(merged)
+    assert complete is True and slots[4]["material"] == "PETG" and slots[0]["material"] == "PLA"

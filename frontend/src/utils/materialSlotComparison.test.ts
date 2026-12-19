@@ -3,6 +3,7 @@ import type { GateState, MaterialSlot, UserSpool } from '../api/client';
 import {
   compareMaterialSlot,
   MATERIAL_SLOT_OBSERVATION_FRESH_MS,
+  materialSlotLabel,
 } from './materialSlotComparison';
 
 const NOW = Date.parse('2026-07-30T00:02:00Z');
@@ -274,5 +275,16 @@ describe('compareMaterialSlot', () => {
 
     expect(result.observationState).toBe('loaded');
     expect(result.observedMaterial).toBe('PLA');
+  });
+});
+
+describe('materialSlotLabel', () => {
+  it('shows the Kobra X built-in feeder slots in the person\'s language', () => {
+    const t = (key: string, options?: Record<string, unknown>) =>
+      options ? `${key}:${JSON.stringify(options)}` : key;
+    expect(materialSlotLabel({ kind: 'slot', label: 'Built-in slot 3', provider_index: 18 }, t))
+      .toBe('presetSlots.route.builtInSlot:{"n":3}');
+    expect(materialSlotLabel({ kind: 'slot', label: 'ACE 1 slot 3', provider_index: 2 }, t))
+      .toBe('ACE 1 slot 3');
   });
 });

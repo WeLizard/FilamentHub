@@ -199,6 +199,10 @@
         "title": "Anycubic ACE Pro",
         "subtitle": "Модуль подачи и сушки Anycubic ACE."
       },
+      "anycubic_built_in": {
+        "title": "Встроенный блок Kobra X",
+        "subtitle": "Четыре слота, встроенные в Anycubic Kobra X."
+      },
       "qidi_box": {
         "title": "QIDI Box",
         "subtitle": "Многоцветный модуль QIDI (комплектация задаётся вручную)."
@@ -629,6 +633,7 @@
       "prusalinkTools": "Несколько инструментов (XL, INDX)",
       "anycubicAce": "ACE Pro, по 4 слота в блоке",
       "anycubicAceSlots": "Слотов ACE",
+      "anycubicBuiltIn": "Встроенный блок подачи Kobra X, 4 слота",
       "anycubicSingle": "Одна катушка (без ACE)",
       "canvas": "CANVAS, по 4 слота в блоке",
       "canvasSlots": "Слотов CANVAS",
@@ -10658,6 +10663,7 @@
     "route": {
       "external": "Внешняя катушка",
       "bypass": "Байпас",
+      "builtInSlot": "Встроенный · {{n}}",
       "bypassSelected": "Выбран",
       "bypassSelectedLoaded": "Выбран · филамент обнаружен",
       "bypassSelectedEmpty": "Выбран · филамент не обнаружен",

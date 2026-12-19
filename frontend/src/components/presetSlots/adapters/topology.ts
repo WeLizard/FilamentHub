@@ -24,13 +24,25 @@ export function initialTopology(choice: FeedTopologyChoice): TopologySelection {
     extras: (choice.extras ?? []).filter((extra) => extra.checked).map((extra) => extra.index) };
 }
 
+function makesSlots(choice: FeedTopologyChoice, slots: MaterialSystem['slots']) {
+  const extras = new Set(choice.extras?.map((item) => item.index));
+  const own = slots.filter((slot) => !extras.has(slot.provider_index)).map((slot) => slot.provider_index);
+  if (own.length === 0) return false;
+  const made = choice.slots(own.length).map((slot) => slot.provider_index);
+  return JSON.stringify([...own].sort((a, b) => a - b)) === JSON.stringify(made);
+}
+
 export function topologyFromSystem(choices: FeedTopologyChoice[], system?: MaterialSystem): TopologySelection {
   const provider = system?.provider === 'legacy' ? 'manual' : system?.provider;
-  const choice = choices.find((item) => item.kind === system?.kind && item.provider === provider)
-    ?? choices.find((item) => item.kind === system?.kind) ?? choices[0];
+  const slots = system?.slots.filter((slot) => slot.active && slot.user_visibility !== 'hidden') ?? [];
+  const sameKind = choices.filter((item) => item.kind === system?.kind);
+  const candidates = sameKind.filter((item) => item.provider === provider);
+  // Two choices of one kind differ by the slots they make (ACE units and a
+  // built-in feeder are both a changer): the system's own slots tell them apart.
+  const pool = candidates.length > 0 ? candidates : sameKind;
+  const choice = pool.find((item) => makesSlots(item, slots)) ?? pool[0] ?? choices[0];
   if (!system) return initialTopology(choice);
   const extraIndices = new Set(choice.extras?.map((item) => item.index));
-  const slots = system.slots.filter((slot) => slot.active && slot.user_visibility !== 'hidden');
   if (slots.length === 0) return initialTopology(choice);
   return { choice: choice.id,
     count: String(slots.filter((slot) => !extraIndices.has(slot.provider_index)).length || choice.count?.initial || 1),

@@ -16,7 +16,7 @@ import { getSpoolCurrentLocation, getSpoolLastLocation } from '../../utils/spool
 import { ModalOverlay } from '../ModalOverlay';
 import { isUnidentifiedHHFilament, markHHGateEmptyCommand } from '../../utils/hhGateState';
 import { useDebounce } from '../../hooks/useDebounce';
-import { MATERIAL_SLOT_OBSERVATION_FRESH_MS } from '../../utils/materialSlotComparison';
+import { MATERIAL_SLOT_OBSERVATION_FRESH_MS, materialSlotLabel } from '../../utils/materialSlotComparison';
 import {
   ASSIGNMENT_DELIVERY_FEEDBACK_KEY,
   assignmentDeliveryNotice,
@@ -80,9 +80,9 @@ export function PresetAssignModal({
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const slotDisplayLabel = slotKind === 'bypass'
-    ? t('presetSlots.route.bypass')
-    : slotLabel ?? String(gateIndex);
+  const slotDisplayLabel = materialSlotLabel(
+    { kind: slotKind, label: slotLabel, provider_index: gateIndex }, t,
+  );
 
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 300);

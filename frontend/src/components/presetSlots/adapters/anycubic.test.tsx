@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MaterialSystem, PhysicalPrinter } from '../../../api/client';
 import { anycubicAdapter } from './anycubic';
 import { feedAdapterFor, supportsEdgeSetup } from './index';
+import { topologyFromSystem } from './topology';
 import { EdgeConnectionSetup } from '../EdgeConnectionSetup';
 
 const { issuePairingCode, status, configure, refresh } = vi.hoisted(() => ({
@@ -58,6 +59,17 @@ describe('Anycubic through OrcaSlicer', () => {
     // An ACE card starts with four slots and the printer's own spool holder.
     const ace = anycubicAdapter.onboarding!.topologies[0];
     expect(ace.slots(4).map((slot) => slot.provider_index)).toEqual([0, 1, 2, 3]);
+    // The Kobra X built-in feeder takes the numbers the plugin gives it, after every ACE slot.
+    const builtIn = anycubicAdapter.onboarding!.topologies.find((choice) => choice.id === 'built_in')!;
+    expect(builtIn.slots(0).map((slot) => slot.provider_index)).toEqual([16, 17, 18, 19]);
+    // Opened again, a built-in feeder is shown as one, not as an ACE unit.
+    const saved = { ...system, slots: [16, 17, 18, 19, 255].map((provider_index) => ({
+      provider_index, kind: provider_index === 255 ? 'external' : 'slot', active: true, label: null,
+    })) } as unknown as MaterialSystem;
+    expect(topologyFromSystem(anycubicAdapter.onboarding!.topologies, saved).choice).toBe('built_in');
+    expect(topologyFromSystem(anycubicAdapter.onboarding!.topologies, {
+      ...saved, slots: saved.slots.map((slot, index) => ({ ...slot, provider_index: index === 4 ? 255 : index })),
+    } as MaterialSystem).choice).toBe('ace');
     expect(ace.extras).toEqual([expect.objectContaining({ index: 255, kind: 'external', checked: true })]);
   });
 

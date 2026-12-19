@@ -821,7 +821,7 @@ export function FeedTopologyModal({
             onClick={() => {
               onApply({
                 feedKind,
-                slotCount: meta.supportsCount ? Math.max(1, Math.min(32, slotCount)) : 1,
+                slotCount: meta.supportsCount ? Math.max(1, Math.min(32, slotCount)) : meta.defaultSlots,
                 hasExternalSlot: meta.supportsExternal ? hasExternal : false,
               });
               onClose();

@@ -9,7 +9,7 @@ Newest first. The numbered entry matching the plugin version is used for release
 - Happy Hare: a gate colour with an alpha part (such as 7AADACFF) shows its colour.
 - Flashforge: a paused print on the Adventurer 5M series shows as paused, and a printer without a chamber sensor no longer shows a chamber temperature of 0 °C.
 - Creality: a printer with a long file list is read instead of being reported unreachable; the SPARKX i7 is given more time to list its filament slots; the tail of a cancelled print is no longer shown as unknown. In a multicolour print sliced in this OrcaSlicer, filament used while the colour was changing is no longer charged to whichever spool happened to be feeding.
-- Anycubic: more print stages are recognised (loading the file, heating and preparing on the Kobra X); a cancelled last job shows as failed instead of idle; the ACE slot that feeds is found when the printer leaves its loaded-slot field at -1.
+- Anycubic: more print stages are recognised (loading the file, heating and preparing on the Kobra X); a cancelled last job shows as failed instead of idle; the ACE slot that feeds is found when the printer leaves its loaded-slot field at -1. The Kobra X built-in four-slot feeder is read: its slots appear on FilamentHub as Built-in 1–4, next to any ACE units.
 - Elegoo Centauri Carbon: the filament-unit request is sent only to a printer that reports a connected CANVAS.
 - Prusa: a firmware update that adds the printer model is noticed within an hour, without restarting OrcaSlicer.
 

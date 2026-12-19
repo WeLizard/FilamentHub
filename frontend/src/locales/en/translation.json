@@ -195,6 +195,10 @@
         "title": "Anycubic ACE Pro",
         "subtitle": "Anycubic ACE feeding and drying unit."
       },
+      "anycubic_built_in": {
+        "title": "Kobra X built-in feeder",
+        "subtitle": "The four slots built into the Anycubic Kobra X."
+      },
       "qidi_box": {
         "title": "QIDI Box",
         "subtitle": "QIDI multi-colour unit (layout set manually)."
@@ -613,6 +617,7 @@
       "prusalinkTools": "Several tools (XL, INDX)",
       "anycubicAce": "ACE Pro, 4 slots per unit",
       "anycubicAceSlots": "ACE slots",
+      "anycubicBuiltIn": "Kobra X built-in feeder, 4 slots",
       "anycubicSingle": "Single spool (no ACE)",
       "canvas": "CANVAS, 4 slots per unit",
       "canvasSlots": "CANVAS slots",
@@ -10421,6 +10426,7 @@
     "route": {
       "external": "External spool",
       "bypass": "Bypass",
+      "builtInSlot": "Built-in · {{n}}",
       "bypassSelected": "Selected",
       "bypassSelectedLoaded": "Selected · filament detected",
       "bypassSelectedEmpty": "Selected · no filament detected",

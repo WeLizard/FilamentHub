@@ -193,6 +193,10 @@
         "title": "Anycubic ACE Pro",
         "subtitle": "Anycubic ACE 供料与干燥模块。"
       },
+      "anycubic_built_in": {
+        "title": "Kobra X 内置供料器",
+        "subtitle": "Anycubic Kobra X 内置的四个料槽。"
+      },
       "qidi_box": {
         "title": "QIDI Box",
         "subtitle": "QIDI 多色模块（需手动设置配置）。"
@@ -605,6 +609,7 @@
       "prusalinkTools": "多个工具头（XL、INDX）",
       "anycubicAce": "ACE Pro，每个单元 4 个料槽",
       "anycubicAceSlots": "ACE 料槽数",
+      "anycubicBuiltIn": "Kobra X 内置供料器，4 个料槽",
       "anycubicSingle": "单卷（无 ACE）",
       "canvas": "CANVAS，每个单元 4 个料槽",
       "canvasSlots": "CANVAS 料槽数",
@@ -10380,6 +10385,7 @@
     "route": {
       "external": "外置料卷",
       "bypass": "旁路",
+      "builtInSlot": "内置 · {{n}}",
       "bypassSelected": "已选择",
       "bypassSelectedLoaded": "已选择 · 检测到耗材",
       "bypassSelectedEmpty": "已选择 · 未检测到耗材",

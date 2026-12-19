@@ -19,7 +19,7 @@ export interface FeedTopologyChoice {
   kind: string;
   count?: { labelKey: string; initial: number; max: number };
   extras?: Array<{ labelKey: string; index: number; kind: string; checked?: boolean }>;
-  slots: (count: number) => Array<{ provider_index: number; kind: string }>;
+  slots: (count: number) => Array<{ provider_index: number; kind: string; label?: string }>;
 }
 
 export interface AdapterOnboarding {

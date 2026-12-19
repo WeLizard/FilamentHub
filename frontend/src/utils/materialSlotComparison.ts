@@ -15,9 +15,11 @@ export const MATERIAL_SLOT_OBSERVATION_FRESH_MS = 5 * 60_000;
 /** The name a person sees on a slot; printers report the outer paths in English. */
 export function materialSlotLabel(
   slot: Pick<MaterialSlot, 'kind' | 'label' | 'provider_index'>,
-  t: (key: string) => string,
+  t: (key: string, options?: Record<string, unknown>) => string,
 ): string {
   if (slot.kind === 'bypass') return t('presetSlots.route.bypass');
+  const builtIn = slot.label ? /^Built-in slot (\d+)$/.exec(slot.label) : null;
+  if (builtIn) return t('presetSlots.route.builtInSlot', { n: Number(builtIn[1]) });
   if (slot.kind === 'external' && (!slot.label || /^External spool(?: \d+)?$/.test(slot.label))) {
     return t('presetSlots.route.external');
   }

@@ -37,6 +37,7 @@ import {
   buildSlotsForFeed,
   connectionMetaFor,
   FEED_KIND_META,
+  feedKindOfSystem,
   formatFeedSummary,
   type OnboardingConnectionId,
   type OnboardingFeedKind,
@@ -99,22 +100,7 @@ function printerToDraft(printer: PhysicalPrinter): WizardPrinterDraft {
                     ? 'elegoo_mqtt'
                     : 'moonraker';
 
-  const feedKind: OnboardingFeedKind =
-    provider === 'bambu'
-      ? sys?.kind === 'direct_feed'
-        ? 'single'
-        : 'ams'
-      : provider === 'happy_hare'
-        ? 'happy_hare'
-        : provider === 'creality' && sys?.kind !== 'direct_feed'
-          ? 'cfs'
-          : provider === 'anycubic' && sys?.kind !== 'direct_feed'
-            ? 'ace'
-            : sys?.kind === 'multi_tool' || sys?.kind === 'toolchanger'
-              ? 'multi_tool'
-              : sys && sys.slots.length > 1
-                ? 'other_mmu'
-                : 'single';
+  const feedKind = feedKindOfSystem(sys);
 
   const activeSlots = (sys?.slots ?? []).filter(
     (s) => s.active && s.displayed !== false,
@@ -338,7 +324,7 @@ export function PrinterSettingsWorkspace({
           ? 'happy_hare'
           : feedKind === 'cfs'
             ? 'creality'
-            : feedKind === 'ace'
+            : feedKind === 'ace' || feedKind === 'anycubic_built_in'
               ? 'anycubic'
               : currentProvider;
     const kind =

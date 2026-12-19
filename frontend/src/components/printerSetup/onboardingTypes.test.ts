@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { candidateToDraft, connectionCheckPlan, draftNeedsAddress } from './onboardingTypes';
+import type { PhysicalPrinter } from '../../api/client';
+import {
+  buildSlotsForFeed,
+  candidateToDraft,
+  connectionCheckPlan,
+  draftFromPhysicalPrinter,
+  draftNeedsAddress,
+} from './onboardingTypes';
 
 const typed = { connection: 'moonraker', endpoint: '192.168.1.60' } as const;
 
@@ -40,5 +47,24 @@ describe('what the connection step may say about a printer', () => {
     expect(found.endpoint).toBe('');
     expect(draftNeedsAddress(found)).toBe(false);
     expect(connectionCheckPlan(found, true)).toBe('probe');
+  });
+});
+
+describe('the Kobra X built-in feeder', () => {
+  it('takes the slot numbers the plugin reports and is recognised when opened again', () => {
+    const slots = buildSlotsForFeed('anycubic_built_in', 1, false);
+    expect(slots.map((slot) => [slot.providerIndex, slot.label])).toEqual([
+      [16, 'Built-in slot 1'], [17, 'Built-in slot 2'], [18, 'Built-in slot 3'], [19, 'Built-in slot 4'],
+    ]);
+    const printer = {
+      id: 3, name: 'Kobra X', printer_profile_ids: [], reports_feed: false,
+      material_systems: [{ provider: 'anycubic', slots: slots.map((slot, id) => ({
+        id, provider_index: slot.providerIndex, kind: 'slot', label: slot.label, active: true,
+        assignment: null, assignment_revision: 0,
+      })) }],
+    } as unknown as PhysicalPrinter;
+    const draft = draftFromPhysicalPrinter(printer);
+    expect(draft.feedKind).toBe('anycubic_built_in');
+    expect(draft.slotCount).toBe(4);
   });
 });

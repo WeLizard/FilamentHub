@@ -29,6 +29,7 @@ export type OnboardingFeedKind =
   | 'happy_hare'
   | 'cfs'
   | 'ace'
+  | 'anycubic_built_in'
   | 'qidi_box'
   | 'multi_tool'
   | 'other_mmu';
@@ -153,7 +154,7 @@ export const CONNECTION_OPTIONS: ConnectionOptionMeta[] = [
     label: 'Anycubic',
     routes: ['orca', 'edge', 'manual'],
     defaultRoute: 'orca',
-    feeds: ['ace', 'single'],
+    feeds: ['ace', 'anycubic_built_in', 'single'],
     defaultFeed: 'ace',
     placeholder: '192.168.1.51',
   },
@@ -194,6 +195,14 @@ export const CONNECTION_OPTIONS: ConnectionOptionMeta[] = [
     placeholder: '192.168.1.56',
   },
 ];
+
+/**
+ * The Kobra X built-in feeder: four slots the printer reports apart from ACE
+ * units. The plugin numbers them after every ACE slot (16 to 19) and names
+ * them "Built-in slot N".
+ */
+const ANYCUBIC_BUILT_IN_SLOTS = 4;
+const ANYCUBIC_BUILT_IN_FIRST_INDEX = 16;
 
 export interface KnownModelPreset {
   name: string;
@@ -274,6 +283,15 @@ export const FEED_KIND_META: Record<
     supportsCount: true,
     supportsExternal: true,
     countLabelKey: 'printerWizard.feedCount.ace',
+    externalLabelKey: 'printerWizard.feedExternal.external',
+  },
+  anycubic_built_in: {
+    titleKey: 'printerWizard.feedKinds.anycubic_built_in.title',
+    subtitleKey: 'printerWizard.feedKinds.anycubic_built_in.subtitle',
+    defaultSlots: ANYCUBIC_BUILT_IN_SLOTS,
+    supportsCount: false,
+    supportsExternal: true,
+    countLabelKey: 'printerWizard.feedCount.slots',
     externalLabelKey: 'printerWizard.feedExternal.external',
   },
   qidi_box: {
@@ -376,7 +394,24 @@ export function buildSlotsForFeed(
     return result;
   }
 
-  const count = Math.max(1, Math.min(32, Math.round(slotCount || 4)));
+  if (feedKind === 'anycubic_built_in') {
+    for (let i = 0; i < ANYCUBIC_BUILT_IN_SLOTS; i += 1) {
+      const key = `slot-${i}`;
+      const prev = prevByKey.get(key);
+      result.push({
+        slotKey: key,
+        providerIndex: ANYCUBIC_BUILT_IN_FIRST_INDEX + i,
+        kind: 'slot',
+        label: `Built-in slot ${i + 1}`,
+        spoolId: prev?.spoolId ?? null,
+        presetId: prev?.presetId ?? null,
+        detectedMaterial: prev?.detectedMaterial ?? null,
+        detectedColorHex: prev?.detectedColorHex ?? null,
+      });
+    }
+  }
+
+  const count = feedKind === 'anycubic_built_in' ? 0 : Math.max(1, Math.min(32, Math.round(slotCount || 4)));
   for (let i = 0; i < count; i += 1) {
     const key = `slot-${i}`;
     const prev = prevByKey.get(key);
@@ -446,6 +481,22 @@ export function formatFeedSummary(
   return `${t(meta.titleKey)} · ${unit}${ext}`;
 }
 
+/** Which feed choice a saved material system stands for. */
+export function feedKindOfSystem(sys: PhysicalPrinter['material_systems'][number] | undefined): OnboardingFeedKind {
+  const provider = sys?.provider ?? 'manual';
+  if (provider === 'bambu') return sys?.kind === 'direct_feed' ? 'single' : 'ams';
+  if (provider === 'happy_hare') return 'happy_hare';
+  if (provider === 'creality' && sys?.kind !== 'direct_feed') return 'cfs';
+  if (provider === 'anycubic' && sys?.kind !== 'direct_feed') {
+    const builtIn = (sys?.slots ?? []).some((s) => s.active && s.kind === 'slot'
+      && s.provider_index >= ANYCUBIC_BUILT_IN_FIRST_INDEX
+      && s.provider_index < ANYCUBIC_BUILT_IN_FIRST_INDEX + ANYCUBIC_BUILT_IN_SLOTS);
+    return builtIn ? 'anycubic_built_in' : 'ace';
+  }
+  if (sys?.kind === 'multi_tool' || sys?.kind === 'toolchanger') return 'multi_tool';
+  return sys && sys.slots.length > 1 ? 'other_mmu' : 'single';
+}
+
 /** The wizard's card for a printer that already exists (changing its connection). */
 export function draftFromPhysicalPrinter(physicalPrinter: PhysicalPrinter): WizardPrinterDraft {
   const sys = physicalPrinter.material_systems[0];
@@ -464,14 +515,7 @@ export function draftFromPhysicalPrinter(physicalPrinter: PhysicalPrinter): Wiza
               : provider === 'prusalink'
                 ? 'prusalink'
                 : 'moonraker';
-  const feedKind =
-    provider === 'bambu'
-      ? 'ams'
-      : provider === 'happy_hare'
-        ? 'happy_hare'
-        : sys && sys.slots.length > 1
-          ? 'other_mmu'
-          : 'single';
+  const feedKind = feedKindOfSystem(sys);
   const normalSlots = (sys?.slots ?? []).filter(
     (s) => s.active && s.displayed !== false,
   );
