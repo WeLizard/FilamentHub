@@ -4,6 +4,7 @@ import {
   compareMaterialSlot,
   MATERIAL_SLOT_OBSERVATION_FRESH_MS,
   materialSlotLabel,
+  materialSlotShortLabel,
 } from './materialSlotComparison';
 
 const NOW = Date.parse('2026-07-30T00:02:00Z');
@@ -279,6 +280,12 @@ describe('compareMaterialSlot', () => {
 });
 
 describe('materialSlotLabel', () => {
+  it('numbers the Kobra X built-in slots in a cell, as an AMS does', () => {
+    const t = (key: string) => key;
+    const builtIn = { id: 1, kind: 'slot', label: 'Built-in slot 3', provider_index: 18 };
+    expect(materialSlotShortLabel(builtIn, [builtIn], 'anycubic', t)).toBe('3');
+  });
+
   it('shows the Kobra X built-in feeder slots in the person\'s language', () => {
     const t = (key: string, options?: Record<string, unknown>) =>
       options ? `${key}:${JSON.stringify(options)}` : key;

@@ -39,6 +39,12 @@ export function materialSlotShortLabel(
   t: (key: string) => string,
 ): string {
   const label = materialSlotLabel(slot, t);
+  // A cell is too narrow for "Built-in · N": like an AMS slot it shows the
+  // number, and the full name stays in the slot dialog.
+  const builtIn = provider === 'anycubic' && slot.kind === 'slot'
+    ? /^Built-in slot (\d+)$/.exec(slot.label ?? '')
+    : null;
+  if (builtIn) return builtIn[1];
   if (provider !== 'bambu' || slot.kind !== 'slot' || !/^AMS\s+\d+\s*[·-]\s*\d+$/.test(label)) {
     return label;
   }
