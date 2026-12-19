@@ -152,6 +152,10 @@ def test_canvas_slots_show_material_colour_and_the_loaded_one(plugin_module):
     assert (slots[1]["material"], slots[1]["color_hex"]) == ("PETG", "1F6FB2")
     assert slots[3]["color_hex"] == "C0392B"
     assert "material" not in slots[2]
+    # The CANVAS's own name for each filament is kept beside the type.
+    assert [slot.get("material_name") for slot in slots] == [
+        "PLA Matte", "PETG PRO", None, "PLA",
+    ]
 
 
 def test_trays_numbered_from_one_land_in_the_same_slots(plugin_module):
@@ -299,7 +303,8 @@ def test_the_single_spool_says_the_material_set_on_the_printer(plugin_module):
     assert complete is True
     assert slots == [{
         "provider_index": 255, "label": "Spool holder", "kind": "external", "present": None,
-        "spool_identity_known": False, "material": "PLA", "color_hex": "FFD400",
+        "spool_identity_known": False, "material": "PLA", "material_name": "PLA Basic",
+        "color_hex": "FFD400",
         "active_feed": True,
     }]
 

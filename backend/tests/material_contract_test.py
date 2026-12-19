@@ -199,6 +199,7 @@ async def test_bambu_bridge_keeps_credentials_local_and_observations_separate(
                 "present": True,
                 "active_feed": True,
                 "material": "PLA",
+                "material_name": "PLA Matte",
                 "color_hex": "ff6a13",
                 "remaining_percent": 65,
                 "remaining_grams": 428,
@@ -232,6 +233,10 @@ async def test_bambu_bridge_keeps_credentials_local_and_observations_separate(
     assert slot["assignment"] is None
     assert slot["observation"]["remaining_grams"] == 428
     assert slot["observation"]["color_hex"] == "FF6A13"
+    # The printer's own name is kept beside the type it is compared by.
+    assert (slot["observation"]["material"], slot["observation"]["material_name"]) == (
+        "PLA", "PLA Matte",
+    )
     connector = printer["connectors"][0]
     assert connector["provider"] == "bambu"
     assert connector["status_observation"]["progress_percent"] == 42

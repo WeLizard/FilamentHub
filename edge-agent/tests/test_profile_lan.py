@@ -493,6 +493,7 @@ class CanvasTest(unittest.TestCase):
         self.assertTrue(complete)
         self.assertEqual([s["provider_index"] for s in slots], [0, 1, 2, 3])
         self.assertEqual(slots[1]["material"], "PETG")
+        self.assertEqual(slots[1]["material_name"], "PETG PRO")
 
 
 if __name__ == "__main__":

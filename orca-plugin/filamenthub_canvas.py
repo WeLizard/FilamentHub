@@ -70,11 +70,13 @@ def _canvas_slot(tray, index, label, kind, any_loaded):
         # "?" and a name starting with a dash stand for nothing recognised ([ha] l. 36-42).
         material = _canvas_text(tray, "filament_type")
         name = _canvas_text(tray, "filament_name")
-        material = (material if material != "?" else "") or (
-            name if not name.startswith("—") else ""
-        )
+        if name == "?" or name.startswith("—"):
+            name = ""
+        material = (material if material != "?" else "") or name
         if material:
             slot["material"] = material[:80]
+        if name:
+            slot["material_name"] = name[:80]
         match = _CANVAS_COLOR.fullmatch(_canvas_text(tray, "filament_color"))
         if match:
             slot["color_hex"] = match.group(1).upper()

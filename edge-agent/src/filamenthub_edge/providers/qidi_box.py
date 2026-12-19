@@ -94,8 +94,10 @@ def _integer(value: Any, default: int) -> int:
         return default
 
 
-def _resolved(status: dict[str, Any], index: int) -> tuple[str | None, str | None]:
-    """What the Box itself resolved for a slot: (material, colour).
+def _resolved(
+    status: dict[str, Any], index: int
+) -> tuple[str | None, str | None, str | None]:
+    """What the Box itself resolved for a slot: (material, name, colour).
 
     Newer firmware publishes it in ``box_extras.boxes[N].filament_info[i]``;
     both parts are None when the Box is off or the printer is older.
@@ -107,12 +109,14 @@ def _resolved(status: dict[str, Any], index: int) -> tuple[str | None, str | Non
     infos = box.get("filament_info") if isinstance(box, dict) else None
     info = infos[slot_index] if isinstance(infos, list) and slot_index < len(infos) else None
     if not isinstance(info, dict):
-        return None, None
+        return None, None, None
     material = info.get("filament_type")
+    name = info.get("filament_str")
     colors = info.get("color_rgb_str")
     first = colors[0] if isinstance(colors, list) and colors else colors
     return (
         normalize_material(material)[:80] if isinstance(material, str) and material.strip() else None,
+        name.strip()[:80] if isinstance(name, str) and name.strip() else None,
         _color(first) if isinstance(first, str) else None,
     )
 
@@ -176,10 +180,11 @@ def build_slots(
             # The one fact that lets a print be charged to a spool.
             slot["active_feed"] = index == loaded
         if present:
-            material, color = _resolved(status, index)
+            material, name, color = _resolved(status, index)
             if material is None:
                 choice = _choice(variables.get(f"filament_slot{index}"))
                 name = filaments.get(choice) if choice is not None else None
+                name = name.strip()[:80] if isinstance(name, str) and name.strip() else None
                 material = normalize_material(name)[:80] if name else None
             if color is None:
                 value = variables.get(f"color_slot{index}")
@@ -190,6 +195,8 @@ def build_slots(
                     color = _color(colors.get(choice)) if choice is not None else None
             if material:
                 slot["material"] = material
+            if name:
+                slot["material_name"] = name
             if color:
                 slot["color_hex"] = color
         slots.append(slot)

@@ -101,3 +101,16 @@ def test_only_a_fibre_sub_type_changes_the_material_name(plugin_module):
         filament_color_rgba=["E2DEDBFF"] * 4,
     ))
     assert [slot["material"] for slot in slots] == ["PLA", "PA12-CF", "PETG-GF", "PLA"]
+
+
+def test_a_head_keeps_the_printer_s_own_material_name(plugin_module):
+    # A real U1 answer (ha-snapmaker-u1 PR 705) spells the sub type "SnapSpeed".
+    slots = plugin_module.parse_snapmaker_slots(_heads(
+        filament_exist=[True, True, False, True],
+        filament_type=["PLA", "PETG", "NONE", "PLA"],
+        filament_sub_type=["SnapSpeed", "NONE", "NONE", "Matte"],
+    ))
+    assert [slot.get("material_name") for slot in slots] == [
+        "PLA SnapSpeed", "PETG", None, "PLA Matte",
+    ]
+    assert [slot.get("material") for slot in slots] == ["PLA", "PETG", None, "PLA"]

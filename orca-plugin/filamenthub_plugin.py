@@ -10604,6 +10604,7 @@ def build_bambu_bridge_snapshot(config, source_instance_id, report):
             "present": slot.get("present"),
             "active_feed": index == active_index if active_index is not None else None,
             "material": slot.get("material"),
+            "material_name": slot.get("material_name"),
             "color_hex": slot.get("color_hex"),
             "remaining_percent": slot.get("remaining_pct"),
             "remaining_grams": slot.get("remaining_g"),

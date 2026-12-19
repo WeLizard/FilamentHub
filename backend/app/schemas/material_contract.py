@@ -222,6 +222,7 @@ class MaterialSlotObservationResponse(BaseModel):
     tag_format: str | None = None
     tag_match_status: Literal["matched", "unlinked", "conflict"] | None = None
     material: str | None
+    material_name: str | None = None
     color_hex: str | None
     remaining_percent: int | None
     remaining_grams: int | None
@@ -679,6 +680,8 @@ class PrinterBridgeSlotSnapshot(BaseModel):
     tag_technology: Literal["unknown", "nfc", "uhf_rfid"] | None = None
     tag_format: str | None = Field(default=None, max_length=32)
     material: str | None = Field(default=None, max_length=80)
+    # The printer's own name for the material ("PLA Matte"); display only.
+    material_name: str | None = Field(default=None, max_length=80)
     color_hex: str | None = Field(default=None, pattern=r"^[0-9A-Fa-f]{6}$")
     remaining_percent: int | None = Field(default=None, ge=0, le=100)
     remaining_grams: int | None = Field(default=None, ge=0, le=100_000)

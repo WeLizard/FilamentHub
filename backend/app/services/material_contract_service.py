@@ -915,6 +915,7 @@ def _slot_has_observation_facts(item: PrinterBridgeSlotSnapshot) -> bool:
         or item.tag_technology is not None
         or item.tag_format is not None
         or item.material is not None
+        or item.material_name is not None
         or item.color_hex is not None
         or item.remaining_percent is not None
         or item.remaining_grams is not None

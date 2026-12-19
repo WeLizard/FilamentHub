@@ -243,6 +243,7 @@ def build_slots(report: dict[str, Any]) -> tuple[list[dict[str, Any]], bool]:
         material = parsed.get("material")
         for key, value in (
             ("material", material[:80] if isinstance(material, str) else None),
+            ("material_name", parsed.get("material_name")),
             ("color_hex", parsed.get("color_hex")),
             ("remaining_percent", _integer(parsed.get("remaining_pct"), 0, 100)),
             ("remaining_grams", _integer(parsed.get("remaining_g"), 0, 100_000)),

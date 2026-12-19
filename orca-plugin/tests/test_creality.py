@@ -40,6 +40,10 @@ def test_slots_follow_what_the_printer_marks_as_selected(plugin_module):
     )
     assert "material" not in slots[2] and "color_hex" not in slots[2]
     assert (slots[4]["kind"], slots[4]["material"]) == ("external", "ABS")
+    # The printer's own name for each filament is kept beside its type.
+    assert [slot.get("material_name") for slot in slots] == [
+        "Generic PETG", "Hyper PLA", None, "Generic PLA", "Generic ABS",
+    ]
 
 
 def test_firmware_without_a_selected_mark_tells_selected_from_loaded_by_state(plugin_module):

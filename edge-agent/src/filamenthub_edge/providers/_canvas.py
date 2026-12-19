@@ -88,11 +88,13 @@ def _slot(
         # "?" and a name starting with a dash stand for nothing recognised ([ha]).
         material = _text(tray, "filament_type")
         name = _text(tray, "filament_name")
-        material = (material if material != "?" else "") or (
-            name if not name.startswith("—") else ""
-        )
+        if name == "?" or name.startswith("—"):
+            name = ""
+        material = (material if material != "?" else "") or name
         if material:
             slot["material"] = material[:80]
+        if name:
+            slot["material_name"] = name[:80]
         match = _COLOR.fullmatch(_text(tray, "filament_color"))
         if match:
             slot["color_hex"] = match.group(1).upper()

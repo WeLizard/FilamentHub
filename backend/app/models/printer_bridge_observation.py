@@ -86,6 +86,9 @@ class MaterialSlotObservation(Base):
     tag_format: Mapped[str | None] = mapped_column(String(32), nullable=True)
     tag_match_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
     material: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    # The material name as the printer itself reports it ("PLA Matte"),
+    # shown beside the type; comparisons stay on ``material``.
+    material_name: Mapped[str | None] = mapped_column(String(80), nullable=True)
     color_hex: Mapped[str | None] = mapped_column(String(6), nullable=True)
     remaining_percent: Mapped[int | None] = mapped_column(Integer, nullable=True)
     remaining_grams: Mapped[int | None] = mapped_column(Integer, nullable=True)

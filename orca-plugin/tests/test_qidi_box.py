@@ -111,7 +111,9 @@ def test_new_firmware_slots_read_the_resolved_box_extras(plugin_module):
     slots = plugin_module.parse_qidi_box_slots(state, variables, dictionary)
     assert (slots[2]["material"], slots[2]["color_hex"]) == ("PLA", "060606")
     assert (slots[3]["material"], slots[3]["color_hex"]) == ("PLA", "060606")
-    assert "material" not in slots[0]
+    # The Box names the filament itself ("PLA Basic"); it is kept beside the type.
+    assert slots[2]["material_name"] == "PLA Basic"
+    assert "material" not in slots[0] and "material_name" not in slots[0]
 
     # The Box is off: box_extras is empty, a product code is unknown, a colour list is read.
     del state["box_extras"]

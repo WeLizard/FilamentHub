@@ -93,6 +93,8 @@ def _bambu_slot(tray, index, present):
         "index": index,
         "present": present,
         "material": (tray.get("tray_type") or "").strip() or None,
+        # The printer's own name for the filament, e.g. "PLA Matte".
+        "material_name": str(tray.get("tray_sub_brands") or "").strip()[:80] or None,
         "color_hex": _bambu_color(tray.get("tray_color")),
         "remaining_pct": _bambu_amount(tray.get("remain")),
         "remaining_g": _bambu_amount(tray.get("remain_g")),

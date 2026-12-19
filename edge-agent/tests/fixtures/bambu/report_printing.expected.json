@@ -21,6 +21,7 @@
       "present": true,
       "active_feed": false,
       "material": "PLA",
+      "material_name": "PLA Matte",
       "color_hex": "FF6A13",
       "remaining_percent": 81,
       "tag_uid": "5D3C2B1A00FF4E6D8C7B6A5948372615",

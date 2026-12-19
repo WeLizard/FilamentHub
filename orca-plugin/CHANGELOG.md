@@ -12,6 +12,7 @@ Newest first. The numbered entry matching the plugin version is used for release
 - Anycubic: more print stages are recognised (loading the file, heating and preparing on the Kobra X); a cancelled last job shows as failed instead of idle; the ACE slot that feeds is found when the printer leaves its loaded-slot field at -1. The Kobra X built-in four-slot feeder is read: its slots appear on FilamentHub as Built-in 1–4, next to any ACE units.
 - Elegoo Centauri Carbon: the filament-unit request is sent only to a printer that reports a connected CANVAS.
 - Prusa: a firmware update that adds the printer model is noticed within an hour, without restarting OrcaSlicer.
+- The plugin also sends FilamentHub the name the printer itself gives a slot's filament, such as PLA Matte or PETG HF, where the printer reports one: Bambu Lab, Creality, Elegoo CANVAS, QIDI Box and Snapmaker U1 (type and sub type, such as PLA SnapSpeed). Spools are still matched by material type.
 
 ## 0.3.6
 - Far fewer OrcaSlicer permission questions. Opening a link, signing in with Google or Yandex, or a spool alert no longer asks each time: OrcaSlicer used to treat every new link as a new program. Links now open through Windows Explorer, which is named once in the question shown when the plugin loads.

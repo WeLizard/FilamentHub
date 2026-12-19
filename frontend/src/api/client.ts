@@ -5055,6 +5055,8 @@ export interface MaterialSlotObservation {
   tag_format?: string | null;
   tag_match_status?: 'matched' | 'unlinked' | 'conflict' | null;
   material: string | null;
+  /** The printer's own name for the filament ("PLA Matte"); shown, never compared. */
+  material_name?: string | null;
   color_hex: string | null;
   remaining_percent: number | null;
   remaining_grams: number | null;

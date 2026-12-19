@@ -367,6 +367,9 @@ def _creality_slot(material, index, label, kind, active_rule):
     if present:
         if texts["type"]:
             slot["material"] = texts["type"][:80]
+        name = material.get("name")
+        if isinstance(name, str) and name.strip():
+            slot["material_name"] = name.strip()[:80]
         color = _creality_color(texts["color"])
         if color:
             slot["color_hex"] = color

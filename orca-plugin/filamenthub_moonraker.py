@@ -299,7 +299,7 @@ def _qidi_color(value):
 
 
 def _qidi_resolved(state, index):
-    """What the Box itself resolved for a slot: ``(material, colour)``.
+    """What the Box itself resolved for a slot: ``(material, name, colour)``.
 
     Newer firmware publishes it in ``box_extras.boxes[N].filament_info[i]``;
     both parts are None when the Box is off or the printer is older.
@@ -310,12 +310,14 @@ def _qidi_resolved(state, index):
     infos = box.get("filament_info") if isinstance(box, dict) else None
     info = infos[index % _QIDI_SLOTS_PER_BOX] if isinstance(infos, list) and index % _QIDI_SLOTS_PER_BOX < len(infos) else None
     if not isinstance(info, dict):
-        return None, None
+        return None, None, None
     material = info.get("filament_type")
+    name = info.get("filament_str")
     colors = info.get("color_rgb_str")
     first = colors[0] if isinstance(colors, list) and colors else colors
     return (
         _qidi_material(material)[:80] if isinstance(material, str) and material.strip() else None,
+        name.strip()[:80] if isinstance(name, str) and name.strip() else None,
         _qidi_color(first),
     )
 
@@ -399,10 +401,11 @@ def parse_qidi_box_slots(state, variables, dictionary_text):
         if loaded is not None:
             slot["active_feed"] = index == loaded
         if present:
-            material, color = _qidi_resolved(state, index)
+            material, name, color = _qidi_resolved(state, index)
             if material is None:
                 choice = _qidi_variable_choice(variables.get("filament_slot%d" % index))
                 name = filaments.get(choice) if choice is not None else None
+                name = name.strip()[:80] if isinstance(name, str) and name.strip() else None
                 material = _qidi_material(name)[:80] if name else None
             if color is None:
                 value = variables.get("color_slot%d" % index)
@@ -413,6 +416,8 @@ def parse_qidi_box_slots(state, variables, dictionary_text):
                     color = _qidi_color(colors.get(choice)) if choice is not None else None
             if material:
                 slot["material"] = material
+            if name:
+                slot["material_name"] = name
             if color:
                 slot["color_hex"] = color[:6]
         slots.append(slot)
@@ -461,6 +466,20 @@ def _snapmaker_text(values, index):
         return ""
     value = value.strip().upper()
     return "" if value == "NONE" else value
+
+
+def _snapmaker_name(types, sub_types, index):
+    """The head's material as the printer names it, e.g. "PLA SnapSpeed".
+
+    The firmware keeps the type and its sub type apart; joined in the
+    printer's own spelling they name the filament.
+    """
+    def raw(values):
+        value = values[index] if index < len(values) else None
+        value = value.strip() if isinstance(value, str) else ""
+        return "" if value.upper() == "NONE" else value
+
+    return " ".join(part for part in (raw(types), raw(sub_types)) if part)
 
 
 def snapmaker_material(base, sub_type):
@@ -536,6 +555,9 @@ def parse_snapmaker_slots(status_map):
             )
             if material:
                 slot["material"] = material[:80]
+                name = _snapmaker_name(types, sub_types, index)
+                if name:
+                    slot["material_name"] = name[:80]
             color = _snapmaker_text(colors, index).lstrip("#")
             # FFFFFFFF is the firmware's default for a head with no spool
             # data: unknown, not white (u1-enhanced-rfid issue 7). Next to a

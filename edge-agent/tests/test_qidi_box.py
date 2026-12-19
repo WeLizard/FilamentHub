@@ -116,6 +116,8 @@ class QidiBoxTest(unittest.TestCase):
         slots = {slot["provider_index"]: slot for slot in qidi_box.build_slots(status, {1: "PLA"}, {1: "FAFAFA"})}
         self.assertEqual((slots[2]["material"], slots[2]["color_hex"]), ("PLA", "060606"))
         self.assertEqual((slots[3]["material"], slots[3]["color_hex"]), ("PLA", "060606"))
+        # The Box's own name for the filament is kept beside the type.
+        self.assertEqual(slots[2]["material_name"], "PLA Basic")
         self.assertNotIn("material", slots[0])
 
     def test_without_box_extras_a_product_code_is_unknown_and_a_colour_list_is_read(self) -> None:
