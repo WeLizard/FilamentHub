@@ -37,8 +37,9 @@ def test_the_four_heads_become_four_slots(plugin_module, monkeypatch):
 
     assert [slot["provider_index"] for slot in slots] == [0, 1, 2, 3]
     assert [slot["present"] for slot in slots] == [True, True, False, True]
-    # Material names combine as in OrcaSlicer's own Snapmaker agent.
-    assert (slots[0]["material"], slots[0]["color_hex"]) == ("PLA SILK", "FF0000")
+    # Material names follow OrcaSlicer's own Snapmaker agent: a finish such as
+    # SILK is not a material type, so the head shows PLA.
+    assert (slots[0]["material"], slots[0]["color_hex"]) == ("PLA", "FF0000")
     assert (slots[1]["material"], slots[1]["color_hex"]) == ("PETG", "1A73E8")
     assert "material" not in slots[2]
     # "NONE" is the firmware's word for unknown: no colour is made up.
@@ -88,3 +89,15 @@ def test_a_loaded_head_without_a_material_has_no_colour(plugin_module):
     assert (slots[1]["material"], slots[1]["color_hex"]) == ("PLA", "FFFFFF")
     assert slots[2]["color_hex"] == "1B5E20"
     assert "color_hex" not in slots[3]
+
+
+def test_only_a_fibre_sub_type_changes_the_material_name(plugin_module):
+    # OrcaSlicer PR 16300: SnapSpeed, Matte and brand names are no material types;
+    # a fibre loading such as CF10 is written as -CF, and only once.
+    slots = plugin_module.parse_snapmaker_slots(_heads(
+        filament_exist=[True] * 4,
+        filament_type=["PLA", "PA12-CF", "PETG", "PLA"],
+        filament_sub_type=["SNAPSPEED", "CF10", "GF30", "MATTE"],
+        filament_color_rgba=["E2DEDBFF"] * 4,
+    ))
+    assert [slot["material"] for slot in slots] == ["PLA", "PA12-CF", "PETG-GF", "PLA"]

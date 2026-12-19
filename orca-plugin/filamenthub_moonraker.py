@@ -426,17 +426,16 @@ def parse_qidi_box_slots(state, variables, dictionary_text):
 # unknown), klippy/kinematics/extruder.py (heads named extruder, extruder1..3;
 # switch_count per head) and klippy/extras/print_stats.py (filament_used sums
 # the position of every extruder, so a head change adds no jump). The type
-# names follow OrcaSlicer's own Snapmaker agent (OrcaSlicer acb0be6e,
-# src/slic3r/Utils/SnapmakerPrinterAgent.cpp:75-104, 105-226).
+# names follow OrcaSlicer's own Snapmaker agent as changed by OrcaSlicer PR
+# 16300 (src/slic3r/Utils/SnapmakerPrinterAgent.cpp, combine_filament_type).
 SNAPMAKER_HEADS = 4
 _SNAPMAKER_EXTRUDERS = ("extruder", "extruder1", "extruder2", "extruder3")
 _SNAPMAKER_FIELDS = (
     "filament_exist", "filament_type", "filament_sub_type", "filament_color_rgba", "filament_vendor",
 )
-_SNAPMAKER_SUB_TYPES = {
-    "CF": "-CF", "GF": "-GF", "SNAPSPEED": " HIGH SPEED", "HS": " HIGH SPEED",
-    "SILK": " SILK", "WOOD": " WOOD", "MATTE": " MATTE", "MARBLE": " MARBLE",
-}
+# A tag gives the fibre loading in its sub type ("CF10", "GF30"); material
+# types only ever say CF or GF.
+_SNAPMAKER_FIBRE = re.compile(r"(CF|GF)[0-9]*")
 
 
 def _snapmaker_present(objects):
@@ -465,10 +464,19 @@ def _snapmaker_text(values, index):
 
 
 def snapmaker_material(base, sub_type):
-    """The material name the way OrcaSlicer's Snapmaker agent combines it."""
+    """The material name the way OrcaSlicer's Snapmaker agent combines it.
+
+    Only a fibre makes another material type (PLA-CF); any other sub type is a
+    finish or a brand (SnapSpeed, Matte) and leaves the base type, as in
+    OrcaSlicer since PR 16300.
+    """
     if not base:
         return ""
-    return base + _SNAPMAKER_SUB_TYPES.get(sub_type, "")
+    fibre = _SNAPMAKER_FIBRE.fullmatch(sub_type or "")
+    if fibre is None:
+        return base
+    suffix = "-" + fibre.group(1)
+    return base if base.endswith(suffix) else base + suffix
 
 
 def snapmaker_active_head(status_map):
