@@ -14066,6 +14066,33 @@ class _UsageWatchRuntime(_BoundedDaemonRuntime):
         self._blocked_until = {}
         self._logged = {}
 
+    def _job_estimate(self, books, printer):
+        """The slicer's figures for the job on the printer, kept in its books once found."""
+        job = printer.get("job_name")
+        if not job or printer.get("state") not in _SLICER_ESTIMATE_STATES or printer["state"] == "idle":
+            return None
+        kept = books.get("estimate")
+        tracker = books.get("tracker")
+        if (
+            isinstance(kept, dict)
+            and kept.get("job") == job
+            and kept.get("layers") == printer.get("total_layers")
+            and isinstance(kept.get("lengths"), list) and kept["lengths"]
+            and isinstance(kept.get("switches"), list)
+            and len(kept["switches"]) == len(kept["lengths"])
+            and isinstance(tracker, dict) and not tracker.get("terminal")
+            and tracker.get("file_name") == job
+        ):
+            # The same job goes on: its figures stay even if the copy of its
+            # G-code has made way for newer slices since.
+            return kept
+        estimate = slicer_job_estimate(job, printer.get("total_layers"))
+        if estimate is None:
+            books.pop("estimate", None)
+        else:
+            books["estimate"] = estimate
+        return estimate
+
     def wake(self, key=None):
         """The person just used a printer's card: look now, and ask again if refused.
 
@@ -14444,33 +14471,6 @@ class _SlicerEstimateWatchRuntime(_UsageWatchRuntime):
     def _ended_job_state(self, binding):
         """How the printer says its last job ended, where it says so while idle."""
         return None
-
-    def _job_estimate(self, books, printer):
-        """The slicer's figures for the job on the printer, kept in its books once found."""
-        job = printer.get("job_name")
-        if not job or printer.get("state") not in _SLICER_ESTIMATE_STATES or printer["state"] == "idle":
-            return None
-        kept = books.get("estimate")
-        tracker = books.get("tracker")
-        if (
-            isinstance(kept, dict)
-            and kept.get("job") == job
-            and kept.get("layers") == printer.get("total_layers")
-            and isinstance(kept.get("lengths"), list) and kept["lengths"]
-            and isinstance(kept.get("switches"), list)
-            and len(kept["switches"]) == len(kept["lengths"])
-            and isinstance(tracker, dict) and not tracker.get("terminal")
-            and tracker.get("file_name") == job
-        ):
-            # The same job goes on: its figures stay even if the copy of its
-            # G-code has made way for newer slices since.
-            return kept
-        estimate = slicer_job_estimate(job, printer.get("total_layers"))
-        if estimate is None:
-            books.pop("estimate", None)
-        else:
-            books["estimate"] = estimate
-        return estimate
 
     def _count(self, binding, books, printer, slots, observed_at):
         """Advance one printer's books; False when the site no longer knows the link."""
@@ -17125,6 +17125,15 @@ class CrealityWatchRuntime(_UsageWatchRuntime):
                 capture_counter_usage(books, None, None, observed_at)
             else:
                 route, issue = counter_usage_route(slots, desired)
+                # One counter serves every colour and the slot is read every
+                # half minute. This OrcaSlicer's copy of the job's G-code says
+                # how many colour changes were made by the layer the printer
+                # is on, so a stretch with a change in it is charged to nobody.
+                printer = creality_printer(reading["status"])
+                estimate = self._job_estimate(books, printer)
+                if route is not None and estimate is not None:
+                    _estimated, mark = slicer_estimate_usage(printer, estimate, tracker)
+                    route = dict(route, feed_mark=mark)
                 books["events"].extend(capture_counter_usage(
                     books, usage, route, observed_at, issue, "creality"
                 ))

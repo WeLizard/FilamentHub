@@ -378,6 +378,34 @@ def test_a_print_is_charged_to_the_spool_in_the_selected_slot(linked):
     assert all("consumption_kind" not in item for item in linked.items())
 
 
+def test_a_stretch_with_a_colour_change_in_it_is_charged_to_nobody(linked, monkeypatch):
+    # The printer counts one length for all colours and is read every 30 s:
+    # the slot it marks may have fed only part of a stretch. With this
+    # OrcaSlicer's copy of the job's G-code the plugin knows where the colour
+    # changes are, and a stretch with one in it is not guessed.
+    layers = 140
+    estimate = {
+        "lengths": [float(10 * (layer + 1)) for layer in range(layers)],
+        "switches": [0 if layer < 15 else 3 for layer in range(layers)],
+        "total_mm": 1400.0,
+    }
+    monkeypatch.setattr(
+        linked.plugin, "slicer_job_estimate",
+        lambda job, total_layers=None, now=None: dict(estimate, job=job, layers=total_layers),
+    )
+    for state, used, printed, layer in [
+        (1, 100.0, 10, 10), (1, 300.0, 200, 20), (1, 500.0, 400, 30), (2, 600.0, 500, 140),
+    ]:
+        linked.at(state, used, printed)
+        linked.calls.status["layer"] = layer
+        linked.runtime.watch_once()
+
+    assert {item["spool_id"] for item in linked.items()} == {31}
+    # 100 -> 300 mm spans the colour changes of layers 16-20; the rest is one colour.
+    assert sum(item["used_length_mm"] for item in linked.items()) == pytest.approx(300.0)
+    assert all("consumption_kind" not in item for item in linked.items())
+
+
 def test_an_idle_printer_costs_the_site_nothing(linked):
     linked.runtime.watch_once()
     linked.calls.posted.clear()
