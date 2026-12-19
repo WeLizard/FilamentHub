@@ -83,6 +83,8 @@ async def test_snapmaker_heads_reach_a_printer_set_up_as_single_feed(
          "active_feed": index == 2}
         for index in range(4)
     ]
+    # A spool of two colours: every colour in order, the first one as usual.
+    heads[1].update(color_hex="ffd54f", color_hexes=["ffd54f", "1e88e5"])
     response = await auth_client.post(
         URL,
         json={
@@ -98,6 +100,9 @@ async def test_snapmaker_heads_reach_a_printer_set_up_as_single_feed(
     assert len(systems) == 1, systems
     active = [slot for slot in systems[0]["slots"] if slot.get("active", True)]
     assert [slot["provider_index"] for slot in active] == [0, 1, 2, 3], systems
+    observations = [slot["observation"] for slot in active]
+    assert observations[1]["color_hexes"] == ["FFD54F", "1E88E5"]
+    assert observations[0]["color_hexes"] is None
 
 
 @pytest.mark.asyncio

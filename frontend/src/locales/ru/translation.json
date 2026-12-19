@@ -10671,6 +10671,7 @@
       "bypassTooltip": "Happy Hare сообщает байпас как отдельный путь подачи и не меняет назначенную в FilamentHub катушку."
     },
     "observation": {
+      "spoolColors": "Цвета катушки: {{colors}}.",
       "noData": "Нет данных",
       "conflict": {
         "observed_spool_differs": "Принтер сообщает другую катушку. Проверьте назначение.",

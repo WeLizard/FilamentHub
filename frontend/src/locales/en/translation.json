@@ -10434,6 +10434,7 @@
       "bypassTooltip": "Happy Hare reports bypass as a separate feed path and does not change the spool assigned in FilamentHub."
     },
     "observation": {
+      "spoolColors": "Spool colours: {{colors}}.",
       "noData": "No data",
       "conflict": {
         "observed_spool_differs": "The printer reports a different spool. Review the assignment.",

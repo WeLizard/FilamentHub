@@ -437,7 +437,10 @@ SNAPMAKER_HEADS = 4
 _SNAPMAKER_EXTRUDERS = ("extruder", "extruder1", "extruder2", "extruder3")
 _SNAPMAKER_FIELDS = (
     "filament_exist", "filament_type", "filament_sub_type", "filament_color_rgba", "filament_vendor",
+    "filament_color_multi",
 )
+# The most colours of one spool FilamentHub keeps.
+_SNAPMAKER_MAX_COLOURS = 8
 # A tag gives the fibre loading in its sub type ("CF10", "GF30"); material
 # types only ever say CF or GF.
 _SNAPMAKER_FIBRE = re.compile(r"(CF|GF)[0-9]*")
@@ -480,6 +483,26 @@ def _snapmaker_name(types, sub_types, index):
         return "" if value.upper() == "NONE" else value
 
     return " ".join(part for part in (raw(types), raw(sub_types)) if part)
+
+
+def _snapmaker_colours(multi, index, first):
+    """Every colour of a spool of several, or None.
+
+    ``filament_color_multi`` keeps them in order, but a colour changed on the
+    printer's screen updates only ``filament_color_rgba`` (paxx12 issue 541):
+    a list that does not start with that colour is stale and not used.
+    """
+    entry = multi[index] if index < len(multi) else None
+    colours = entry.get("colors") if isinstance(entry, dict) else None
+    if not isinstance(colours, list):
+        return None
+    colours = [
+        colour.upper() for colour in colours
+        if isinstance(colour, str) and re.fullmatch(r"[0-9A-Fa-f]{6}", colour)
+    ]
+    if len(colours) < 2 or colours[0] != first:
+        return None
+    return colours[:_SNAPMAKER_MAX_COLOURS]
 
 
 def snapmaker_material(base, sub_type):
@@ -536,6 +559,7 @@ def parse_snapmaker_slots(status_map):
     types = _snapmaker_list(config, "filament_type")
     sub_types = _snapmaker_list(config, "filament_sub_type")
     colors = _snapmaker_list(config, "filament_color_rgba")
+    multi = _snapmaker_list(config, "filament_color_multi")
     active = snapmaker_active_head(status_map)
     slots = []
     for index in range(SNAPMAKER_HEADS):
@@ -565,6 +589,9 @@ def parse_snapmaker_slots(status_map):
             unset_default = color == "FFFFFFFF" and not material
             if re.fullmatch(r"[0-9A-F]{6}([0-9A-F]{2})?", color) and not unset_default:
                 slot["color_hex"] = color[:6]
+                colours = _snapmaker_colours(multi, index, slot["color_hex"])
+                if colours:
+                    slot["color_hexes"] = colours
         slots.append(slot)
     return slots
 

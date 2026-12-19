@@ -10393,6 +10393,7 @@
       "bypassTooltip": "Happy Hare 将旁路作为独立供料路径报告，不会更改 FilamentHub 中分配的料盘。"
     },
     "observation": {
+      "spoolColors": "线盘颜色：{{colors}}。",
       "noData": "暂无数据",
       "conflict": {
         "observed_spool_differs": "打印机报告了不同的料卷，请检查分配。",

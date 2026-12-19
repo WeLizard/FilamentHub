@@ -548,6 +548,46 @@ describe('GateMapGrid material slots', () => {
     expect(screen.getByText('PLA Matte')).toBeInTheDocument();
   });
 
+  it('shows every colour of a spool of several colours in the badge', () => {
+    const slot = (colorHex: string, colorHexes: string[] | null, index = 1): MaterialSlot => ({
+      ...observedSlot(null, index, null, null),
+      id: 10 + index,
+      provider_index: index,
+      legacy_projection: null,
+      observation: {
+        source: 'moonraker',
+        observed_at: FRESH_SOURCE_TS,
+        received_at: FRESH_SOURCE_TS,
+        present: true,
+        active_feed: false,
+        material: 'PLA',
+        color_hex: colorHex,
+        color_hexes: colorHexes,
+        remaining_percent: null,
+        remaining_grams: null,
+      },
+    });
+
+    const { container } = render(
+      <GateMapGrid
+        slots={[
+          slot('FFD54F', ['FFD54F', '1E88E5'], 1),
+          // A list that does not start with the slot's colour is not shown.
+          slot('E53935', ['003776', 'FFFFFF'], 2),
+        ]}
+        gates={[]}
+        presets={{}}
+        spools={[]}
+        onGateClick={vi.fn()}
+      />,
+    );
+
+    const dots = [...container.querySelectorAll('[data-slot-colour]')].map(
+      (dot) => (dot as HTMLElement).dataset.slotColour,
+    );
+    expect(dots).toEqual(['#FFD54F', '#1E88E5', '#E53935']);
+  });
+
   it('shows user-facing availability without exposing the internal Happy Hare buffer state', () => {
     const bufferedGate: GateState = {
       ...gate,

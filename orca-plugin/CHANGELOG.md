@@ -4,6 +4,7 @@ Newest first. The numbered entry matching the plugin version is used for release
 
 ## 0.3.7
 - Snapmaker U1: a head that holds filament but has no spool data no longer shows as a white spool; its colour stays unknown until the printer reports one. A head shows its material the way OrcaSlicer now names it: PLA for a SnapSpeed, Silk or Matte spool instead of the made-up PLA HIGH SPEED, so it matches an assigned PLA spool; carbon and glass fibre still show as PLA-CF and PETG-GF.
+- Snapmaker U1: a spool of two or three colours shows every colour on FilamentHub, not only the first. A colour list the printer did not update after a colour change on its screen is not used.
 - Bambu Lab: printing from the external spool is read the way the printer reports it. The external spool is no longer shown as feeding while the printer is idle, and a print from it is charged to it. H2D, H2C, H2S and X2D now show the slot the active nozzle feeds from.
 - QIDI Box: a slot shows the material and colour the Box itself reports, so black PLA is no longer shown as white PLA on newer firmware. A material the plugin cannot name is left unknown.
 - Happy Hare: a gate colour with an alpha part (such as 7AADACFF) shows its colour.

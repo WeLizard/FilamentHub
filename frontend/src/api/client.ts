@@ -5058,6 +5058,8 @@ export interface MaterialSlotObservation {
   /** The printer's own name for the filament ("PLA Matte"); shown, never compared. */
   material_name?: string | null;
   color_hex: string | null;
+  /** Every colour of a spool of several, in order; shown, never compared. */
+  color_hexes?: string[] | null;
   remaining_percent: number | null;
   remaining_grams: number | null;
 }

@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 
@@ -90,6 +90,8 @@ class MaterialSlotObservation(Base):
     # shown beside the type; comparisons stay on ``material``.
     material_name: Mapped[str | None] = mapped_column(String(80), nullable=True)
     color_hex: Mapped[str | None] = mapped_column(String(6), nullable=True)
+    # Every colour of a spool of several, in order; None for one colour.
+    color_hexes: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     remaining_percent: Mapped[int | None] = mapped_column(Integer, nullable=True)
     remaining_grams: Mapped[int | None] = mapped_column(Integer, nullable=True)
 

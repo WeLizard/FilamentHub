@@ -114,3 +114,29 @@ def test_a_head_keeps_the_printer_s_own_material_name(plugin_module):
         "PLA SnapSpeed", "PETG", None, "PLA Matte",
     ]
     assert [slot.get("material") for slot in slots] == ["PLA", "PETG", None, "PLA"]
+
+
+def test_a_spool_of_several_colours_keeps_every_colour(plugin_module):
+    # The firmware keeps the colours of a multicolour spool in
+    # filament_color_multi (a real answer: paxx12 issue 541, firmware 1.2.0).
+    multi = [
+        {"nums": 2, "alpha": 255, "mode": 0, "colors": ["FF0000", "00FF00"]},
+        {"nums": 3, "alpha": 255, "mode": 0, "colors": ["1a73e8", "FFD54F", "8E24AA"]},
+        {"nums": 1, "alpha": 255, "mode": 0, "colors": ["FFFFFF"]},
+        # Changed on the printer's screen, the list keeps the old colours
+        # while filament_color_rgba has the new one (issue 541): not used.
+        {"nums": 2, "alpha": 255, "mode": 0, "colors": ["003776", "FFFFFF"]},
+    ]
+    slots = plugin_module.parse_snapmaker_slots(_heads(
+        filament_color_rgba=["FF0000FF", "1A73E8FF", "FFFFFFFF", "080A0DFF"],
+        filament_color_multi=multi,
+    ))
+
+    assert [slot.get("color_hexes") for slot in slots] == [
+        ["FF0000", "00FF00"], ["1A73E8", "FFD54F", "8E24AA"], None, None,
+    ]
+    assert slots[3]["color_hex"] == "080A0D"
+
+
+def test_the_colour_list_is_asked_for(plugin_module):
+    assert "filament_color_multi" in plugin_module.snapmaker_query()["print_task_config"]

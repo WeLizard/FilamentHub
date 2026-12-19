@@ -1432,6 +1432,9 @@ async def ingest_printer_bridge_snapshot(
             values["spool_identity_known"] = True
             values["spool_id"] = tag_binding.spool_id
         values["color_hex"] = values["color_hex"].upper() if values["color_hex"] else None
+        values["color_hexes"] = (
+            [color.upper() for color in values["color_hexes"]] if values["color_hexes"] else None
+        )
         for field_name, value in values.items():
             setattr(observation, field_name, value)
         observation.source = observation_source

@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 
 from app.core.printer_capabilities import CapabilityName
 from app.core.tag_identity import normalize_tag_format, normalize_tag_uid
@@ -224,6 +224,7 @@ class MaterialSlotObservationResponse(BaseModel):
     material: str | None
     material_name: str | None = None
     color_hex: str | None
+    color_hexes: list[str] | None = None
     remaining_percent: int | None
     remaining_grams: int | None
 
@@ -685,6 +686,10 @@ class PrinterBridgeSlotSnapshot(BaseModel):
     # The printer's own name for the material ("PLA Matte"); display only.
     material_name: str | None = Field(default=None, max_length=80)
     color_hex: str | None = Field(default=None, pattern=r"^[0-9A-Fa-f]{6}$")
+    # Every colour of a spool of several, in order; display only.
+    color_hexes: list[Annotated[str, StringConstraints(pattern=r"^[0-9A-Fa-f]{6}$")]] | None = Field(
+        default=None, min_length=2, max_length=8,
+    )
     remaining_percent: int | None = Field(default=None, ge=0, le=100)
     remaining_grams: int | None = Field(default=None, ge=0, le=100_000)
 

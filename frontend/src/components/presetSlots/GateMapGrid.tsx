@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, Radio } from 'lucide-react';
 import type { GateState, MaterialSlot, UserSpool } from '../../api/client';
 import type { Preset } from '../../types/api';
 import { isUnidentifiedHHFilament } from '../../utils/hhGateState';
+import { classifyFilamentColorGroup } from '../../utils/filamentColorGroups';
 import {
   compareMaterialSlot,
   materialSlotLabel,
@@ -146,6 +147,14 @@ export function GateMapGrid({
         const observedColor = comparison.observedColorHex
           ? `#${comparison.observedColorHex}`
           : null;
+        // A spool of several colours shows each of them; a list that does not
+        // start with the slot's own colour describes some other spool.
+        const multiColors = slot.observation?.color_hexes;
+        const observedColors = observedColor
+          && multiColors && multiColors.length > 1
+          && multiColors[0].toUpperCase() === comparison.observedColorHex?.toUpperCase()
+          ? multiColors.map((color) => `#${color.toUpperCase()}`)
+          : observedColor ? [observedColor] : [];
         const isUnidentified = isUnidentifiedHHFilament(gate);
         const displayColor = spoolColor
           ?? (comparison.observationState === 'loaded' ? observedColor : null)
@@ -220,6 +229,16 @@ export function GateMapGrid({
                     : undefined}
                   title={[
                     spool?.filament && printerMaterialName ? `${printerMaterialName}.` : null,
+                    observedColors.length > 1 && comparison.observationState !== 'empty'
+                      ? t('presetSlots.observation.spoolColors', {
+                        colors: observedColors
+                          .map((color) => {
+                            const group = classifyFilamentColorGroup(color);
+                            return group ? t(`colorGroups.${group}`).toLocaleLowerCase() : color;
+                          })
+                          .join(', '),
+                      })
+                      : null,
                     hasSourceConflict
                       ? t('presetSlots.sourceConflict.slotIndicator')
                       : hasConflict
@@ -238,11 +257,17 @@ export function GateMapGrid({
                   {hasConflict || hasSourceConflict
                     ? <AlertTriangle className="h-2.5 w-2.5 shrink-0" />
                     : <CheckCircle2 className="h-2.5 w-2.5 shrink-0" />}
-                  {observedColor && comparison.observationState !== 'empty' && (
-                    <span
-                      className="h-2 w-2 shrink-0 rounded-full border border-white/20 @max-[5rem]:hidden"
-                      style={{ backgroundColor: observedColor }}
-                    />
+                  {observedColors.length > 0 && comparison.observationState !== 'empty' && (
+                    <span className="flex shrink-0 @max-[5rem]:hidden">
+                      {observedColors.map((color, colorIndex) => (
+                        <span
+                          key={`${colorIndex}-${color}`}
+                          data-slot-colour={color}
+                          className={`h-2 w-2 shrink-0 rounded-full border border-white/20${colorIndex > 0 ? ' -ml-[3px]' : ''}`}
+                          style={{ backgroundColor: color }}
+                        />
+                      ))}
+                    </span>
                   )}
                   <span className="truncate @max-[5rem]:hidden">
                     {observationLabel(
