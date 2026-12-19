@@ -10394,6 +10394,9 @@
     },
     "observation": {
       "spoolColors": "线盘颜色：{{colors}}。",
+      "unknownTooltip": "打印机尚未报告该槽位是否有耗材。",
+      "emptyTooltip": "打印机报告该槽位当前为空；FilamentHub 中分配的料盘仍会保留。",
+      "loadedTooltip": "根据打印机数据，可以从此槽位加载耗材。",
       "noData": "暂无数据",
       "conflict": {
         "observed_spool_differs": "打印机报告了不同的料卷，请检查分配。",

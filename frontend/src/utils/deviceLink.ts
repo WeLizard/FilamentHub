@@ -174,6 +174,24 @@ interface StatusConnectorLike {
   status_observation?: { received_at: string } | null;
 }
 
+/**
+ * The link that reported last among those ``matches`` accepts: an active one
+ * before a revoked one, then the newest contact. A printer linked from two
+ * computers keeps both links, and the order they come in says nothing.
+ */
+export function latestConnector<T extends { active: boolean; last_seen_at: string | null }>(
+  connectors: readonly T[],
+  matches: (connector: T) => boolean,
+): T | null {
+  const seenAt = (connector: T) =>
+    connector.last_seen_at ? Date.parse(connector.last_seen_at) : Number.NEGATIVE_INFINITY;
+  return connectors
+    .filter(matches)
+    .sort(
+      (left, right) => Number(right.active) - Number(left.active) || seenAt(right) - seenAt(left),
+    )[0] ?? null;
+}
+
 /** Select only a genuinely fresh status, preferring the latest live connector. */
 export function latestFreshStatusConnector<T extends StatusConnectorLike>(
   connectors: readonly T[],

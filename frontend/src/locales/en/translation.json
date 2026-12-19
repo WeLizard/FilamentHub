@@ -10435,6 +10435,9 @@
     },
     "observation": {
       "spoolColors": "Spool colours: {{colors}}.",
+      "unknownTooltip": "The printer has not reported yet whether this slot holds filament.",
+      "emptyTooltip": "The printer reports that the slot is currently empty. Its FilamentHub spool assignment is kept.",
+      "loadedTooltip": "According to the printer, filament can be loaded from this slot.",
       "noData": "No data",
       "conflict": {
         "observed_spool_differs": "The printer reports a different spool. Review the assignment.",

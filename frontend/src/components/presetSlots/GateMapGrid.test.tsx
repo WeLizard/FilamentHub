@@ -465,6 +465,7 @@ describe('GateMapGrid material slots', () => {
 
     render(
       <GateMapGrid
+        provider="happy_hare"
         slots={[slot]}
         gates={[observedEmptyGate]}
         presets={{
@@ -548,6 +549,36 @@ describe('GateMapGrid material slots', () => {
     expect(screen.getByText('PLA Matte')).toBeInTheDocument();
   });
 
+  it('names Happy Hare in a slot tooltip only on a Happy Hare printer', () => {
+    const slot: MaterialSlot = {
+      ...observedSlot(null, 1, null, null),
+      legacy_projection: null,
+      observation: {
+        source: 'bambu_lan_mqtt',
+        observed_at: FRESH_SOURCE_TS,
+        received_at: FRESH_SOURCE_TS,
+        present: true,
+        active_feed: false,
+        material: 'PLA',
+        color_hex: '2E7D32',
+        remaining_percent: null,
+        remaining_grams: null,
+      },
+    };
+    const grid = (provider: string) => (
+      <GateMapGrid provider={provider} slots={[slot]} gates={[]} presets={{}} spools={[]} onGateClick={vi.fn()} />
+    );
+
+    const view = render(grid('bambu'));
+    expect(screen.getByText('PLA').closest('[title]')?.getAttribute('title')).toContain(
+      'presetSlots.observation.loadedTooltip',
+    );
+    view.rerender(grid('happy_hare'));
+    expect(screen.getByText('PLA').closest('[title]')?.getAttribute('title')).toContain(
+      'presetSlots.hhStatus.spoolTooltip',
+    );
+  });
+
   it('shows every colour of a spool of several colours in the badge', () => {
     const slot = (colorHex: string, colorHexes: string[] | null, index = 1): MaterialSlot => ({
       ...observedSlot(null, index, null, null),
@@ -599,6 +630,7 @@ describe('GateMapGrid material slots', () => {
     };
     const view = render(
       <GateMapGrid
+        provider="happy_hare"
         slots={[observedSlot(null, 2, 'PLA', null)]}
         gates={[bufferedGate]}
         presets={{}}
@@ -693,6 +725,7 @@ describe('GateMapGrid material slots', () => {
 
     render(
       <GateMapGrid
+        provider="happy_hare"
         slots={[slot]}
         gates={[]}
         presets={{}}

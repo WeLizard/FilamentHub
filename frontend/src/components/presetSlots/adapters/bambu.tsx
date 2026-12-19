@@ -23,7 +23,7 @@ import {
 } from '../../../utils/pluginBridge';
 import { printerBridgeAPI } from '../../../api/client';
 import { translateApiError } from '../../../utils/translateApiError';
-import { formatLastSeen, getDeviceLinkState, latestDeviceContact, useNow } from '../../../utils/deviceLink';
+import { formatLastSeen, getDeviceLinkState, latestConnector, latestDeviceContact, useNow } from '../../../utils/deviceLink';
 import { toast } from '../../Toast';
 import type { AdapterViewContext, FeedAdapter } from './types';
 import { isPairingAccessDenied, retryPairingStatusQuery } from '../pairingPolling';
@@ -73,11 +73,12 @@ function BambuSetup({
   // then may the plugin ask this page for a replacement pairing code.
   const setupOpenHere = useRef(false);
   const now = useNow();
-  const connector = (printer.connectors ?? []).find(
+  const connector = latestConnector(
+    printer.connectors ?? [],
     (item) => item.provider === 'bambu'
       && item.transport === 'orca_plugin_lan'
       && item.material_system_id === system.id,
-  ) ?? null;
+  );
   const observation = connector?.status_observation ?? null;
   const edgeLinked = (printer.connectors ?? []).some(
     (item) => item.provider === 'bambu'
@@ -401,7 +402,8 @@ function BambuMaterialActions({
   const pluginAvailable = useBambuMaterialRefresh();
   const [loading, setLoading] = useState(false);
   const feedbackKey = `bambu-materials-${printer.id}-${system.id}`;
-  const connector = (printer.connectors ?? []).find(
+  const connector = latestConnector(
+    printer.connectors ?? [],
     (item) => item.active
       && item.provider === 'bambu'
       && item.transport === 'orca_plugin_lan'

@@ -85,9 +85,17 @@ function observationLabel(
 function observationTooltip(
   slot: MaterialSlot,
   state: ReturnType<typeof compareMaterialSlot>['observationState'],
+  provider: string | undefined,
   t: (key: string) => string,
 ): string {
   if (slot.kind === 'bypass') return t('presetSlots.route.bypassTooltip');
+  // Only a Happy Hare printer is named as such; any other speaks as "the printer".
+  if (provider !== 'happy_hare') {
+    if (state === 'empty') return t('presetSlots.observation.emptyTooltip');
+    if (state === 'buffer' || state === 'loaded') return t('presetSlots.observation.loadedTooltip');
+    if (state === 'unknown') return t('presetSlots.observation.unknownTooltip');
+    return t('presetSlots.observation.noData');
+  }
   if (state === 'empty') return t('presetSlots.hhStatus.emptyTooltip');
   if (state === 'buffer') return t('presetSlots.hhStatus.bufferTooltip');
   if (state === 'loaded') return t('presetSlots.hhStatus.spoolTooltip');
@@ -244,7 +252,7 @@ export function GateMapGrid({
                       : hasConflict
                         ? t(`presetSlots.observation.conflict.${comparison.conflict}`)
                       : null,
-                    observationTooltip(slot, comparison.observationState, t),
+                    observationTooltip(slot, comparison.observationState, provider, t),
                   ].filter(Boolean).join(' ')}
                   className={[
                     'inline-flex min-h-5 min-w-0 max-w-full items-center justify-center gap-1 rounded-[5px] px-1.5 text-[9px]',

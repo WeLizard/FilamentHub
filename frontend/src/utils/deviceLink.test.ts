@@ -9,6 +9,7 @@ import {
   formatLocalizedList,
   getDeviceLinkState,
   latestDeviceContact,
+  latestConnector,
   latestFreshStatusConnector,
   latestMaterialSystemContact,
   linkFromChannels,
@@ -150,6 +151,23 @@ describe('latestFreshStatusConnector', () => {
 
     expect(latestFreshStatusConnector(connectors, NOW)?.id).toBe(2);
     expect(latestFreshStatusConnector([connectors[0]], NOW)).toBeNull();
+  });
+});
+
+describe('latestConnector', () => {
+  it('picks the link that reported last, an active one before a revoked one', () => {
+    const link = (id: number, active: boolean, msAgo: number | null, provider = 'bambu') => ({
+      id, active, provider, last_seen_at: msAgo == null ? null : iso(msAgo),
+    });
+    const bambu = (item: { provider: string }) => item.provider === 'bambu';
+
+    // A second computer linked later and reports now; the first went quiet.
+    expect(latestConnector([link(1, true, 3_600_000), link(2, true, 5_000)], bambu)?.id).toBe(2);
+    // A revoked link is used only when no active one is left.
+    expect(latestConnector([link(1, false, 1_000), link(2, true, 60_000)], bambu)?.id).toBe(2);
+    expect(latestConnector([link(1, false, 1_000)], bambu)?.id).toBe(1);
+    expect(latestConnector([link(1, true, null), link(2, true, 9_000)], bambu)?.id).toBe(2);
+    expect(latestConnector([link(1, true, 1_000, 'flashforge')], bambu)).toBeNull();
   });
 });
 
