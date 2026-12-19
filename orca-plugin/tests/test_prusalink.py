@@ -416,3 +416,23 @@ def test_profiles_are_copied_from_orca_with_their_login(plugin_module, monkeypat
         "label": "Prusa 0", "host": "192.168.1.60", "port": 80,
         "credentials": {"mode": "digest", "user": "maker", "password": "pa55word"},
     }]
+
+
+def test_a_firmware_update_that_adds_the_model_is_noticed_without_a_restart(printer, monkeypatch):
+    plugin = printer.plugin
+    device = _FakePrusaPrinter()
+    old_version = dict(device.answers["/api/version"])
+    old_version.pop("printer")
+    new_version = device.answers["/api/version"]
+    device.answers["/api/version"] = old_version
+    printer.use(device)
+    before, _ = plugin.read_prusalink_status(_connection(plugin))
+
+    # The printer is updated; its address and serial number stay the same.
+    device.answers["/api/version"] = new_version
+    during, _ = plugin.read_prusalink_status(_connection(plugin))
+    assert during["version"] == before["version"]  # still inside the cache window
+
+    monkeypatch.setattr(plugin, "_PRUSALINK_VERSION_MAX_AGE_SECONDS", 0.0)
+    after, _ = plugin.read_prusalink_status(_connection(plugin))
+    assert "printer" not in before["version"] and after["version"]["printer"] == new_version["printer"]

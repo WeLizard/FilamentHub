@@ -15731,6 +15731,9 @@ _PRUSALINK_CONNECTIONS_LOCK = threading.Lock()
 # its /api/version, which names the model. Another serial sends it back to be
 # identified again.
 _PRUSALINK_KNOWN_HOSTS = {}
+# A printer's answer to /api/version is asked again after this long: a firmware
+# update can add the model name (Buddy 6.5.1), and the serial number stays the same.
+_PRUSALINK_VERSION_MAX_AGE_SECONDS = 3600.0
 PRUSALINK_MESSAGES = frozenset({"configure-prusalink", "prusalink-refresh"})
 _PRUSALINK_RESULT_TYPES = {
     "configure-prusalink": "prusalink-setup-result",
@@ -15967,7 +15970,8 @@ def read_prusalink_status(connection):
     try:
         with _PRUSALINK_CONNECTIONS_LOCK:
             known = _PRUSALINK_KNOWN_HOSTS.get(key)
-        version = known["version"] if known else None
+        fresh = known and time.monotonic() - known["at"] < _PRUSALINK_VERSION_MAX_AGE_SECONDS
+        version = known["version"] if fresh else None
         if version is None:
             code, version = session.get(PRUSALINK_VERSION_PATH)
             kind = prusalink_version_kind(version) if code == 200 else None
@@ -15987,7 +15991,9 @@ def read_prusalink_status(connection):
             if code != 200 or prusalink_version_kind(version) != "prusalink":
                 raise _PrusaLinkFailure("invalid")
         with _PRUSALINK_CONNECTIONS_LOCK:
-            _PRUSALINK_KNOWN_HOSTS[key] = {"serial": serial, "version": version}
+            _PRUSALINK_KNOWN_HOSTS[key] = {
+                "serial": serial, "version": version, "at": time.monotonic(),
+            }
         code, status = session.get(PRUSALINK_STATUS_PATH)
         if code != 200 or status is None:
             raise _PrusaLinkFailure("invalid")
