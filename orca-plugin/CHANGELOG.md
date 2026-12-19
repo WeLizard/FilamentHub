@@ -2,6 +2,17 @@
 
 Newest first. The numbered entry matching the plugin version is used for release notes.
 
+## 0.3.7
+- Snapmaker U1: a head that holds filament but has no spool data no longer shows as a white spool; its colour stays unknown until the printer reports one.
+- Bambu Lab: printing from the external spool is read the way the printer reports it. The external spool is no longer shown as feeding while the printer is idle, and a print from it is charged to it. H2D, H2C, H2S and X2D now show the slot the active nozzle feeds from.
+- QIDI Box: a slot shows the material and colour the Box itself reports, so black PLA is no longer shown as white PLA on newer firmware. A material the plugin cannot name is left unknown.
+- Happy Hare: a gate colour with an alpha part (such as 7AADACFF) shows its colour.
+- Flashforge: a paused print on the Adventurer 5M series shows as paused, and a printer without a chamber sensor no longer shows a chamber temperature of 0 °C.
+- Creality: a printer with a long file list is read instead of being reported unreachable; the SPARKX i7 is given more time to list its filament slots; the tail of a cancelled print is no longer shown as unknown.
+- Anycubic: more print stages are recognised (loading the file, heating and preparing on the Kobra X); a cancelled last job shows as failed instead of idle; the ACE slot that feeds is found when the printer leaves its loaded-slot field at -1.
+- Elegoo Centauri Carbon: the filament-unit request is sent only to a printer that reports a connected CANVAS.
+- Prusa: a firmware update that adds the printer model is noticed within an hour, without restarting OrcaSlicer.
+
 ## 0.3.6
 - Far fewer OrcaSlicer permission questions. Opening a link, signing in with Google or Yandex, or a spool alert no longer asks each time: OrcaSlicer used to treat every new link as a new program. Links now open through Windows Explorer, which is named once in the question shown when the plugin loads.
 - After an update, your printers are no longer asked about one by one in the middle of work. OrcaSlicer forgets every answer when a plugin is updated; the plugin now remembers the printers you allowed and names them in that same single question. A printer you connect for the first time is still asked about once.
