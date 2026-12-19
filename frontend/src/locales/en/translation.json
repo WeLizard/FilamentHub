@@ -10155,6 +10155,7 @@
         "slot_mapping_missing": "The printer did not report which slots the print used.",
         "tag_mismatch": "Slot {{slot}} holds a different spool from the one assigned in FilamentHub.",
         "active_slot_unknown": "The slot the print used could not be determined.",
+        "printer_storage_print": "The print ran from the printer's memory card. The printer prints such a file on its own, without OctoPrint, so the weight is unknown. To have a print counted, start the file from OctoPrint's file list.",
         "unknown": "The printer reported the print without usage data."
       }
     },

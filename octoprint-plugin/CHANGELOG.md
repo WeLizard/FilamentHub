@@ -4,6 +4,7 @@ Newest first. The top entry is used for GitHub release notes.
 
 ## 0.1.6
 - Recover access to a selected printer connection with a FilamentHub recovery code. The existing tool-to-slot routing and queued usage stay with that connection.
+- A print started from the printer's own memory card is no longer reported as a print that used no filament: FilamentHub shows that its usage could not be counted and why.
 
 ## 0.1.5
 - Finds Bridge updates inside OctoPrint and installs the exact owner-tested

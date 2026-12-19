@@ -10117,6 +10117,7 @@
         "slot_mapping_missing": "打印机未上报打印使用了哪些槽位。",
         "tag_mismatch": "槽位 {{slot}} 中的料卷与 FilamentHub 中绑定的不一致。",
         "active_slot_unknown": "无法确定打印使用了哪个槽位。",
+        "printer_storage_print": "此次打印来自打印机的存储卡。打印机会自行打印此类文件，不经过 OctoPrint，因此重量未知。若要计入用量，请从 OctoPrint 的文件列表中启动文件。",
         "unknown": "打印机上报了打印，但没有用量数据。"
       }
     },

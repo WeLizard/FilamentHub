@@ -395,6 +395,7 @@ class FilamentHubBridgePlugin(
         self._printing = False
         self._job_id: Optional[str] = None
         self._job_file: Optional[str] = None
+        self._job_on_printer_storage = False
         self._job_started_at: Optional[str] = None
         self._job_routes: Dict[int, dict] = {}
         self._job_binding: Optional[dict] = None
@@ -1326,6 +1327,9 @@ class FilamentHubBridgePlugin(
             self._printing = True
             self._job_id = str(uuid.uuid4())
             self._job_file = payload.get("name") or payload.get("path")
+            # A file on the printer's own storage is printed by the firmware:
+            # its G-code never passes the sent-G-code hook.
+            self._job_on_printer_storage = payload.get("origin") not in (None, "local")
             self._job_started_at = datetime.now(timezone.utc).isoformat()
             self._job_routes = self._usage_routes_from_snapshot(
                 self._settings.get(["snapshot"]) or {}
@@ -1493,6 +1497,8 @@ class FilamentHubBridgePlugin(
                 "items": items,
                 "_binding": self._job_binding,
             }
+            if self._job_on_printer_storage:
+                event["skipped"] = [{"reason": "printer_storage_print"}]
         else:
             raise ValueError(f"Unsupported usage event type: {event_type}")
 
@@ -1523,6 +1529,7 @@ class FilamentHubBridgePlugin(
             self._printing = False
             self._job_id = None
             self._job_file = None
+            self._job_on_printer_storage = False
             self._job_started_at = None
             self._job_routes = {}
             self._job_binding = None

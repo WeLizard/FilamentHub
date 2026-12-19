@@ -292,6 +292,29 @@ def test_terminal_event_closes_a_print_even_without_new_usage():
     assert outbox[0]["event_type"] == "terminal"
     assert outbox[0]["outcome"] == "failed"
     assert outbox[0]["items"] == []
+    assert "skipped" not in outbox[0]
+
+
+def test_print_from_printer_storage_says_why_nothing_was_counted():
+    # A file on the printer's own card is printed by the firmware: no G-code
+    # passes through OctoPrint, so the job ends with a reason, not as a
+    # print that used no filament.
+    plugin = FilamentHubBridgePlugin()
+    plugin._settings = FakeSettings()
+    plugin._printer = FakePrinter()
+    plugin._logger = logging.getLogger("filamenthub-bridge-test")
+
+    plugin._begin_print({"name": "card.gco", "path": "card.gco", "origin": "sdcard"})
+    plugin._finish_print("completed", {"time": 600.0})
+
+    outbox = plugin._settings.get(["outbox"])
+    assert len(outbox) == 1
+    assert outbox[0]["items"] == []
+    assert outbox[0]["skipped"] == [{"reason": "printer_storage_print"}]
+
+    plugin._begin_print({"name": "local.gcode", "path": "local.gcode", "origin": "local"})
+    plugin._finish_print("completed", {"time": 1.0})
+    assert "skipped" not in plugin._settings.get(["outbox"])[-1]
 
 
 def test_tool_and_spool_boundaries_keep_exact_spool_identity():
