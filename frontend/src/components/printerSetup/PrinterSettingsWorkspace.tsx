@@ -18,6 +18,7 @@ import {
   Settings2,
   SlidersHorizontal,
   Trash2,
+  AlertTriangle,
   Users,
   Wifi,
 } from 'lucide-react';
@@ -29,6 +30,8 @@ import {
   type PhysicalPrinter,
 } from '../../api/client';
 import { usePrinterSlotSpools } from '../../hooks/usePrinterSlotSpools';
+import { formatLastSeen, useNow } from '../../utils/deviceLink';
+import { spoolmanLinkLost } from '../../utils/printerFleet';
 import type { PrinterProfile } from '../../types/api';
 import { ConfirmModal } from '../ConfirmModal';
 import { toast } from '../Toast';
@@ -204,7 +207,7 @@ export function PrinterSettingsWorkspace({
   onOpenAddSpool,
   onOpenAdvanced,
 }: PrinterSettingsWorkspaceProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<PrinterSettingsTab>(initialTab);
   const [nameInput, setNameInput] = useState(printer.name);
@@ -230,6 +233,8 @@ export function PrinterSettingsWorkspace({
     initialData: printer,
   });
   const livePrinter = detailQuery.data ?? printer;
+  const now = useNow();
+  const lostSpoolman = spoolmanLinkLost(livePrinter, now);
   // Another workshop member's printer: its connection, keys and deletion stay
   // with the owner; everything else works as with one's own.
   const mine = livePrinter.is_mine !== false;
@@ -951,18 +956,37 @@ export function PrinterSettingsWorkspace({
                       </span>
                     </li>
                     <li className="flex items-center gap-2">
-                      {draft.accountingVerified ? (
+                      {lostSpoolman ? (
+                        <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300" />
+                      ) : draft.accountingVerified ? (
                         <CheckCircle2 className="h-4 w-4 text-emerald-300" />
                       ) : (
                         <Clock className="h-4 w-4 text-amber-300" />
                       )}
-                      <span className="text-purple-100">
-                        {t('printerWorkspace.accounting.eventsSource')}
+                      <span className={lostSpoolman ? 'text-amber-200' : 'text-purple-100'}>
+                        {lostSpoolman
+                          ? t('printerWorkspace.accounting.spoolmanDisconnected')
+                          : t('printerWorkspace.accounting.eventsSource')}
                       </span>
                     </li>
                   </ul>
                   <p className="text-xs leading-relaxed text-purple-200/75">
-                    {t('printerWorkspace.accounting.readNote')}
+                    {lostSpoolman ? (
+                      <>
+                        {t('printerWorkspace.accounting.spoolmanNoteBefore')}
+                        <code className="rounded bg-white/10 px-1 font-mono text-[11px]">[spoolman]</code>
+                        {t('printerWorkspace.accounting.spoolmanNoteMiddle')}
+                        <code className="rounded bg-white/10 px-1 font-mono text-[11px]">moonraker.conf</code>
+                        {t('printerWorkspace.accounting.spoolmanNoteAfter')}{' '}
+                        {now - Date.parse(lostSpoolman.received_at) < 60_000
+                          ? t('printerWorkspace.accounting.spoolmanReportedNow')
+                          : t('printerWorkspace.accounting.spoolmanReportedAgo', {
+                              time: formatLastSeen(lostSpoolman.received_at, t, i18n.language, now),
+                            })}
+                      </>
+                    ) : (
+                      t('printerWorkspace.accounting.readNote')
+                    )}
                   </p>
                 </div>
               </div>

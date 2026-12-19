@@ -4,7 +4,7 @@ import hashlib
 import unittest
 from typing import Any
 
-from filamenthub_edge.errors import ProviderUnavailable
+from filamenthub_edge.errors import HttpRequestError, ProviderUnavailable
 from filamenthub_edge.providers.moonraker import BYPASS_PROVIDER_INDEX, MoonrakerProvider
 
 
@@ -173,9 +173,19 @@ class MoonrakerProviderTest(unittest.TestCase):
         # value is malformed and must not be trusted as identity.
         self.assertIn("tag_read", snapshot.capabilities)
 
-    def _happy_hare_with_spoolman(self, server: str) -> MoonrakerProvider:
+    def _happy_hare_with_spoolman(
+        self, server: str, connected: bool | None = None
+    ) -> MoonrakerProvider:
+        asked: list[str] = []
+
         class NativeHttp:
             def request(self, method, path, **kwargs):
+                asked.append(path)
+                if path == "/server/spoolman/status":
+                    if connected is None:
+                        # Moonraker without its Spoolman component.
+                        raise HttpRequestError("not found", status_code=404)
+                    return 200, {"result": {"spoolman_connected": connected}}, {}
                 if path == "/server/config":
                     return (
                         200,
@@ -218,6 +228,7 @@ class MoonrakerProviderTest(unittest.TestCase):
             timeout=2,
             http_client=NativeHttp(),
         )
+        provider.asked = asked  # type: ignore[attr-defined]
         return provider
 
     def test_native_spoolman_owns_usage_and_tool_mapping_is_not_a_gate(self) -> None:
@@ -245,6 +256,22 @@ class MoonrakerProviderTest(unittest.TestCase):
         snapshot = self._happy_hare_with_spoolman("http://spoolman.local:7912").observe()
         self.assertIsNotNone(snapshot.usage)
         self.assertIn("consumption", snapshot.capabilities)
+
+    def test_moonraker_link_to_filamenthub_is_reported_with_the_printer(self) -> None:
+        site = "https://filamenthub.ru/api/v1/spool_compat/test-device-key"
+        for connected in (True, False):
+            with self.subTest(connected=connected):
+                snapshot = self._happy_hare_with_spoolman(site, connected).observe()
+                self.assertIs(snapshot.printer["spoolman_connected"], connected)
+        # A Moonraker that cannot say leaves it unknown rather than broken.
+        snapshot = self._happy_hare_with_spoolman(site).observe()
+        self.assertNotIn("spoolman_connected", snapshot.printer)
+
+    def test_the_person_s_own_spoolman_link_is_none_of_filamenthub_s_business(self) -> None:
+        provider = self._happy_hare_with_spoolman("http://spoolman.local:7912", False)
+        snapshot = provider.observe()
+        self.assertNotIn("spoolman_connected", snapshot.printer)
+        self.assertNotIn("/server/spoolman/status", provider.asked)  # type: ignore[attr-defined]
 
 
 if __name__ == "__main__":

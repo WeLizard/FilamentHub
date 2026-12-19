@@ -158,6 +158,11 @@ function attentionText(
       return { text: t('myPrinters.fleet.attention.linkAction') };
     case 'lost_while_printing':
       return { text: t('myPrinters.fleet.attention.lostWhilePrinting') };
+    case 'spoolman_disconnected':
+      return {
+        text: t('myPrinters.fleet.attention.spoolmanDisconnected'),
+        hint: t('myPrinters.fleet.attention.spoolmanDisconnectedHint'),
+      };
   }
 }
 
@@ -166,6 +171,7 @@ const ATTENTION_TARGET: Record<FleetAttention['kind'], PrinterSettingsTab | 'his
   link_action: 'connection',
   lost_while_printing: 'connection',
   usage_not_counted: 'history',
+  spoolman_disconnected: 'accounting',
   printing_without_spool: 'feed',
   low_filament: 'feed',
 };

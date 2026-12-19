@@ -980,7 +980,8 @@ async def test_edge_sync_keeps_desired_assignment_separate_from_observation(
             "transport": "edge_agent",
             "source_instance_id": source_instance_id,
             "observed_at": datetime.now(timezone.utc).isoformat(),
-            "printer": {"state": "idle"},
+            # Moonraker cannot reach the site through its [spoolman] section.
+            "printer": {"state": "idle", "spoolman_connected": False},
             "slots": [
                 {
                     "provider_index": 0,
@@ -1012,6 +1013,8 @@ async def test_edge_sync_keeps_desired_assignment_separate_from_observation(
     assert observation.source == "happy_hare_edge"
     assert observation.material == "PETG"
     assert observation.color_hex == "3366CC"
+    status = await db_session.scalar(select(PhysicalPrinterStatusObservation))
+    assert status is not None and status.spoolman_connected is False
 
     heartbeat = await auth_client.post(
         "/api/v1/printer-bridge/heartbeat",

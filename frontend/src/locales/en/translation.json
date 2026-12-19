@@ -538,6 +538,12 @@
       "spools": "Spools assigned: {{count}}",
       "eventsSource": "Usage event source",
       "readNote": "Reading the printer status successfully does not yet mean usage arrives automatically.",
+      "spoolmanDisconnected": "Moonraker is not connected to FilamentHub — usage will not be deducted",
+      "spoolmanNoteBefore": "Klipper sends usage to FilamentHub through the ",
+      "spoolmanNoteMiddle": " section in ",
+      "spoolmanNoteAfter": ", but Moonraker cannot reach the site right now. Check that the address in that section matches the one from the setup step, then restart Moonraker.",
+      "spoolmanReportedNow": "The printer reported this just now.",
+      "spoolmanReportedAgo": "The printer reported this {{time}}.",
       "sharedNote": "All nozzle profiles use this device’s single usage source."
     },
     "delete": {
@@ -10027,6 +10033,8 @@
         "printFailedCode": "The print stopped with error {{code}}",
         "linkAction": "The connection needs to be restored",
         "lostWhilePrinting": "The link dropped during a print — its usage may not be deducted",
+        "spoolmanDisconnected": "Klipper is not connected to FilamentHub — usage will not be deducted",
+        "spoolmanDisconnectedHint": "Moonraker cannot reach FilamentHub at the address in the [spoolman] section of moonraker.conf. Until it does, print usage is not deducted. Open the printer's Usage tracking.",
         "usageNotCounted": "The last print was not deducted",
         "trackingInterrupted": "Tracking of the last print was interrupted",
         "printingWithoutSpool": "Printing with no spool assigned — usage will not be deducted",

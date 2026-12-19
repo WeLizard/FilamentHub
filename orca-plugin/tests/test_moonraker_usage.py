@@ -33,7 +33,7 @@ def klipper(plugin_module, monkeypatch, tmp_path):
         grant_status=200, provider="legacy",
         config={"spoolman_free": {}},
         stats={"state": "standby", "filename": "", "filament_used": 0.0, "print_duration": 0.0},
-        mmu=None, moonraker_status=200, extra={}, queries=[],
+        mmu=None, moonraker_status=200, extra={}, queries=[], spoolman_link=None,
         desired={"slots": [{"index": 0, "usage_route_proof": "proof-0", "spool": {"id": 11}}]},
     )
     monkeypatch.setattr(plugin, "MOONRAKER_USAGE_CONFIG_FILE", str(tmp_path / ".fh_moonraker_usage.json"))
@@ -65,6 +65,11 @@ def klipper(plugin_module, monkeypatch, tmp_path):
             if calls.config is None:
                 return 500, {}, ""
             return 200, {"result": {"config": calls.config}}, ""
+        if path == "/server/spoolman/status":
+            if calls.spoolman_link is None:
+                # Moonraker without its Spoolman component.
+                return 404, {}, ""
+            return 200, {"result": {"spoolman_connected": calls.spoolman_link}}, ""
         calls.queries.append(payload)
         status = {"print_stats": dict(calls.stats), **calls.extra}
         if calls.mmu is not None:
@@ -237,6 +242,46 @@ def test_moonrakers_own_link_to_filamenthub_is_never_counted_a_second_time(klipp
     assert klipper.posted("usage-batches") == []
     assert klipper.calls.desired_reads == 0
     assert klipper.posted("heartbeat")[0]["capabilities"] == ["read"]
+
+
+@pytest.mark.parametrize("connected", [True, False])
+def test_moonrakers_link_to_filamenthub_is_shown_with_the_printer(klipper, connected):
+    # While Moonraker cannot reach the site, nobody deducts: the site must say so.
+    klipper.calls.config = {
+        "spoolman": {"server": "https://filamenthub.ru/api/v1/spool_compat/device-key"}
+    }
+    klipper.calls.spoolman_link = connected
+    klipper.link()
+    klipper.at("standby", 0.0, 0.0)
+    klipper.runtime.watch_once()
+
+    assert klipper.posted("snapshot")[0]["printer"]["spoolman_connected"] is connected
+
+
+@pytest.mark.parametrize("config", [
+    {"spoolman": {"server": "http://spoolman.lan:7912"}},
+    {"spoolman_free": {}},
+])
+def test_a_link_that_is_not_filamenthubs_is_not_asked_about(klipper, config):
+    klipper.calls.config = config
+    klipper.calls.spoolman_link = False
+    klipper.link()
+    klipper.at("standby", 0.0, 0.0)
+    klipper.runtime.watch_once()
+
+    assert "spoolman_connected" not in klipper.posted("snapshot")[0]["printer"]
+    assert "/server/spoolman/status" not in [path for _c, path in klipper.calls.moonraker]
+
+
+def test_a_moonraker_that_cannot_say_leaves_the_link_unknown(klipper):
+    klipper.calls.config = {
+        "spoolman": {"server": "https://filamenthub.ru/api/v1/spool_compat/device-key"}
+    }
+    klipper.link()
+    klipper.at("standby", 0.0, 0.0)
+    klipper.runtime.watch_once()
+
+    assert "spoolman_connected" not in klipper.posted("snapshot")[0]["printer"]
 
 
 def test_happy_hare_charges_the_feeding_gate_and_nobody_for_a_gate_change(klipper):

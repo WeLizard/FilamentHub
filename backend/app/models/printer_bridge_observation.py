@@ -45,6 +45,7 @@ class PhysicalPrinterStatusObservation(Base):
     chamber_temperature: Mapped[float | None] = mapped_column(Float, nullable=True)
     wifi_signal: Mapped[str | None] = mapped_column(String(32), nullable=True)
     error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    spoolman_connected: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
 
     connector: Mapped["PhysicalPrinterConnector"] = relationship(
         "PhysicalPrinterConnector", back_populates="status_observation"

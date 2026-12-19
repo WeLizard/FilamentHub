@@ -530,6 +530,12 @@
       "spools": "已分配料卷：{{count}}",
       "eventsSource": "用量事件来源",
       "readNote": "成功读取打印机状态，并不代表用量会自动传入。",
+      "spoolmanDisconnected": "Moonraker 未连接到 FilamentHub — 用量不会扣除",
+      "spoolmanNoteBefore": "Klipper 通过 ",
+      "spoolmanNoteMiddle": " 部分（位于 ",
+      "spoolmanNoteAfter": "）向 FilamentHub 发送用量，但 Moonraker 目前无法连接到网站。请确认该部分中的地址与设置步骤中的地址一致，然后重启 Moonraker。",
+      "spoolmanReportedNow": "打印机刚刚报告了此情况。",
+      "spoolmanReportedAgo": "打印机于 {{time}}报告了此情况。",
       "sharedNote": "所有喷嘴配置都使用此设备的同一个用量来源。"
     },
     "delete": {
@@ -9989,6 +9995,8 @@
         "printFailedCode": "打印因错误 {{code}} 而停止",
         "linkAction": "需要恢复连接",
         "lostWhilePrinting": "打印过程中连接中断 — 用量可能不会扣除",
+        "spoolmanDisconnected": "Klipper 未连接到 FilamentHub — 用量不会扣除",
+        "spoolmanDisconnectedHint": "Moonraker 无法通过 moonraker.conf 中 [spoolman] 部分的地址连接到 FilamentHub。连接恢复前，打印用量不会扣除。请打开该打印机的“用量统计”。",
         "usageNotCounted": "上次打印的用量未扣除",
         "trackingInterrupted": "上次打印的记录已中断",
         "printingWithoutSpool": "正在打印，但未绑定料盘 — 用量不会扣除",

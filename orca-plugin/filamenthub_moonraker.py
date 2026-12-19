@@ -773,6 +773,16 @@ def moonraker_reports_usage_itself(spoolman, own_hosts):
     return not host or host in own_hosts or "/spool_compat/" in parsed.path
 
 
+def moonraker_spoolman_link(spoolman_status):
+    """Whether Moonraker reaches its Spoolman address now, from ``/server/spoolman/status``.
+
+    Returns None when the answer does not say: a Moonraker without its
+    Spoolman component answers 404 and has nothing to report.
+    """
+    value = spoolman_status.get("spoolman_connected") if isinstance(spoolman_status, dict) else None
+    return value if isinstance(value, bool) else None
+
+
 def moonraker_loaded_slot(status_map):
     """The slot a printer without Happy Hare says is loaded, or None when it says nothing.
 

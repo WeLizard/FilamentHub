@@ -29,6 +29,7 @@ export const FLEET_ATTENTION_KINDS = [
   'link_action',
   'lost_while_printing',
   'usage_not_counted',
+  'spoolman_disconnected',
   'printing_without_spool',
   'low_filament',
 ] as const;
@@ -131,6 +132,19 @@ function isLow(spool: UserSpool, rules: StockAlertRules | undefined): boolean {
   return spool.initial_weight_g > 0 && spool.remaining_weight_g < lowFilamentThreshold(spool, rules);
 }
 
+/**
+ * The fresh status in which Klipper says Moonraker cannot reach FilamentHub.
+ * Moonraker deducts for the site through its [spoolman] section; while it
+ * cannot reach the site, nobody deducts this printer's prints.
+ */
+export function spoolmanLinkLost(
+  printer: PhysicalPrinter,
+  now: number,
+): PhysicalPrinterStatusObservation | null {
+  const live = latestFreshStatusConnector(printer.connectors ?? [], now)?.status_observation;
+  return live?.spoolman_connected === false ? live : null;
+}
+
 function lastStatus(printer: PhysicalPrinter): PhysicalPrinterStatusObservation | null {
   return (
     (printer.connectors ?? [])
@@ -212,6 +226,9 @@ export function fleetRow(printer: PhysicalPrinter, context: FleetContext): Fleet
   }
   if (lastJob != null && (lastJob.tracking_interrupted || (lastJob.usage_issues?.length ?? 0) > 0)) {
     attention.push({ kind: 'usage_not_counted', reason: lastJob.usage_issues?.[0]?.reason });
+  }
+  if (spoolmanLinkLost(printer, now) != null) {
+    attention.push({ kind: 'spoolman_disconnected' });
   }
   if (group === 'printing' && slots.length > 0) {
     const feeding = slots.filter((slot) => slot.feeding);

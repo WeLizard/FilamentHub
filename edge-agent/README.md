@@ -13,7 +13,9 @@ arbitrary cloud commands. When Moonraker's `[spoolman]` reports to FilamentHub,
 or Edge cannot read where it reports, Edge does not submit an additional
 consumption stream. When there is no `[spoolman]`, or it reports to the person's
 own Spoolman, Edge sends replay-protected usage for an unambiguous active desired
-spool itself, so FilamentHub's spools still go down.
+spool itself, so FilamentHub's spools still go down. When `[spoolman]` reports to
+FilamentHub, Edge also passes on whether Moonraker can reach it, so the site can
+warn that usage is not being deducted.
 
 ## Installation
 

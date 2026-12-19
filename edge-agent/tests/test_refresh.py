@@ -61,6 +61,8 @@ class Http:
                 "server": "https://filamenthub.ru/api/v1/spool_compat/" + self.key}}}
         elif path == "/printer/info":
             data = {"hostname": self.hostname}
+        elif path == "/server/spoolman/status":
+            data = {"spoolman_connected": True}
         elif "database" in path:
             data = {"value": IDENTITY[1]}
         elif path == "/printer/objects/query":

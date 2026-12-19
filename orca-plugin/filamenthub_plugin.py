@@ -6582,6 +6582,7 @@ from filamenthub_moonraker import (
     moonraker_loaded_slot,
     moonraker_printer,
     moonraker_reports_usage_itself,
+    moonraker_spoolman_link,
     moonraker_spoolman_server,
     moonraker_usage,
     moonraker_usage_capabilities,
@@ -14888,6 +14889,13 @@ class MoonrakerWatchRuntime(_UsageWatchRuntime):
                     books["events"].extend(capture_counter_usage(
                         books, usage, route, observed_at, issue, "moonraker"
                     ))
+        if printer is not None and self._server_config.get(key, (None, None, False))[2]:
+            # Moonraker counts this printer's usage for the site; while it
+            # cannot reach the site, nobody does, and the person must see that.
+            status, body, _error = _moonraker_json(connection, "/server/spoolman/status")
+            connected = moonraker_spoolman_link(body.get("result") if status == 200 else None)
+            if connected is not None:
+                printer["spoolman_connected"] = connected
         if self._settle(link, source_instance_id, path, books) and printer is not None:
             self._report(link, key, {
                 "material_system_id": link["material_system_id"],
@@ -14916,7 +14924,8 @@ class MoonrakerWatchRuntime(_UsageWatchRuntime):
             (urllib.parse.urlsplit(site).hostname or "").lower() for site in _own_site_urls()
         })
         if spoolman is not None:
-            self._server_config[key] = (answer, now)
+            # The third item: the [spoolman] address is FilamentHub's for sure.
+            self._server_config[key] = (answer, now, answer and spoolman["server"] is not None)
         return answer
 
     def _say(self, link, source_instance_id, key, reports_itself, counting_here, now):

@@ -451,6 +451,7 @@ class PhysicalPrinterStatusObservationResponse(BaseModel):
     chamber_temperature: float | None
     wifi_signal: str | None
     error_code: str | None
+    spoolman_connected: bool | None = None
 
     model_config = {"from_attributes": True}
 
@@ -667,6 +668,10 @@ class PrinterBridgeStatusSnapshot(BaseModel):
     chamber_temperature: float | None = Field(default=None, ge=-100, le=150)
     wifi_signal: str | None = Field(default=None, max_length=32)
     error_code: str | None = Field(default=None, max_length=80)
+    # Klipper only: whether Moonraker reaches FilamentHub through the
+    # [spoolman] section that points to it. None when that section points
+    # elsewhere or the printer cannot say; usage is not counted while False.
+    spoolman_connected: bool | None = None
 
     model_config = {"str_strip_whitespace": True, "extra": "forbid"}
 

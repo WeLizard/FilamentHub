@@ -5114,6 +5114,8 @@ export interface PhysicalPrinterStatusObservation {
   chamber_temperature: number | null;
   wifi_signal: string | null;
   error_code: string | null;
+  /** Klipper only: Moonraker reaches FilamentHub through its [spoolman] section; null when unknown. */
+  spoolman_connected?: boolean | null;
 }
 
 export interface PrinterSuggestion {

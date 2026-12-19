@@ -10,7 +10,7 @@ const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 interface PrinterSketch {
   id: number;
   /** Minutes since the status arrived; omit for a printer that reports no status. */
-  status?: { state: string; minutesAgo: number };
+  status?: { state: string; minutesAgo: number; spoolmanConnected?: boolean | null };
   channel?: 'live' | 'silent' | 'needs_action' | null;
   /** Spool ids by slot; null is an empty slot. */
   slots?: Array<number | null>;
@@ -50,7 +50,12 @@ function printer({ id, status, channel = 'live', slots = [1], feedingSlot }: Pri
             active: true,
             last_seen_at: ago(status?.minutesAgo ?? 0),
             status_observation: status
-              ? { state: status.state, received_at: ago(status.minutesAgo), error_code: null }
+              ? {
+                  state: status.state,
+                  received_at: ago(status.minutesAgo),
+                  error_code: null,
+                  spoolman_connected: status.spoolmanConnected ?? null,
+                }
               : null,
           },
         ],
@@ -127,6 +132,22 @@ describe('printer fleet', () => {
     expect(rows[4].attention).toEqual(['printing_without_spool']);
     expect(rows[5]).toEqual({ group: 'idle', attention: [] });
     expect(rows[6]).toEqual({ group: 'printing', attention: ['printing_without_spool'] });
+  });
+
+  it('warns that nobody deducts while Klipper cannot reach FilamentHub', () => {
+    const rows = kinds([
+      printer({ id: 1, status: { state: 'idle', minutesAgo: 0, spoolmanConnected: false } }),
+      printer({ id: 2, status: { state: 'idle', minutesAgo: 0, spoolmanConnected: true } }),
+      // Unknown: the person's own Spoolman, or a printer that cannot say.
+      printer({ id: 3, status: { state: 'idle', minutesAgo: 0 } }),
+      // A printer gone silent already says the link is lost; this would be old news.
+      printer({ id: 4, status: { state: 'idle', minutesAgo: 30, spoolmanConnected: false }, channel: 'silent' }),
+    ]);
+
+    expect(rows[1]).toEqual({ group: 'idle', attention: ['spoolman_disconnected'] });
+    expect(rows[2].attention).toEqual([]);
+    expect(rows[3].attention).toEqual([]);
+    expect(rows[4].attention).toEqual([]);
   });
 
   it('calls a spool low by the person\'s own threshold and never by an unknown size', () => {

@@ -118,6 +118,8 @@ class MoonrakerProvider:
         self._refresh_ready = False
         self.filamenthub_url = filamenthub_url
         self._capabilities = ["read", "presence", "consumption"]
+        self._moonraker_reports_usage = True
+        self._spoolman_is_filamenthub = False
         self._identity_checked_at = float("-inf")
         self._identity: tuple[str, str] | None = None
         self._qidi_box_checked_at = float("-inf")
@@ -166,6 +168,10 @@ class MoonrakerProvider:
         slots: list[dict[str, Any]] = []
         topology_complete = False
         inventory_key_digest = self._inventory_key_digest()
+        if self._spoolman_is_filamenthub:
+            link = self._spoolman_link()
+            if link is not None:
+                printer["spoolman_connected"] = link
         if self.material_provider == "happy_hare":
             mmu = status.get("mmu")
             if not isinstance(mmu, dict):
@@ -253,9 +259,21 @@ class MoonrakerProvider:
             return None
         return self._identity
 
+    def _spoolman_link(self) -> bool | None:
+        """Whether Moonraker reaches FilamentHub now; None when it cannot say."""
+        try:
+            _, decoded, _ = self.http.request("GET", "/server/spoolman/status")
+        except HttpRequestError:
+            return None
+        result = decoded.get("result") if isinstance(decoded, dict) else None
+        value = result.get("spoolman_connected") if isinstance(result, dict) else None
+        return value if isinstance(value, bool) else None
+
     def _inventory_key_digest(self) -> str | None:
         # Unknown config must not double-debit usage.
         self._moonraker_reports_usage = True
+        # Only a [spoolman] address read as FilamentHub's makes its link ours.
+        self._spoolman_is_filamenthub = False
         try:
             _, decoded, _ = self.http.request("GET", "/server/config")
         except HttpRequestError:
@@ -268,6 +286,9 @@ class MoonrakerProvider:
         server = spoolman.get("server") if isinstance(spoolman, dict) else None
         self._moonraker_reports_usage = (
             "spoolman" in config and _spoolman_reports_to(server, self.filamenthub_url)
+        )
+        self._spoolman_is_filamenthub = isinstance(server, str) and _spoolman_reports_to(
+            server, self.filamenthub_url
         )
         if not isinstance(server, str):
             return None
