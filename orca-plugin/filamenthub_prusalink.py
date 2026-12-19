@@ -67,8 +67,9 @@ _PRUSALINK_STATES = {
     "READY": "idle",
     "PRINTING": "printing",
     "PAUSED": "paused",
-    # The printer waits for the person in the middle of a job.
-    "ATTENTION": "paused",
+    # The printer waits for the person: a question on its screen, in the
+    # middle of a job or before its first layer (then progress is 0).
+    "ATTENTION": "attention",
     "FINISHED": "finished",
     "STOPPED": "failed",
     "ERROR": "failed",
@@ -284,14 +285,14 @@ def prusalink_printer(status, job=None):
     else:
         state = _PRUSALINK_STATES.get(code, "unknown")
     printer = {"state": state}
-    if running and state in {"printing", "paused", "preparing", "finished", "failed"}:
+    if running and state in {"printing", "paused", "attention", "preparing", "finished", "failed"}:
         name = _prusalink_job_name(job)
         if name:
             printer["job_name"] = name
         progress = _prusalink_number(running.get("progress"))
         if progress is not None and 0 <= progress <= 100:
             printer["progress_percent"] = round(progress)
-        if state in {"printing", "paused", "preparing"}:
+        if state in {"printing", "paused", "attention", "preparing"}:
             remaining = _prusalink_number(running.get("time_remaining"))
             if remaining is not None and 0 <= remaining <= 2_592_000:
                 printer["remaining_seconds"] = int(remaining)

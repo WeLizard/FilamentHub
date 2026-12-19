@@ -231,6 +231,24 @@ def test_progress_stands_in_for_the_layer_where_the_printer_reports_none(kept):
     assert done["state"] == "complete" and done["filament_used_mm"] == 130.0
 
 
+def test_a_printer_waiting_for_the_person_before_the_job_starts_starts_no_job(kept):
+    _keep_slice(kept.plugin, kept.tmp, "bracket.gcode")
+    estimate = kept.plugin.slicer_job_estimate("bracket.gcode")
+    usage = kept.plugin.slicer_estimate_usage
+    waiting = {"state": "attention", "job_name": "bracket.gcode", "progress_percent": 0}
+
+    # A question before the first layer: the job has not begun.
+    before, mark = usage(waiting, estimate)
+    assert before == {"state": "standby", "filament_used_mm": 0.0} and mark is None
+    # The same question in the middle of a job it follows is a pause.
+    tracker = {"file_name": "bracket.gcode", "counter_mm": 65.0, "terminal": False}
+    middle, _mark = usage(dict(waiting, progress_percent=50), estimate, tracker)
+    assert middle["state"] == "paused" and middle["filament_used_mm"] == 65.0
+    # Met for the first time half way through, it is a job too.
+    unseen, _mark = usage(dict(waiting, progress_percent=50), estimate)
+    assert unseen["state"] == "paused"
+
+
 # --------------------------------------------------------------------------- #
 # The watcher of an Anycubic printer with an ACE
 # --------------------------------------------------------------------------- #

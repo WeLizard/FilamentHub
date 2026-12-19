@@ -1309,7 +1309,8 @@ async def test_edge_sequence_orders_snapshots_independently_from_clock_and_liven
             **context,
             "sequence": 3,
             "observed_at": "2019-01-01T00:00:00+00:00",
-            "printer": {"state": "paused"},
+            # A printer waiting for the person at its screen.
+            "printer": {"state": "attention"},
         },
     )
     assert clock_moved_back.status_code == 200
@@ -1334,7 +1335,7 @@ async def test_edge_sequence_orders_snapshots_independently_from_clock_and_liven
         )
     )
     assert observation is not None
-    assert observation.state == "paused"
+    assert observation.state == "attention"
     assert observation.observed_at.replace(tzinfo=None) == datetime(2019, 1, 1)
 
     next_source = "edge-ordering-instance-0002"

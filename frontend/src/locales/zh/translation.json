@@ -10828,6 +10828,7 @@
         "preparing": "准备中",
         "printing": "打印中",
         "paused": "已暂停",
+        "attention": "等待在打印机上确认",
         "finished": "已完成",
         "failed": "错误"
       }

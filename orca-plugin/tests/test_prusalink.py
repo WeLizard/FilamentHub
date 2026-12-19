@@ -248,7 +248,9 @@ def test_buddy_status_and_job_fill_the_printer_card(plugin_module):
 @pytest.mark.parametrize(("code", "has_job", "expected"), [
     ("READY", False, "idle"),
     ("PAUSED", True, "paused"),
-    ("ATTENTION", True, "paused"),
+    # The printer waits for the person: a question on its screen, often
+    # before the job has started (Buddy #5488, #5543).
+    ("ATTENTION", True, "attention"),
     ("FINISHED", True, "finished"),
     ("STOPPED", True, "failed"),
     ("ERROR", False, "failed"),

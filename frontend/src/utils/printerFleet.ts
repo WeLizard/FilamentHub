@@ -82,7 +82,7 @@ export interface FleetSummary {
   attention: number;
 }
 
-const BUSY_STATES = new Set(['printing', 'preparing', 'paused']);
+const BUSY_STATES = new Set(['printing', 'preparing', 'paused', 'attention']);
 // A print that vanished days ago is no longer "lost in the middle of a print".
 const LOST_PRINT_WINDOW_MS = 24 * 60 * 60 * 1000;
 const FALLBACK_LOW_THRESHOLD_G = 100;

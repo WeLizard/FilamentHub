@@ -117,6 +117,8 @@ describe('printer fleet', () => {
       printer({ id: 4, status: printing, slots: [null, null] }),
       // Nothing is being printed, so an empty slot is nobody's problem.
       printer({ id: 5, status: { state: 'idle', minutesAgo: 0 }, slots: [null] }),
+      // Waiting for an answer on the printer's screen is still the print's business.
+      printer({ id: 6, status: { state: 'attention', minutesAgo: 0 }, slots: [null] }),
     ]);
 
     expect(rows[1].attention).toEqual([]);
@@ -124,6 +126,7 @@ describe('printer fleet', () => {
     expect(rows[3].attention).toEqual([]);
     expect(rows[4].attention).toEqual(['printing_without_spool']);
     expect(rows[5]).toEqual({ group: 'idle', attention: [] });
+    expect(rows[6]).toEqual({ group: 'printing', attention: ['printing_without_spool'] });
   });
 
   it('calls a spool low by the person\'s own threshold and never by an unknown size', () => {

@@ -14457,7 +14457,7 @@ class _SlicerEstimateWatchRuntime(_UsageWatchRuntime):
             return False
         self._log("read", None)
         printer = snapshot["printer"]
-        in_job = printer.get("state") in ("preparing", "printing", "paused")
+        in_job = printer.get("state") in ("preparing", "printing", "paused", "attention")
         if books is not None and "consumption" in snapshot["capabilities"]:
             counted = slicer_estimate_ended_unseen(
                 books, printer, self._ended_job_state(binding), time.time()
@@ -18660,7 +18660,7 @@ _SLICE_PROFILES_LOCK = threading.Lock()
 SLICER_ESTIMATE_MAX_LAYERS = 20000
 _SLICER_ESTIMATE_STATES = {
     "idle": "standby", "preparing": "printing", "printing": "printing",
-    "paused": "paused", "finished": "complete", "failed": "error",
+    "paused": "paused", "attention": "paused", "finished": "complete", "failed": "error",
 }
 
 
@@ -18812,6 +18812,15 @@ def slicer_estimate_usage(printer, estimate, tracker=None):
     state = _SLICER_ESTIMATE_STATES.get(printer.get("state"))
     if state is None:
         return None, None
+    progress = printer.get("progress_percent")
+    if printer.get("state") == "attention" and not progress and not (
+        isinstance(tracker, dict)
+        and not tracker.get("terminal")
+        and tracker.get("file_name") == printer.get("job_name")
+    ):
+        # A question on the printer's screen before the first layer: the job
+        # has not begun, and one cancelled there used nothing.
+        state = "standby"
     if state == "standby":
         return {"state": state, "filament_used_mm": 0.0}, None
     job = printer.get("job_name")
@@ -18825,7 +18834,6 @@ def slicer_estimate_usage(printer, estimate, tracker=None):
     count = len(lengths)
     layer = printer.get("current_layer")
     total_layers = printer.get("total_layers")
-    progress = printer.get("progress_percent")
     if state == "complete":
         position = count - 1
     elif type(layer) is int and layer >= 0:
@@ -18867,7 +18875,7 @@ def slicer_estimate_ended_unseen(books, printer, ended_state, now):
     """
     printer = printer if isinstance(printer, dict) else {}
     state = printer.get("state")
-    if state in ("preparing", "printing", "paused"):
+    if state in ("preparing", "printing", "paused", "attention"):
         books["seen"] = {"at": now, "remaining_s": printer.get("remaining_seconds")}
         return printer
     seen = books.pop("seen", None)

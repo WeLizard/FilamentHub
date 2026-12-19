@@ -645,6 +645,8 @@ PrinterBridgeState = Literal[
     "preparing",
     "printing",
     "paused",
+    # Waiting for the person at the printer's screen, in a job or before it.
+    "attention",
     "finished",
     "failed",
 ]

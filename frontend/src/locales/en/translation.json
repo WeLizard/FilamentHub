@@ -10870,6 +10870,7 @@
         "preparing": "Preparing",
         "printing": "Printing",
         "paused": "Paused",
+        "attention": "Waiting for you at the printer",
         "finished": "Finished",
         "failed": "Error"
       }
