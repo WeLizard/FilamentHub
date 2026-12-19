@@ -9,10 +9,11 @@ It never treats provider observations as user-approved assignments. Happy Hare
 and Moonraker's native Spoolman component handle spool inventory, assignments and
 usage. Edge supplies the full gate topology and live observations. An optional
 local setting can request a guarded native Happy Hare refresh; it never sends
-arbitrary cloud commands. When native Spoolman is configured
-or its status is unknown, Edge does not submit an additional consumption stream.
-Only with native Spoolman confirmed absent and Happy Hare support off can Edge
-send replay-protected usage for an unambiguous active desired spool.
+arbitrary cloud commands. When Moonraker's `[spoolman]` reports to FilamentHub,
+or Edge cannot read where it reports, Edge does not submit an additional
+consumption stream. When there is no `[spoolman]`, or it reports to the person's
+own Spoolman, Edge sends replay-protected usage for an unambiguous active desired
+spool itself, so FilamentHub's spools still go down.
 
 ## Installation
 
@@ -28,7 +29,7 @@ capacity depends on the host and adapter. The current adapter supports Moonraker
 with Happy Hare (`happy_hare`) or direct Klipper feed (`legacy`); other printer
 protocols require their own adapters.
 
-QIDI Box (Moonraker objects `box_stepper slot*`) is detected automatically for `legacy` connections: slot presence, material and colour are reported read-only, following OrcaSlicer's `QidiPrinterAgent`. Usage still comes from Moonraker's native `[spoolman]`.
+QIDI Box (Moonraker objects `box_stepper slot*`) is detected automatically for `legacy` connections: slot presence, material and colour are reported read-only, following OrcaSlicer's `QidiPrinterAgent`. Usage follows the same rule as above.
 
 OrcaSlicer is optional. Install on the printer's Linux computer or another
 always-on computer on the same LAN. No inbound internet port, printer API key in

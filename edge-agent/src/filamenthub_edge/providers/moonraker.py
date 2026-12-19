@@ -74,6 +74,26 @@ def _printer_state(value: Any) -> str:
     }.get(state, "unknown")
 
 
+def _spoolman_reports_to(server: Any, filamenthub_url: str) -> bool:
+    """Whether Moonraker's ``[spoolman]`` address is FilamentHub's.
+
+    A person's own Spoolman gets Moonraker's usage, and FilamentHub would get
+    none, so Edge counts it then. An address that cannot be read counts as
+    FilamentHub's: deducting nothing is recoverable, deducting twice is not.
+    The same rule as the OrcaSlicer plugin's ``moonraker_reports_usage_itself``.
+    """
+    if not isinstance(server, str):
+        return True
+    try:
+        parsed = urlsplit(server if "://" in server else "http://" + server)
+        host = (parsed.hostname or "").lower()
+    except ValueError:
+        return True
+    own = (urlsplit(filamenthub_url).hostname or "").lower()
+    # The path also gives FilamentHub away behind a proxy under another name.
+    return not host or host == own or "/spool_compat/" in parsed.path
+
+
 class MoonrakerProvider:
     def __init__(
         self,
@@ -155,9 +175,9 @@ class MoonrakerProvider:
             slots = self._happy_hare_slots(mmu)
             topology_complete = True
             tag_read_capable = isinstance(mmu.get("gate_spool_rfid"), list)
-            if self._native_spoolman_configured or mmu.get("spoolman_support") != "off":
-                # Moonraker's native Spoolman component owns usage for this feed.
-                # Running Edge and Orca alongside it must not debit the spool twice.
+            if self._moonraker_reports_usage:
+                # Moonraker's Spoolman link reports this feed's usage to
+                # FilamentHub; Edge counting it too would debit the spool twice.
                 usage = None
                 self._capabilities = ["read", "presence", "spool_identity"]
             else:
@@ -169,7 +189,7 @@ class MoonrakerProvider:
                 slots = self._qidi_box_slots(status)
                 topology_complete = bool(slots)
             self._capabilities = ["read", "presence"]
-            if self._native_spoolman_configured:
+            if self._moonraker_reports_usage:
                 usage = None
             else:
                 self._capabilities.append("consumption")
@@ -234,7 +254,8 @@ class MoonrakerProvider:
         return self._identity
 
     def _inventory_key_digest(self) -> str | None:
-        self._native_spoolman_configured = True  # Unknown config must not double-debit usage.
+        # Unknown config must not double-debit usage.
+        self._moonraker_reports_usage = True
         try:
             _, decoded, _ = self.http.request("GET", "/server/config")
         except HttpRequestError:
@@ -243,9 +264,11 @@ class MoonrakerProvider:
         config = result.get("config") if isinstance(result, dict) else None
         if not isinstance(config, dict):
             return None
-        self._native_spoolman_configured = "spoolman" in config
         spoolman = config.get("spoolman", {})
         server = spoolman.get("server") if isinstance(spoolman, dict) else None
+        self._moonraker_reports_usage = (
+            "spoolman" in config and _spoolman_reports_to(server, self.filamenthub_url)
+        )
         if not isinstance(server, str):
             return None
         try:

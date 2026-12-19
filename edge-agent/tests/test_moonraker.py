@@ -20,7 +20,15 @@ class FakeHttp:
 
 class MoonrakerProviderTest(unittest.TestCase):
     def test_direct_feed_does_not_duplicate_native_or_unknown_spoolman_usage(self) -> None:
-        for config, allowed in (({}, True), ({"spoolman": {}}, False), (None, False)):
+        for config, allowed in (
+            ({}, True),
+            ({"spoolman": {}}, False),
+            (None, False),
+            # Reporting to FilamentHub: Moonraker counts, Edge does not.
+            ({"spoolman": {"server": "https://filamenthub.ru/api/v1/spool_compat/k"}}, False),
+            # The person's own Spoolman gets Moonraker's usage; FilamentHub gets Edge's.
+            ({"spoolman": {"server": "http://192.168.1.5:7912"}}, True),
+        ):
 
             class ConfigHttp(FakeHttp):
                 def request(self, method, path, config=config, **kwargs):
@@ -165,7 +173,7 @@ class MoonrakerProviderTest(unittest.TestCase):
         # value is malformed and must not be trusted as identity.
         self.assertIn("tag_read", snapshot.capabilities)
 
-    def test_native_spoolman_owns_usage_and_tool_mapping_is_not_a_gate(self) -> None:
+    def _happy_hare_with_spoolman(self, server: str) -> MoonrakerProvider:
         class NativeHttp:
             def request(self, method, path, **kwargs):
                 if path == "/server/config":
@@ -175,7 +183,7 @@ class MoonrakerProviderTest(unittest.TestCase):
                             "result": {
                                 "config": {
                                     "spoolman": {
-                                        "server": "https://filamenthub.ru/api/v1/spool_compat/test-device-key",
+                                        "server": server,
                                     }
                                 }
                             }
@@ -210,6 +218,12 @@ class MoonrakerProviderTest(unittest.TestCase):
             timeout=2,
             http_client=NativeHttp(),
         )
+        return provider
+
+    def test_native_spoolman_owns_usage_and_tool_mapping_is_not_a_gate(self) -> None:
+        provider = self._happy_hare_with_spoolman(
+            "https://filamenthub.ru/api/v1/spool_compat/test-device-key"
+        )
         snapshot = provider.observe()
         self.assertIsNone(snapshot.usage)
         self.assertNotIn("consumption", snapshot.capabilities)
@@ -225,6 +239,12 @@ class MoonrakerProviderTest(unittest.TestCase):
         snapshot = provider.observe()
         self.assertIsNone(snapshot.inventory_key_digest)
         self.assertIsNone(snapshot.usage)
+
+    def test_happy_hare_with_the_person_s_own_spoolman_is_counted_by_edge(self) -> None:
+        # Happy Hare pushes usage to the person's Spoolman, not to FilamentHub.
+        snapshot = self._happy_hare_with_spoolman("http://spoolman.local:7912").observe()
+        self.assertIsNotNone(snapshot.usage)
+        self.assertIn("consumption", snapshot.capabilities)
 
 
 if __name__ == "__main__":
