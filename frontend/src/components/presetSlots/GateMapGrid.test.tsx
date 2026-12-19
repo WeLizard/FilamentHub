@@ -522,6 +522,32 @@ describe('GateMapGrid material slots', () => {
     expect(screen.queryByText('presetSlots.hhStatus.spool')).not.toBeInTheDocument();
   });
 
+  it('shows the printer\'s own filament name under the spool and keeps the type in the badge', () => {
+    const slot: MaterialSlot = {
+      ...observedSlot(null, 1, null, null),
+      legacy_projection: null,
+      observation: {
+        source: 'bambu_lan_mqtt',
+        observed_at: FRESH_SOURCE_TS,
+        received_at: FRESH_SOURCE_TS,
+        present: true,
+        active_feed: false,
+        material: 'PLA',
+        material_name: 'PLA Matte',
+        color_hex: '2E7D32',
+        remaining_percent: 70,
+        remaining_grams: null,
+      },
+    };
+
+    render(
+      <GateMapGrid slots={[slot]} gates={[]} presets={{}} spools={[]} onGateClick={vi.fn()} />,
+    );
+
+    expect(screen.getByText('PLA')).toBeInTheDocument();
+    expect(screen.getByText('PLA Matte')).toBeInTheDocument();
+  });
+
   it('shows user-facing availability without exposing the internal Happy Hare buffer state', () => {
     const bufferedGate: GateState = {
       ...gate,

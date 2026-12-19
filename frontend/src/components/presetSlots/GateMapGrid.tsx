@@ -156,6 +156,12 @@ export function GateMapGrid({
         const hasObservation = comparison.observationState !== 'none';
         const observedSpool = hasObservation && slot.observation?.spool_identity_known
           && slot.observation.spool_id != null ? spoolMap.get(slot.observation.spool_id) : null;
+        // The name the printer itself gives the filament ("PLA Matte"). It sits
+        // under the spool; an assigned spool's own name takes that place, and
+        // the printer's name moves to the badge tooltip.
+        const printerMaterialName = comparison.observationState === 'loaded'
+          ? slot.observation?.material_name?.trim() || null
+          : null;
         const hasConflict = comparison.conflict != null;
         const hasSourceConflict = slot.source_conflict?.code === 'sources_disagree';
         // An observation older than the freshness window stops describing the
@@ -213,6 +219,7 @@ export function GateMapGrid({
                     ? t('presetSlots.sourceConflict.slotIndicator')
                     : undefined}
                   title={[
+                    spool?.filament && printerMaterialName ? `${printerMaterialName}.` : null,
                     hasSourceConflict
                       ? t('presetSlots.sourceConflict.slotIndicator')
                       : hasConflict
@@ -326,6 +333,12 @@ export function GateMapGrid({
             {spool?.filament && (
               <p className="max-w-full truncate text-[10px] leading-tight text-gray-300 @max-[5rem]:hidden">
                 {[spool.filament.brand_name, spool.filament.name].filter(Boolean).join(' ')}
+              </p>
+            )}
+
+            {!spool?.filament && printerMaterialName && (
+              <p className="max-w-full truncate text-[10px] leading-tight text-gray-300 @max-[5rem]:hidden">
+                {printerMaterialName}
               </p>
             )}
 
