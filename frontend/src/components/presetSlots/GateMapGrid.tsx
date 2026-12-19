@@ -12,6 +12,7 @@ import {
 import { formatLastSeen, useNow } from '../../utils/deviceLink';
 import { NozzleRequirementBadge } from '../NozzleRequirementBadge';
 import { ShownName } from '../ShownName';
+import { BlenderSpoolVisual } from '../materials/BlenderSpoolVisual';
 
 interface GateMapGridProps {
   provider?: string;
@@ -24,77 +25,20 @@ interface GateMapGridProps {
   onLinkSpool?: (slot: MaterialSlot, uid: string, label: string) => void;
 }
 
-function SpoolIcon({
-  color,
-  remainingPct,
-  isEmpty,
-  isUnknown,
-  size = 56,
-}: {
-  color?: string | null;
-  remainingPct?: number | null;
-  isEmpty?: boolean;
-  isUnknown?: boolean;
-  size?: number;
-}) {
+/** Dashed outline of an empty slot: there is no spool to draw. */
+function EmptySlotOutline({ size = 52 }: { size?: number }) {
   const center = size / 2;
-  const outerR = size / 2 - 2;
-  const filamentR = size * 0.36;
-  const innerR = size / 7;
-  const circumference = 2 * Math.PI * filamentR;
-  const pct = remainingPct != null ? Math.max(0, Math.min(100, remainingPct)) : 100;
-  const dashOffset = circumference * (1 - pct / 100);
-  const fillColor = color || 'rgba(168, 85, 247, 0.5)';
-
-  if (isEmpty) {
-    return (
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="h-auto max-w-full">
-        <circle cx={center} cy={center} r={outerR} fill="none" stroke="rgba(255,255,255,0.07)" strokeWidth="1" strokeDasharray="3 3" />
-        <circle cx={center} cy={center} r={filamentR} fill="none" stroke="rgba(255,255,255,0.04)" strokeWidth="7" strokeDasharray="3 3" />
-        <circle cx={center} cy={center} r={innerR} fill="rgba(255,255,255,0.02)" stroke="rgba(255,255,255,0.07)" strokeWidth="0.75" />
-      </svg>
-    );
-  }
-
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="h-auto max-w-full drop-shadow">
-      {/* Outer flange */}
-      <circle cx={center} cy={center} r={outerR} fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="1.5" />
-      {/* Filament track background */}
-      <circle cx={center} cy={center} r={filamentR} fill="none" stroke="rgba(255,255,255,0.05)" strokeWidth="8" />
-      {/* Filament remaining (colored arc) */}
-      <circle
-        cx={center} cy={center} r={filamentR}
-        fill="none"
-        stroke={fillColor}
-        strokeWidth="8"
-        strokeDasharray={circumference}
-        strokeDashoffset={dashOffset}
-        strokeLinecap="round"
-        transform={`rotate(-90 ${center} ${center})`}
-        opacity={0.9}
-      />
-      {/* Inner hub */}
-      <circle cx={center} cy={center} r={innerR} fill="rgba(0,0,0,0.35)" stroke="rgba(255,255,255,0.1)" strokeWidth="0.75" />
-      {/* Hub cross marks */}
-      <line x1={center - innerR + 2} y1={center} x2={center + innerR - 2} y2={center} stroke="rgba(255,255,255,0.08)" strokeWidth="0.5" />
-      <line x1={center} y1={center - innerR + 2} x2={center} y2={center + innerR - 2} stroke="rgba(255,255,255,0.08)" strokeWidth="0.5" />
-      {isUnknown && (
-        <text
-          x={center}
-          y={center + 1}
-          dominantBaseline="middle"
-          textAnchor="middle"
-          fill="rgb(253 230 138)"
-          fontSize={size * 0.32}
-          fontWeight="700"
-        >
-          ?
-        </text>
-      )}
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="h-auto max-w-full">
+      <circle cx={center} cy={center} r={size / 2 - 2} fill="none" stroke="rgba(255,255,255,0.07)" strokeWidth="1" strokeDasharray="3 3" />
+      <circle cx={center} cy={center} r={size * 0.36} fill="none" stroke="rgba(255,255,255,0.04)" strokeWidth="7" strokeDasharray="3 3" />
+      <circle cx={center} cy={center} r={size / 7} fill="rgba(255,255,255,0.02)" stroke="rgba(255,255,255,0.07)" strokeWidth="0.75" />
     </svg>
   );
 }
+
+const SLOT_SPOOL_SIZE = 52;
+const FALLBACK_SPOOL_COLOR = '#9333ea';
 
 function FeedRouteIcon({ kind }: { kind: 'external' | 'bypass' | 'tool' }) {
   return <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
@@ -309,17 +253,20 @@ export function GateMapGrid({
               ) : <span aria-hidden="true" className="h-3 @max-[5rem]:hidden" />}
             </div>
 
-            <div className="w-14 max-w-full py-0.5">
-              <SpoolIcon
-                color={displayColor}
-                remainingPct={spool?.remaining_pct ?? slot.observation?.remaining_percent}
-                isEmpty={
-                  !hasContent
-                  && !isUnidentified
-                  && comparison.observationState !== 'loaded'
-                }
-                isUnknown={isUnidentified}
-              />
+            <div className="flex max-w-full justify-center overflow-hidden py-0.5">
+              {!hasContent && !isUnidentified && comparison.observationState !== 'loaded' ? (
+                <EmptySlotOutline size={SLOT_SPOOL_SIZE} />
+              ) : (
+                <BlenderSpoolVisual
+                  color={displayColor || FALLBACK_SPOOL_COLOR}
+                  pct={spool?.remaining_pct ?? slot.observation?.remaining_percent ?? 100}
+                  remainingWeightG={spool && spool.remaining_weight_g > 0 ? spool.remaining_weight_g : null}
+                  fullWeightG={spool?.initial_weight_g ?? null}
+                  unknownRemaining={isUnidentified}
+                  showMetrics={false}
+                  size={SLOT_SPOOL_SIZE}
+                />
+              )}
             </div>
 
             {spool != null && spool.remaining_weight_g <= 0 && (

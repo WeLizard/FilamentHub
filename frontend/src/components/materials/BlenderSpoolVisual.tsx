@@ -53,9 +53,8 @@ function renderScaleFor(size: number) {
 }
 
 /**
- * Blender v3 baked 3D spool visual for physical spool cards, with lazy loading,
- * neutral unknown-remaining ghost state, and byte-faithful SpoolIcon SVG fallback.
- * Never used inside flat MMU feed slots.
+ * Blender v3 baked 3D spool visual for spool cards and printer feed slots, with lazy
+ * loading, neutral unknown-remaining ghost state, and byte-faithful SpoolIcon SVG fallback.
  */
 export function BlenderSpoolVisual({
   color,
