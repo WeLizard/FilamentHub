@@ -170,8 +170,15 @@ def sdcp_response(message, request_id):
     return result if isinstance(result, dict) and result.get("Ack") == 0 else None
 
 
-def sdcp_canvas_supported(attributes):
-    """Whether the firmware answers command 324: version 1.2 or later ([link] l. 877-895)."""
+def sdcp_canvas_supported(attributes, status=None):
+    """Whether the firmware answers command 324: version 1.2 or later ([link] l. 877-895).
+
+    A status that says no CANVAS is connected (``AmsConnectStatus`` other than 1)
+    rules the command out; a status without the field leaves it to the version.
+    """
+    connected = status.get("AmsConnectStatus") if isinstance(status, dict) else None
+    if connected is not None and connected != 1:
+        return False
     version = attributes.get("FirmwareVersion") if isinstance(attributes, dict) else None
     match = _SDCP_FIRMWARE.match(version.strip()) if isinstance(version, str) else None
     if not match:

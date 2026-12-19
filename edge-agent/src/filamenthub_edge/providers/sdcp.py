@@ -120,8 +120,17 @@ def topic_kind(message: dict[str, Any]) -> str:
     return kind if kind in {"status", "attributes", "response"} else ""
 
 
-def canvas_supported(attributes: dict[str, Any] | None) -> bool:
-    """Whether the firmware answers command 324: version 1.2 or later ([link] l. 877-895)."""
+def canvas_supported(
+    attributes: dict[str, Any] | None, status: dict[str, Any] | None = None
+) -> bool:
+    """Whether the firmware answers command 324: version 1.2 or later ([link] l. 877-895).
+
+    A status that says no CANVAS is connected (``AmsConnectStatus`` other than 1)
+    rules the command out; a status without the field leaves it to the version.
+    """
+    connected = status.get("AmsConnectStatus") if isinstance(status, dict) else None
+    if connected is not None and connected != 1:
+        return False
     version = attributes.get("FirmwareVersion") if isinstance(attributes, dict) else None
     match = _FIRMWARE.match(version.strip()) if isinstance(version, str) else None
     if not match:
@@ -248,7 +257,8 @@ class SdcpProvider:
                 if (
                     not canvas_request
                     and reading["board"]
-                    and canvas_supported(reading["attributes"])
+                    and reading["status"] is not None
+                    and canvas_supported(reading["attributes"], reading["status"])
                 ):
                     canvas_request = secrets.token_hex(16)
                     reading["canvas_asked"] = True
@@ -276,7 +286,7 @@ class SdcpProvider:
             return False
         if canvas_request:
             return bool(reading["canvas_done"])
-        return not canvas_supported(reading["attributes"])
+        return not canvas_supported(reading["attributes"], reading["status"])
 
     @staticmethod
     def _take(reading: dict[str, Any], payload: bytes, canvas_request: str) -> None:

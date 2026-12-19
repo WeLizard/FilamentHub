@@ -179,6 +179,17 @@ class SdcpTest(unittest.TestCase):
         self.assertEqual([s["provider_index"] for s in snapshot.slots], [255])
         self.assertTrue(snapshot.slot_topology_complete)
 
+    def test_a_printer_without_a_connected_canvas_is_not_sent_command_324(self) -> None:
+        # Current firmware but no CANVAS (AmsConnectStatus 0): an unexpected command
+        # has crashed the printer's daemon, so it is not sent.
+        status = fixture("sdcp/status_printing.json")
+        status["Status"]["AmsConnectStatus"] = 0
+        printer = FakeSdcpPrinter(status=status)
+        snapshot = sdcp(printer).observe()
+
+        self.assertNotIn(324, printer.commands)
+        self.assertEqual([s["provider_index"] for s in snapshot.slots], [255])
+
     def test_a_refused_canvas_request_claims_no_slots(self) -> None:
         canvas = fixture("sdcp/canvas_response.json")
         canvas["Data"]["Data"] = {"Ack": 1}

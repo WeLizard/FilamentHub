@@ -17475,7 +17475,7 @@ def read_sdcp(connection, probe=False):
             if probe:
                 return attributes is not None
             return status is not None and attributes is not None and (
-                canvas_done or (canvas_request is None and not sdcp_canvas_supported(attributes))
+                canvas_done or (canvas_request is None and not sdcp_canvas_supported(attributes, status))
             )
 
         while not closed and not finished():
@@ -17508,8 +17508,8 @@ def read_sdcp(connection, probe=False):
                         canvas = sdcp_response(message, canvas_request)
                         canvas_done = True
             if (
-                not probe and not closed and canvas_request is None
-                and mainboard_id and sdcp_canvas_supported(attributes)
+                not probe and not closed and canvas_request is None and status is not None
+                and mainboard_id and sdcp_canvas_supported(attributes, status)
             ):
                 canvas_request = secrets.token_hex(16)
                 _sdcp_send(sock, sdcp_request(

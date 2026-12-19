@@ -5,7 +5,7 @@
     ],
     "TimeLapseStatus": 0,
     "PlatFormType": 0,
-    "AmsConnectStatus": 0,
+    "AmsConnectStatus": 1,
     "TempOfHotbed": 65.0049,
     "TempOfNozzle": 95.7649,
     "TempOfBox": 22.3595,

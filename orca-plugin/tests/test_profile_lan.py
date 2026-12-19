@@ -1021,3 +1021,10 @@ def test_a_link_made_before_the_address_token_gets_it_once_its_printer_answers(l
     assert saved["host_token"] == _host_token(host)
     assert sent[0]["device_identity"] == binding["device_identity"]
     assert host not in linked.stored.read_text(encoding="utf-8")
+
+
+def test_command_324_is_not_for_a_printer_without_a_connected_canvas(plugin_module):
+    attributes = {"FirmwareVersion": "V1.4.49"}
+    assert plugin_module.sdcp_canvas_supported(attributes) is True
+    assert plugin_module.sdcp_canvas_supported(attributes, {"AmsConnectStatus": 1}) is True
+    assert plugin_module.sdcp_canvas_supported(attributes, {"AmsConnectStatus": 0}) is False
