@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 from uuid import UUID
 
 from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator, model
 from app.core.printer_capabilities import CapabilityName
 from app.core.tag_identity import normalize_tag_format, normalize_tag_uid
 from app.models.material_system import TOPOLOGY_EVIDENCE_FRESHNESS
+from app.schemas.helper_report import HelperReport, known_members, known_value_or
 from app.schemas.printer_connection_observation import PrinterIdentityEvidence
 
 
@@ -654,8 +655,12 @@ PrinterBridgeState = Literal[
 ]
 
 
-class PrinterBridgeStatusSnapshot(BaseModel):
-    state: PrinterBridgeState = "unknown"
+class PrinterBridgeStatusSnapshot(HelperReport):
+    # A state named by a newer helper is shown as unknown, not refused.
+    state: Annotated[
+        PrinterBridgeState,
+        known_value_or(get_args(PrinterBridgeState), "unknown", "PrinterBridgeStatusSnapshot.state"),
+    ] = "unknown"
     progress_percent: int | None = Field(default=None, ge=0, le=100)
     remaining_seconds: int | None = Field(default=None, ge=0, le=2_592_000)
     current_layer: int | None = Field(default=None, ge=0, le=10_000_000)
@@ -673,10 +678,10 @@ class PrinterBridgeStatusSnapshot(BaseModel):
     # elsewhere or the printer cannot say; usage is not counted while False.
     spoolman_connected: bool | None = None
 
-    model_config = {"str_strip_whitespace": True, "extra": "forbid"}
+    model_config = {"str_strip_whitespace": True}
 
 
-class PrinterBridgeSlotSnapshot(BaseModel):
+class PrinterBridgeSlotSnapshot(HelperReport):
     provider_index: int = Field(ge=0, le=1023)
     label: str | None = Field(default=None, max_length=100)
     kind: str = Field(default="slot", min_length=1, max_length=50)
@@ -685,7 +690,10 @@ class PrinterBridgeSlotSnapshot(BaseModel):
     spool_id: int | None = Field(default=None, ge=1)
     spool_identity_known: bool = False
     tag_uid: str | None = Field(default=None, min_length=1, max_length=128)
-    tag_technology: Literal["unknown", "nfc", "uhf_rfid"] | None = None
+    tag_technology: Annotated[
+        Literal["unknown", "nfc", "uhf_rfid"] | None,
+        known_value_or(("unknown", "nfc", "uhf_rfid"), "unknown", "PrinterBridgeSlotSnapshot.tag_technology"),
+    ] = None
     tag_format: str | None = Field(default=None, max_length=32)
     material: str | None = Field(default=None, max_length=80)
     # The printer's own name for the material ("PLA Matte"); display only.
@@ -716,17 +724,20 @@ class PrinterBridgeSlotSnapshot(BaseModel):
             self.tag_technology = "unknown"
         return self
 
-    model_config = {"str_strip_whitespace": True, "extra": "forbid"}
+    model_config = {"str_strip_whitespace": True}
 
 
-class PrinterBridgeSnapshotRequest(BaseModel):
+class PrinterBridgeSnapshotRequest(HelperReport):
     device_identity: PrinterIdentityEvidence | None = None
     shared_identity: PrinterIdentityEvidence | None = None
     material_system_id: int = Field(ge=1)
     provider: str = Field(min_length=1, max_length=50)
     transport: Literal["orca_plugin_lan", "edge_agent"]
     source_instance_id: str = Field(min_length=16, max_length=100)
-    capabilities: list[CapabilityName] | None = Field(default=None, max_length=16)
+    capabilities: Annotated[
+        list[CapabilityName] | None,
+        known_members(get_args(CapabilityName), "PrinterBridgeSnapshotRequest.capabilities"),
+    ] = Field(default=None, max_length=16)
     sequence: int | None = Field(default=None, ge=1, le=9_223_372_036_854_775_807)
     observed_at: datetime
     printer: PrinterBridgeStatusSnapshot | None = None
@@ -751,8 +762,6 @@ class PrinterBridgeSnapshotRequest(BaseModel):
         if value is not None and len(value) != len(set(value)):
             raise ValueError("capabilities must be unique")
         return value
-
-    model_config = {"extra": "forbid"}
 
 
 class PrinterBridgeSnapshotResponse(BaseModel):

@@ -5,7 +5,7 @@ import { FilamentMergeModal } from './FilamentMergeModal';
 import type { MergeFilamentSummary } from '../types/api';
 import { mergeDraft, nameColorIssue, nameWithoutColor, recommendedKeep } from '../utils/filamentMergeHints';
 
-const mocks = vi.hoisted(() => ({ getMergeCandidates: vi.fn(), merge: vi.fn(), update: vi.fn() }));
+const mocks = vi.hoisted(() => ({ getMergeCandidates: vi.fn(), merge: vi.fn() }));
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -73,11 +73,10 @@ describe('reviewed filament merge direction', () => {
     fireEvent.click(newerChoice);
     await waitFor(() => expect(mocks.getMergeCandidates).toHaveBeenLastCalledWith(519, 520));
     fireEvent.click(screen.getByRole('button', { name: 'catalogMerge.merge' }));
-    await waitFor(() => expect(mocks.merge).toHaveBeenCalledWith(519, 520));
+    await waitFor(() => expect(mocks.merge).toHaveBeenCalledWith(519, 520, expect.anything()));
   });
 
   it('saves the corrected name and colour on the card that stays', async () => {
-    mocks.update.mockResolvedValue({ ...older, name: 'PLA Basic', color_name: 'Jade' });
     mount();
     await screen.findByRole('radio', { name: /#519/ });
     fireEvent.change(await screen.findByLabelText('catalogMerge.fixName'), { target: { value: ' PLA Basic ' } });
@@ -85,8 +84,9 @@ describe('reviewed filament merge direction', () => {
     const merge = screen.getByRole('button', { name: 'catalogMerge.merge' });
     await waitFor(() => expect(merge).toBeEnabled());
     fireEvent.click(merge);
-    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith(519, { name: 'PLA Basic', color_name: 'Jade' }));
-    expect(mocks.merge).toHaveBeenCalledWith(520, 519);
+    await waitFor(() => expect(mocks.merge).toHaveBeenCalledWith(520, 519, {
+      name: 'PLA Basic', color_name: 'Jade', color_hex: '#fffefa',
+    }));
   });
 
   it('carries the colour over when the card that stays has none', async () => {
@@ -96,23 +96,23 @@ describe('reviewed filament merge direction', () => {
       candidates: [{ ...(sourceId === newer.id ? noColour : newer), likely_same: true }],
     }));
     mocks.merge.mockResolvedValue(noColour);
-    mocks.update.mockResolvedValue({ ...noColour, color_name: 'Jade White', color_hex: '#F8F8F0' });
     mount({ filament: newer, candidate: noColour });
     expect(await screen.findByLabelText('catalogMerge.fixColorHex')).toHaveValue('#f8f8f0');
     const merge = screen.getByRole('button', { name: 'catalogMerge.merge' });
     await waitFor(() => expect(merge).toBeEnabled());
     fireEvent.click(merge);
-    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith(519, { color_name: 'Jade White', color_hex: '#F8F8F0' }));
+    await waitFor(() => expect(mocks.merge).toHaveBeenCalledWith(520, 519, {
+      name: 'PLA Basic PLA', color_name: 'Jade White', color_hex: '#f8f8f0',
+    }));
   });
 
-  it('does not touch the kept card when nothing was corrected', async () => {
+  it('sends a colour the admin erased as empty', async () => {
     mount();
-    await screen.findByRole('radio', { name: /#519/ });
+    fireEvent.change(await screen.findByLabelText('catalogMerge.fixColorHex'), { target: { value: '' } });
     const merge = screen.getByRole('button', { name: 'catalogMerge.merge' });
     await waitFor(() => expect(merge).toBeEnabled());
     fireEvent.click(merge);
-    await waitFor(() => expect(mocks.merge).toHaveBeenCalled());
-    expect(mocks.update).not.toHaveBeenCalled();
+    await waitFor(() => expect(mocks.merge).toHaveBeenCalledWith(520, 519, expect.objectContaining({ color_hex: null })));
   });
 
   it('uses the default reviewed survivor for the original merge direction', async () => {
@@ -121,7 +121,7 @@ describe('reviewed filament merge direction', () => {
     const merge = screen.getByRole('button', { name: 'catalogMerge.merge' });
     await waitFor(() => expect(merge).toBeEnabled());
     fireEvent.click(merge);
-    await waitFor(() => expect(mocks.merge).toHaveBeenCalledWith(520, 519));
+    await waitFor(() => expect(mocks.merge).toHaveBeenCalledWith(520, 519, expect.anything()));
   });
 });
 
@@ -156,5 +156,11 @@ describe('merge draft', () => {
       colorHex: '#f8f8f0',
       borrowed: { colorHex: newer.id },
     });
+  });
+
+  it('never gives a named colour the HEX of a different one', () => {
+    const red = { ...older, color_name: 'Red', color_hex: null };
+    expect(mergeDraft(red, { ...newer, color_name: 'Blue', color_hex: '#0000ff' }).colorHex).toBe('');
+    expect(mergeDraft(red, { ...newer, color_name: null, color_hex: '#0000ff' }).colorHex).toBe('');
   });
 });

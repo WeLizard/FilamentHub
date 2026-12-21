@@ -1564,8 +1564,13 @@ export const filamentsAPI = {
     return response.data;
   },
 
-  merge: async (id: number, targetId: number): Promise<Filament> => {
-    const response = await api.post<Filament>(`/filaments/${id}/merge`, { target_id: targetId });
+  /** Corrections are saved together with the merge; a `null` colour field leaves the kept card without it. */
+  merge: async (
+    id: number,
+    targetId: number,
+    corrections: { name?: string; color_name?: string | null; color_hex?: string | null } = {},
+  ): Promise<Filament> => {
+    const response = await api.post<Filament>(`/filaments/${id}/merge`, { target_id: targetId, ...corrections });
     return response.data;
   },
 

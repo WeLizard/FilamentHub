@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import AliasChoices, BaseModel, Field, model_validator
 
+from app.schemas.helper_report import HelperReport
 from app.schemas.printer_usage import PrinterUsageEvent, PrinterUsageItem
 
 
@@ -58,7 +59,7 @@ class OctoPrintBridgeStatusResponse(BaseModel):
     routing: OctoPrintBridgeRoutingState
 
 
-class OctoPrintBridgePairRequest(BaseModel):
+class OctoPrintBridgePairRequest(HelperReport):
     pairing_code: str = Field(min_length=8, max_length=32)
     instance_id: str = Field(min_length=1, max_length=200)
     plugin_version: str = Field(min_length=1, max_length=50)
@@ -74,7 +75,7 @@ class OctoPrintBridgePairResponse(BaseModel):
     material_system_id: int
 
 
-class OctoPrintBridgeHeartbeatRequest(BaseModel):
+class OctoPrintBridgeHeartbeatRequest(HelperReport):
     instance_id: str = Field(min_length=1, max_length=200)
     plugin_version: str = Field(min_length=1, max_length=50)
     octoprint_version: str = Field(min_length=1, max_length=50)

@@ -4,8 +4,10 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
+from app.schemas.helper_report import HelperReport
 
-class PrinterIdentityEvidence(BaseModel):
+
+class PrinterIdentityEvidence(HelperReport):
     """Account-scoped HMAC of a provider identifier read from the local device.
 
     Shared by desktop, Edge and future mobile adapters. It is matching evidence,
@@ -14,8 +16,6 @@ class PrinterIdentityEvidence(BaseModel):
 
     kind: str = Field(pattern=r"^[a-z][a-z0-9_]{1,49}$")
     token: str = Field(pattern=r"^[0-9a-f]{64}$")
-
-    model_config = {"extra": "forbid"}
 
 
 class PrinterConnectionObservationIn(BaseModel):

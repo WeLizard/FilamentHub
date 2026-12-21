@@ -1,12 +1,28 @@
 """Provider-neutral printer usage evidence accepted by bridge transports."""
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from app.schemas.helper_report import HelperReport, known_members
 
-class PrinterUsageItem(BaseModel):
+# Why a usage event was cut where it was. A reason a newer helper names is
+# left out, not refused.
+UsageCheckpointReason = Literal[
+    "periodic",
+    "tool_change",
+    "slot_change",
+    "spool_change",
+    "filament_change",
+    "paused",
+    "disconnect",
+    "shutdown",
+    "terminal",
+]
+
+
+class PrinterUsageItem(HelperReport):
     slot_index: int = Field(ge=0, le=1023)
     tool_index: int | None = Field(default=None, ge=0, le=1023)
     spool_id: int = Field(ge=1)
@@ -16,9 +32,10 @@ class PrinterUsageItem(BaseModel):
     used_weight_g: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     usage_started_at: datetime | None = None
     consumption_kind: Literal["measured", "estimated"] | None = None
-    estimate_source: Literal[
-        "slicer_gcode", "slicer_3mf", "slicer_progress", "ams_remaining"
-    ] | None = None
+    # Where an estimated amount came from: "slicer_gcode", "slicer_3mf",
+    # "slicer_progress" or "ams_remaining" today. A newer helper may name
+    # another; the site then shows the amount as estimated without the source.
+    estimate_source: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]{0,47}$")
 
     @model_validator(mode="after")
     def exactly_one_amount(self) -> "PrinterUsageItem":
@@ -29,7 +46,7 @@ class PrinterUsageItem(BaseModel):
         return self
 
 
-class PrinterUsageSkip(BaseModel):
+class PrinterUsageSkip(HelperReport):
     """Why a job, or one of its slots, could not be counted by the reporter."""
 
     # Reporters newer than the server may name a reason it has no text for;
@@ -37,27 +54,16 @@ class PrinterUsageSkip(BaseModel):
     reason: str = Field(pattern=r"^[a-z][a-z0-9_]{0,47}$")
     slot_index: int | None = Field(default=None, ge=0, le=1023)
 
-    model_config = {"extra": "forbid"}
 
-
-class PrinterUsageEvent(BaseModel):
+class PrinterUsageEvent(HelperReport):
     contract_version: Literal[1, 2] = 1
     event_id: str = Field(min_length=1, max_length=128)
     job_id: str = Field(min_length=1, max_length=200)
     segment_sequence: int | None = Field(default=None, ge=1)
     event_type: Literal["checkpoint", "terminal"] = "terminal"
-    reasons: list[
-        Literal[
-            "periodic",
-            "tool_change",
-            "slot_change",
-            "spool_change",
-            "filament_change",
-            "paused",
-            "disconnect",
-            "shutdown",
-            "terminal",
-        ]
+    reasons: Annotated[
+        list[UsageCheckpointReason],
+        known_members(UsageCheckpointReason.__args__, "PrinterUsageEvent.reasons"),
     ] = Field(default_factory=list, max_length=16)
     outcome: Literal["completed", "cancelled", "failed"] | None = None
     file_name: str | None = Field(default=None, max_length=500)
@@ -67,7 +73,7 @@ class PrinterUsageEvent(BaseModel):
     items: list[PrinterUsageItem] = Field(default_factory=list, max_length=256)
     skipped: list[PrinterUsageSkip] = Field(default_factory=list, max_length=32)
 
-    model_config = {"str_strip_whitespace": True, "extra": "forbid"}
+    model_config = {"str_strip_whitespace": True}
 
     @model_validator(mode="after")
     def validate_event_shape(self) -> "PrinterUsageEvent":

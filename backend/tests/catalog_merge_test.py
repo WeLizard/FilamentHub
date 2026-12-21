@@ -592,6 +592,89 @@ async def test_representative_merges_filaments_and_presets_stay_separate(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("kept_colour", "duplicate_colour", "expected"),
+    [
+        # A card without any colour takes the whole colour of the duplicate.
+        ({}, {"color_name": "Geel", "color_hex": "#F2C200", "ral_code": "1021"},
+         ("Geel", "#F2C200", "1021", "yellow")),
+        # The same named colour only gains what it lacks.
+        ({"color_name": "geel"}, {"color_name": "Geel", "color_hex": "#F2C200"},
+         ("geel", "#F2C200", None, "yellow")),
+        # Different or incomparable colours are never mixed into one.
+        ({"color_name": "Red"}, {"color_name": "Blue", "color_hex": "#0000FF"},
+         ("Red", None, None, None)),
+        ({"color_name": "Red"}, {"color_hex": "#0000FF"}, ("Red", None, None, None)),
+        ({"color_hex": "#FF0000"}, {"color_name": "Blue", "color_hex": "#0000FF"},
+         (None, "#FF0000", None, None)),
+    ],
+)
+async def test_merge_carries_a_missing_colour_without_mixing_two(
+    admin_client: AsyncClient,
+    db_session: AsyncSession,
+    kept_colour: dict,
+    duplicate_colour: dict,
+    expected: tuple,
+) -> None:
+    brand = Brand(name="Colour Maker", slug="colour-maker", active=True)
+    db_session.add(brand)
+    await db_session.flush()
+    kept = await _filament(db_session, brand, "ABS", "abs", **kept_colour)
+    duplicate = await _filament(db_session, brand, "ABS Copy", "abs-copy", **duplicate_colour)
+    kept_id, duplicate_id = kept.id, duplicate.id
+    await db_session.commit()
+
+    merged = await admin_client.post(
+        f"/api/v1/filaments/{duplicate_id}/merge", json={"target_id": kept_id}
+    )
+
+    assert merged.status_code == 200, merged.text
+    db_session.expire_all()
+    stays = await db_session.get(Filament, kept_id)
+    assert (stays.color_name, stays.color_hex, stays.ral_code, stays.color_group) == expected
+
+
+@pytest.mark.asyncio
+async def test_merge_corrections_are_saved_with_the_merge_or_not_at_all(
+    admin_client: AsyncClient,
+    db_session: AsyncSession,
+) -> None:
+    brand = Brand(name="Fix Maker", slug="fix-maker", active=True)
+    db_session.add(brand)
+    await db_session.flush()
+    kept = await _filament(
+        db_session, brand, "ABS (Geel)", "abs-geel", color_name="Geel", color_hex="#111111"
+    )
+    duplicate = await _filament(
+        db_session, brand, "ABS", "abs", color_name="Geel", color_hex="#F2C200", ral_code="1021"
+    )
+    kept_id, duplicate_id = kept.id, duplicate.id
+    await db_session.commit()
+    url = f"/api/v1/filaments/{duplicate_id}/merge"
+
+    refused = await admin_client.post(
+        url, json={"target_id": kept_id, "name": "ABS", "color_hex": "yellow"}
+    )
+    assert refused.status_code == 422
+    db_session.expire_all()
+    assert await db_session.get(Filament, duplicate_id) is not None
+    assert (await db_session.get(Filament, kept_id)).name == "ABS (Geel)"
+
+    merged = await admin_client.post(
+        url,
+        json={"target_id": kept_id, "name": " ABS ", "color_name": "Geel", "color_hex": None},
+    )
+    assert merged.status_code == 200, merged.text
+    db_session.expire_all()
+    stays = await db_session.get(Filament, kept_id)
+    # A colour cleared on purpose is not refilled from the duplicate.
+    assert (stays.name, stays.color_name, stays.color_hex, stays.ral_code) == (
+        "ABS", "Geel", None, None,
+    )
+    assert await db_session.get(Filament, duplicate_id) is None
+
+
+@pytest.mark.asyncio
 async def test_merge_preserves_legacy_reviews_that_share_a_preset(
     auth_user: User,
     db_session: AsyncSession,

@@ -121,39 +121,23 @@ export const FilamentMergeModal: React.FC<FilamentMergeModalProps> = ({
     setDraft(mergeDraft(choice, keepChoices.find((item) => item.id !== choice.id)));
   };
 
+  // A value the admin typed no longer comes from the other card.
+  const setDraftColor = (change: { colorName: string } | { colorHex: string }) => setDraft((current) => ({
+    ...current,
+    ...change,
+    borrowed: { ...current.borrowed, ['colorName' in change ? 'colorName' : 'colorHex']: undefined },
+  }));
+
   const draftName = draft.name.trim();
   const draftColor = draft.colorName.trim();
   const draftHex = draft.colorHex.trim();
   const hexInvalid = draftHex !== '' && !isHexColor(draftHex);
-  const correction = reviewMode && mergeTarget
-    ? {
-      ...(draftName && draftName !== mergeTarget.name ? { name: draftName } : {}),
-      ...(draftColor && draftColor !== (mergeTarget.color_name ?? '') ? { color_name: draftColor } : {}),
-      ...(draftHex && !hexInvalid && draftHex.toLowerCase() !== (mergeTarget.color_hex ?? '').toLowerCase()
-        ? { color_hex: draftHex.toUpperCase() }
-        : {}),
-    }
-    : {};
-  const correctionPending = Object.keys(correction).length > 0;
+  const corrections = reviewMode
+    ? { ...(draftName ? { name: draftName } : {}), color_name: draftColor || null, color_hex: draftHex || null }
+    : undefined;
 
   const mergeMutation = useMutation({
-    mutationFn: async (id: number) => {
-      const merged = await filamentsAPI.merge(mergeSourceId, id);
-      if (!correctionPending) return merged;
-      try {
-        return await filamentsAPI.update(merged.id, correction);
-      } catch (err) {
-        toast.error(
-          translateApiError(
-            t,
-            (err as AxiosError<{ detail: unknown }>).response?.data?.detail,
-            t('catalogMerge.correctionFailed'),
-          ),
-          12000,
-        );
-        return merged;
-      }
-    },
+    mutationFn: (id: number) => filamentsAPI.merge(mergeSourceId, id, corrections),
     onSuccess: (merged) => {
       queryClient.invalidateQueries({ queryKey: ['brand-filaments'] });
       queryClient.invalidateQueries({ queryKey: ['filaments'] });
@@ -247,7 +231,7 @@ export const FilamentMergeModal: React.FC<FilamentMergeModalProps> = ({
                       <input
                         value={draft.name}
                         onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))}
-                        maxLength={255}
+                        maxLength={200}
                         className="rounded-lg border border-white/15 bg-black/30 px-3 py-1.5 text-sm text-white focus:border-purple-400 focus:outline-none"
                       />
                     </label>
@@ -255,7 +239,7 @@ export const FilamentMergeModal: React.FC<FilamentMergeModalProps> = ({
                       {t('catalogMerge.fixColor')}
                       <input
                         value={draft.colorName}
-                        onChange={(event) => setDraft((current) => ({ ...current, colorName: event.target.value }))}
+                        onChange={(event) => setDraftColor({ colorName: event.target.value })}
                         maxLength={100}
                         className="rounded-lg border border-white/15 bg-black/30 px-3 py-1.5 text-sm text-white focus:border-purple-400 focus:outline-none"
                       />
@@ -270,7 +254,7 @@ export const FilamentMergeModal: React.FC<FilamentMergeModalProps> = ({
                       <div className="flex items-center gap-2">
                         <HSLColorPicker
                           color={isHexColor(draftHex) ? draftHex : '#FFFFFF'}
-                          onChange={(hex) => setDraft((current) => ({ ...current, colorHex: hex.toUpperCase() }))}
+                          onChange={(hex) => setDraftColor({ colorHex: hex.toUpperCase() })}
                           isOpen={colorPickerOpen}
                           onToggle={setColorPickerOpen}
                           showTrigger
@@ -279,7 +263,7 @@ export const FilamentMergeModal: React.FC<FilamentMergeModalProps> = ({
                         <input
                           id="filament-merge-color-hex"
                           value={draft.colorHex}
-                          onChange={(event) => setDraft((current) => ({ ...current, colorHex: event.target.value }))}
+                          onChange={(event) => setDraftColor({ colorHex: event.target.value })}
                           maxLength={7}
                           placeholder="#RRGGBB"
                           aria-invalid={hexInvalid}
@@ -302,7 +286,7 @@ export const FilamentMergeModal: React.FC<FilamentMergeModalProps> = ({
                     kept: mergeFilamentLabel({
                       ...mergeTarget,
                       name: draftName || mergeTarget.name,
-                      color_name: draftColor || mergeTarget.color_name,
+                      color_name: draftColor,
                     }),
                     goneId: mergeSource.id,
                   })}

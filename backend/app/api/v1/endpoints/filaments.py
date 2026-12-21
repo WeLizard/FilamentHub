@@ -88,6 +88,7 @@ from app.services.catalog_duplicates import (
 from app.services.catalog_feature_search import resolve_catalog_feature_codes
 from app.services.catalog_merge_service import (
     count_filament_contributions,
+    ensure_filaments_mergeable,
     filament_summary,
     lock_filaments,
     merge_filaments,
@@ -1725,6 +1726,44 @@ async def get_filament_merge_candidates(
     )
 
 
+async def _correct_kept_filament(
+    db: AsyncSession,
+    current_user: User,
+    target: Filament,
+    data: FilamentMergeRequest,
+    text_guard: PublicTextGuard,
+) -> None:
+    """Apply the corrections sent with a merge, under the rules of a normal edit."""
+    changes: dict[str, str | None] = {}
+    if data.name is not None and data.name.strip() != target.name:
+        changes["name"] = data.name.strip()
+    for field in ("color_name", "color_hex"):
+        if field in data.model_fields_set:
+            value = (getattr(data, field) or "").strip() or None
+            if (value or "") != (getattr(target, field) or ""):
+                changes[field] = value
+    if not changes:
+        return
+    if not await can_edit_filament_common(
+        db, current_user, target.brand_id, target.contributed_by_organization_id
+    ):
+        raise_error(403, ERR_NO_PERMISSION_EDIT_FILAMENT)
+    if "name" in changes:
+        await text_guard.check(changes["name"], "filament_name")
+        _reject_imported_spool_title(changes["name"])
+    if changes.get("color_name"):
+        await text_guard.check(changes["color_name"], "color_name")
+    for field, value in changes.items():
+        setattr(target, field, value)
+    if "color_hex" in changes:
+        target.color_group, target.color_group_source = resolve_color_group(
+            color_hex=target.color_hex,
+            visual_settings=target.visual_settings,
+            requested_group=target.color_group,
+            requested_source=target.color_group_source,
+        )
+
+
 @router.post("/{filament_id}/merge", response_model=FilamentResponse)
 async def merge_filament(
     filament_id: int,
@@ -1744,7 +1783,16 @@ async def merge_filament(
         raise_error(404, ERR_FILAMENT_NOT_FOUND)
     if target.brand_id != source.brand_id:
         raise_error(409, ERR_FILAMENT_MERGE_BRAND_MISMATCH)
-    await merge_filaments(db, source=source, target=target)
+    ensure_filaments_mergeable(source, target)
+    text_guard = PublicTextGuard(db, current_user)
+    await _correct_kept_filament(db, current_user, target, data, text_guard)
+    await merge_filaments(
+        db,
+        source=source,
+        target=target,
+        decided_colour=frozenset({"color_name", "color_hex"} & data.model_fields_set),
+    )
+    await text_guard.flag("filament", target.id)
     await db.commit()
     result = await db.execute(
         select(Filament)

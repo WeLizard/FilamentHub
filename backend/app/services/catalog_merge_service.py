@@ -75,6 +75,7 @@ from app.schemas.catalog_merge import (
     MergeBrandSummary,
     MergeFilamentSummary,
 )
+from app.services.catalog_color_groups import resolve_color_group
 from app.services.catalog_duplicates import (
     BrandIdentity,
     comparable_name,
@@ -427,18 +428,74 @@ async def _merge_country_cells(
     await db.flush()
 
 
+def _colour_key(value: str | None) -> str:
+    return (value or "").strip().casefold()
+
+
+def _describes_same_colour(
+    source: Filament, target: Filament, decided: frozenset[str]
+) -> bool:
+    """Whether the duplicate's colour data can complete the kept card's."""
+    source_hex, target_hex = _colour_key(source.color_hex), _colour_key(target.color_hex)
+    source_name, target_name = _colour_key(source.color_name), _colour_key(target.color_name)
+    if source_hex and source_hex == target_hex:
+        return True
+    if source_hex and (target_hex or "color_hex" in decided):
+        return False
+    if source_name and source_name == target_name:
+        return True
+    if source_name and (target_name or "color_name" in decided):
+        return False
+    # Nothing in common to compare: only a card with no colour at all may take it,
+    # otherwise "Red" could end up with the HEX of an unnamed blue.
+    return not (
+        target_name
+        or target_hex
+        or target.ral_code
+        or (target.visual_settings or {}).get("colors")
+    )
+
+
+def _inherit_colour(source: Filament, target: Filament, decided: frozenset[str]) -> None:
+    """Fill the kept card's missing colour from the duplicate about to go.
+
+    ``decided`` names the colour fields the caller has already settled, blank
+    ones included; those are never overwritten.
+    """
+    if not _describes_same_colour(source, target, decided):
+        return
+    changed = False
+    for name in ("color_name", "color_hex", "ral_code", "visual_settings"):
+        if name in decided or getattr(target, name) or not getattr(source, name):
+            continue
+        setattr(target, name, getattr(source, name))
+        changed = True
+    if not changed or target.color_group_source == "manual":
+        return
+    target.color_group, target.color_group_source = resolve_color_group(
+        color_hex=target.color_hex,
+        visual_settings=target.visual_settings,
+        requested_group=source.color_group,
+        requested_source=source.color_group_source,
+    )
+
+
 async def merge_filaments(
     db: AsyncSession,
     *,
     source: Filament,
     target: Filament,
+    decided_colour: frozenset[str] = frozenset(),
 ) -> None:
     """Move everything from ``source`` to ``target`` and delete ``source``.
 
     Presets stay separate records: they only change the filament they belong
-    to. The caller owns the transaction and the permission check.
+    to. A colour the kept card lacks comes from the duplicate, except for the
+    ``decided_colour`` fields. The caller owns the transaction and the
+    permission check.
     """
     ensure_filaments_mergeable(source, target)
+    _inherit_colour(source, target, decided_colour)
 
     shared_batch = await db.scalar(
         select(QrManufacturerBatchItem.batch_id)

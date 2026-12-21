@@ -30,7 +30,16 @@ class FilamentMergeCandidatesResponse(BaseModel):
 
 
 class FilamentMergeRequest(BaseModel):
+    """Which card stays and, optionally, how it should read afterwards.
+
+    A colour field that is sent wins over the duplicate's colour; an explicit
+    ``null`` leaves the kept card without it.
+    """
+
     target_id: int = Field(..., ge=1)
+    name: str | None = Field(None, min_length=1, max_length=200)
+    color_name: str | None = Field(None, max_length=100)
+    color_hex: str | None = Field(None, pattern=r"^#[0-9A-Fa-f]{6}$")
 
 
 class MergeBrandSummary(BaseModel):

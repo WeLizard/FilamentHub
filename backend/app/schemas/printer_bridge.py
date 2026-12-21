@@ -5,13 +5,14 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from app.schemas.helper_report import HelperReport
 from app.schemas.printer_usage import PrinterUsageEvent, PrinterUsageEventResult
 
 PrinterBridgeTransport = Literal["orca_plugin_lan", "edge_agent"]
 PrinterRecoveryTransport = Literal["orca_plugin_lan", "edge_agent", "bridge_https"]
 
 
-class PrinterConnectionRecoveryRequest(BaseModel):
+class PrinterConnectionRecoveryRequest(HelperReport):
     recovery_code: str = Field(pattern=r"^FHR-[0-9A-Fa-f]{64}$")
     transport: PrinterRecoveryTransport
     plugin_version: str = Field(min_length=1, max_length=50)
@@ -21,7 +22,7 @@ class PrinterConnectionRecoveryRequest(BaseModel):
     source_instance_id: str | None = Field(default=None, min_length=1, max_length=200)
     node_instance_id: str | None = Field(default=None, min_length=16, max_length=100)
 
-    model_config = {"str_strip_whitespace": True, "extra": "forbid"}
+    model_config = {"str_strip_whitespace": True}
 
     @model_validator(mode="after")
     def complete_printer_target(self) -> "PrinterConnectionRecoveryRequest":
@@ -58,7 +59,7 @@ class PrinterBridgePairingCodeResponse(BaseModel):
     expires_at: datetime
 
 
-class PrinterBridgePairRequest(BaseModel):
+class PrinterBridgePairRequest(HelperReport):
     pairing_code: str = Field(min_length=8, max_length=32)
     provider: str = Field(min_length=1, max_length=50)
     transport: PrinterBridgeTransport
@@ -69,7 +70,7 @@ class PrinterBridgePairRequest(BaseModel):
     previous_physical_printer_id: int | None = Field(default=None, gt=0)
     previous_material_system_id: int | None = Field(default=None, gt=0)
 
-    model_config = {"str_strip_whitespace": True, "extra": "forbid"}
+    model_config = {"str_strip_whitespace": True}
 
     @model_validator(mode="after")
     def complete_previous_binding(self) -> "PrinterBridgePairRequest":
@@ -89,7 +90,7 @@ class PrinterBridgePairResponse(BaseModel):
     printer_discovery_key: str | None = None
 
 
-class PrinterBridgeKlipperLinkRequest(BaseModel):
+class PrinterBridgeKlipperLinkRequest(HelperReport):
     """One OrcaSlicer installation asks to report a Klipper printer's filament usage."""
 
     physical_printer_id: int = Field(gt=0)
@@ -98,7 +99,7 @@ class PrinterBridgeKlipperLinkRequest(BaseModel):
     plugin_version: str = Field(min_length=1, max_length=50)
     capabilities: list[str] = Field(default_factory=list, max_length=32)
 
-    model_config = {"str_strip_whitespace": True, "extra": "forbid"}
+    model_config = {"str_strip_whitespace": True}
 
 
 class PrinterBridgeKlipperLinkResponse(BaseModel):
@@ -120,7 +121,9 @@ class PrinterBridgeSetupAttemptRequest(BaseModel):
     """Why one setup with this pairing code ended without pairing.
 
     Content-free on purpose: no address, serial or access code, only the step
-    and the plugin's message key.
+    and the plugin's message key. Unlike the other helper reports it refuses
+    any field it does not know, so a helper that starts sending printer
+    details is stopped at once instead of being quietly trimmed.
     """
 
     pairing_code: str = Field(min_length=8, max_length=32)
@@ -158,7 +161,7 @@ class PrinterBridgeStatusResponse(BaseModel):
     last_setup_report: PrinterBridgeSetupReport | None = None
 
 
-class PrinterBridgeHeartbeatRequest(BaseModel):
+class PrinterBridgeHeartbeatRequest(HelperReport):
     material_system_id: int = Field(gt=0)
     provider: str = Field(min_length=1, max_length=50)
     transport: PrinterBridgeTransport
@@ -170,7 +173,7 @@ class PrinterBridgeHeartbeatRequest(BaseModel):
     provider_reachable: bool | None = None
     contact_interval_s: int | None = Field(default=None, ge=5, le=3600)
 
-    model_config = {"str_strip_whitespace": True, "extra": "forbid"}
+    model_config = {"str_strip_whitespace": True}
 
 
 class PrinterBridgeHeartbeatResponse(BaseModel):
@@ -178,7 +181,7 @@ class PrinterBridgeHeartbeatResponse(BaseModel):
     last_seen_at: datetime
 
 
-class PrinterBridgeUsageBatchRequest(BaseModel):
+class PrinterBridgeUsageBatchRequest(HelperReport):
     material_system_id: int = Field(gt=0)
     provider: str = Field(min_length=1, max_length=50)
     transport: PrinterBridgeTransport
@@ -186,7 +189,7 @@ class PrinterBridgeUsageBatchRequest(BaseModel):
     sequence: int = Field(ge=1, le=9_223_372_036_854_775_807)
     events: list[PrinterUsageEvent] = Field(min_length=1, max_length=128)
 
-    model_config = {"str_strip_whitespace": True, "extra": "forbid"}
+    model_config = {"str_strip_whitespace": True}
 
     @model_validator(mode="after")
     def unique_event_ids(self) -> "PrinterBridgeUsageBatchRequest":

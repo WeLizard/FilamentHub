@@ -5,6 +5,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from app.schemas.helper_report import HelperReport
+
 EdgeNodeKind = Literal["esp_kit", "linux", "docker", "home_assistant"]
 EdgeNodeName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 EdgeKitId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]{1,64}$")]
@@ -53,9 +55,7 @@ class EdgeNodeRename(BaseModel):
     name: EdgeNodeName
 
 
-class EdgeNodeActivateRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class EdgeNodeActivateRequest(HelperReport):
     pairing_code: Annotated[str, StringConstraints(min_length=4, max_length=40)]
     node_token: EdgeNodeToken
     node_instance_id: Annotated[str, StringConstraints(max_length=100)] | None = None
@@ -67,9 +67,7 @@ class EdgeNodeActivateResponse(BaseModel):
     name: str
 
 
-class EdgeNodeHeartbeatRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class EdgeNodeHeartbeatRequest(HelperReport):
     runtime_version: EdgeRuntimeVersion | None = None
 
 
