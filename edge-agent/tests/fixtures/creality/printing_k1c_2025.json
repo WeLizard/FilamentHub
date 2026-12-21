@@ -1,0 +1,209 @@
+{
+  "about": "Messages a K1C 2025 with a CFS sent over its status channel while printing, 2026-11-25. The address, host name, MAC, print id and file name are replaced. The probe that captured them keeps only the start of a long message: `status` ends after `video` and `boxsInfo` after the second slot of the CFS. Each is closed there; nothing is added.",
+  "open_ports": {
+    "80": true,
+    "4408": false,
+    "7125": true,
+    "8000": false,
+    "8080": false,
+    "9999": true
+  },
+  "info": {
+    "mac": "020000000001",
+    "model": "K1C 2025_CFS-C"
+  },
+  "status": {
+    "TotalLayer": 43,
+    "autohome": "X:1 Y:1 Z:1",
+    "auxiliaryFanPct": 80,
+    "bedTemp0": "49.000000",
+    "boxTemp": 37,
+    "caseFanPct": 0,
+    "connect": 1,
+    "curFeedratePct": 125,
+    "curFlowratePct": 100,
+    "curPosition": "X:71 Y:62 Z:01",
+    "deviceState": 1,
+    "enableSelfTest": 0,
+    "err": {
+      "errcode": 0,
+      "key": 0
+    },
+    "boxConfig": {
+      "autoRefill": 1,
+      "cAutoFeed": 1,
+      "cSelfTest": 1,
+      "ignoreColorAutoFeed": 1
+    },
+    "fan": 1,
+    "fanAuxiliary": 1,
+    "fanCase": 0,
+    "hostname": "K1C-0000",
+    "layer": 6,
+    "lightSw": 1,
+    "model": "K1C 2025_CFS-C",
+    "materialDetect": 0,
+    "materialDetector1": 0,
+    "modelFanPct": 100,
+    "modelVersion": "printer hw ver:;printer sw ver:;DWIN hw ver:CR4SU200382C13;DWIN sw ver:V1.1.0.26.20251029S;",
+    "nozzleTemp": "219.000000",
+    "powerLoss": 1,
+    "printFileName": "/usr/data/printer_data/gcodes/sample_part_PLA_1h17m46s.gcode",
+    "printId": "000000000000000000000000",
+    "printJobTime": 2511,
+    "printLeftTime": 2987,
+    "printProgress": 45,
+    "printStartTime": 1795646019,
+    "repoPlrStatus": 0,
+    "state": 1,
+    "targetBedTemp0": 50,
+    "targetNozzleTemp": 220,
+    "tfCard": 1,
+    "upgradeStatus": 0,
+    "usedMaterialLength": 5170,
+    "withSelfTest": 0,
+    "video": 0
+  },
+  "status_complete": false,
+  "deltas": [
+    {
+      "curPosition": "X:71 Y:48 Z:01",
+      "printJobTime": 2512,
+      "usedMaterialLength": 5171,
+      "maxBedTemp": 100
+    },
+    {
+      "curPosition": "X:162 Y:47 Z:01",
+      "layer": 7,
+      "nozzleTemp": "218.000000",
+      "printJobTime": 2515,
+      "printLeftTime": 2983,
+      "usedMaterialLength": 5180,
+      "maxBedTemp": 100
+    },
+    {
+      "curPosition": "X:149 Y:17 Z:01",
+      "printJobTime": 2518,
+      "printLeftTime": 2981,
+      "usedMaterialLength": 5188,
+      "maxBedTemp": 100
+    },
+    {
+      "curPosition": "X:147 Y:25 Z:01",
+      "layer": 9,
+      "nozzleTemp": "219.000000",
+      "printJobTime": 2521,
+      "printLeftTime": 2979,
+      "usedMaterialLength": 5196,
+      "maxBedTemp": 100
+    },
+    {
+      "curPosition": "X:175 Y:15 Z:01",
+      "nozzleTemp": "221.000000",
+      "printJobTime": 2524,
+      "printLeftTime": 2977,
+      "usedMaterialLength": 5207,
+      "maxBedTemp": 100
+    }
+  ],
+  "boxsInfo": {
+    "same_material": [],
+    "color_same_material": [
+      [
+        "001001",
+        [
+          {
+            "boxId": 1,
+            "materialId": 0,
+            "color": "#ffffff"
+          },
+          {
+            "boxId": 1,
+            "materialId": 2,
+            "color": "#ff97e1"
+          }
+        ],
+        "Hyper PLA"
+      ]
+    ],
+    "name": "MF050",
+    "materialBoxs": [
+      {
+        "materials": [
+          {
+            "id": 0,
+            "vendor": "Creality",
+            "type": "TPU",
+            "color": "#9cff4f",
+            "name": "CR-TPU",
+            "minTemp": 210,
+            "maxTemp": 240,
+            "selected": 0,
+            "pressure": 0,
+            "percent": 100,
+            "editStatus": 1,
+            "rfid": "16001",
+            "state": 1
+          }
+        ],
+        "id": 0,
+        "state": 0,
+        "type": 1
+      },
+      {
+        "id": 1,
+        "type": 0,
+        "state": 1,
+        "temp": 28,
+        "humidity": 29,
+        "materials": [
+          {
+            "id": 0,
+            "vendor": "Creality",
+            "type": "PLA",
+            "name": "Hyper PLA",
+            "rfid": "01001",
+            "color": "#ffffff",
+            "minTemp": 190,
+            "maxTemp": 240,
+            "pressure": 0.05,
+            "percent": 100,
+            "remaining_length": 0,
+            "state": 1,
+            "selected": 0,
+            "editStatus": 1
+          },
+          {
+            "id": 1,
+            "vendor": "Creality",
+            "type": "PLA",
+            "name": "CR-PLA",
+            "rfid": "04001",
+            "color": "#010101",
+            "minTemp": 190,
+            "maxTemp": 240,
+            "pressure": 0.04,
+            "percent": 100,
+            "remaining_length": 0,
+            "state": 1,
+            "selected": 0,
+            "editStatus": 1
+          }
+        ]
+      }
+    ]
+  },
+  "boxsInfo_complete": false,
+  "unanswered_queries": [
+    "ReqPrinterPara",
+    "boxsInfo",
+    "reqMaterials"
+  ],
+  "boxConfig": {
+    "autoRefill": 1,
+    "cAutoFeed": 1,
+    "cSelfTest": 1,
+    "ignoreColorAutoFeed": 1,
+    "cAutoUpdateFilament": 0
+  }
+}

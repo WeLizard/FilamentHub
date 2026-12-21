@@ -195,6 +195,27 @@ class BambuReadingTest(unittest.TestCase):
             expected,
         )
 
+    def test_reports_of_real_printers_read_as_checked_by_hand(self) -> None:
+        # Reports of a P2S and a two-nozzle H2D, from ha-bambulab (MIT).
+        for name in ("ha-bambulab_MOCK-P2S", "ha-bambulab_MOCK-H2D"):
+            with self.subTest(report=name):
+                captured = json.loads(
+                    FIXTURE.with_name(f"{name}.json").read_text(encoding="utf-8")
+                )
+                expected = json.loads(
+                    FIXTURE.with_name(f"{name}.expected.json").read_text(encoding="utf-8")
+                )
+                report = captured["pushall"]["print"]
+                slots, complete = bambu.build_slots(report)
+                self.assertEqual(
+                    {
+                        "printer": bambu.build_printer(report),
+                        "slots": slots,
+                        "slot_topology_complete": complete,
+                    },
+                    expected,
+                )
+
     def test_copies_of_the_plugin_modules_match_their_sources(self) -> None:
         # Slot numbering and certificate rules are written once, in the plugin.
         # An edit there that is not copied here would make the two disagree

@@ -1090,3 +1090,30 @@ def test_happy_hare_gate_colour_with_alpha_keeps_its_colour(plugin_module):
         "num_gates": 2, "gate_status": [1, 1], "gate_color": ["7AADACFF", "nope"],
     }})
     assert [gate["color_hex"] for gate in topology["gates"]] == ["7AADAC", ""]
+
+
+def test_a_real_eight_gate_answer_reads_gate_spools_and_the_feeding_gate(plugin_module):
+    # A whole Happy Hare answer (prometheus-klipper-exporter, MIT), shared
+    # with FH Edge, which reads it with its copy of the same module.
+    from .filamenthub_plugin_test_support import PLUGIN_ROOT
+
+    answer = json.loads((
+        PLUGIN_ROOT.parent / "edge-agent" / "tests" / "fixtures" / "moonraker"
+        / "happy_hare_8_gates.json"
+    ).read_text(encoding="utf-8"))
+    status = answer["result"]["status"]
+
+    topology = plugin_module.parse_happy_hare_status(status)
+
+    assert topology["gate_count"] == 8
+    assert [gate["status"] for gate in topology["gates"]] == [2, 2, 2, 2, 0, 0, 0, 0]
+    assert [gate["color_hex"] for gate in topology["gates"]][:4] == [
+        "7AADAC", "9D8692", "B9CEAC", "EFB9C0",
+    ]
+    assert topology["actual_spool_ids"] == [5, 4, 15, 14, None, None, None, None]
+    # Tool 3 maps to gate 0, which holds the loaded filament.
+    assert (topology["selected_gate"], topology["filament_loaded"]) == (0, True)
+    assert topology["has_bypass"] is True
+    # The tool-change count marks a feed switch between two readings.
+    assert plugin_module.moonraker_feed_mark(status) == 32
+    assert plugin_module.moonraker_feed_switches(topology, status) is True

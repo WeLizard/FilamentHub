@@ -1,0 +1,70 @@
+{
+  "printer": {
+    "state": "printing",
+    "progress_percent": 64,
+    "remaining_seconds": 3720,
+    "current_layer": 170,
+    "total_layers": 305,
+    "job_name": "Rear Dry Pod AMS 2 PRO ",
+    "nozzle_temperature": 254.0,
+    "nozzle_target_temperature": 255.0,
+    "bed_temperature": 70.0,
+    "bed_target_temperature": 70.0,
+    "wifi_signal": "-68dBm"
+  },
+  "slots": [
+    {
+      "provider_index": 0,
+      "label": "AMS 1 \u00b7 1",
+      "kind": "slot",
+      "present": true,
+      "active_feed": false,
+      "material": "PLA",
+      "material_name": "PLA Matte",
+      "color_hex": "FFFFFF",
+      "remaining_percent": 41,
+      "tag_uid": "C234B32CD1C14E0587B0CF6BF8753D0F",
+      "tag_technology": "unknown"
+    },
+    {
+      "provider_index": 1,
+      "label": "AMS 1 \u00b7 2",
+      "kind": "slot",
+      "present": true,
+      "active_feed": false,
+      "material": "PLA",
+      "material_name": "PLA Matte",
+      "color_hex": "000000",
+      "remaining_percent": 39,
+      "tag_uid": "15A8808C6AC140F2B84FBAE990AD9E43",
+      "tag_technology": "unknown"
+    },
+    {
+      "provider_index": 2,
+      "label": "AMS 1 \u00b7 3",
+      "kind": "slot",
+      "present": true,
+      "active_feed": false,
+      "material": "PLA",
+      "color_hex": "000000"
+    },
+    {
+      "provider_index": 3,
+      "label": "AMS 1 \u00b7 4",
+      "kind": "slot",
+      "present": true,
+      "active_feed": true,
+      "material": "PETG",
+      "color_hex": "FFFFFF"
+    },
+    {
+      "provider_index": 255,
+      "label": "External spool",
+      "kind": "external",
+      "present": false,
+      "active_feed": false,
+      "remaining_percent": 0
+    }
+  ],
+  "slot_topology_complete": true
+}

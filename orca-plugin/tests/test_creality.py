@@ -23,6 +23,11 @@ def _fixture(name):
     return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
 
 
+def _printing():
+    """A K1C 2025 printing, as it sent its status on 2026-11-25."""
+    return _fixture("printing_k1c_2025.json")["status"]
+
+
 def _connection(label="K2 Plus 0.4", host="192.168.1.50"):
     return {"label": label, "host": host}
 
@@ -44,6 +49,24 @@ def test_slots_follow_what_the_printer_marks_as_selected(plugin_module):
     assert [slot.get("material_name") for slot in slots] == [
         "Generic PETG", "Hyper PLA", None, "Generic PLA", "Generic ABS",
     ]
+
+
+def test_a_cfs_answer_cut_short_leaves_the_slots_it_did_not_reach_unknown(plugin_module):
+    # A real K1C 2025 answer that ends after the CFS's second slot: the two
+    # it does not describe are not empty, and the topology is not whole.
+    slots, complete = plugin_module.creality_slots(
+        {"boxsInfo": _fixture("printing_k1c_2025.json")["boxsInfo"]}
+    )
+
+    assert complete is False
+    assert [slot["provider_index"] for slot in slots] == [0, 1, 2, 3, 255]
+    assert [slot["present"] for slot in slots] == [True, True, None, None, True]
+    assert [slot.get("material_name") for slot in slots] == [
+        "Hyper PLA", "CR-PLA", None, None, "CR-TPU",
+    ]
+    assert (slots[1]["color_hex"], slots[4]["kind"], slots[4]["material"]) == (
+        "010101", "external", "TPU",
+    )
 
 
 def test_firmware_without_a_selected_mark_tells_selected_from_loaded_by_state(plugin_module):
@@ -97,24 +120,28 @@ def test_status_of_a_real_idle_k1c_reads_as_idle_with_nothing_to_charge(plugin_m
     (7, {}, None),
 ])
 def test_print_states_are_read_as_the_k1_family_sends_them(plugin_module, code, extra, expected):
-    status = dict(_fixture("status_printing.json"), state=code, **extra)
+    status = dict(_printing(), state=code, **extra)
 
     usage = plugin_module.creality_usage(status)
 
     assert (usage or {}).get("state") == expected
     if expected:
-        assert usage["file_name"] == "benchy.gcode"
-        assert usage["filament_used_mm"] == pytest.approx(2350.5)
-        assert usage["duration_s"] == 1260
+        assert usage["file_name"] == "sample_part_PLA_1h17m46s.gcode"
+        assert usage["filament_used_mm"] == pytest.approx(5170.0)
+        assert usage["duration_s"] == 2511
 
 
 def test_a_printing_status_fills_the_printer_card(plugin_module):
-    printer = plugin_module.creality_printer(_fixture("status_printing.json"))
+    printer = plugin_module.creality_printer(_printing())
 
     assert printer["state"] == "printing"
-    assert (printer["job_name"], printer["progress_percent"]) == ("benchy.gcode", 42)
-    assert (printer["current_layer"], printer["total_layers"]) == (58, 140)
-    assert printer["remaining_seconds"] == 1740
+    assert (printer["job_name"], printer["progress_percent"]) == (
+        "sample_part_PLA_1h17m46s.gcode", 45,
+    )
+    assert (printer["current_layer"], printer["total_layers"]) == (6, 43)
+    assert printer["remaining_seconds"] == 2987
+    # Temperatures arrive as text: "219.000000".
+    assert (printer["nozzle_temperature"], printer["bed_temperature"]) == (219.0, 49.0)
 
 
 def test_mac_address_and_host_are_read_strictly(plugin_module):
@@ -184,7 +211,7 @@ class _FakePrinter:
     def __init__(self, plugin, *, answer_slots=True, status=None):
         self.plugin = plugin
         self.answer_slots = answer_slots
-        self.status = status or _fixture("status_printing.json")
+        self.status = status or _printing()
         self.incoming = b""
         self.outgoing = []
         self.texts = []
@@ -258,7 +285,7 @@ def test_one_reading_asks_only_for_slots_and_answers_the_heartbeat(wire):
     reading, failure = plugin.read_creality_status(_connection())
 
     assert failure is None
-    assert reading["status"]["printFileName"].endswith("benchy.gcode")
+    assert reading["status"]["printFileName"].endswith("sample_part_PLA_1h17m46s.gcode")
     assert plugin.creality_slots(reading["boxes"])[0][1]["active_feed"] is True
     # The slot query, the heartbeat answer, and nothing that changes the printer.
     assert printer.texts == ['{"method":"get","params":{"boxsInfo":1}}', "ok"]
@@ -342,7 +369,7 @@ def linked(plugin_module, monkeypatch, tmp_path):
 
     def at(state, used, printed):
         calls.status = dict(
-            _fixture("status_printing.json"), state=state,
+            _printing(), state=state,
             usedMaterialLength="%f" % used, printJobTime=printed,
         )
 
@@ -401,7 +428,7 @@ def test_a_stretch_with_a_colour_change_in_it_is_charged_to_nobody(linked, monke
         (1, 100.0, 10, 10), (1, 300.0, 200, 20), (1, 500.0, 400, 30), (2, 600.0, 500, 140),
     ]:
         linked.at(state, used, printed)
-        linked.calls.status["layer"] = layer
+        linked.calls.status.update(layer=layer, TotalLayer=layers)
         linked.runtime.watch_once()
 
     assert {item["spool_id"] for item in linked.items()} == {31}

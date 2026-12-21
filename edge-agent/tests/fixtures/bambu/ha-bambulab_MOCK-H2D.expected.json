@@ -1,0 +1,139 @@
+{
+  "printer": {
+    "state": "printing",
+    "progress_percent": 6,
+    "remaining_seconds": 32940,
+    "current_layer": 1,
+    "total_layers": 200,
+    "job_name": "T-pose - slim H2D dual AMS riser",
+    "nozzle_temperature": 245.0,
+    "nozzle_target_temperature": 245.0,
+    "bed_temperature": 70.0,
+    "bed_target_temperature": 70.0,
+    "chamber_temperature": 36.0,
+    "wifi_signal": "-46dBm"
+  },
+  "slots": [
+    {
+      "provider_index": 0,
+      "label": "AMS 1 \u00b7 1",
+      "kind": "slot",
+      "present": true,
+      "active_feed": false,
+      "material": "PLA-S",
+      "material_name": "Support for PLA",
+      "color_hex": "FFFFFF",
+      "remaining_percent": 1,
+      "tag_uid": "95558FE23FB14F3A9E4985B8B37839B1",
+      "tag_technology": "unknown"
+    },
+    {
+      "provider_index": 1,
+      "label": "AMS 1 \u00b7 2",
+      "kind": "slot",
+      "present": true,
+      "active_feed": false,
+      "material": "PLA",
+      "material_name": "PLA Basic",
+      "color_hex": "FFFFFF",
+      "remaining_percent": 31,
+      "tag_uid": "5998E373899342BE9FC6BFA51103AB78",
+      "tag_technology": "unknown"
+    },
+    {
+      "provider_index": 2,
+      "label": "AMS 1 \u00b7 3",
+      "kind": "slot",
+      "present": true,
+      "active_feed": false,
+      "material": "PETG",
+      "material_name": "PETG HF",
+      "color_hex": "FFFFFF",
+      "remaining_percent": 100,
+      "tag_uid": "809D8CAB76D94C2C9AAAACBEB5620F3D",
+      "tag_technology": "unknown"
+    },
+    {
+      "provider_index": 3,
+      "label": "AMS 1 \u00b7 4",
+      "kind": "slot",
+      "present": true,
+      "active_feed": false,
+      "material": "PLA",
+      "material_name": "PLA Basic",
+      "color_hex": "FFFFFF",
+      "remaining_percent": 100,
+      "tag_uid": "8CCF700805CD483086E38C8AC5BB6ED9",
+      "tag_technology": "unknown"
+    },
+    {
+      "provider_index": 4,
+      "label": "AMS 2 \u00b7 1",
+      "kind": "slot",
+      "present": true,
+      "active_feed": false,
+      "material": "PLA",
+      "material_name": "PLA Basic",
+      "color_hex": "000000",
+      "remaining_percent": 55,
+      "tag_uid": "CA9B8419B0284ACA84044AA73FF17557",
+      "tag_technology": "unknown"
+    },
+    {
+      "provider_index": 5,
+      "label": "AMS 2 \u00b7 2",
+      "kind": "slot",
+      "present": true,
+      "active_feed": false,
+      "material": "PLA",
+      "material_name": "PLA Basic",
+      "color_hex": "000000",
+      "remaining_percent": 100,
+      "tag_uid": "333D700B030E4A5E88ABE5F4A20E1D20",
+      "tag_technology": "unknown"
+    },
+    {
+      "provider_index": 6,
+      "label": "AMS 2 \u00b7 3",
+      "kind": "slot",
+      "present": true,
+      "active_feed": false,
+      "material": "PETG-CF",
+      "material_name": "PETG-CF",
+      "color_hex": "000000",
+      "remaining_percent": 100,
+      "tag_uid": "DE69ECEBB924468D99CA2A9DFCB5FD3B",
+      "tag_technology": "unknown"
+    },
+    {
+      "provider_index": 7,
+      "label": "AMS 2 \u00b7 4",
+      "kind": "slot",
+      "present": true,
+      "active_feed": true,
+      "material": "PETG",
+      "material_name": "PETG HF",
+      "color_hex": "ADB1B2",
+      "remaining_percent": 51,
+      "tag_uid": "31E07CBE145B460B8B0199223280DBD1",
+      "tag_technology": "unknown"
+    },
+    {
+      "provider_index": 254,
+      "label": "External spool 2",
+      "kind": "external",
+      "present": false,
+      "active_feed": false,
+      "remaining_percent": 0
+    },
+    {
+      "provider_index": 255,
+      "label": "External spool",
+      "kind": "external",
+      "present": false,
+      "active_feed": false,
+      "remaining_percent": 0
+    }
+  ],
+  "slot_topology_complete": true
+}

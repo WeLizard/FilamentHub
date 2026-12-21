@@ -52,6 +52,29 @@ def test_snapshot_matches_the_reading_shared_with_edge(plugin_module):
     } == expected
 
 
+@pytest.mark.parametrize("name", ["ha-bambulab_MOCK-P2S", "ha-bambulab_MOCK-H2D"])
+def test_reports_of_real_printers_read_as_checked_by_hand(plugin_module, name):
+    # Reports of a P2S and a two-nozzle H2D, from ha-bambulab (MIT); the H2D
+    # feeds from the second AMS although its global tray_now names slot 4.
+    report = json.loads((EDGE_FIXTURES / (name + ".json")).read_text(encoding="utf-8"))
+    expected = json.loads(
+        (EDGE_FIXTURES / (name + ".expected.json")).read_text(encoding="utf-8")
+    )
+
+    snapshot = plugin_module.build_bambu_bridge_snapshot(
+        {"material_system_id": 12}, "fixture-plugin-instance-0001", report["pushall"]["print"]
+    )
+
+    def stated(item):
+        return {key: value for key, value in item.items() if value is not None}
+
+    assert {
+        "printer": stated(snapshot["printer"]),
+        "slots": [stated(slot) for slot in snapshot["slots"]],
+        "slot_topology_complete": snapshot["slot_topology_complete"],
+    } == expected
+
+
 def test_bambu_bridge_declares_exact_runtime_capabilities(plugin_module):
     assert plugin_module._bambu_capabilities({}) == ["read", "write", "presence", "consumption"]
     assert plugin_module._bambu_capabilities(_bambu_report()) == [
