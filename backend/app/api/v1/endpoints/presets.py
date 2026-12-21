@@ -15,7 +15,7 @@ from sqlalchemy.orm import selectinload
 from app.core.dependencies import (
     get_current_active_user,
     get_current_active_user_optional,
-    require_preset_read,
+    optional_preset_read,
 )
 from app.core.errors import (
     ERR_DEVICE_NOT_FOUND,
@@ -1229,11 +1229,21 @@ async def activate_preset(
     return PresetResponse.model_validate(preset)
 
 
+def _anonymous_export_allowed(preset: Preset) -> bool:
+    """A signed-out reader may download only what the public catalog shows."""
+    return (
+        preset.active
+        and preset.moderation_status in PUBLIC_PRESET_STATUSES
+        and preset.filament is not None
+        and preset.filament.active
+    )
+
+
 @router.get("/{preset_id}/export/orcaslicer.json")
 async def export_preset_json(
     preset_id: int,
     db: Annotated[AsyncSession, Depends(get_db)],
-    current_user: Annotated[User, Depends(require_preset_read)],
+    current_user: Annotated[User | None, Depends(optional_preset_read)],
     version_id: int | None = Query(None, ge=1),
 ) -> Response:
     """
@@ -1257,6 +1267,8 @@ async def export_preset_json(
 
     if not preset.active or not preset.filament:
         raise_error(404, ERR_PRESET_NOT_FOUND)
+    if current_user is None and not _anonymous_export_allowed(preset):
+        raise_error(404, ERR_PRESET_NOT_FOUND)
 
     selected_version = None
     if version_id is not None:
@@ -1271,7 +1283,9 @@ async def export_preset_json(
                 ERR_PRESET_VERSION_NOT_FOUND,
                 params={"version_id": version_id},
             )
-        if not await _can_update_preset(db, current_user, preset, preset.filament):
+        if current_user is None or not await _can_update_preset(
+            db, current_user, preset, preset.filament
+        ):
             if not preset_version_service.is_public_version(selected_version, preset):
                 raise_error(
                     404,
@@ -1316,7 +1330,7 @@ async def export_preset_json(
     from app.models.user_saved_preset import UserSavedPreset, UserSavedPresetTarget
 
     target_profiles: list[PrinterProfile] = []
-    scope_result = await db.execute(
+    scope_result = None if current_user is None else await db.execute(
         select(UserSavedPreset)
         .options(
             selectinload(UserSavedPreset.targets)
@@ -1328,7 +1342,7 @@ async def export_preset_json(
             UserSavedPreset.preset_id == preset_id,
         )
     )
-    saved_row = scope_result.scalar_one_or_none()
+    saved_row = None if scope_result is None else scope_result.scalar_one_or_none()
     if saved_row is not None and saved_row.scope in ("targeted", "compatible"):
         target_profiles = [
             target.profile
@@ -1345,7 +1359,9 @@ async def export_preset_json(
             if selected_version is not None
             else None
         )
-        if not await _can_update_preset(db, current_user, preset, preset.filament):
+        if current_user is None or not await _can_update_preset(
+            db, current_user, preset, preset.filament
+        ):
             from app.services.preset_publication import public_orca_settings
 
             settings_override = public_orca_settings(
@@ -1361,8 +1377,10 @@ async def export_preset_json(
             target_profiles=target_profiles,
             settings_override=settings_override,
             structured_override=structured_override,
-            filament_cost_per_kg=await latest_price_per_kg(
-                db, current_user.id, material.id
+            filament_cost_per_kg=(
+                None
+                if current_user is None
+                else await latest_price_per_kg(db, current_user.id, material.id)
             ),
         )
     except Exception as e:
@@ -1408,7 +1426,7 @@ async def export_preset_json(
 async def export_preset_info(
     preset_id: int,
     db: Annotated[AsyncSession, Depends(get_db)],
-    current_user: Annotated[User, Depends(require_preset_read)],
+    current_user: Annotated[User | None, Depends(optional_preset_read)],
 ) -> Response:
     """
     Экспортировать .info файл в формате INI для OrcaSlicer.
@@ -1431,6 +1449,8 @@ async def export_preset_info(
 
     if not preset.filament:
         raise_error(404, ERR_FILAMENT_NOT_FOUND)
+    if current_user is None and not _anonymous_export_allowed(preset):
+        raise_error(404, ERR_PRESET_NOT_FOUND)
 
     # EXPORT-6 fix: валидация обязательных полей перед экспортом → HTTP 422
     missing_fields = []

@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.core.dependencies import get_current_active_user
+from app.core.dependencies import get_current_active_user, require_preset_write
 from app.core.errors import (
     ERR_PRESET_INACTIVE,
     ERR_PRESET_NOT_FOUND,
@@ -130,9 +130,13 @@ async def list_saved_presets(
 async def save_preset(
     data: UserSavedPresetCreate,
     db: Annotated[AsyncSession, Depends(get_db)],
-    current_user: Annotated[User, Depends(get_current_active_user)],
+    current_user: Annotated[User, Depends(require_preset_write)],
 ) -> UserSavedPresetResponse:
-    """Сохранить пресет в профиль пользователя."""
+    """Сохранить пресет в профиль пользователя.
+
+    The plugin calls this too: presets imported while signed out join the
+    library on first sign-in, before sync would otherwise remove them.
+    """
     # Keep scalar identity across a possible IntegrityError rollback. SQLAlchemy
     # expires ORM instances on rollback, and a concurrent duplicate save must
     # still be able to query the row committed by the winning request.
@@ -283,7 +287,7 @@ async def unsave_preset(
 async def toggle_saved_preset_sync(
     preset_id: int,
     db: Annotated[AsyncSession, Depends(get_db)],
-    current_user: Annotated[User, Depends(get_current_active_user)],
+    current_user: Annotated[User, Depends(require_preset_write)],
     sync: bool = Query(..., description="Включить или выключить синхронизацию"),
 ) -> UserSavedPresetResponse:
     """Переключить синхронизацию сохраненного пресета."""

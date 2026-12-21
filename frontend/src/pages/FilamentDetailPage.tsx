@@ -71,6 +71,7 @@ import {
 import { absoluteLocalizedUrl, normalizeSiteLocale } from '../utils/siteLocale';
 import { navigateBackToCatalog } from '../utils/catalogReturnState';
 import { useConfigurationPresetRecommendation } from '../hooks/useConfigurationPresetRecommendation';
+import { useSignedOutPresetImport } from '../hooks/useSignedOutPresetImport';
 import { ShownName } from '../components/ShownName';
 import { useShownText } from '../hooks/useShownText';
 import {
@@ -352,7 +353,12 @@ export const FilamentDetailPage: React.FC = () => {
     enabled: !!user?.id,
   });
 
-  const savedPresetIds = new Set(savedPresets?.items.map(sp => sp.preset_id) || []);
+  const openSignIn = () => navigate(`/?auth=login&return_url=${encodeURIComponent(location.pathname + location.search)}`);
+  // Signed out in the OrcaSlicer tab, the plugin imports a preset itself.
+  const signedOutImport = useSignedOutPresetImport(Boolean(user), openSignIn);
+  const savedPresetIds: ReadonlySet<number> = signedOutImport.enabled
+    ? signedOutImport.importedIds
+    : new Set(savedPresets?.items.map(sp => sp.preset_id) || []);
   const configurationRecommendation = useConfigurationPresetRecommendation(
     user?.id ?? null,
     filament?.id ?? null,
@@ -377,8 +383,22 @@ export const FilamentDetailPage: React.FC = () => {
   });
 
   const handleSavePreset = (presetId: number) => {
+    if (signedOutImport.enabled) {
+      void signedOutImport.importPreset(presetId);
+      return;
+    }
     savePresetMutation.mutate(presetId);
   };
+  const isSavingPreset = savePresetMutation.isPending || signedOutImport.busyPresetId !== null;
+  const addPresetLabel = (presetId: number) => {
+    if (signedOutImport.enabled) {
+      return signedOutImport.busyPresetId === presetId
+        ? t('presetImport.importing')
+        : t('catalogPage.importToOrca');
+    }
+    return savePresetMutation.isPending ? t('filamentDetailPage.saving') : t('filamentDetailPage.addToProfile');
+  };
+  const addedPresetLabel = signedOutImport.enabled ? t('presetImport.inOrca') : t('filamentDetailPage.added');
 
   // Загружаем отзывы
   const { data: reviewsData, isLoading: isLoadingReviews, refetch: refetchReviews } = useQuery({
@@ -999,7 +1019,7 @@ export const FilamentDetailPage: React.FC = () => {
         {/* Кнопки действий */}
         <div className="flex flex-wrap gap-4">
           {primaryPreset ? (
-            !user ? (
+            !user && !signedOutImport.enabled ? (
               <button
                 disabled
                 className="flex-1 bg-gray-600/50 text-white py-4 px-8 rounded-xl cursor-not-allowed text-lg font-semibold"
@@ -1021,15 +1041,15 @@ export const FilamentDetailPage: React.FC = () => {
                 className="flex-1 bg-green-600/50 text-white py-4 px-8 rounded-xl cursor-not-allowed text-lg font-semibold flex items-center justify-center"
               >
                 <CheckCircle className="w-6 h-6 mr-2" />
-                {t('filamentDetailPage.added')}
+                {addedPresetLabel}
               </button>
             ) : (
               <button
                 onClick={() => primaryPreset && handleSavePreset(primaryPreset.id)}
-                disabled={savePresetMutation.isPending}
+                disabled={isSavingPreset}
                 className="flex-1 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white py-4 px-8 rounded-xl transition-all shadow-lg shadow-purple-500/25 hover:shadow-purple-500/40 text-lg font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {savePresetMutation.isPending ? t('filamentDetailPage.saving') : t('filamentDetailPage.addToProfile')}
+                {primaryPreset ? addPresetLabel(primaryPreset.id) : null}
               </button>
             )
           ) : (
@@ -1553,7 +1573,7 @@ export const FilamentDetailPage: React.FC = () => {
                       
                       {/* Кнопка добавления в профиль */}
                       <div className="pt-3 border-t border-white/10">
-                        {!user ? (
+                        {!user && !signedOutImport.enabled ? (
                           <button
                             disabled
                             className="w-full bg-gray-600/50 text-white py-2 px-4 rounded-lg cursor-not-allowed flex items-center justify-center"
@@ -1575,7 +1595,7 @@ export const FilamentDetailPage: React.FC = () => {
                             className="w-full bg-green-600/50 text-white py-2 px-4 rounded-lg cursor-not-allowed flex items-center justify-center"
                           >
                             <CheckCircle className="w-5 h-5 mr-2" />
-                            {t('filamentDetailPage.added')}
+                            {addedPresetLabel}
                           </button>
                         ) : (
                           <button
@@ -1583,10 +1603,10 @@ export const FilamentDetailPage: React.FC = () => {
                               e.stopPropagation();
                               handleSavePreset(preset.id);
                             }}
-                            disabled={savePresetMutation.isPending}
+                            disabled={isSavingPreset}
                             className="w-full bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white py-2 px-4 rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                           >
-                            {savePresetMutation.isPending ? t('filamentDetailPage.saving') : t('filamentDetailPage.addToProfile')}
+                            {addPresetLabel(preset.id)}
                           </button>
                         )}
                       </div>

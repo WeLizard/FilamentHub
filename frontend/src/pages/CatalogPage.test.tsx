@@ -12,6 +12,23 @@ const { listFilamentsMock, listBrandsMock, listPrintersMock, navigateMock, locat
   readerCountryMock: { value: null as string | null },
 }));
 
+const { pluginMock } = vi.hoisted(() => ({
+  pluginMock: {
+    embed: false,
+    signedOutImport: false,
+    importPreset: vi.fn(),
+  },
+}));
+
+vi.mock('../utils/pluginBridge', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../utils/pluginBridge')>()),
+  isPluginEmbed: () => pluginMock.embed,
+  pluginSupportsSignedOutImport: () => pluginMock.signedOutImport,
+  importPresetIntoPlugin: (...args: unknown[]) => pluginMock.importPreset(...args),
+  requestPluginCapabilities: () => {},
+  subscribeToPluginCapabilities: () => () => {},
+}));
+
 vi.mock('react-router-dom', () => ({
   useNavigate: () => navigateMock,
   useLocation: () => locationMock,
@@ -187,6 +204,9 @@ describe('CatalogPage', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    pluginMock.embed = false;
+    pluginMock.signedOutImport = false;
+    pluginMock.importPreset.mockReset();
   });
 
   it('loads additional catalog batches and sends search terms to the server', async () => {
@@ -330,6 +350,45 @@ describe('CatalogPage', () => {
       anonymous: { 'catalog.subject': 'brands' },
     });
     locationMock.search = '';
+  });
+
+  it('signed out in the OrcaSlicer tab, imports the preset instead of asking to sign in', async () => {
+    stubDesktopLayout(true);
+    pluginMock.embed = true;
+    pluginMock.signedOutImport = true;
+    pluginMock.importPreset.mockResolvedValue({ ok: true, name: 'PETG CF @ Voron', restartRequired: false });
+    listFilamentsMock.mockResolvedValue(catalogResponse([interactiveTableFilament]));
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <CatalogPage />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('PETG CF')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'catalogPage.tableView' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'catalogPage.importToOrca' }));
+
+    expect(await screen.findByRole('button', { name: 'presetImport.inOrca' })).toBeDisabled();
+    expect(pluginMock.importPreset).toHaveBeenCalledTimes(1);
+    expect(navigateMock).not.toHaveBeenCalled();
+  });
+
+  it('signed out with a plugin too old to import, still asks to sign in', async () => {
+    stubDesktopLayout(true);
+    pluginMock.embed = true;
+    listFilamentsMock.mockResolvedValue(catalogResponse([interactiveTableFilament]));
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <CatalogPage />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('PETG CF')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'catalogPage.tableView' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'catalogPage.importToOrca' }));
+
+    expect(pluginMock.importPreset).not.toHaveBeenCalled();
+    expect(navigateMock).toHaveBeenCalledWith({ search: 'auth=login' });
   });
 
   it('switches to the table without refetching and restores the remembered view', async () => {

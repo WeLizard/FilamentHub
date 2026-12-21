@@ -11507,5 +11507,16 @@
     "familyCount_other": "{{count}} 种材料",
     "showFamily": "{{base}} 系列的全部材料",
     "wikiLink": "材料介绍"
+  },
+  "presetImport": {
+    "importing": "正在导入…",
+    "inOrca": "已在 OrcaSlicer 中",
+    "done": "预设“{{name}}”已添加到 OrcaSlicer 的 FilamentHub 分组。",
+    "doneRestart": "预设“{{name}}”已添加。请重启 OrcaSlicer 以在列表中看到它。",
+    "signInHint": "登录后即可在多台电脑之间同步预设。",
+    "signIn": "登录",
+    "notPublished": "该预设尚未发布，登录后才能获取。",
+    "offline": "无法连接 FilamentHub。请检查网络后重试。",
+    "failed": "未能将预设添加到 OrcaSlicer。请重试。"
   }
 }

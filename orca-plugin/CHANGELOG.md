@@ -3,6 +3,7 @@
 Newest first. The numbered entry matching the plugin version is used for release notes.
 
 ## 0.3.7
+- Presets can be imported without an account. In the FilamentHub tab, Import to OrcaSlicer puts a published preset straight into the FilamentHub group, signed in or not. Sign in when you want your presets synced between computers: the presets you imported before are added to your library on the first sync and stay in OrcaSlicer.
 - Snapmaker U1: a head that holds filament but has no spool data no longer shows as a white spool; its colour stays unknown until the printer reports one. A head shows its material the way OrcaSlicer now names it: PLA for a SnapSpeed, Silk or Matte spool instead of the made-up PLA HIGH SPEED, so it matches an assigned PLA spool; carbon and glass fibre still show as PLA-CF and PETG-GF.
 - Snapmaker U1: a spool of two or three colours shows every colour on FilamentHub, not only the first. A colour list the printer did not update after a colour change on its screen is not used.
 - Bambu Lab: printing from the external spool is read the way the printer reports it. The external spool is no longer shown as feeding while the printer is idle, and a print from it is charged to it. H2D, H2C, H2S and X2D now show the slot the active nozzle feeds from.

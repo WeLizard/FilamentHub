@@ -25,6 +25,8 @@ import { filamentsAPI, brandsAPI, savedPresetsAPI, qrAPI, printersAPI, physicalP
 import { translateApiError } from '../utils/translateApiError';
 import { currencySymbol } from '../utils/currency';
 import { isPluginEmbed } from '../utils/pluginBridge';
+import { useSignedOutPresetImport } from '../hooks/useSignedOutPresetImport';
+import { presetActionLabel } from '../utils/presetActionLabel';
 import { Dropdown } from '../components/Dropdown';
 import { FilamentPreview } from '../components/FilamentPreview';
 import { NozzleRequirementBadge } from '../components/NozzleRequirementBadge';
@@ -146,7 +148,7 @@ export const CatalogPage: React.FC = () => {
     enabled: !!user?.id,
   });
 
-  const savedPresetIds = useMemo(
+  const libraryPresetIds = useMemo(
     () => new Set(savedPresets?.items.map((savedPreset) => savedPreset.preset_id) ?? []),
     [savedPresets],
   );
@@ -230,18 +232,31 @@ export const CatalogPage: React.FC = () => {
     },
   });
 
+  const openSignIn = useCallback(() => {
+    const params = new URLSearchParams(location.search);
+    params.set('auth', 'login');
+    navigate({ search: params.toString() });
+  }, [location.search, navigate]);
+  const signedOutImport = useSignedOutPresetImport(Boolean(user), openSignIn);
+  const savedPresetIds = signedOutImport.enabled ? signedOutImport.importedIds : libraryPresetIds;
+  const { enabled: signedOutImportEnabled, importPreset: importPresetSignedOut } = signedOutImport;
+  const { mutate: savePreset } = savePresetMutation;
+
   const handleSavePreset = useCallback((presetId: number) => {
+    // Signed out in the OrcaSlicer tab, the plugin imports the preset itself.
+    if (signedOutImportEnabled) {
+      void importPresetSignedOut(presetId);
+      return;
+    }
     // Signed-out: route into sign-in instead of firing the save (which 401s
     // and surfaces a misleading "failed to add preset" error). Layout opens
     // AuthModal on ?auth=login.
     if (!user) {
-      const params = new URLSearchParams(location.search);
-      params.set('auth', 'login');
-      navigate({ search: params.toString() });
+      openSignIn();
       return;
     }
-    savePresetMutation.mutate(presetId);
-  }, [location.search, navigate, savePresetMutation.mutate, user]);
+    savePreset(presetId);
+  }, [importPresetSignedOut, openSignIn, savePreset, signedOutImportEnabled, user]);
 
   const handleToggleQr = useCallback((filamentId: number) => {
     setShowQR((current) => current === filamentId ? null : filamentId);
@@ -663,6 +678,8 @@ export const CatalogPage: React.FC = () => {
                   showQR={showQR === filament.id}
                   onClick={handleOpenFilament}
                   savedPresetIds={savedPresetIds}
+                  importedToOrca={signedOutImport.enabled}
+                  busyPresetId={signedOutImport.busyPresetId}
                   configuredNozzleHrc={configuredNozzleHrc}
                   fitsPrinter={printerMatchedIds.has(filament.id)}
                 />
@@ -674,6 +691,8 @@ export const CatalogPage: React.FC = () => {
                 onShowQR={handleToggleQr}
                 showQR={showQR}
                 savedPresetIds={savedPresetIds}
+                importedToOrca={signedOutImport.enabled}
+                busyPresetId={signedOutImport.busyPresetId}
                 configuredNozzleHrc={configuredNozzleHrc}
                 printerMatchedIds={printerMatchedIds}
                 onOpenFilament={handleOpenFilament}
@@ -855,12 +874,15 @@ interface MaterialCardProps {
   onShowQR?: (filamentId: number) => void;
   showQR?: boolean;
   onClick: (filament: Filament) => void;
-  savedPresetIds?: Set<number>;
+  savedPresetIds?: ReadonlySet<number>;
+  /** Signed out in the OrcaSlicer tab: "saved" means already put into OrcaSlicer. */
+  importedToOrca?: boolean;
+  busyPresetId?: number | null;
   configuredNozzleHrc?: number | null;
   fitsPrinter?: boolean;
 }
 
-const EMPTY_SAVED_PRESET_IDS = new Set<number>();
+const EMPTY_SAVED_PRESET_IDS: ReadonlySet<number> = new Set<number>();
 
 export const CatalogFilamentCard = memo(function CatalogFilamentCard({
   filament,
@@ -870,6 +892,8 @@ export const CatalogFilamentCard = memo(function CatalogFilamentCard({
   showQR = false,
   onClick,
   savedPresetIds = EMPTY_SAVED_PRESET_IDS,
+  importedToOrca = false,
+  busyPresetId = null,
   configuredNozzleHrc = null,
   fitsPrinter = false,
 }: MaterialCardProps) {
@@ -883,6 +907,7 @@ export const CatalogFilamentCard = memo(function CatalogFilamentCard({
   const hasCarousel = presetSummaries.length > 1;
   const currentPreset = presetSummaries[currentPresetIndex] ?? null;
   const isPresetSaved = currentPreset ? savedPresetIds.has(currentPreset.id) : false;
+  const isPresetBusy = currentPreset !== null && busyPresetId === currentPreset.id;
   const brand = filament.brand_name && filament.brand_slug
     ? {
         name: filament.brand_name,
@@ -1270,15 +1295,11 @@ export const CatalogFilamentCard = memo(function CatalogFilamentCard({
                 type="button"
                 onClick={handleSavePreset}
                 className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg border border-white/20 text-xs sm:text-sm text-white hover:bg-white/10 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
-                disabled={isPresetSaved}
+                disabled={isPresetSaved || isPresetBusy}
               >
-                {isPresetSaved ? '✓' : '+'}
+                {isPresetSaved ? '✓' : isPresetBusy ? '' : '+'}
                 <span className="hidden sm:inline ml-1">
-                  {isPresetSaved
-                    ? t('catalogPage.addedToProfile')
-                    : isPluginEmbed()
-                      ? t('catalogPage.importToOrca')
-                      : t('catalogPage.addToProfile')}
+                  {presetActionLabel(t, { saved: isPresetSaved, busy: isPresetBusy, importedToOrca })}
                 </span>
               </button>}
             </div>

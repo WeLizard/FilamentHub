@@ -344,6 +344,17 @@ def plugin_module():
             sys.modules["orca"] = previous
 
 @pytest.fixture(autouse=True)
+def signed_out_imports_file(request, monkeypatch, tmp_path):
+    """Keep the list of signed-out imports out of the real Orca folder."""
+    if "plugin_module" not in request.fixturenames:
+        return None
+    plugin = request.getfixturevalue("plugin_module")
+    path = tmp_path / "signed-out-imports" / "signed_out_imports.json"
+    monkeypatch.setattr(plugin, "signed_out_imports_path", lambda: str(path))
+    return path
+
+
+@pytest.fixture(autouse=True)
 def setup_attempt_reports(request, monkeypatch):
     """Keep failure reports to the site inside the test.
 

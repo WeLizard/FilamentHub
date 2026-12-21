@@ -715,6 +715,7 @@ PLUGIN_CAPABILITIES = (
     "printer-discovery-v1",
     "open-external",
     "open-external-url",
+    "signed-out-preset-import-v1",
 )
 PROD_SITE_URL = "https://filamenthub.ru"
 PROD_SITE_URLS = {"ru": PROD_SITE_URL, "club": "https://filamenthub.club"}
@@ -2712,15 +2713,17 @@ def migrate_managed_filament_display_name(folder, preset_id, local_entry, remote
     return name
 
 
-def quarantine_unwanted_managed_preset_files(folder, remote_ids):
+def quarantine_unwanted_managed_preset_files(folder, remote_ids, protected_ids=()):
     """Remove FilamentHub-owned artifacts absent from authoritative desired state.
 
     State-cache membership is deliberately irrelevant: old plugin versions and
     interrupted writes can lose that cache while leaving durable ownership in
     ``bundle_id`` or ``sync_info``. Unmarked files are never touched.
+    ``protected_ids`` are presets imported while signed out that have not
+    joined the account library yet; they stay until they do.
     """
     ensure_side_effect_allowed()
-    wanted = {int(value) for value in remote_ids}
+    wanted = {int(value) for value in remote_ids} | {int(value) for value in protected_ids}
     removed = 0
     removed_ids = set()
     kept_stems = set()
@@ -4280,6 +4283,21 @@ def http_post_json(path, token, payload):
     if token:
         headers["Authorization"] = "Bearer " + token
     req = _plugin_request(API_BASE + path, data=data, headers=headers, method="POST")
+    try:
+        with _urlopen_authorized(req, HTTP_TIMEOUT) as resp:
+            return resp.getcode(), _read_response_limited(resp)
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.read(MAX_RESPONSE_BYTES)
+    except (OSError, ValueError, urllib.error.URLError) as exc:
+        return 0, str(exc).encode("utf-8", errors="replace")
+
+
+def http_patch(path, token):
+    headers = {"Accept": "application/json",
+               "User-Agent": "FilamentHub-OrcaPlugin/" + PLUGIN_VERSION}
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    req = _plugin_request(API_BASE + path, data=b"", headers=headers, method="PATCH")
     try:
         with _urlopen_authorized(req, HTTP_TIMEOUT) as resp:
             return resp.getcode(), _read_response_limited(resp)
@@ -8473,6 +8491,112 @@ def save_profile_identity_registry(registry):
     except OSError as exc:
         fh_log("profile identity registry write failed: %s" % exc)
         return False
+
+
+# Presets imported while signed out. Sync removes from the FilamentHub group
+# everything the account library does not hold, so these are added to the
+# library on the first signed-in sync before that cleanup runs. The list lives
+# next to the Orca user's preset folder, not next to the plugin: a plugin update
+# recreates the plugin directory and must not forget them.
+SIGNED_OUT_IMPORT_PENDING = "pending"
+SIGNED_OUT_IMPORT_UNAVAILABLE = "unavailable"
+MAX_SIGNED_OUT_IMPORTS = 2000
+
+
+def signed_out_imports_path():
+    return os.path.join(
+        DATA_DIR, "user", resolve_user_preset_folder(), ".filamenthub",
+        "signed_out_imports.json",
+    )
+
+
+def load_signed_out_imports():
+    """``{preset_id: status}`` of presets imported while signed out."""
+    try:
+        with open(signed_out_imports_path(), "r", encoding="utf-8") as fh:
+            stored = json.load(fh)
+    except (OSError, ValueError):
+        return {}
+    items = stored.get("presets") if isinstance(stored, dict) else None
+    if not isinstance(items, dict):
+        return {}
+    result = {}
+    for key, status in items.items():
+        if (
+            isinstance(key, str) and key.isdigit() and int(key) > 0
+            and status in (SIGNED_OUT_IMPORT_PENDING, SIGNED_OUT_IMPORT_UNAVAILABLE)
+        ):
+            result[int(key)] = status
+    return result
+
+
+def save_signed_out_imports(entries):
+    path = signed_out_imports_path()
+    if not entries:
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass
+        return
+    ensure_directory(os.path.dirname(path))
+    write_json_atomic(
+        path,
+        {"version": 1, "presets": {str(pid): status for pid, status in sorted(entries.items())}},
+        mode=0o600,
+    )
+
+
+def remember_signed_out_import(preset_id):
+    entries = load_signed_out_imports()
+    if preset_id in entries or len(entries) < MAX_SIGNED_OUT_IMPORTS:
+        entries[preset_id] = SIGNED_OUT_IMPORT_PENDING
+        save_signed_out_imports(entries)
+
+
+def _saved_preset_sync_enabled(body):
+    try:
+        return bool((json.loads(body.decode("utf-8")) or {}).get("sync"))
+    except (AttributeError, UnicodeDecodeError, ValueError):
+        return False
+
+
+def adopt_signed_out_imports(token):
+    """Add presets imported while signed out to the account library.
+
+    Returns the ids sync must still leave in place: the ones not adopted yet
+    (retried on a later sync) and the ones FilamentHub no longer publishes,
+    whose files are kept and never retried.
+    """
+    entries = load_signed_out_imports()
+    pending = sorted(pid for pid, status in entries.items() if status == SIGNED_OUT_IMPORT_PENDING)
+    changed = False
+    for pid in pending:
+        status, body = http_post_json("/saved-presets/", token, {"preset_id": pid, "sync": True})
+        if status in (200, 201):
+            if not _saved_preset_sync_enabled(body):
+                # Already in the library with sync off: importing it into Orca
+                # is the person asking for it there, so turn sync on.
+                status, body = http_patch("/saved-presets/%d/sync?sync=true" % pid, token)
+            if status in (200, 201):
+                entries.pop(pid, None)
+                changed = True
+                fh_log("signed-out import %d joined the account library" % pid)
+                continue
+        if status in (400, 404):
+            entries[pid] = SIGNED_OUT_IMPORT_UNAVAILABLE
+            changed = True
+            fh_log("signed-out import %d is no longer published; its file is kept" % pid)
+            continue
+        # 401/403 (session, pending legal acceptance), network or server
+        # trouble: keep every remaining one for the next sync.
+        fh_log("signed-out imports not adopted yet: HTTP %s" % status)
+        break
+    if changed:
+        try:
+            save_signed_out_imports(entries)
+        except OSError as exc:
+            fh_log("signed-out import list write failed: %s" % exc)
+    return set(entries)
 
 
 def plugin_source_instance_id():
@@ -21587,6 +21711,8 @@ class FilamentHubCatalog(
                     _deliver_pending_slice_reports(self)
             else:
                 fh_log("slice report page delivery failed; queued reports kept")
+        elif msg_type == "import-preset":
+            self._import_preset_signed_out(msg)
         elif msg_type == "plugin-capabilities-request":
             self._deliver(
                 "plugin-capabilities",
@@ -22488,6 +22614,65 @@ class FilamentHubCatalog(
         )
 
     # --- two-way sync (plugin-side) ------------------------------------------ #
+    def _import_preset_signed_out(self, msg):
+        """Put one published preset into Orca without a FilamentHub account.
+
+        Runs on the UI thread, which alone may read the host's preset list; the
+        download and the write go to the serial worker, so they never interleave
+        with a sync. The preset lands in the FilamentHub group like a synced one
+        and is remembered so the first signed-in sync adds it to the library
+        instead of removing it.
+        """
+        request_id = msg.get("requestId")
+        preset_id = msg.get("presetId")
+        if not (
+            isinstance(request_id, str) and 0 < len(request_id) <= 100
+            and isinstance(preset_id, int) and not isinstance(preset_id, bool)
+            and preset_id > 0
+        ):
+            return
+        known = self._known_filament_preset_names()
+        refresh_user_preset_folder()
+
+        def run():
+            result = {"ok": False, "code": "failed"}
+            try:
+                confirm_user_preset_folder()
+                ensure_bundle_metadata()
+                folder = user_filament_dir()
+                ensure_directory(folder)
+                record = self._pull_one(preset_id, None, known, folder, None)
+                if record is None:
+                    status, _ = http_get(
+                        "/presets/%d/export/orcaslicer.info" % preset_id
+                    )
+                    result["code"] = (
+                        "not_found" if status == 404
+                        else "offline" if status == 0 else "failed"
+                    )
+                else:
+                    state = load_sync_state()
+                    state[str(preset_id)] = record
+                    save_sync_state(state)
+                    remember_signed_out_import(preset_id)
+                    reloaded = reload_managed_local_bundle_if_available()
+                    result = {
+                        "ok": True,
+                        "name": record.get("name") or "",
+                        "restartRequired": not reloaded,
+                    }
+                    fh_log("signed-out import %d written" % preset_id)
+            except PluginLifecycleStopped:
+                raise
+            except Exception as exc:
+                fh_log("signed-out import %d failed: %s" % (preset_id, failure_text(exc)))
+            self._deliver("preset-import-result", requestId=request_id,
+                          presetId=preset_id, result=result)
+
+        if BACKGROUND_WORKER.submit(run) is False:
+            self._deliver("preset-import-result", requestId=request_id,
+                          presetId=preset_id, result={"ok": False, "code": "unavailable"})
+
     def _pull_one(self, pid, token, known_presets, folder, remote):
         # Download a FilamentHub preset and write it locally under the FilamentHub
         # group. Returns the sync-state record to store, or None on failure.
@@ -22738,6 +22923,9 @@ class FilamentHubCatalog(
                     ensure_directory(folder)
                 except OSError:
                     pass
+                # Before the library is read: what sync does not find there it
+                # removes from the FilamentHub group.
+                protected_imports = adopt_signed_out_imports(token)
                 if source_instance_id and operation_id:
                     filament_report_requested = True
                     filament_report = begin_filament_sync_report(
@@ -22995,7 +23183,7 @@ class FilamentHubCatalog(
                             skipped += 1
 
                     removed, removed_ids = quarantine_unwanted_managed_preset_files(
-                        folder, remote_ids
+                        folder, remote_ids, protected_imports
                     )
                     for key in list(state):
                         if key.isdigit() and int(key) not in remote_ids:

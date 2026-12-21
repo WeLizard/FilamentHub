@@ -11551,5 +11551,16 @@
     "familyCount_other": "{{count}} materials",
     "showFamily": "All {{base}} family materials",
     "wikiLink": "About the material"
+  },
+  "presetImport": {
+    "importing": "Importing…",
+    "inOrca": "In OrcaSlicer",
+    "done": "Preset “{{name}}” added to OrcaSlicer, FilamentHub group.",
+    "doneRestart": "Preset “{{name}}” added. Restart OrcaSlicer to see it in the list.",
+    "signInHint": "Sign in to sync your presets between computers.",
+    "signIn": "Sign in",
+    "notPublished": "This preset isn't published yet — it's available only after you sign in.",
+    "offline": "Can't reach FilamentHub. Check your connection and try again.",
+    "failed": "Couldn't add the preset to OrcaSlicer. Try again."
   }
 }

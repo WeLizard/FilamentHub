@@ -133,7 +133,14 @@ function isOrcaDevMockEnabled(): boolean {
   }
 }
 
-const DEV_MOCK_CAPABILITIES = new Set(['printer-setup-v1', 'printer-discovery-v1']);
+/** Signed out, the plugin imports a published preset straight into OrcaSlicer. */
+export const SIGNED_OUT_PRESET_IMPORT_CAPABILITY = 'signed-out-preset-import-v1';
+
+const DEV_MOCK_CAPABILITIES = new Set([
+  'printer-setup-v1',
+  'printer-discovery-v1',
+  SIGNED_OUT_PRESET_IMPORT_CAPABILITY,
+]);
 // The stand-in answers as the real plugin does, or it hides what people meet:
 // no address for a printer it found (the address stays on the computer), and
 // "not found" when asked to probe anything but a Klipper connection.
@@ -872,6 +879,74 @@ export function subscribeToPluginLogout(onLogout: () => void): () => void {
   };
   window.addEventListener('message', handler);
   return () => window.removeEventListener('message', handler);
+}
+
+/**
+ * Signed out, the plugin puts one published preset straight into OrcaSlicer's
+ * FilamentHub group (contracts/plugin-bridge.json, preset_import). Signed in,
+ * the page keeps adding presets to the library, which sync delivers.
+ */
+export type PresetImportFailure = 'not_found' | 'offline' | 'failed' | 'unavailable';
+
+export type PresetImportResult =
+  | { ok: true; name: string; restartRequired: boolean }
+  | { ok: false; code: PresetImportFailure };
+
+const PRESET_IMPORT_FAILURES: ReadonlySet<string> = new Set<PresetImportFailure>([
+  'not_found',
+  'offline',
+  'failed',
+  'unavailable',
+]);
+
+/** Whether the installed plugin can import a preset without an account. */
+export function pluginSupportsSignedOutImport(): boolean {
+  if (!isPluginEmbed()) return false;
+  if (isOrcaDevMockEnabled()) return true;
+  return activePluginCapabilities.has(SIGNED_OUT_PRESET_IMPORT_CAPABILITY);
+}
+
+export function readPresetImportResult(value: unknown): PresetImportResult {
+  const result = value as { ok?: unknown; name?: unknown; restartRequired?: unknown; code?: unknown } | null;
+  if (result && result.ok === true && typeof result.name === 'string') {
+    return { ok: true, name: result.name, restartRequired: result.restartRequired === true };
+  }
+  const code = result && typeof result.code === 'string' && PRESET_IMPORT_FAILURES.has(result.code)
+    ? result.code as PresetImportFailure
+    : 'failed';
+  return { ok: false, code };
+}
+
+export function importPresetIntoPlugin(presetId: number, presetName = ''): Promise<PresetImportResult> {
+  if (!pluginSupportsSignedOutImport()) {
+    return Promise.resolve({ ok: false, code: 'unavailable' });
+  }
+  if (isOrcaDevMockEnabled()) {
+    return Promise.resolve({ ok: true, name: presetName || `Preset ${presetId}`, restartRequired: false });
+  }
+  const requestId = pluginRequestId('preset-import');
+  return new Promise((resolve) => {
+    let timeoutId: number | null = null;
+    const cleanup = () => {
+      window.removeEventListener('message', onMessage);
+      if (timeoutId !== null) window.clearTimeout(timeoutId);
+    };
+    const onMessage = (event: MessageEvent) => {
+      if (!isTrustedPluginParentEvent(event)) return;
+      const data = event.data as Partial<PluginMessage> | undefined;
+      if (!data || data.source !== PLUGIN_MESSAGE_SOURCE || data.type !== 'preset-import-result') return;
+      const payload = data as { requestId?: unknown; result?: unknown };
+      if (payload.requestId !== requestId) return;
+      cleanup();
+      resolve(readPresetImportResult(payload.result));
+    };
+    window.addEventListener('message', onMessage);
+    timeoutId = window.setTimeout(() => {
+      cleanup();
+      resolve({ ok: false, code: 'failed' });
+    }, 120_000);
+    postToPlugin({ source: PLUGIN_MESSAGE_SOURCE, type: 'import-preset', requestId, presetId });
+  });
 }
 
 /** Ask the current plugin shell which optional actions it actually supports. */

@@ -24,7 +24,8 @@
     "printer-setup-v1",
     "printer-discovery-v1",
     "open-external",
-    "open-external-url"
+    "open-external-url",
+    "signed-out-preset-import-v1"
   ],
   "printer_setup": {
     "operations": ["list", "probe", "activate", "manual"],
@@ -40,6 +41,17 @@
       "providers": ["moonraker"],
       "not_found_code": "connection_not_found",
       "permission_code": "host_permission"
+    }
+  },
+  "preset_import": {
+    "about": "Signed out, the page asks the plugin to put one published preset into OrcaSlicer. The plugin downloads it without an account and answers once per request. Signed in, the page keeps using the account library and sync instead.",
+    "capability": "signed-out-preset-import-v1",
+    "request": { "type": "import-preset", "fields": ["requestId", "presetId"] },
+    "response": {
+      "type": "preset-import-result",
+      "fields": ["requestId", "presetId", "result"],
+      "success_fields": ["ok", "name", "restartRequired"],
+      "failure_codes": ["not_found", "offline", "failed", "unavailable"]
     }
   }
 }

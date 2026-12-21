@@ -273,6 +273,31 @@ async def require_preset_read(
     )
 
 
+async def optional_preset_read(
+    request: Request,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> User | None:
+    """``require_preset_read`` for callers that may also be anonymous.
+
+    No credentials at all means an anonymous reader (``None``); credentials
+    that are present are validated exactly like ``require_preset_read``, so an
+    expired or foreign token still answers 401 instead of silently downgrading.
+    """
+    has_bearer = credentials is not None and bool(credentials.credentials)
+    has_cookie = _cookie_auth_enabled() and bool(
+        request.cookies.get(settings.AUTH_ACCESS_COOKIE_NAME)
+    )
+    if not has_bearer and not has_cookie:
+        return None
+    return await _get_current_user_or_plugin_scope(
+        request=request,
+        credentials=credentials,
+        db=db,
+        required_scope="presets:read",
+    )
+
+
 async def require_preset_write(
     request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],

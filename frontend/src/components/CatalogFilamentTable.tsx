@@ -23,7 +23,7 @@ import {
 } from '../utils/filamentFacts';
 import { formatDate } from '../utils/formatDate';
 import { filamentPublicPath } from '../utils/catalogUrls';
-import { isPluginEmbed } from '../utils/pluginBridge';
+import { presetActionLabel } from '../utils/presetActionLabel';
 import { catalogItemAnchorId } from '../utils/catalogReturnState';
 import { FilamentHandlingBadges } from './FilamentHandlingBadges';
 import { FilamentPreview } from './FilamentPreview';
@@ -36,7 +36,9 @@ interface CatalogFilamentTableProps {
   onSelect?: (presetId: number) => void;
   onShowQR?: (filamentId: number) => void;
   showQR?: number | null;
-  savedPresetIds?: Set<number>;
+  savedPresetIds?: ReadonlySet<number>;
+  importedToOrca?: boolean;
+  busyPresetId?: number | null;
   configuredNozzleHrc?: number | null;
   printerMatchedIds?: Set<number>;
   onOpenFilament: (filament: Filament) => void;
@@ -51,6 +53,8 @@ export function CatalogFilamentTable({
   onShowQR,
   showQR = null,
   savedPresetIds = EMPTY_IDS,
+  importedToOrca = false,
+  busyPresetId = null,
   configuredNozzleHrc = null,
   printerMatchedIds = EMPTY_IDS,
   onOpenFilament,
@@ -90,6 +94,8 @@ export function CatalogFilamentTable({
               onShowQR={onShowQR}
               showQR={showQR === filament.id}
               savedPresetIds={savedPresetIds}
+              importedToOrca={importedToOrca}
+              busyPresetId={busyPresetId}
               configuredNozzleHrc={configuredNozzleHrc}
               fitsPrinter={printerMatchedIds.has(filament.id)}
               onOpenFilament={onOpenFilament}
@@ -106,7 +112,9 @@ interface CatalogFilamentTableRowProps {
   onSelect?: (presetId: number) => void;
   onShowQR?: (filamentId: number) => void;
   showQR: boolean;
-  savedPresetIds: Set<number>;
+  savedPresetIds: ReadonlySet<number>;
+  importedToOrca: boolean;
+  busyPresetId: number | null;
   configuredNozzleHrc: number | null;
   fitsPrinter: boolean;
   onOpenFilament: (filament: Filament) => void;
@@ -118,6 +126,8 @@ const CatalogFilamentTableRow = memo(function CatalogFilamentTableRow({
   onShowQR,
   showQR,
   savedPresetIds,
+  importedToOrca,
+  busyPresetId,
   configuredNozzleHrc,
   fitsPrinter,
   onOpenFilament,
@@ -132,6 +142,8 @@ const CatalogFilamentTableRow = memo(function CatalogFilamentTableRow({
   const currentPreset = presetSummaries[currentPresetIndex] ?? null;
   const hasCarousel = presetSummaries.length > 1;
   const isPresetSaved = currentPreset ? savedPresetIds.has(currentPreset.id) : false;
+  const isPresetBusy = currentPreset !== null && busyPresetId === currentPreset.id;
+  const presetLabel = presetActionLabel(t, { saved: isPresetSaved, busy: isPresetBusy, importedToOrca });
   const canShowQR = Boolean(onShowQR && filament.qr_code && filament.brand_verified);
   const materialPath = filamentPublicPath(filament);
   const manufacturerNozzleRange = formatTemperatureRange(
@@ -369,18 +381,10 @@ const CatalogFilamentTableRow = memo(function CatalogFilamentTableRow({
                   event.stopPropagation();
                   onSelect(currentPreset.id);
                 }}
-                disabled={isPresetSaved}
+                disabled={isPresetSaved || isPresetBusy}
                 className={`${TABLE_ACTION_BUTTON_CLASS} border-white/20 bg-white/5 text-white hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-60`}
-                aria-label={isPresetSaved
-                  ? t('catalogPage.addedToProfile')
-                  : isPluginEmbed()
-                    ? t('catalogPage.importToOrca')
-                    : t('catalogPage.addToProfile')}
-                title={isPresetSaved
-                  ? t('catalogPage.addedToProfile')
-                  : isPluginEmbed()
-                    ? t('catalogPage.importToOrca')
-                    : t('catalogPage.addToProfile')}
+                aria-label={presetLabel}
+                title={presetLabel}
               >
                 {isPresetSaved
                   ? <Check className="h-4 w-4" aria-hidden />

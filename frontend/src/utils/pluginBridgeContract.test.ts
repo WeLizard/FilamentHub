@@ -10,7 +10,13 @@ import {
   connectionCheckPlan,
   type OnboardingConnectionId,
 } from '../components/printerSetup/onboardingTypes';
-import { requestPrinterSetup, type PrinterSetupCandidate } from './pluginBridge';
+import {
+  importPresetIntoPlugin,
+  readPresetImportResult,
+  requestPrinterSetup,
+  SIGNED_OUT_PRESET_IMPORT_CAPABILITY,
+  type PrinterSetupCandidate,
+} from './pluginBridge';
 
 // The site's side of contracts/plugin-bridge.json. The plugin's tests check
 // that the plugin keeps the contract; these check that the page expects
@@ -23,7 +29,13 @@ interface PluginBridgeContract {
     probe: { providers: string[]; not_found_code: string };
   };
 }
-const setup = (JSON.parse(contractText) as PluginBridgeContract).printer_setup;
+interface PresetImportContract {
+  capability: string;
+  response: { success_fields: string[]; failure_codes: string[] };
+}
+const contract = JSON.parse(contractText) as PluginBridgeContract & { preset_import: PresetImportContract };
+const setup = contract.printer_setup;
+const presetImport = contract.preset_import;
 const declaredFields = new Set([...setup.candidate.required, ...setup.candidate.optional]);
 
 /** A found printer exactly as the contract allows it, and nothing more. */
@@ -68,6 +80,20 @@ describe('the page against the plugin contract', () => {
   });
 });
 
+describe('signed-out preset import against the plugin contract', () => {
+  it('asks for the capability the plugin announces', () => {
+    expect(SIGNED_OUT_PRESET_IMPORT_CAPABILITY).toBe(presetImport.capability);
+  });
+
+  it('tells apart every failure the plugin may report', () => {
+    // An unknown code would show the generic error instead of "not published".
+    for (const code of presetImport.response.failure_codes) {
+      expect(readPresetImportResult({ ok: false, code })).toEqual({ ok: false, code });
+    }
+    expect(readPresetImportResult({ ok: false, code: 'something-new' })).toEqual({ ok: false, code: 'failed' });
+  });
+});
+
 describe('the dev stand-in for the plugin', () => {
   // With ?orca_dev_mock=1 the page talks to a stand-in. If it answers better
   // than the plugin does, screens look right in development and wrong for people.
@@ -99,5 +125,11 @@ describe('the dev stand-in for the plugin', () => {
       expect(answer.ok).toBe(false);
       expect(answer.code).toBe(setup.probe.not_found_code);
     }
+  });
+
+  it('imports a preset with the declared fields only', async () => {
+    const result = await importPresetIntoPlugin(7, 'PLA @ Voron');
+
+    expect(Object.keys(result).sort()).toEqual([...presetImport.response.success_fields].sort());
   });
 });
