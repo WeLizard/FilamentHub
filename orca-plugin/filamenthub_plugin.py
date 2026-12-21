@@ -6597,6 +6597,7 @@ from filamenthub_moonraker import (
     is_snapmaker_status,
     moonraker_feed_mark,
     moonraker_feed_slots,
+    moonraker_feed_switches,
     moonraker_loaded_slot,
     moonraker_printer,
     moonraker_reports_usage_itself,
@@ -14081,6 +14082,8 @@ def refresh_flashforge_bindings_after_sync():
 from filamenthub_usage_books import (
     COUNTER_USAGE_CHECKPOINT_S,
     capture_counter_usage,
+    counter_usage_counted_elsewhere,
+    counter_usage_marked_route,
     counter_usage_route,
     flush_counter_usage,
 )
@@ -14479,7 +14482,12 @@ class FlashforgeWatchRuntime(_UsageWatchRuntime):
             desired, linked = self._desired(binding)
             if not linked:
                 return False
-            if desired is None or len(books["events"]) >= USAGE_WATCH_QUEUE_LIMIT:
+            if (
+                desired is None
+                or len(books["events"]) >= USAGE_WATCH_QUEUE_LIMIT
+                # Another helper counts this printer for the site.
+                or counter_usage_counted_elsewhere(desired)
+            ):
                 # Without the site's assignments no spool can be named.
                 capture_counter_usage(books, None, None, observed_at)
             else:
@@ -14614,7 +14622,12 @@ class _SlicerEstimateWatchRuntime(_UsageWatchRuntime):
         desired, linked = self._desired(binding)
         if not linked:
             return False
-        if desired is None or len(books["events"]) >= USAGE_WATCH_QUEUE_LIMIT:
+        if (
+            desired is None
+            or len(books["events"]) >= USAGE_WATCH_QUEUE_LIMIT
+            # Another helper counts this printer for the site.
+            or counter_usage_counted_elsewhere(desired)
+        ):
             # Without the site's assignments no spool can be named.
             capture_counter_usage(books, None, None, observed_at)
             return True
@@ -14981,7 +14994,12 @@ class MoonrakerWatchRuntime(_UsageWatchRuntime):
             desired, linked = self._desired(link)
             if not linked:
                 return False
-            if desired is None or len(books["events"]) >= USAGE_WATCH_QUEUE_LIMIT:
+            if (
+                desired is None
+                or len(books["events"]) >= USAGE_WATCH_QUEUE_LIMIT
+                # Moonraker itself or another helper counts this printer.
+                or counter_usage_counted_elsewhere(desired)
+            ):
                 # Without the site's assignments no spool can be named.
                 capture_counter_usage(books, None, None, observed_at)
             else:
@@ -14991,28 +15009,15 @@ class MoonrakerWatchRuntime(_UsageWatchRuntime):
                     ),
                     desired,
                 )
-                # Happy Hare and a Snapmaker U1 count tool changes; with several
-                # gates or heads a reading without the count cannot be trusted.
-                switches = (
-                    happy_hare["gate_count"] > 1 if happy_hare is not None
-                    else is_snapmaker_status(status_map)
+                route, issue = counter_usage_marked_route(
+                    route,
+                    issue,
+                    moonraker_feed_mark(status_map),
+                    moonraker_feed_switches(happy_hare, status_map),
                 )
-                if route is not None and (happy_hare is not None or switches):
-                    mark = moonraker_feed_mark(status_map)
-                    if mark is None and switches:
-                        # Nothing tells a gate that fed all along from one
-                        # left and returned to between two readings.
-                        route, issue = None, {"reason": "active_slot_unknown"}
-                    else:
-                        route["feed_mark"] = mark
-                if route is not None and route.get("usage_route_proof") is None:
-                    # The site has not named this plugin the one that deducts:
-                    # Moonraker itself or another helper counts this stretch.
-                    capture_counter_usage(books, None, None, observed_at)
-                else:
-                    books["events"].extend(capture_counter_usage(
-                        books, usage, route, observed_at, issue, "moonraker"
-                    ))
+                books["events"].extend(capture_counter_usage(
+                    books, usage, route, observed_at, issue, "moonraker"
+                ))
         if printer is not None and self._server_config.get(key, (None, None, False))[2]:
             # Moonraker counts this printer's usage for the site; while it
             # cannot reach the site, nobody does, and the person must see that.
@@ -17254,7 +17259,12 @@ class CrealityWatchRuntime(_UsageWatchRuntime):
             desired, linked = self._desired(binding)
             if not linked:
                 return False
-            if desired is None or len(books["events"]) >= USAGE_WATCH_QUEUE_LIMIT:
+            if (
+                desired is None
+                or len(books["events"]) >= USAGE_WATCH_QUEUE_LIMIT
+                # Another helper counts this printer for the site.
+                or counter_usage_counted_elsewhere(desired)
+            ):
                 # Without the site's assignments no spool can be named.
                 capture_counter_usage(books, None, None, observed_at)
             else:
@@ -17347,6 +17357,7 @@ from filamenthub_elegoo_mqtt import (
     elegoo_mqtt_request,
     elegoo_mqtt_serial,
     elegoo_mqtt_system_info,
+    elegoo_mqtt_system_serial,
     elegoo_mqtt_topics,
 )
 # fh-bundle-end
@@ -17355,6 +17366,7 @@ from filamenthub_canvas import (
     CANVAS_EXTERNAL_INDEX,
     CANVAS_MAX_UNITS,
     CANVAS_SLOTS_PER_UNIT,
+    canvas_feed,
     canvas_single_spool,
     canvas_slots,
     canvas_units,
@@ -17882,16 +17894,13 @@ def profile_lan_observation(provider, reading):
         printer = sdcp_printer(reading["status"])
     else:
         printer = elegoo_mqtt_printer(reading["status"])
-    if canvas_units(reading.get("canvas")):
-        slots, complete = canvas_slots(reading["canvas"])
-    elif reading.get("canvas") is not None or reading.get("mono") is not None or (
-        provider == SDCP_PROVIDER and not reading.get("canvas_asked")
-    ):
-        # No CANVAS: the printer feeds its own spool.
-        slots, complete = [canvas_single_spool(reading.get("mono"))], True
-    else:
-        # The printer was asked about CANVAS and did not say.
-        slots, complete = [], False
+    slots, complete = canvas_feed(
+        reading.get("canvas"),
+        reading.get("mono"),
+        # SDCP firmware without the CANVAS request has nothing more to say.
+        reading.get("canvas") is not None
+        or (provider == SDCP_PROVIDER and not reading.get("canvas_asked")),
+    )
     return printer, slots, complete
 
 

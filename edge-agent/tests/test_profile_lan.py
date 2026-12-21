@@ -478,6 +478,9 @@ class ProfileLanConfigTest(unittest.TestCase):
             {**base, "printer_url": "http://192.168.1.139"},
             {**base, "adapter": "elegoo_mqtt", "serial_number": "ABC12345"},
             {**base, "adapter": "elegoo_mqtt", "moonraker_api_key": "secret"},
+            # The code travels in an HTTP header and the MQTT login.
+            {**base, "adapter": "elegoo_mqtt", "access_code": "12 34"},
+            {**base, "adapter": "elegoo_mqtt", "access_code": "кодик"},
         ]
         for entry in invalid:
             with self.subTest(entry=entry), self.assertRaises(ConfigurationError):

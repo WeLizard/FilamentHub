@@ -154,3 +154,19 @@ def canvas_single_spool(mono_info):
     )
     slot["active_feed"] = True
     return slot
+
+
+def canvas_feed(canvas_info, mono_info, canvas_answered):
+    """The printer's feed: ``(slots, complete)`` from CANVAS, its spool holder or nothing.
+
+    ``canvas_answered`` says whether the printer had its say about CANVAS:
+    it answered the CANVAS request, or its firmware has no such request. A
+    printer that was asked and did not answer gets no slots rather than a
+    guessed spool holder.
+    """
+    if canvas_units(canvas_info):
+        return canvas_slots(canvas_info)
+    if canvas_answered or mono_info is not None:
+        # No CANVAS: the printer feeds its own spool.
+        return [canvas_single_spool(mono_info)], True
+    return [], False

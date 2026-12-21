@@ -1,4 +1,7 @@
-"""A QIDI Box reported by Edge as a legacy Klipper feed (no new provider)."""
+"""A QIDI Box reported by Edge as a legacy Klipper feed (no new provider).
+
+Edge reads the box with its copy of the plugin's Moonraker module.
+"""
 
 import importlib.util
 import json
@@ -8,16 +11,16 @@ import pytest
 from httpx import AsyncClient
 
 ROOT = Path(__file__).resolve().parents[2]
-QIDI_BOX = ROOT / "edge-agent" / "src" / "filamenthub_edge" / "providers" / "qidi_box.py"
+MOONRAKER = ROOT / "edge-agent" / "src" / "filamenthub_edge" / "providers" / "_moonraker.py"
 FIXTURES = ROOT / "edge-agent" / "tests" / "fixtures" / "qidi_box"
 
 
 @pytest.mark.asyncio
 async def test_legacy_edge_accepts_qidi_box_slots(auth_client: AsyncClient) -> None:
-    spec = importlib.util.spec_from_file_location("edge_qidi_box", QIDI_BOX)
+    spec = importlib.util.spec_from_file_location("edge_moonraker", MOONRAKER)
     assert spec is not None and spec.loader is not None
-    qidi_box = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(qidi_box)
+    moonraker = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(moonraker)
 
     printer_id = (
         await auth_client.post("/api/v1/physical-printers", json={"name": "Qidi Q2"})
@@ -46,10 +49,11 @@ async def test_legacy_edge_accepts_qidi_box_slots(auth_client: AsyncClient) -> N
     )
     headers = {"X-FilamentHub-Bridge-Token": paired.json()["bridge_token"]}
     status = json.loads((FIXTURES / "query.json").read_text(encoding="utf-8"))["result"]["status"]
-    colors, filaments = qidi_box.parse_dictionary(
-        (FIXTURES / "officiall_filas_list.cfg").read_text(encoding="utf-8")
+    slots = moonraker.parse_qidi_box_slots(
+        status,
+        moonraker.qidi_box_variables(status),
+        (FIXTURES / "officiall_filas_list.cfg").read_text(encoding="utf-8"),
     )
-    slots = qidi_box.build_slots(status, colors, filaments)
     response = await auth_client.post(
         "/api/v1/printer-bridge/snapshot",
         headers=headers,

@@ -60,10 +60,10 @@ from ._bambu_usage import (
     capture_bambu_usage,
 )
 from ._lan import MqttLink, mqtt_field
+from ._moonraker import _physical_tag_uid
 from .bambu_files import READ_ERRORS, read_job_estimate
 from .bambu_tls import CertificateMemory, CertificateRejected, open_printer, resolve_printer
 from .base import ProviderSnapshot
-from .moonraker import _tag_uid
 
 logger = logging.getLogger("filamenthub_edge.bambu")
 
@@ -250,7 +250,7 @@ def build_slots(report: dict[str, Any]) -> tuple[list[dict[str, Any]], bool]:
         ):
             if value is not None:
                 slot[key] = value
-        tag_uid = _tag_uid(parsed.get("provider_uid"))
+        tag_uid = _physical_tag_uid(parsed.get("provider_uid"))
         if tag_uid is not None:
             slot["tag_uid"] = tag_uid
             # The report proves an identifier, not the radio technology.

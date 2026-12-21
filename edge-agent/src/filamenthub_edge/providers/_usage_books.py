@@ -1,0 +1,311 @@
+# Copy of orca-plugin/filamenthub_usage_books.py. Do not edit: change that file and run
+# edge-agent/scripts/mirror_plugin_modules.py.
+# ruff: noqa
+# mypy: ignore-errors
+"""Usage books for a printer that reports one running filament counter.
+
+A Flashforge printer gives the slicer's estimate scaled by progress; Klipper
+gives the length its extruder has moved. Either way the plugin sees one number
+that grows during a job and has to decide which spool each stretch of it is
+charged to. This file keeps those books; it does not know which printer the
+number came from.
+
+A reading is a dictionary: ``state`` (``standby``, ``printing``, ``paused``,
+``complete``, ``cancelled`` or ``error``), ``filament_used_mm``, and optionally
+``file_name``, ``duration_s`` (time spent printing), ``clock_s`` (any clock
+that runs while the job does, for a printer that reports no duration) and
+``estimate_source`` (set when nothing measured the figure).
+
+FH Edge runs a copy of this file (edge-agent ``providers/_usage_books.py``,
+made by ``edge-agent/scripts/mirror_plugin_modules.py``), so a job costs the
+same whichever of the two watched it.
+
+This file holds definitions only: no I/O, no module state and no reference
+to the plugin. ``build_package.py`` merges it into the single installable
+plugin file, where every name below becomes a plugin global.
+"""
+
+import uuid
+
+_COUNTER_USAGE_OUTCOMES = {
+    "complete": "completed",
+    "cancelled": "cancelled",
+    "error": "failed",
+}
+# A long print is charged in parts, so a lost end does not lose all of it.
+COUNTER_USAGE_CHECKPOINT_S = 300.0
+_COUNTER_USAGE_EPSILON_MM = 0.001
+
+
+def counter_usage_route(slots, desired):
+    """The spool the site put in the one slot that is feeding, and why not.
+
+    Returns ``(route, issue)``; exactly one of them is None.
+    """
+    assignments = {}
+    for slot in (desired.get("slots") if isinstance(desired, dict) else None) or []:
+        if not isinstance(slot, dict):
+            continue
+        index = slot.get("index")
+        spool = slot.get("spool")
+        spool_id = spool.get("id") if isinstance(spool, dict) else None
+        if type(index) is int and type(spool_id) is int and spool_id > 0:
+            route = {"slot_index": index, "spool_id": spool_id}
+            for key in ("usage_route_proof", "assignment_revision"):
+                if slot.get(key) is not None:
+                    route[key] = slot[key]
+            assignments[index] = route
+    feeding = [
+        slot["provider_index"] for slot in slots or [] if slot.get("active_feed") is True
+    ]
+    if not assignments:
+        return None, {"reason": "no_spool_assigned"}
+    if len(feeding) == 1:
+        if feeding[0] in assignments:
+            return assignments[feeding[0]], None
+        return None, {"reason": "slot_without_spool", "slot_index": feeding[0]}
+    # A printer whose feed could not be read still has one unambiguous spool
+    # when the site knows of exactly one.
+    if not slots and len(assignments) == 1:
+        return next(iter(assignments.values())), None
+    return None, {"reason": "active_slot_unknown"}
+
+
+def counter_usage_counted_elsewhere(desired):
+    """Whether the site deducts this printer's usage from someone else's reports.
+
+    The site hands a slot's route proof only to the one helper whose reports it
+    deducts. Spools in slots and no proof on any of them mean that helper is
+    another one: Moonraker itself, FH Edge or another copy of the plugin.
+    Counting here as well would deduct the same print twice.
+    """
+    slots = [
+        slot for slot in (desired.get("slots") if isinstance(desired, dict) else None) or []
+        if isinstance(slot, dict)
+        and isinstance(slot.get("spool"), dict)
+        and type(slot["spool"].get("id")) is int
+    ]
+    return bool(slots) and not any(slot.get("usage_route_proof") for slot in slots)
+
+
+def counter_usage_marked_route(route, issue, mark, can_switch):
+    """Tie ``route`` to the printer's feed mark; return ``(route, issue)``.
+
+    ``mark`` is whatever moves when the feed is switched, such as a count of
+    tool changes, and ``can_switch`` says the printer can switch feeds between
+    two readings. Such a printer without a mark cannot tell a gate that fed all
+    along from one it left and came back to, so nothing is charged.
+    """
+    if route is None:
+        return route, issue
+    if mark is None and can_switch:
+        return None, {"reason": "active_slot_unknown"}
+    return dict(route, feed_mark=mark), issue
+
+
+def _counter_usage_feed(route):
+    """What must stay the same for a stretch to belong to one spool.
+
+    ``feed_mark`` is whatever the printer offers that moves when the feed was
+    switched, such as a count of tool changes: a switch away and back between
+    two readings leaves the slot the same and the mark different. A new route
+    proof or assignment revision starts a new stretch too: what was printed
+    before it is reported under the proof it was printed with.
+    """
+    if route is None:
+        return None
+    return (
+        route["slot_index"],
+        route["spool_id"],
+        route.get("feed_mark"),
+        route.get("usage_route_proof"),
+        route.get("assignment_revision"),
+    )
+
+
+def _counter_usage_event(tracker, event_type, observed_at, route, length_mm, reason, outcome):
+    sequence = tracker["segment_sequence"]
+    tracker["segment_sequence"] = sequence + 1
+    items = []
+    if route is not None and length_mm > _COUNTER_USAGE_EPSILON_MM:
+        proof = route.get("usage_route_proof")
+        item = {
+            "slot_index": route["slot_index"],
+            "spool_id": route["spool_id"],
+            "used_length_mm": length_mm,
+            "evidence": "route_proof" if proof is not None else "current_assignment",
+        }
+        if proof is not None:
+            item["usage_route_proof"] = proof
+        if tracker.get("estimate_source"):
+            # The printer computed this figure; nothing measured it.
+            item["consumption_kind"] = "estimated"
+            item["estimate_source"] = tracker["estimate_source"]
+        items.append(item)
+        tracker["charged"] = True
+    event = {
+        "contract_version": 2,
+        "job_id": tracker["job_id"],
+        "segment_sequence": sequence,
+        "event_type": event_type,
+        "reasons": [reason],
+        "observed_at": observed_at,
+        "started_at": tracker["started_at"],
+        "items": items,
+    }
+    if tracker.get("file_name"):
+        event["file_name"] = tracker["file_name"]
+    if outcome is not None:
+        event["outcome"] = outcome
+    if tracker.get("duration_s") is not None:
+        event["duration_s"] = tracker["duration_s"]
+    return event
+
+
+def flush_counter_usage(state, observed_at, reason):
+    """Hand over what is already charged to a spool; nothing new is inferred."""
+    tracker = state.get("tracker")
+    if (
+        not isinstance(tracker, dict)
+        or tracker.get("terminal")
+        or tracker.get("status") not in ("printing", "paused")
+        or not isinstance(tracker.get("route"), dict)
+        or tracker["pending_mm"] <= _COUNTER_USAGE_EPSILON_MM
+    ):
+        return []
+    event = _counter_usage_event(
+        tracker, "checkpoint", observed_at, tracker["route"], tracker["pending_mm"], reason, None
+    )
+    tracker["pending_mm"] = 0.0
+    tracker["emitted_at_s"] = tracker["printed_s"]
+    return [event]
+
+
+def capture_counter_usage(state, usage, route, observed_at, issue=None, job_prefix="job"):
+    """Advance the books in ``state`` by one reading; return the usage that is certain.
+
+    ``issue`` says why ``route`` is missing; a job that ends having charged
+    nothing reports it instead of looking like a print that used no filament.
+    ``job_prefix`` names the kind of printer in the identifier of a new job.
+
+    A stretch of the job is charged only when the same spool was feeding at both
+    ends of it and the feed was not switched in between (``feed_mark`` of the
+    route). The stretch in which the feed changed, and any stretch without a
+    reading, is charged to nobody. The books start at the first
+    reading, so the part of a job printed before that is not charged either.
+    A job that is gone at the next reading, its end unseen, still hands over
+    what was counted for it.
+    """
+    tracker = state.get("tracker")
+    if not isinstance(usage, dict):
+        if isinstance(tracker, dict):
+            tracker["suspended"] = True
+        return []
+    status = usage["state"]
+    counter = usage["filament_used_mm"]
+    # Parts of a long job are told apart by the time printed; a printer that
+    # reports none is given the reader's clock instead.
+    printed_s = usage.get("duration_s") or usage.get("clock_s") or 0.0
+    same_job = (
+        isinstance(tracker, dict)
+        and not (
+            tracker.get("file_name")
+            and usage.get("file_name")
+            and tracker["file_name"] != usage["file_name"]
+        )
+        and counter + _COUNTER_USAGE_EPSILON_MM >= tracker["counter_mm"]
+    )
+    if isinstance(tracker, dict) and usage.get("estimate_source"):
+        # Books written before the source was recorded take it from the reading.
+        tracker["estimate_source"] = usage["estimate_source"]
+    if isinstance(tracker, dict) and tracker.get("suspended"):
+        events = flush_counter_usage(state, observed_at, "disconnect")
+        if same_job:
+            tracker.pop("suspended")
+            tracker["counter_mm"] = counter
+            tracker["printed_s"] = tracker["emitted_at_s"] = printed_s
+            tracker["duration_s"] = usage.get("duration_s")
+            tracker["route"] = route
+        else:
+            state["tracker"] = None
+        return events + capture_counter_usage(
+            state, usage, route, observed_at, issue, job_prefix
+        )
+    if status == "standby":
+        events = flush_counter_usage(state, observed_at, "disconnect")
+        state["tracker"] = None
+        return events
+    outcome = _COUNTER_USAGE_OUTCOMES.get(status)
+    if not isinstance(tracker, dict) or tracker.get("terminal") or not same_job:
+        events = flush_counter_usage(state, observed_at, "disconnect")
+        state["tracker"] = {
+            "job_id": job_prefix + ":" + uuid.uuid4().hex,
+            "file_name": usage.get("file_name"),
+            "started_at": observed_at,
+            "status": status,
+            "counter_mm": counter,
+            "printed_s": printed_s,
+            "emitted_at_s": printed_s,
+            "duration_s": usage.get("duration_s"),
+            "route": route,
+            "estimate_source": usage.get("estimate_source"),
+            "segment_sequence": 1,
+            "pending_mm": 0.0,
+            # A job first seen finished has nothing left to charge.
+            "terminal": outcome is not None,
+        }
+        return events
+
+    previous = tracker.get("route")
+    pending = tracker["pending_mm"]
+    changed = _counter_usage_feed(previous) != _counter_usage_feed(route)
+    tracker["duration_s"] = usage.get("duration_s")
+    events = []
+    if changed:
+        if previous is not None and pending > _COUNTER_USAGE_EPSILON_MM:
+            reason = "spool_change"
+            if route is None:
+                reason = "filament_change"
+            elif previous.get("slot_index") != route.get("slot_index"):
+                reason = "tool_change"
+            events.append(_counter_usage_event(
+                tracker, "checkpoint", observed_at, previous, pending, reason, None
+            ))
+        pending = 0.0
+        tracker["emitted_at_s"] = printed_s
+    elif route is not None:
+        pending += max(counter - tracker["counter_mm"], 0.0)
+
+    def checkpoint(reason):
+        nonlocal pending
+        events.append(_counter_usage_event(
+            tracker, "checkpoint", observed_at, route, pending, reason, None
+        ))
+        pending = 0.0
+        tracker["emitted_at_s"] = printed_s
+
+    if outcome is not None:
+        events.append(_counter_usage_event(
+            tracker,
+            "terminal",
+            observed_at,
+            None if changed else route,
+            0.0 if changed else pending,
+            "terminal",
+            outcome,
+        ))
+        if issue is not None and not tracker.get("charged"):
+            events[-1]["skipped"] = [issue]
+        pending = 0.0
+        tracker["terminal"] = True
+    elif pending > _COUNTER_USAGE_EPSILON_MM:
+        if status == "paused" and tracker.get("status") != "paused":
+            checkpoint("paused")
+        elif printed_s - tracker["emitted_at_s"] >= COUNTER_USAGE_CHECKPOINT_S:
+            checkpoint("periodic")
+    tracker["status"] = status
+    tracker["counter_mm"] = counter
+    tracker["printed_s"] = printed_s
+    tracker["route"] = route
+    tracker["pending_mm"] = pending
+    return events

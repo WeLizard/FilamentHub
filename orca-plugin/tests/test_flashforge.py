@@ -455,6 +455,27 @@ def test_a_watched_print_is_charged_once_even_when_the_answer_is_lost(watched):
     assert watched.batches() == [lost, lost]
 
 
+def test_a_printer_the_site_deducts_through_another_helper_is_not_charged(watched, monkeypatch):
+    # The site gives the route proof only to the helper that deducts this
+    # printer's filament (Edge, another computer): charging here too would
+    # take the same print off the spool twice.
+    plugin = watched.plugin
+
+    def desired(path, token):
+        watched.calls.desired.append(path)
+        return 200, json.dumps({"slots": [{"index": 0, "spool": {"id": 11}}]}).encode("utf-8")
+
+    monkeypatch.setattr(plugin, "http_get_bridge_json", desired)
+    watched.at("printing", 0.10)
+    watched.runtime.watch_once()
+    watched.at("printing", 0.50)
+    watched.runtime.watch_once()
+    watched.at("completed", 0.99)
+    watched.runtime.watch_once()
+    assert watched.calls.desired
+    assert watched.batches() == []
+
+
 def test_an_idle_printer_costs_the_site_nothing(watched):
     watched.runtime.watch_once()
     reports = len(watched.calls.posted)

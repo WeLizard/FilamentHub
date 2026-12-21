@@ -104,6 +104,11 @@ def elegoo_mqtt_system_info(body):
         answer = json.loads(body.decode("utf-8"))
     except (AttributeError, UnicodeDecodeError, ValueError):
         return "", "invalid"
+    return elegoo_mqtt_system_serial(answer)
+
+
+def elegoo_mqtt_system_serial(answer):
+    """The serial number in a decoded ``/system/info`` answer: ``(serial, failure)``."""
     if not isinstance(answer, dict):
         return "", "invalid"
     code = answer.get("error_code")

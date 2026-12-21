@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 
 from .errors import ConfigurationError
 from .http import normalize_origin
+from .providers._elegoo_mqtt import elegoo_mqtt_access_code
 
 MAX_OPTIONS_BYTES = 64 * 1024
 MAX_CONNECTIONS = 32
@@ -290,6 +291,9 @@ class NodeConfig:
                     )
                 if access_code and adapter != "elegoo_mqtt":
                     raise ConfigurationError("an SDCP printer has no access code")
+                if adapter == "elegoo_mqtt" and not elegoo_mqtt_access_code(access_code):
+                    # It travels in an HTTP header and the MQTT login.
+                    raise ConfigurationError("invalid Elegoo access code")
             elif access_code:
                 raise ConfigurationError("access_code applies only to Bambu and Elegoo MQTT")
             if anycubic:

@@ -244,7 +244,16 @@ class EdgeNodeTest(unittest.TestCase):
                 return DesiredResult(
                     True,
                     '"revision-1"',
-                    {"slots": [{"index": 0, "spool": {"id": self.index + 1001}}]},
+                    {
+                        "slots": [
+                            {
+                                "index": 0,
+                                "spool": {"id": self.index + 1001},
+                                # The site proves the route to the helper that deducts.
+                                "usage_route_proof": f"proof-{self.index}",
+                            }
+                        ]
+                    },
                 )
 
         class PrintingProvider(FakeProvider):
@@ -258,8 +267,7 @@ class EdgeNodeTest(unittest.TestCase):
                         "state": "printing",
                         "file_name": "same-name.gcode",
                         "filament_used_mm": counter["length"],
-                        "print_duration_s": counter["duration"],
-                        "total_duration_s": counter["duration"],
+                        "duration_s": counter["duration"],
                     },
                 )
 
@@ -307,7 +315,8 @@ class EdgeNodeTest(unittest.TestCase):
                             "slot_index": 0,
                             "spool_id": index + 1001,
                             "used_length_mm": 100.0,
-                            "evidence": "current_assignment",
+                            "evidence": "route_proof",
+                            "usage_route_proof": f"proof-{index}",
                         }
                     ],
                 )
@@ -363,6 +372,7 @@ class EdgeNodeTest(unittest.TestCase):
                     "file_name": "part.gcode",
                     "started_at": "2026-08-30T00:00:00+00:00",
                     "last_state": "printing",
+                    "last_filament_used_mm": 150,
                     "last_print_duration_s": 100,
                     "pending_length_mm": 50,
                     "route": {"slot_index": 0, "spool_id": 99},

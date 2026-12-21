@@ -1,6 +1,11 @@
-"""QIDI Box reader. Fixtures follow the shapes read by OrcaSlicer's
-QidiPrinterAgent (a65ae5fe); they are reconstructed from that implementation,
-not captured from a device, and still need hardware confirmation."""
+"""QIDI Box through Edge's Moonraker provider.
+
+The slots are read by the OrcaSlicer plugin's code (``_moonraker.py``), whose
+own tests check the reading rules on the same fixtures. These tests check what
+Edge asks the printer and sends on. The fixtures follow the shapes read by
+OrcaSlicer's QidiPrinterAgent (a65ae5fe); they are reconstructed from that
+implementation, not captured from a device, and still need hardware
+confirmation."""
 
 from __future__ import annotations
 
@@ -10,8 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from filamenthub_edge.errors import HttpRequestError
-from filamenthub_edge.providers import qidi_box
-from filamenthub_edge.providers.moonraker import MoonrakerProvider
+from filamenthub_edge.providers.moonraker import QIDI_DICT_PATH, MoonrakerProvider
 
 FIXTURES = Path(__file__).parent / "fixtures" / "qidi_box"
 
@@ -32,7 +36,7 @@ class QidiHttp:
         self.paths.append(path)
         if path == "/printer/objects/list":
             return 200, self.objects, {}
-        if path == qidi_box.DICT_PATH:
+        if path == QIDI_DICT_PATH:
             if not self.dictionary:
                 raise HttpRequestError("HTTP peer returned 404", status_code=404)
             return 200, fixture("officiall_filas_list.cfg"), {}
@@ -75,7 +79,7 @@ class QidiBoxTest(unittest.TestCase):
         http = QidiHttp(objects={"result": {"objects": ["print_stats", "extruder"]}})
         snapshot = provider(http).observe()
         self.assertEqual(snapshot.slots, [])
-        self.assertNotIn(qidi_box.DICT_PATH, http.paths)
+        self.assertNotIn(QIDI_DICT_PATH, http.paths)
 
     def test_missing_dictionary_keeps_presence_and_leaves_material_unknown(self) -> None:
         snapshot = provider(QidiHttp(dictionary=False)).observe()
@@ -92,60 +96,19 @@ class QidiBoxTest(unittest.TestCase):
                 self.assertNotIn("spool_identity", snapshot.capabilities)
 
     def test_the_loaded_slot_is_the_one_that_feeds(self) -> None:
-        status = fixture("query.json")["result"]["status"]
-        # Firmware that records nothing leaves the feed unknown, so nothing is charged.
-        self.assertTrue(
-            all("active_feed" not in slot for slot in qidi_box.build_slots(status, {}, {}))
-        )
-        status["save_variables"]["variables"]["last_load_slot"] = "slot1"
+        query = fixture("query.json")
+        query["result"]["status"]["save_variables"]["variables"]["last_load_slot"] = "slot1"
+
+        class LoadedHttp(QidiHttp):
+            def request(self, method: str, path: str, **kwargs: Any):  # noqa: ANN201
+                if path == "/printer/objects/query":
+                    return 200, query, {}
+                return super().request(method, path, **kwargs)
+
+        snapshot = provider(LoadedHttp()).observe()
         self.assertEqual(
-            [slot["active_feed"] for slot in qidi_box.build_slots(status, {}, {})],
-            [False, True, False, False],
+            [slot["active_feed"] for slot in snapshot.slots], [False, True, False, False]
         )
-        status["save_variables"]["variables"]["last_load_slot"] = "slot-1"
-        self.assertEqual(
-            [slot["active_feed"] for slot in qidi_box.build_slots(status, {}, {})],
-            [False, False, False, False],
-        )
-
-    def test_new_firmware_slots_read_the_resolved_box_extras(self) -> None:
-        # A Q2 stores product codes ("QFA00") and colour lists (["060606"]):
-        # neither is a dictionary index, and black PLA Basic must not become
-        # the white PLA that index 1 stands for.
-        status = fixture("query_q2_new_format.json")["result"]["status"]
-        built = qidi_box.build_slots(status, {1: "PLA"}, {1: "FAFAFA"})
-        slots = {slot["provider_index"]: slot for slot in built}
-        self.assertEqual((slots[2]["material"], slots[2]["color_hex"]), ("PLA", "060606"))
-        self.assertEqual((slots[3]["material"], slots[3]["color_hex"]), ("PLA", "060606"))
-        # The Box's own name for the filament is kept beside the type.
-        self.assertEqual(slots[2]["material_name"], "PLA Basic")
-        self.assertNotIn("material", slots[0])
-
-    def test_without_box_extras_a_product_code_is_unknown_and_a_colour_list_is_read(self) -> None:
-        # The Box is off: box_extras is empty and the saved variables are all there is.
-        status = fixture("query_q2_new_format.json")["result"]["status"]
-        del status["box_extras"]
-        built = qidi_box.build_slots(status, {1: "#FAFAFA"}, {1: "PLA"})
-        slots = {slot["provider_index"]: slot for slot in built}
-        self.assertNotIn("material", slots[2])
-        self.assertEqual(slots[2]["color_hex"], "060606")
-
-    def test_unknown_slot_count_is_capped(self) -> None:
-        status = fixture("query.json")["result"]["status"]
-        status["save_variables"]["variables"]["box_count"] = 40
-        self.assertEqual(len(qidi_box.build_slots(status, {}, {})), qidi_box.MAX_SLOTS)
-
-    def test_dictionary_parser_ignores_comments_and_other_sections(self) -> None:
-        colors, filaments = qidi_box.parse_dictionary(
-            "[other]\n1=x\n# c\n[colordict]\n3 = #112233\n"
-            "[fila0]\nfilament=X\n[fila2]\nfilament = ABS\n"
-        )
-        self.assertEqual((colors, filaments), ({3: "#112233"}, {2: "ABS"}))
-
-    def test_material_normalisation_matches_orca(self) -> None:
-        self.assertEqual(qidi_box.normalize_material("PA12-CF"), "PA")
-        self.assertEqual(qidi_box.normalize_material("PETG Tough"), "PETG")
-        self.assertEqual(qidi_box.normalize_material("pc blend"), "PC")
 
 
 if __name__ == "__main__":

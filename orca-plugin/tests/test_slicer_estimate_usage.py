@@ -286,7 +286,8 @@ def watched(kept, monkeypatch, tmp_path):
             return 200, json.dumps(answer).encode("utf-8"), None
         return 200, b"{}", None
 
-    desired = {"slots": [{"index": 2, "spool": {"id": 11}}]}
+    # The site hands the route proof to the one helper whose reports it deducts.
+    desired = {"slots": [{"index": 2, "spool": {"id": 11}, "usage_route_proof": "proof"}]}
     monkeypatch.setattr(plugin, "read_anycubic_status", status)
     monkeypatch.setattr(plugin, "http_post_json", pair)
     monkeypatch.setattr(plugin, "http_post_bridge_json", post)

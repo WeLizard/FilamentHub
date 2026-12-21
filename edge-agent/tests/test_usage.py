@@ -30,8 +30,7 @@ def snapshot(
             "state": state,
             "file_name": "part.gcode",
             "filament_used_mm": filament_used,
-            "print_duration_s": print_duration,
-            "total_duration_s": print_duration + 10,
+            "duration_s": print_duration,
         },
     )
 
@@ -98,32 +97,49 @@ class UsageTrackerTest(unittest.TestCase):
             ],
         )
 
-    def test_new_snapshot_does_not_retrofit_proof_onto_legacy_pending_usage(self) -> None:
+    def test_without_a_route_proof_another_helper_counts_and_nothing_is_retrofitted(
+        self,
+    ) -> None:
+        # The site deducts another helper's reports of this printer: its
+        # assignments come without a proof for Edge.
         state = EdgeState(desired_snapshot={"slots": [{"index": 0, "spool": {"id": 99}}]})
         for used in (0, 40):
+            self.assertEqual(
+                capture_usage_events(
+                    state,
+                    snapshot(
+                        state="printing", filament_used=used, print_duration=used, active_slot=0
+                    ),
+                    observed_at="2026-09-05T00:00:00+00:00",
+                ),
+                [],
+            )
+        # Edge becomes the one that deducts: what it did not count stays uncounted.
+        state.desired_snapshot["slots"][0]["usage_route_proof"] = "new-proof"
+        self.assertEqual(
+            capture_pending_usage_event(
+                state, observed_at="2026-09-05T00:01:00+00:00", reason="shutdown"
+            ),
+            [],
+        )
+        for used in (60, 90):
             capture_usage_events(
                 state,
                 snapshot(state="printing", filament_used=used, print_duration=used, active_slot=0),
-                observed_at="2026-09-05T00:00:00+00:00",
+                observed_at="2026-09-05T00:02:00+00:00",
             )
-        state.desired_snapshot["slots"][0]["usage_route_proof"] = "new-proof"
-        event = capture_pending_usage_event(
-            state, observed_at="2026-09-05T00:01:00+00:00", reason="shutdown"
-        )[0]
-        self.assertEqual(
-            event["items"],
-            [
-                {
-                    "slot_index": 0,
-                    "spool_id": 99,
-                    "used_length_mm": 40,
-                    "evidence": "current_assignment",
-                }
-            ],
+        (event,) = capture_pending_usage_event(
+            state, observed_at="2026-09-05T00:03:00+00:00", reason="shutdown"
         )
+        self.assertEqual(event["items"][0]["used_length_mm"], 30)
+        self.assertEqual(event["items"][0]["usage_route_proof"], "new-proof")
 
     def test_resuming_after_native_usage_does_not_debit_the_suppressed_interval(self) -> None:
-        state = EdgeState(desired_snapshot={"slots": [{"index": 0, "spool": {"id": 99}}]})
+        state = EdgeState(
+            desired_snapshot={
+                "slots": [{"index": 0, "spool": {"id": 99}, "usage_route_proof": "a"}]
+            }
+        )
         for used in (0, 40):
             capture_usage_events(
                 state,
@@ -159,8 +175,8 @@ class UsageTrackerTest(unittest.TestCase):
         self.state = EdgeState(
             desired_snapshot={
                 "slots": [
-                    {"index": 0, "spool": {"id": 99}},
-                    {"index": 1, "spool": {"id": 100}},
+                    {"index": 0, "spool": {"id": 99}, "usage_route_proof": "a"},
+                    {"index": 1, "spool": {"id": 100}, "usage_route_proof": "b"},
                 ]
             }
         )
@@ -240,7 +256,11 @@ class UsageTrackerTest(unittest.TestCase):
         self.assertEqual(terminal[0]["items"][0]["used_length_mm"], 30)
 
     def test_single_desired_feed_supports_provider_without_slot_topology(self) -> None:
-        state = EdgeState(desired_snapshot={"slots": [{"index": 7, "spool": {"id": 55}}]})
+        state = EdgeState(
+            desired_snapshot={
+                "slots": [{"index": 7, "spool": {"id": 55}, "usage_route_proof": "c"}]
+            }
+        )
         capture_usage_events(
             state,
             snapshot(state="printing", filament_used=0, print_duration=0, active_slot=None),
@@ -257,7 +277,8 @@ class UsageTrackerTest(unittest.TestCase):
                 "slot_index": 7,
                 "spool_id": 55,
                 "used_length_mm": 50.0,
-                "evidence": "current_assignment",
+                "evidence": "route_proof",
+                "usage_route_proof": "c",
             },
         )
 
@@ -286,22 +307,35 @@ class UsageTrackerTest(unittest.TestCase):
         self.assertEqual(first["segment_sequence"], 1)
         self.assertEqual(second["segment_sequence"], 2)
 
-    def test_shutdown_flushes_latest_safe_counter_delta(self) -> None:
-        capture_usage_events(
+    def test_books_kept_by_an_earlier_edge_continue_the_same_job(self) -> None:
+        # Edge updated in the middle of a print: its saved books use the
+        # earlier keys and must carry on, not start the job over.
+        self.state.usage_tracker = {
+            "job_id": "edge-old:job",
+            "file_name": "part.gcode",
+            "started_at": "2026-01-01T00:00:00+00:00",
+            "last_state": "printing",
+            "last_filament_used_mm": 40.0,
+            "last_print_duration_s": 40.0,
+            "last_total_duration_s": 50.0,
+            "last_emitted_print_duration_s": 0.0,
+            "route": {"slot_index": 0, "spool_id": 99, "usage_route_proof": "a"},
+            "estimate_source": None,
+            "next_segment_sequence": 3,
+            "pending_length_mm": 40.0,
+            "terminal_emitted": False,
+        }
+        (event,) = capture_usage_events(
             self.state,
-            snapshot(state="printing", filament_used=0, print_duration=0, active_slot=0),
-            observed_at="2026-01-01T00:00:00+00:00",
+            snapshot(state="complete", filament_used=70, print_duration=70, active_slot=0),
+            observed_at="2026-01-01T00:01:10+00:00",
         )
-        event = capture_usage_events(
-            self.state,
-            snapshot(state="printing", filament_used=75, print_duration=90, active_slot=0),
-            observed_at="2026-01-01T00:01:30+00:00",
-            checkpoint_reason="shutdown",
-        )[0]
 
-        self.assertEqual(event["reasons"], ["shutdown"])
-        self.assertEqual(event["items"][0]["used_length_mm"], 75)
-        self.assertEqual(self.state.usage_tracker["pending_length_mm"], 0)
+        self.assertEqual(
+            (event["job_id"], event["segment_sequence"], event["outcome"]),
+            ("edge-old:job", 3, "completed"),
+        )
+        self.assertEqual(event["items"][0]["used_length_mm"], 70)
 
     def test_disconnect_flushes_only_previously_attributed_pending_usage(self) -> None:
         capture_usage_events(

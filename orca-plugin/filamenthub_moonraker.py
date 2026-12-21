@@ -663,6 +663,18 @@ def moonraker_feed_mark(status_map):
     return count if type(count) is int and count >= 0 else None
 
 
+def moonraker_feed_switches(happy_hare, status_map):
+    """Whether the printer can switch feeds between two readings.
+
+    A Happy Hare unit with several gates and a Snapmaker U1 with its heads can;
+    their readings need the tool-change count (``moonraker_feed_mark``). A QIDI
+    Box names its loaded slot but counts no changes, and is not asked for one.
+    """
+    if happy_hare is not None:
+        return happy_hare["gate_count"] > 1
+    return is_snapmaker_status(status_map)
+
+
 def moonraker_usage(status_map):
     """The job's filament so far, as the usage books read it, or None."""
     stats = status_map.get("print_stats") if isinstance(status_map, dict) else None

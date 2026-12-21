@@ -12,8 +12,9 @@ A reading is a dictionary: ``state`` (``standby``, ``printing``, ``paused``,
 that runs while the job does, for a printer that reports no duration) and
 ``estimate_source`` (set when nothing measured the figure).
 
-FH Edge keeps the same books (edge-agent ``usage.py``). The two are held to one
-shared print scenario so they cannot drift apart.
+FH Edge runs a copy of this file (edge-agent ``providers/_usage_books.py``,
+made by ``edge-agent/scripts/mirror_plugin_modules.py``), so a job costs the
+same whichever of the two watched it.
 
 This file holds definitions only: no I/O, no module state and no reference
 to the plugin. ``build_package.py`` merges it into the single installable
@@ -66,16 +67,56 @@ def counter_usage_route(slots, desired):
     return None, {"reason": "active_slot_unknown"}
 
 
+def counter_usage_counted_elsewhere(desired):
+    """Whether the site deducts this printer's usage from someone else's reports.
+
+    The site hands a slot's route proof only to the one helper whose reports it
+    deducts. Spools in slots and no proof on any of them mean that helper is
+    another one: Moonraker itself, FH Edge or another copy of the plugin.
+    Counting here as well would deduct the same print twice.
+    """
+    slots = [
+        slot for slot in (desired.get("slots") if isinstance(desired, dict) else None) or []
+        if isinstance(slot, dict)
+        and isinstance(slot.get("spool"), dict)
+        and type(slot["spool"].get("id")) is int
+    ]
+    return bool(slots) and not any(slot.get("usage_route_proof") for slot in slots)
+
+
+def counter_usage_marked_route(route, issue, mark, can_switch):
+    """Tie ``route`` to the printer's feed mark; return ``(route, issue)``.
+
+    ``mark`` is whatever moves when the feed is switched, such as a count of
+    tool changes, and ``can_switch`` says the printer can switch feeds between
+    two readings. Such a printer without a mark cannot tell a gate that fed all
+    along from one it left and came back to, so nothing is charged.
+    """
+    if route is None:
+        return route, issue
+    if mark is None and can_switch:
+        return None, {"reason": "active_slot_unknown"}
+    return dict(route, feed_mark=mark), issue
+
+
 def _counter_usage_feed(route):
     """What must stay the same for a stretch to belong to one spool.
 
     ``feed_mark`` is whatever the printer offers that moves when the feed was
     switched, such as a count of tool changes: a switch away and back between
-    two readings leaves the slot the same and the mark different.
+    two readings leaves the slot the same and the mark different. A new route
+    proof or assignment revision starts a new stretch too: what was printed
+    before it is reported under the proof it was printed with.
     """
     if route is None:
         return None
-    return route["slot_index"], route["spool_id"], route.get("feed_mark")
+    return (
+        route["slot_index"],
+        route["spool_id"],
+        route.get("feed_mark"),
+        route.get("usage_route_proof"),
+        route.get("assignment_revision"),
+    )
 
 
 def _counter_usage_event(tracker, event_type, observed_at, route, length_mm, reason, outcome):

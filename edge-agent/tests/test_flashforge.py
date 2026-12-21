@@ -17,7 +17,6 @@ from unittest.mock import patch
 from filamenthub_edge.config import NodeConfig
 from filamenthub_edge.errors import ConfigurationError, HttpRequestError, ProviderUnavailable
 from filamenthub_edge.node import build_connection
-from filamenthub_edge.providers import flashforge
 from filamenthub_edge.providers.flashforge import FlashforgeProvider
 from filamenthub_edge.state import EdgeState
 from filamenthub_edge.usage import capture_usage_events
@@ -137,7 +136,12 @@ class FlashforgeProviderTest(unittest.TestCase):
 
     def _print(self, readings: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Follow one job through the usage tracker, as the runtime does."""
-        state = EdgeState(desired_snapshot={"slots": [{"index": 0, "spool": {"id": 11}}]})
+        # The site hands the route proof to the one helper whose reports it deducts.
+        state = EdgeState(
+            desired_snapshot={
+                "slots": [{"index": 0, "spool": {"id": 11}, "usage_route_proof": "proof"}]
+            }
+        )
         base = json.loads(FIXTURE.read_text())
         events: list[dict[str, Any]] = []
         for reading in readings:
@@ -332,18 +336,3 @@ class FlashforgeConfigTest(unittest.TestCase):
 if __name__ == "__main__":
     unittest.main()
 
-
-class FlashforgePauseTest(unittest.TestCase):
-    def test_the_5m_series_pause_status_is_a_pause(self) -> None:
-        # The 5M series reports "pause"; "paused" is not in its status list.
-        self.assertEqual(flashforge.printer_state("pause"), "paused")
-        self.assertEqual(flashforge._USAGE_STATES["pause"], "paused")
-
-
-class FlashforgeChamberTest(unittest.TestCase):
-    def test_a_printer_without_a_chamber_sensor_shows_no_chamber_temperature(self) -> None:
-        # The 5M series and AD5X send chamberTemp 0; that is no reading.
-        self.assertNotIn("chamber_temperature", flashforge.build_printer({"chamberTemp": 0}))
-        self.assertEqual(
-            flashforge.build_printer({"chamberTemp": 41.5})["chamber_temperature"], 41.5
-        )

@@ -48,7 +48,8 @@ class FakeCloud:
                 "material_system_id": 20,
                 "system_name": "Happy Hare",
                 "system_kind": "mmu",
-                "slots": [{"index": 0, "spool": {"id": 99}}],
+                # The site hands the route proof to the one helper it deducts from.
+                "slots": [{"index": 0, "spool": {"id": 99}, "usage_route_proof": "proof-0"}],
             },
         )
 
@@ -129,7 +130,7 @@ class EdgeRuntimeTest(unittest.TestCase):
                     "state": state,
                     "file_name": "offline.gcode",
                     "filament_used_mm": used,
-                    "print_duration_s": duration,
+                    "duration_s": duration,
                 },
             )
 
@@ -196,8 +197,7 @@ class EdgeRuntimeTest(unittest.TestCase):
                     "state": "printing",
                     "file_name": "same-name.gcode",
                     "filament_used_mm": used,
-                    "print_duration_s": used,
-                    "total_duration_s": used,
+                    "duration_s": used,
                 },
             )
 
@@ -238,7 +238,7 @@ class EdgeRuntimeTest(unittest.TestCase):
             self.assertEqual(cloud.usage_uploads, [])
             runtime.run_cycle()
             self.assertIsNone(store.load().rejected_observation)
-            self.assertEqual(state.usage_tracker["last_filament_used_mm"], 100)
+            self.assertEqual(state.usage_tracker["counter_mm"], 100)
 
     def test_stale_observation_cannot_confirm_a_new_device(self) -> None:
         class StaleCloud(FakeCloud):
@@ -344,8 +344,7 @@ class EdgeRuntimeTest(unittest.TestCase):
                     "state": state,
                     "file_name": "replayed.gcode",
                     "filament_used_mm": used,
-                    "print_duration_s": duration,
-                    "total_duration_s": duration,
+                    "duration_s": duration,
                 },
             )
 
@@ -403,8 +402,7 @@ class EdgeRuntimeTest(unittest.TestCase):
                     "state": state,
                     "file_name": "offline.gcode",
                     "filament_used_mm": used,
-                    "print_duration_s": duration,
-                    "total_duration_s": duration,
+                    "duration_s": duration,
                 },
             )
 
@@ -889,8 +887,7 @@ class EdgeRuntimeTest(unittest.TestCase):
                     "state": "printing",
                     "file_name": "lifecycle.gcode",
                     "filament_used_mm": used,
-                    "print_duration_s": duration,
-                    "total_duration_s": duration,
+                    "duration_s": duration,
                 },
             )
 

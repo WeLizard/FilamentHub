@@ -6,6 +6,8 @@ from typing import Any
 
 from filamenthub_edge.errors import HttpRequestError, ProviderUnavailable
 from filamenthub_edge.providers.moonraker import BYPASS_PROVIDER_INDEX, MoonrakerProvider
+from filamenthub_edge.state import EdgeState
+from filamenthub_edge.usage import capture_usage_events
 
 
 class FakeHttp:
@@ -106,7 +108,7 @@ class MoonrakerProviderTest(unittest.TestCase):
             ["read", "presence", "spool_identity", "consumption", "tag_read"],
         )
         self.assertEqual(snapshot.usage["filament_used_mm"], 123.5)
-        self.assertEqual(snapshot.usage["print_duration_s"], 360.0)
+        self.assertEqual(snapshot.usage["duration_s"], 360.0)
         self.assertEqual(snapshot.slots[0]["material"], "PLA")
         self.assertEqual(snapshot.slots[0]["color_hex"], "FF6A13")
         self.assertEqual(snapshot.slots[0]["tag_uid"], "04A1B2C3")
@@ -272,6 +274,94 @@ class MoonrakerProviderTest(unittest.TestCase):
         snapshot = provider.observe()
         self.assertNotIn("spoolman_connected", snapshot.printer)
         self.assertNotIn("/server/spoolman/status", provider.asked)  # type: ignore[attr-defined]
+
+
+class HappyHareUsageTest(unittest.TestCase):
+    """Happy Hare gates are charged the way the OrcaSlicer plugin charges them."""
+
+    DESIRED = {
+        "slots": [
+            {"index": 0, "spool": {"id": 11}, "usage_route_proof": "proof-0"},
+            {"index": 1, "spool": {"id": 12}, "usage_route_proof": "proof-1"},
+        ]
+    }
+
+    def _reading(self, used: float, *, state: str = "printing", **mmu: Any) -> dict[str, Any]:
+        return {
+            "result": {
+                "status": {
+                    "print_stats": {
+                        "state": state,
+                        "filename": "part.gcode",
+                        "filament_used": used,
+                        "print_duration": used,
+                    },
+                    "mmu": {
+                        "num_gates": 2,
+                        "gate_status": [1, 1],
+                        "gate": 0,
+                        "tool": 0,
+                        "filament_pos": 10,
+                        "spoolman_support": "off",
+                        **mmu,
+                    },
+                }
+            }
+        }
+
+    def _run(self, readings: list[dict[str, Any]], desired: dict[str, Any]) -> list[dict]:
+        state = EdgeState(desired_snapshot=desired)
+        events: list[dict] = []
+        for index, response in enumerate(readings):
+            snapshot = MoonrakerProvider(
+                "http://printer:7125",
+                api_key=None,
+                material_provider="happy_hare",
+                timeout=2,
+                http_client=FakeHttp(response),
+            ).observe()
+            events += capture_usage_events(
+                state, snapshot, observed_at=f"2026-12-21T10:00:{index:02d}+00:00"
+            )
+        return events
+
+    def test_a_gate_switched_away_and_back_between_readings_is_not_charged(self) -> None:
+        events = self._run(
+            [
+                self._reading(0, num_toolchanges=0),
+                self._reading(100, num_toolchanges=0),
+                # Gate 0 again, but two tool changes happened in between.
+                self._reading(250, num_toolchanges=2),
+                self._reading(300, state="complete", num_toolchanges=2),
+            ],
+            self.DESIRED,
+        )
+        charged = [item["used_length_mm"] for event in events for item in event["items"]]
+        # 100 before the changes, 50 after them; the 150 in between is nobody's.
+        self.assertEqual(charged, [100, 50])
+        self.assertTrue(all(item["evidence"] == "route_proof"
+                            for event in events for item in event["items"]))
+
+    def test_several_gates_without_a_change_count_charge_nothing(self) -> None:
+        events = self._run(
+            [self._reading(0), self._reading(100), self._reading(150, state="complete")],
+            self.DESIRED,
+        )
+        self.assertEqual([event["items"] for event in events], [[]])
+        self.assertEqual(events[0]["skipped"], [{"reason": "active_slot_unknown"}])
+
+    def test_a_printer_the_site_deducts_through_another_helper_is_not_charged(self) -> None:
+        # No route proof: the site deducts the reports of another helper.
+        desired = {"slots": [{"index": 0, "spool": {"id": 11}}, {"index": 1, "spool": {"id": 12}}]}
+        events = self._run(
+            [
+                self._reading(0, num_toolchanges=0),
+                self._reading(100, num_toolchanges=0),
+                self._reading(150, state="complete", num_toolchanges=0),
+            ],
+            desired,
+        )
+        self.assertEqual(events, [])
 
 
 if __name__ == "__main__":

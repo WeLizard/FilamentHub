@@ -71,13 +71,16 @@ def _build_provider(config: EdgeConfig) -> EdgeProvider:
         )
     if config.adapter == "elegoo_mqtt" and config.material_provider == "elegoo_mqtt":
         endpoint = urlsplit(config.moonraker_url)
-        return ElegooMqttProvider(
-            endpoint.hostname or "",
-            port=endpoint.port or 1883,
-            # Empty means the printer's default code, as Elegoo's own apps assume.
-            access_code=config.access_code,
-            timeout=config.request_timeout,
-        )
+        try:
+            return ElegooMqttProvider(
+                endpoint.hostname or "",
+                port=endpoint.port or 1883,
+                # Empty means the printer's default code, as Elegoo's own apps assume.
+                access_code=config.access_code,
+                timeout=config.request_timeout,
+            )
+        except ValueError as exc:
+            raise ConfigurationError("The Elegoo access code is invalid") from exc
     if config.adapter == "anycubic" and config.material_provider == "anycubic":
         # The printer hands out its own LAN login; nothing is configured but the address.
         return AnycubicProvider(config.moonraker_url, timeout=config.request_timeout)

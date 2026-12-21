@@ -119,3 +119,33 @@ def test_new_firmware_slots_read_the_resolved_box_extras(plugin_module):
     del state["box_extras"]
     slots = plugin_module.parse_qidi_box_slots(state, variables, dictionary)
     assert "material" not in slots[2] and slots[2]["color_hex"] == "060606"
+
+
+def test_an_unknown_box_count_is_capped(plugin_module):
+    state = json.loads(_fixture("query.json"))["result"]["status"]
+    variables = dict(state["save_variables"]["variables"], box_count=40)
+
+    assert len(plugin_module.parse_qidi_box_slots(state, variables, "")) == 16
+
+
+def test_the_dictionary_reader_skips_comments_and_other_sections(plugin_module):
+    state = json.loads(_fixture("query.json"))["result"]["status"]
+    variables = state["save_variables"]["variables"]
+    # Slot 0 names colour 2 and filament 1; only [colordict] and [filaN] count.
+    dictionary = (
+        "[other]\n2=#FFFFFF\n# 1=x\n[colordict]\n2 = #112233\n"
+        "[fila0]\nfilament=X\n[fila1]\nfilament = ABS\n"
+    )
+
+    slot = plugin_module.parse_qidi_box_slots(state, variables, dictionary)[0]
+
+    assert (slot["material"], slot["color_hex"]) == ("ABS", "112233")
+
+
+def test_material_names_are_normalised_as_orca_does(plugin_module):
+    state = json.loads(_fixture("query.json"))["result"]["status"]
+    variables = state["save_variables"]["variables"]
+    for name, material in (("PA12-CF", "PA"), ("PETG Tough", "PETG"), ("pc blend", "PC")):
+        dictionary = "[fila1]\nfilament = %s\n" % name
+        slot = plugin_module.parse_qidi_box_slots(state, variables, dictionary)[0]
+        assert (slot["material"], slot["material_name"]) == (material, name)
