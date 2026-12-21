@@ -1,6 +1,7 @@
 """Word substitutes (public table + admin) and the text review queue (admin)."""
 
 import re
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Annotated, Literal
 
@@ -11,8 +12,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_current_admin_user
 from app.core.errors import (
+    ERR_TEXT_REVIEW_FLAG_CANNOT_EDIT,
     ERR_TEXT_REVIEW_FLAG_CANNOT_HIDE,
     ERR_TEXT_REVIEW_FLAG_NOT_FOUND,
+    ERR_TEXT_REVIEW_TEXT_INVALID,
+    ERR_USERNAME_EXISTS,
     ERR_WORD_SUBSTITUTE_EXISTS,
     ERR_WORD_SUBSTITUTE_NOT_FOUND,
     raise_error,
@@ -174,6 +178,29 @@ FlagEntityType = Literal["filament", "brand", "filament_review", "user", "preset
 HIDEABLE_ENTITIES = {"filament", "brand", "filament_review", "preset_version"}
 
 
+@dataclass(frozen=True)
+class _InlineField:
+    model: type
+    attribute: str
+    max_length: int
+    min_length: int = 0
+    # Empty text is stored as this value; None means the field cannot be empty.
+    empty_value: str | None = None
+    nullable: bool = False
+
+
+# Texts an administrator corrects right in the queue. A material or brand name
+# carries its address and duplicate checks, so those go through their own form.
+INLINE_FIELDS: dict[str, _InlineField] = {
+    "review_comment": _InlineField(model=FilamentReview, attribute="comment", max_length=5000, nullable=True),
+    "printer_model": _InlineField(model=FilamentReview, attribute="printer_model", max_length=200, nullable=True),
+    "label": _InlineField(model=PresetVersion, attribute="label", max_length=120, empty_value=""),
+    "username": _InlineField(model=User, attribute="username", max_length=100, min_length=3),
+    "full_name": _InlineField(model=User, attribute="full_name", max_length=255, nullable=True),
+}
+CLEARABLE_FIELDS = {"full_name"}
+
+
 class TextReviewFlagItem(BaseModel):
     id: int
     entity_type: str
@@ -181,6 +208,8 @@ class TextReviewFlagItem(BaseModel):
     entity_label: str | None
     entity_url: str | None
     can_hide: bool
+    can_edit: bool
+    can_clear: bool
     field_name: str
     text_snapshot: str
     matched_word: str | None
@@ -202,7 +231,9 @@ class TextReviewFlagList(BaseModel):
 
 
 class TextReviewFlagResolve(BaseModel):
-    decision: Literal["keep", "hide"]
+    decision: Literal["keep", "hide", "edit", "clear"]
+    # The corrected text for "edit".
+    text: str | None = Field(default=None, max_length=5000)
 
 
 async def _entity_refs(
@@ -271,6 +302,8 @@ async def _to_items(db: AsyncSession, flags: list[TextReviewFlag]) -> list[TextR
                 entity_label=label,
                 entity_url=url,
                 can_hide=flag.entity_type in HIDEABLE_ENTITIES,
+                can_edit=_inline_field(flag) is not None,
+                can_clear=flag.field_name in CLEARABLE_FIELDS and _inline_field(flag) is not None,
                 field_name=flag.field_name,
                 text_snapshot=flag.text_snapshot,
                 matched_word=flag.matched_word,
@@ -328,6 +361,48 @@ async def _hide_entity(db: AsyncSession, flag: TextReviewFlag) -> None:
         entity.active = False
 
 
+def _inline_field(flag: TextReviewFlag) -> _InlineField | None:
+    field = INLINE_FIELDS.get(flag.field_name)
+    if field is None or flag.entity_type != _ENTITY_OF_MODEL[field.model]:
+        return None
+    return field
+
+
+_ENTITY_OF_MODEL: dict[type, str] = {
+    FilamentReview: "filament_review",
+    PresetVersion: "preset_version",
+    User: "user",
+}
+
+
+async def _write_text(db: AsyncSession, flag: TextReviewFlag, text: str | None) -> None:
+    """Store corrected text (None clears it) in the field the flag points at."""
+    field = _inline_field(flag)
+    if field is None:
+        raise_error(status.HTTP_400_BAD_REQUEST, ERR_TEXT_REVIEW_FLAG_CANNOT_EDIT)
+    value = (text or "").strip()
+    if len(value) > field.max_length or (value and len(value) < field.min_length):
+        raise_error(status.HTTP_400_BAD_REQUEST, ERR_TEXT_REVIEW_TEXT_INVALID, params={"max": field.max_length})
+    stored: str | None = value
+    if not value:
+        if field.nullable:
+            stored = None
+        elif field.empty_value is not None:
+            stored = field.empty_value
+        else:
+            raise_error(status.HTTP_400_BAD_REQUEST, ERR_TEXT_REVIEW_TEXT_INVALID, params={"max": field.max_length})
+    entity = await db.get(field.model, flag.entity_id)
+    if entity is None:
+        raise_error(status.HTTP_404_NOT_FOUND, ERR_TEXT_REVIEW_FLAG_NOT_FOUND)
+    if field.model is User and field.attribute == "username" and stored:
+        taken = await db.scalar(
+            select(User.id).where(func.lower(User.username) == stored.lower(), User.id != entity.id)
+        )
+        if taken is not None:
+            raise_error(status.HTTP_400_BAD_REQUEST, ERR_USERNAME_EXISTS)
+    setattr(entity, field.attribute, stored)
+
+
 @admin_router.post("/text-review-flags/{flag_id}/resolve", response_model=TextReviewFlagItem)
 async def resolve_text_review_flag(
     flag_id: int,
@@ -335,12 +410,20 @@ async def resolve_text_review_flag(
     admin: Annotated[User, Depends(get_current_admin_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> TextReviewFlagItem:
-    """Keep the text (clear the flag) or hide what carries it."""
+    """Keep the text, correct it, clear it, or hide what carries it."""
     flag = await db.get(TextReviewFlag, flag_id)
     if flag is None:
         raise_error(status.HTTP_404_NOT_FOUND, ERR_TEXT_REVIEW_FLAG_NOT_FOUND)
     if data.decision == "hide":
         await _hide_entity(db, flag)
+        flag.status = TextReviewFlagStatus.REMOVED
+    elif data.decision == "edit":
+        await _write_text(db, flag, data.text)
+        flag.status = TextReviewFlagStatus.CLEARED
+    elif data.decision == "clear":
+        if flag.field_name not in CLEARABLE_FIELDS:
+            raise_error(status.HTTP_400_BAD_REQUEST, ERR_TEXT_REVIEW_FLAG_CANNOT_EDIT)
+        await _write_text(db, flag, None)
         flag.status = TextReviewFlagStatus.REMOVED
     else:
         flag.status = TextReviewFlagStatus.CLEARED

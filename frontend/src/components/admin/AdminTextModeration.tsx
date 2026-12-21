@@ -5,6 +5,8 @@ import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, Pencil, Trash2 } from 'lucide-react';
 import {
+  brandsAPI,
+  filamentsAPI,
   textModerationAPI,
   type ModerationWord,
   type ModerationWordInput,
@@ -55,22 +57,41 @@ export function AdminTextModeration() {
   );
 }
 
+// Material and brand texts are corrected through their own save paths, which
+// keep the name rules and duplicate checks; the flag is then kept.
+const PRODUCT_CORRECTIONS: Record<string, (id: number, text: string) => Promise<unknown>> = {
+  filament_name: (id, text) => filamentsAPI.update(id, { name: text }),
+  color_name: (id, text) => filamentsAPI.update(id, { color_name: text }),
+  filament_description: (id, text) => filamentsAPI.update(id, { description: text }),
+  brand_name: (id, text) => brandsAPI.update(id, { name: text }),
+  brand_description: (id, text) => brandsAPI.update(id, { description: text || null }),
+};
+const LONG_TEXT_FIELDS = new Set(['review_comment', 'filament_description', 'brand_description']);
+
+type FlagDecision = 'keep' | 'hide' | 'edit' | 'clear';
+
 function FlagQueue() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<FlagStatus>('open');
-  const [hideTarget, setHideTarget] = useState<TextReviewFlag | null>(null);
+  const [confirmTarget, setConfirmTarget] = useState<{ flag: TextReviewFlag; decision: 'hide' | 'clear' } | null>(null);
   const { data, isLoading, isError } = useQuery({
     queryKey: ['admin-text-review-flags', status],
     queryFn: () => textModerationAPI.listFlags(status),
   });
   const resolve = useMutation({
-    mutationFn: ({ id, decision }: { id: number; decision: 'keep' | 'hide' }) =>
-      textModerationAPI.resolveFlag(id, decision),
+    mutationFn: async ({ flag, decision, text }: { flag: TextReviewFlag; decision: FlagDecision; text?: string }) => {
+      const correctThroughProduct = decision === 'edit' && !flag.can_edit ? PRODUCT_CORRECTIONS[flag.field_name] : undefined;
+      if (correctThroughProduct) {
+        await correctThroughProduct(flag.entity_id, text ?? '');
+        return textModerationAPI.resolveFlag(flag.id, 'keep');
+      }
+      return textModerationAPI.resolveFlag(flag.id, decision, text);
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-text-review-flags'] });
       queryClient.invalidateQueries({ queryKey: ['admin-text-review-open-count'] });
-      setHideTarget(null);
+      setConfirmTarget(null);
     },
     onError: (error: unknown) => {
       toast.error(translateApiError(t, apiErrorDetail(error), t('adminTextModeration.resolveError')));
@@ -78,6 +99,11 @@ function FlagQueue() {
   });
 
   const items = data?.items ?? [];
+  const confirmLabel = (target: { flag: TextReviewFlag; decision: 'hide' | 'clear' }) => (
+    target.decision === 'clear'
+      ? t(`adminTextModeration.clear.${target.flag.field_name}`, { defaultValue: t('adminTextModeration.clear.default') })
+      : t(`adminTextModeration.hide.${target.flag.entity_type}`, { defaultValue: t('adminTextModeration.hide.default') })
+  );
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2">
@@ -94,69 +120,160 @@ function FlagQueue() {
       )}
       <ul className="space-y-3">
         {items.map((flag) => (
-          <li key={flag.id} className="glass-panel rounded-xl border border-white/10 p-4">
-            <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-              <div className="min-w-0 space-y-1">
-                <div className="flex flex-wrap items-center gap-2 text-sm text-gray-400">
-                  <span className="rounded bg-white/10 px-2 py-0.5 text-gray-200">
-                    {t(`adminTextModeration.entity.${flag.entity_type}`, { defaultValue: flag.entity_type })}
-                  </span>
-                  {flag.entity_url ? (
-                    <a href={flag.entity_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-purple-300 hover:text-purple-200">
-                      {flag.entity_label ?? `#${flag.entity_id}`}
-                      <ExternalLink className="h-3 w-3" />
-                    </a>
-                  ) : (
-                    <span className="text-gray-200">{flag.entity_label ?? `#${flag.entity_id}`}</span>
-                  )}
-                  <span>· {t(`adminTextModeration.field.${flag.field_name}`, { defaultValue: flag.field_name })}</span>
-                </div>
-                <p className="break-words text-white">{flag.text_snapshot}</p>
-                <p className="text-sm text-gray-400">
-                  {flag.reason === 'repeated_chars'
-                    ? t('adminTextModeration.reasonRepeated')
-                    : t('adminTextModeration.reasonWord', { word: flag.matched_word ?? '', language: flag.language ?? '' })}
-                  {flag.author_username && ` · ${t('adminTextModeration.author', { name: flag.author_username })}`}
-                  {` · ${formatDateTime(flag.created_at)}`}
-                </p>
-              </div>
-              {flag.status === 'open' && (
-                <div className="flex shrink-0 flex-wrap gap-2">
-                  <button
-                    type="button"
-                    disabled={resolve.isPending}
-                    onClick={() => resolve.mutate({ id: flag.id, decision: 'keep' })}
-                    className="rounded-lg bg-green-600/80 px-4 py-2 text-sm text-white hover:bg-green-600 disabled:opacity-50"
-                  >
-                    {t('adminTextModeration.keep')}
-                  </button>
-                  {flag.can_hide && (
-                    <button
-                      type="button"
-                      disabled={resolve.isPending}
-                      onClick={() => setHideTarget(flag)}
-                      className="rounded-lg bg-red-600/80 px-4 py-2 text-sm text-white hover:bg-red-600 disabled:opacity-50"
-                    >
-                      {t(`adminTextModeration.hide.${flag.entity_type}`, { defaultValue: t('adminTextModeration.hide.default') })}
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-          </li>
+          <FlagCard
+            key={flag.id}
+            flag={flag}
+            busy={resolve.isPending}
+            onResolve={(decision, text) => resolve.mutate({ flag, decision, text })}
+            onConfirm={(decision) => setConfirmTarget({ flag, decision })}
+          />
         ))}
       </ul>
       <ConfirmModal
-        isOpen={hideTarget !== null}
-        onClose={() => setHideTarget(null)}
-        onConfirm={() => hideTarget && resolve.mutate({ id: hideTarget.id, decision: 'hide' })}
-        title={t('adminTextModeration.hideConfirmTitle')}
-        message={t('adminTextModeration.hideConfirmMessage', { name: hideTarget?.entity_label ?? '' })}
-        confirmText={hideTarget ? t(`adminTextModeration.hide.${hideTarget.entity_type}`, { defaultValue: t('adminTextModeration.hide.default') }) : undefined}
+        isOpen={confirmTarget !== null}
+        onClose={() => setConfirmTarget(null)}
+        onConfirm={() => confirmTarget && resolve.mutate({ flag: confirmTarget.flag, decision: confirmTarget.decision })}
+        title={confirmTarget?.decision === 'clear'
+          ? t('adminTextModeration.clearConfirmTitle')
+          : t('adminTextModeration.hideConfirmTitle')}
+        message={confirmTarget?.decision === 'clear'
+          ? t('adminTextModeration.clearConfirmMessage', { text: confirmTarget.flag.text_snapshot })
+          : t('adminTextModeration.hideConfirmMessage', { name: confirmTarget?.flag.entity_label ?? '' })}
+        confirmText={confirmTarget ? confirmLabel(confirmTarget) : undefined}
         isLoading={resolve.isPending}
         variant="danger"
       />
     </div>
+  );
+}
+
+function FlagCard({
+  flag,
+  busy,
+  onResolve,
+  onConfirm,
+}: {
+  flag: TextReviewFlag;
+  busy: boolean;
+  onResolve: (decision: FlagDecision, text?: string) => void;
+  onConfirm: (decision: 'hide' | 'clear') => void;
+}) {
+  const { t } = useTranslation();
+  const [draft, setDraft] = useState<string | null>(null);
+  const canCorrect = flag.can_edit || flag.field_name in PRODUCT_CORRECTIONS;
+  const entityName = flag.entity_label ?? `#${flag.entity_id}`;
+  const reason = flag.reason === 'repeated_chars'
+    ? t('adminTextModeration.reasonRepeatedLong')
+    : t('adminTextModeration.reasonWordLong', { word: flag.matched_word ?? '', language: flag.language ?? '' });
+  const buttonClass = 'rounded-lg px-4 py-2 text-sm text-white transition-colors disabled:opacity-50';
+  return (
+    <li className="glass-panel rounded-xl border border-white/10 p-4">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h3 className="font-semibold text-white">
+          {t(`adminTextModeration.what.${flag.field_name}`, {
+            defaultValue: t(`adminTextModeration.entity.${flag.entity_type}`, { defaultValue: flag.entity_type }),
+          })}
+        </h3>
+        <span className="text-sm text-gray-400">
+          {flag.entity_url ? (
+            <a href={flag.entity_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-purple-300 hover:text-purple-200">
+              {entityName}
+              <ExternalLink className="h-3 w-3" />
+            </a>
+          ) : entityName}
+          {flag.author_username && ` · ${t('adminTextModeration.author', { name: flag.author_username })}`}
+          {` · ${formatDateTime(flag.created_at)}`}
+        </span>
+      </div>
+      {draft === null ? (
+        <p className="mt-3 whitespace-pre-wrap break-words rounded-lg bg-black/25 px-3 py-2 text-white">{flag.text_snapshot}</p>
+      ) : (
+        <form
+          className="mt-3 space-y-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onResolve('edit', draft);
+          }}
+        >
+          {LONG_TEXT_FIELDS.has(flag.field_name) ? (
+            <textarea
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              rows={4}
+              aria-label={t('adminTextModeration.correctLabel')}
+              className={`${fieldClass} w-full py-2`}
+              autoFocus
+            />
+          ) : (
+            <input
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              aria-label={t('adminTextModeration.correctLabel')}
+              className={`${inputClass} w-full max-w-xl`}
+              autoFocus
+            />
+          )}
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" disabled={busy} className={`${buttonClass} bg-purple-600 hover:bg-purple-500`}>
+              {t('adminTextModeration.saveCorrection')}
+            </button>
+            <button type="button" onClick={() => setDraft(null)} className={`${buttonClass} bg-white/10 hover:bg-white/15`}>
+              {t('common.cancel')}
+            </button>
+          </div>
+        </form>
+      )}
+      <dl className="mt-3 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[max-content_1fr]">
+        <dt className="text-gray-400">{t('adminTextModeration.why')}</dt>
+        <dd className="text-gray-200">{reason}</dd>
+        <dt className="text-gray-400">{t('adminTextModeration.whoSees')}</dt>
+        <dd className="text-gray-200">
+          {t(`adminTextModeration.visibility.${flag.field_name}`, { defaultValue: t('adminTextModeration.visibility.default') })}
+        </dd>
+      </dl>
+      {flag.status === 'open' && draft === null && (
+        <div className="mt-3 flex flex-wrap justify-end gap-2">
+          {canCorrect && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setDraft(flag.text_snapshot)}
+              className={`${buttonClass} border border-white/25 hover:bg-white/10`}
+            >
+              {t('adminTextModeration.correct')}
+            </button>
+          )}
+          {flag.can_clear && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onConfirm('clear')}
+              className={`${buttonClass} bg-red-600/80 hover:bg-red-600`}
+            >
+              {t(`adminTextModeration.clear.${flag.field_name}`, { defaultValue: t('adminTextModeration.clear.default') })}
+            </button>
+          )}
+          {flag.can_hide && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onConfirm('hide')}
+              className={`${buttonClass} bg-red-600/80 hover:bg-red-600`}
+            >
+              {t(`adminTextModeration.hide.${flag.entity_type}`, { defaultValue: t('adminTextModeration.hide.default') })}
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onResolve('keep')}
+            className={`${buttonClass} bg-green-600/80 hover:bg-green-600`}
+          >
+            {t('adminTextModeration.keep')}
+          </button>
+        </div>
+      )}
+    </li>
   );
 }
 

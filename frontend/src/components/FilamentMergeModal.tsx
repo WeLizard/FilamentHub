@@ -5,6 +5,7 @@ import type { AxiosError } from 'axios';
 import { CheckCircle2, GitMerge, Loader2 } from 'lucide-react';
 import { filamentsAPI } from '../api/client';
 import type { Filament, MergeFilamentSummary } from '../types/api';
+import { nameWithoutColor, recommendedKeepId } from '../utils/filamentMergeHints';
 import { translateApiError } from '../utils/translateApiError';
 import { Dropdown } from './Dropdown';
 import { ModalOverlay } from './ModalOverlay';
@@ -56,6 +57,11 @@ interface FilamentMergeModalProps {
   reviewPair?: { filament: MergeFilamentSummary; candidate: MergeFilamentSummary };
 }
 
+const draftFor = (filament?: MergeFilamentSummary) => ({
+  name: filament ? nameWithoutColor(filament.name, filament.color_name) : '',
+  colorName: filament?.color_name ?? '',
+});
+
 export const FilamentMergeModal: React.FC<FilamentMergeModalProps> = ({
   filament,
   onClose,
@@ -66,7 +72,11 @@ export const FilamentMergeModal: React.FC<FilamentMergeModalProps> = ({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [targetId, setTargetId] = useState<number | null>(null);
-  const [selectedKeepId, setSelectedKeepId] = useState<number | null>(reviewPair?.candidate.id ?? null);
+  const recommendedId = reviewPair ? recommendedKeepId(reviewPair) : null;
+  const [selectedKeepId, setSelectedKeepId] = useState<number | null>(recommendedId);
+  const [draft, setDraft] = useState(() =>
+    draftFor(reviewPair && [reviewPair.filament, reviewPair.candidate].find((item) => item.id === recommendedId)),
+  );
   const reviewMode = reviewPair !== undefined;
   const mergeSourceId = reviewMode
     ? selectedKeepId === reviewPair.filament.id
@@ -103,8 +113,39 @@ export const FilamentMergeModal: React.FC<FilamentMergeModalProps> = ({
     ? keepChoices.find((item) => item.id === selectedKeepId) ?? null
     : target;
 
+  const chooseKeep = (choice: MergeFilamentSummary) => {
+    setSelectedKeepId(choice.id);
+    setDraft(draftFor(choice));
+  };
+
+  const draftName = draft.name.trim();
+  const draftColor = draft.colorName.trim();
+  const correction = reviewMode && mergeTarget
+    ? {
+      ...(draftName && draftName !== mergeTarget.name ? { name: draftName } : {}),
+      ...(draftColor && draftColor !== (mergeTarget.color_name ?? '') ? { color_name: draftColor } : {}),
+    }
+    : {};
+  const correctionPending = Object.keys(correction).length > 0;
+
   const mergeMutation = useMutation({
-    mutationFn: (id: number) => filamentsAPI.merge(mergeSourceId, id),
+    mutationFn: async (id: number) => {
+      const merged = await filamentsAPI.merge(mergeSourceId, id);
+      if (!correctionPending) return merged;
+      try {
+        return await filamentsAPI.update(merged.id, correction);
+      } catch (err) {
+        toast.error(
+          translateApiError(
+            t,
+            (err as AxiosError<{ detail: unknown }>).response?.data?.detail,
+            t('catalogMerge.correctionFailed'),
+          ),
+          12000,
+        );
+        return merged;
+      }
+    },
     onSuccess: (merged) => {
       queryClient.invalidateQueries({ queryKey: ['brand-filaments'] });
       queryClient.invalidateQueries({ queryKey: ['filaments'] });
@@ -164,15 +205,22 @@ export const FilamentMergeModal: React.FC<FilamentMergeModalProps> = ({
                   name="filament-merge-keep"
                   value={choice.id}
                   checked={selectedKeepId === choice.id}
-                  onChange={() => setSelectedKeepId(choice.id)}
+                  onChange={() => chooseKeep(choice)}
                   className="mt-1 accent-purple-500"
                 />
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center justify-between gap-2 text-sm text-white">
                     <MergeFilamentOption filament={choice} />
-                    <span className="shrink-0 text-xs text-purple-200">#{choice.id} · {t('catalogMerge.keepChoice')}</span>
+                    <span className="shrink-0 text-xs text-purple-200">#{choice.id}</span>
                   </span>
-                  <span className="mt-1 block"><MergeContributions filament={choice} /></span>
+                  <span className="mt-1 flex flex-wrap items-center gap-2">
+                    <MergeContributions filament={choice} />
+                    {choice.id === recommendedId && (
+                      <span className="rounded bg-green-500/20 px-1.5 py-0.5 text-[10px] text-green-300">
+                        {t('catalogMerge.recommended')}
+                      </span>
+                    )}
+                  </span>
                 </span>
               </label>
             ))}
@@ -181,11 +229,44 @@ export const FilamentMergeModal: React.FC<FilamentMergeModalProps> = ({
 
         {mergeSource && data && (
           <div className="space-y-4">
-            {reviewMode ? (
-              <p className="text-sm text-gray-200">
-                {t('catalogMerge.mergeDirection', { source: mergeSource.name, target: mergeTarget?.name ?? '' })}
-              </p>
-            ) : (
+            {reviewMode && mergeTarget ? (
+              <>
+                <fieldset disabled={mergeMutation.isPending} className="space-y-2">
+                  <legend className="mb-2 text-sm font-medium text-gray-200">{t('catalogMerge.fixKept')}</legend>
+                  <div className="flex flex-wrap gap-3">
+                    <label className="flex min-w-0 flex-[2_1_14rem] flex-col gap-1 text-xs text-gray-400">
+                      {t('catalogMerge.fixName')}
+                      <input
+                        value={draft.name}
+                        onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))}
+                        maxLength={255}
+                        className="rounded-lg border border-white/15 bg-black/30 px-3 py-1.5 text-sm text-white focus:border-purple-400 focus:outline-none"
+                      />
+                    </label>
+                    <label className="flex min-w-0 flex-[1_1_9rem] flex-col gap-1 text-xs text-gray-400">
+                      {t('catalogMerge.fixColor')}
+                      <input
+                        value={draft.colorName}
+                        onChange={(event) => setDraft((current) => ({ ...current, colorName: event.target.value }))}
+                        maxLength={100}
+                        className="rounded-lg border border-white/15 bg-black/30 px-3 py-1.5 text-sm text-white focus:border-purple-400 focus:outline-none"
+                      />
+                    </label>
+                  </div>
+                </fieldset>
+                <p className="rounded-xl border border-white/10 bg-white/5 p-3 text-sm text-gray-200">
+                  {t('catalogMerge.result', {
+                    keptId: mergeTarget.id,
+                    kept: mergeFilamentLabel({
+                      ...mergeTarget,
+                      name: draftName || mergeTarget.name,
+                      color_name: draftColor || mergeTarget.color_name,
+                    }),
+                    goneId: mergeSource.id,
+                  })}
+                </p>
+              </>
+            ) : reviewMode ? null : (
               <p className="text-sm text-gray-300">{t('catalogMerge.filamentExplanation')}</p>
             )}
             {!reviewMode && <div>

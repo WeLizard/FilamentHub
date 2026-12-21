@@ -258,6 +258,58 @@ async def test_public_filament_with_a_doubtful_word_stays_visible_and_is_flagged
     assert (await auth_client.get("/api/v1/admin/text-review-flags")).json()["total"] == 0
 
 
+@pytest.mark.asyncio
+async def test_moderator_corrects_or_clears_a_name_and_leaves_material_names_to_their_form(
+    auth_client: AsyncClient, db_session: AsyncSession, auth_user, admin_user
+):
+    # A profile name has no hide action; the queue used to offer only "keep".
+    brand = Brand(name="Edit Brand", slug="edit-brand", active=True)
+    db_session.add(brand)
+    await db_session.flush()
+    filament = Filament(brand_id=brand.id, name="Odd PLA", slug="odd-pla", material_type="PLA")
+    db_session.add(filament)
+    await db_session.flush()
+    full_name = TextReviewFlag(
+        entity_type="user", entity_id=auth_user.id, field_name="full_name",
+        text_snapshot="banaaaaaaaannnsss", reason="repeated_chars",
+    )
+    username = TextReviewFlag(
+        entity_type="user", entity_id=auth_user.id, field_name="username",
+        text_snapshot=auth_user.username, reason="repeated_chars",
+    )
+    material = TextReviewFlag(
+        entity_type="filament", entity_id=filament.id, field_name="filament_name",
+        text_snapshot="Odd PLA", reason="bad_word",
+    )
+    auth_user.full_name = "banaaaaaaaannnsss"
+    db_session.add_all([full_name, username, material])
+    await db_session.commit()
+    auth_client.headers["Authorization"] = f"Bearer {create_access_token({'sub': admin_user.email})}"
+
+    items = {item["id"]: item for item in (await auth_client.get("/api/v1/admin/text-review-flags")).json()["items"]}
+    assert (items[full_name.id]["can_edit"], items[full_name.id]["can_clear"]) == (True, True)
+    assert (items[username.id]["can_edit"], items[username.id]["can_clear"]) == (True, False)
+    assert (items[material.id]["can_edit"], items[material.id]["can_clear"]) == (False, False)
+
+    resolve = "/api/v1/admin/text-review-flags/{}/resolve"
+    taken = await auth_client.post(resolve.format(username.id), json={"decision": "edit", "text": admin_user.username.upper()})
+    assert taken.status_code == 400
+    assert taken.json()["detail"]["code"] == "ERR_USERNAME_EXISTS"
+    assert (await auth_client.post(resolve.format(username.id), json={"decision": "clear"})).status_code == 400
+    renamed = await auth_client.post(resolve.format(username.id), json={"decision": "edit", "text": "  banana_maker "})
+    assert renamed.json()["status"] == "cleared"
+
+    cleared = await auth_client.post(resolve.format(full_name.id), json={"decision": "clear"})
+    assert cleared.json()["status"] == "removed"
+
+    refused = await auth_client.post(resolve.format(material.id), json={"decision": "edit", "text": "Fine PLA"})
+    assert refused.json()["detail"]["code"] == "ERR_TEXT_REVIEW_FLAG_CANNOT_EDIT"
+
+    await db_session.refresh(auth_user)
+    await db_session.refresh(filament)
+    assert (auth_user.username, auth_user.full_name, filament.name) == ("banana_maker", None, "Odd PLA")
+
+
 NEGRO = Substitute(word="negro", native_languages=("es", "pt"), ru="Чёрный", en="Black", zh="黑色")
 
 

@@ -2,8 +2,9 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FilamentMergeModal } from './FilamentMergeModal';
+import { nameColorIssue, nameWithoutColor, recommendedKeepId } from '../utils/filamentMergeHints';
 
-const mocks = vi.hoisted(() => ({ getMergeCandidates: vi.fn(), merge: vi.fn() }));
+const mocks = vi.hoisted(() => ({ getMergeCandidates: vi.fn(), merge: vi.fn(), update: vi.fn() }));
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -13,7 +14,7 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 vi.mock('../api/client', () => ({ filamentsAPI: mocks }));
-vi.mock('./Toast', () => ({ toast: { success: vi.fn() } }));
+vi.mock('./Toast', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const newer = {
   id: 520,
@@ -64,8 +65,8 @@ describe('reviewed filament merge direction', () => {
 
   it('offers both reviewed records as the survivor and merges into the selected one', async () => {
     mount();
-    const newerChoice = await screen.findByRole('radio', { name: /#520.*catalogMerge.keepChoice/ });
-    const olderChoice = screen.getByRole('radio', { name: /#519.*catalogMerge.keepChoice/ });
+    const newerChoice = await screen.findByRole('radio', { name: /#520/ });
+    const olderChoice = screen.getByRole('radio', { name: /#519/ });
     expect(olderChoice).toBeChecked();
 
     fireEvent.click(newerChoice);
@@ -74,12 +75,58 @@ describe('reviewed filament merge direction', () => {
     await waitFor(() => expect(mocks.merge).toHaveBeenCalledWith(519, 520));
   });
 
+  it('saves the corrected name and colour on the card that stays', async () => {
+    mocks.update.mockResolvedValue({ ...older, name: 'PLA Basic', color_name: 'Jade' });
+    mount();
+    await screen.findByRole('radio', { name: /#519/ });
+    fireEvent.change(await screen.findByLabelText('catalogMerge.fixName'), { target: { value: ' PLA Basic ' } });
+    fireEvent.change(screen.getByLabelText('catalogMerge.fixColor'), { target: { value: 'Jade' } });
+    const merge = screen.getByRole('button', { name: 'catalogMerge.merge' });
+    await waitFor(() => expect(merge).toBeEnabled());
+    fireEvent.click(merge);
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith(519, { name: 'PLA Basic', color_name: 'Jade' }));
+    expect(mocks.merge).toHaveBeenCalledWith(520, 519);
+  });
+
+  it('does not touch the kept card when nothing was corrected', async () => {
+    mount();
+    await screen.findByRole('radio', { name: /#519/ });
+    const merge = screen.getByRole('button', { name: 'catalogMerge.merge' });
+    await waitFor(() => expect(merge).toBeEnabled());
+    fireEvent.click(merge);
+    await waitFor(() => expect(mocks.merge).toHaveBeenCalled());
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
   it('uses the default reviewed survivor for the original merge direction', async () => {
     mount();
-    await screen.findByRole('radio', { name: /#519.*catalogMerge.keepChoice/ });
+    await screen.findByRole('radio', { name: /#519/ });
     const merge = screen.getByRole('button', { name: 'catalogMerge.merge' });
     await waitFor(() => expect(merge).toBeEnabled());
     fireEvent.click(merge);
     await waitFor(() => expect(mocks.merge).toHaveBeenCalledWith(520, 519));
+  });
+});
+
+describe('merge suggestions', () => {
+  it('suggests keeping the card more people already use, the older one on a tie', () => {
+    expect(recommendedKeepId({ filament: { ...newer, spools: 5 }, candidate: older })).toBe(newer.id);
+    expect(recommendedKeepId({ filament: { ...newer, spools: 3 }, candidate: older })).toBe(older.id);
+  });
+
+  it('cuts the colour out of a name without eating the rest of it', () => {
+    expect(nameWithoutColor('PLA Basic (Jade White)', 'Jade White')).toBe('PLA Basic');
+    expect(nameWithoutColor('PLA Basic - jade white', 'Jade White')).toBe('PLA Basic');
+    expect(nameWithoutColor('Jade White', 'Jade White')).toBe('Jade White');
+    expect(nameWithoutColor('Silk+ Red', 'Red')).toBe('Silk+');
+    expect(nameWithoutColor('Reddish PLA', 'Red')).toBe('Reddish PLA');
+    expect(nameWithoutColor('Bored', 'Red')).toBe('Bored');
+  });
+
+  it('flags names that repeat or contain the colour', () => {
+    expect(nameColorIssue({ name: 'Red', color_name: 'red' })).toBe('sameAsColor');
+    expect(nameColorIssue({ name: 'PLA (Red)', color_name: 'Red' })).toBe('colorInName');
+    expect(nameColorIssue({ name: 'PLA Basic', color_name: 'Red' })).toBeNull();
+    expect(nameColorIssue({ name: 'Reddish PLA', color_name: 'Red' })).toBeNull();
   });
 });

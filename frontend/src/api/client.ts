@@ -5894,6 +5894,9 @@ export interface TextReviewFlag {
   entity_label: string | null;
   entity_url: string | null;
   can_hide: boolean;
+  /** The server corrects this text itself (reviews, version labels, account names). */
+  can_edit: boolean;
+  can_clear: boolean;
   field_name: string;
   text_snapshot: string;
   matched_word: string | null;
@@ -5949,8 +5952,12 @@ export const textModerationAPI = {
     const response = await api.get('/admin/text-review-flags', { params: { status, page, size: 50 } });
     return response.data;
   },
-  resolveFlag: async (id: number, decision: 'keep' | 'hide'): Promise<TextReviewFlag> => {
-    const response = await api.post<TextReviewFlag>(`/admin/text-review-flags/${id}/resolve`, { decision });
+  resolveFlag: async (
+    id: number,
+    decision: 'keep' | 'hide' | 'edit' | 'clear',
+    text?: string,
+  ): Promise<TextReviewFlag> => {
+    const response = await api.post<TextReviewFlag>(`/admin/text-review-flags/${id}/resolve`, { decision, text });
     return response.data;
   },
   listWords: async (
