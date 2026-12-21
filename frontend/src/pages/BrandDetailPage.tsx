@@ -40,6 +40,7 @@ import { MaterialFamilyChips } from '../components/MaterialFamilyChips';
 import { OTHER_MATERIAL_BASE, materialBaseLabel } from '../utils/materialTypeGroups';
 import { hasMetaNetworkLink } from '../utils/restrictedNetworks';
 import { ShownName } from '../components/ShownName';
+import { formatTemperatureRange } from '../utils/filamentFacts';
 
 interface BrandFilamentCardProps {
   filament: Filament;
@@ -54,6 +55,14 @@ const BrandFilamentCard: React.FC<BrandFilamentCardProps> = ({ filament, onClick
     : filament.color_group
       ? t(`colorGroups.${filament.color_group}`)
       : filament.color_name || filament.color_hex || '—';
+  const nozzleRange = formatTemperatureRange(
+    filament.recommended_nozzle_temp_min,
+    filament.recommended_nozzle_temp_max,
+  );
+  const bedRange = formatTemperatureRange(
+    filament.recommended_bed_temp_min,
+    filament.recommended_bed_temp_max,
+  );
   return (
   <div className="relative flex flex-col rounded-xl border border-white/15 bg-white/[0.07] shadow-lg backdrop-blur-sm">
   <button
@@ -76,6 +85,22 @@ const BrandFilamentCard: React.FC<BrandFilamentCardProps> = ({ filament, onClick
             size="tight"
           />
         </div>
+        {(nozzleRange || bedRange) && (
+          <dl className="mt-2 space-y-0.5 text-xs text-gray-300">
+            {nozzleRange && (
+              <div className="flex gap-1">
+                <dt>{t('catalogPage.nozzle')}</dt>
+                <dd className="font-semibold text-white">{nozzleRange}°C</dd>
+              </div>
+            )}
+            {bedRange && (
+              <div className="flex gap-1">
+                <dt>{t('catalogPage.bed')}</dt>
+                <dd className="font-semibold text-white">{bedRange}°C</dd>
+              </div>
+            )}
+          </dl>
+        )}
       </div>
 
       {/* The medium rod scaled to 0.75 inside a 10rem column (its own box is 213px
