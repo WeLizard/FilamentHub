@@ -24,6 +24,12 @@ export function nameWithoutColor(name: string, colorName?: string | null): strin
 const linkedCount = (filament: MergeFilamentSummary) => filament.presets + filament.spools + filament.reviews;
 
 /** The card worth keeping: the one more people already rely on; on a tie, the older one. */
-export function recommendedKeepId(pair: { filament: MergeFilamentSummary; candidate: MergeFilamentSummary }): number {
-  return linkedCount(pair.filament) > linkedCount(pair.candidate) ? pair.filament.id : pair.candidate.id;
+export function recommendedKeep(pair: { filament: MergeFilamentSummary; candidate: MergeFilamentSummary }): {
+  id: number;
+  reason: 'moreData' | 'older';
+} {
+  const newer = linkedCount(pair.filament);
+  const older = linkedCount(pair.candidate);
+  if (newer > older) return { id: pair.filament.id, reason: 'moreData' };
+  return { id: pair.candidate.id, reason: older > newer ? 'moreData' : 'older' };
 }

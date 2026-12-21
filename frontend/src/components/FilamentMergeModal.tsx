@@ -5,7 +5,7 @@ import type { AxiosError } from 'axios';
 import { CheckCircle2, GitMerge, Loader2 } from 'lucide-react';
 import { filamentsAPI } from '../api/client';
 import type { Filament, MergeFilamentSummary } from '../types/api';
-import { nameWithoutColor, recommendedKeepId } from '../utils/filamentMergeHints';
+import { nameWithoutColor, recommendedKeep } from '../utils/filamentMergeHints';
 import { translateApiError } from '../utils/translateApiError';
 import { Dropdown } from './Dropdown';
 import { ModalOverlay } from './ModalOverlay';
@@ -22,10 +22,12 @@ export const MergeFilamentOption: React.FC<{ filament: MergeFilamentSummary; lik
   const { t } = useTranslation();
   return (
     <span className="flex min-w-0 items-center gap-2">
-      <span
-        className="h-3 w-3 shrink-0 rounded-full border border-white/20"
-        style={{ backgroundColor: filament.color_hex || 'transparent' }}
-      />
+      {filament.color_hex && (
+        <span
+          className="h-3 w-3 shrink-0 rounded-full border border-white/20"
+          style={{ backgroundColor: filament.color_hex }}
+        />
+      )}
       <span className="truncate">{mergeFilamentLabel(filament)}</span>
       {likelySame && (
         <span className="shrink-0 rounded bg-green-500/20 px-1.5 py-0.5 text-[10px] text-green-300">
@@ -72,7 +74,8 @@ export const FilamentMergeModal: React.FC<FilamentMergeModalProps> = ({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [targetId, setTargetId] = useState<number | null>(null);
-  const recommendedId = reviewPair ? recommendedKeepId(reviewPair) : null;
+  const recommendation = reviewPair ? recommendedKeep(reviewPair) : null;
+  const recommendedId = recommendation?.id ?? null;
   const [selectedKeepId, setSelectedKeepId] = useState<number | null>(recommendedId);
   const [draft, setDraft] = useState(() =>
     draftFor(reviewPair && [reviewPair.filament, reviewPair.candidate].find((item) => item.id === recommendedId)),
@@ -217,7 +220,7 @@ export const FilamentMergeModal: React.FC<FilamentMergeModalProps> = ({
                     <MergeContributions filament={choice} />
                     {choice.id === recommendedId && (
                       <span className="rounded bg-green-500/20 px-1.5 py-0.5 text-[10px] text-green-300">
-                        {t('catalogMerge.recommended')}
+                        {t(`catalogMerge.recommended.${recommendation?.reason ?? 'moreData'}`)}
                       </span>
                     )}
                   </span>
@@ -228,7 +231,7 @@ export const FilamentMergeModal: React.FC<FilamentMergeModalProps> = ({
         )}
 
         {mergeSource && data && (
-          <div className="space-y-4">
+          <div className={`space-y-4 ${reviewMode ? 'mt-4' : ''}`}>
             {reviewMode && mergeTarget ? (
               <>
                 <fieldset disabled={mergeMutation.isPending} className="space-y-2">

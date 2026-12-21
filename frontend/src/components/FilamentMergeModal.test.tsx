@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FilamentMergeModal } from './FilamentMergeModal';
-import { nameColorIssue, nameWithoutColor, recommendedKeepId } from '../utils/filamentMergeHints';
+import { nameColorIssue, nameWithoutColor, recommendedKeep } from '../utils/filamentMergeHints';
 
 const mocks = vi.hoisted(() => ({ getMergeCandidates: vi.fn(), merge: vi.fn(), update: vi.fn() }));
 
@@ -110,8 +110,9 @@ describe('reviewed filament merge direction', () => {
 
 describe('merge suggestions', () => {
   it('suggests keeping the card more people already use, the older one on a tie', () => {
-    expect(recommendedKeepId({ filament: { ...newer, spools: 5 }, candidate: older })).toBe(newer.id);
-    expect(recommendedKeepId({ filament: { ...newer, spools: 3 }, candidate: older })).toBe(older.id);
+    expect(recommendedKeep({ filament: { ...newer, spools: 5 }, candidate: older })).toEqual({ id: newer.id, reason: 'moreData' });
+    expect(recommendedKeep({ filament: { ...newer, spools: 1 }, candidate: older })).toEqual({ id: older.id, reason: 'moreData' });
+    expect(recommendedKeep({ filament: { ...newer, spools: 3 }, candidate: older })).toEqual({ id: older.id, reason: 'older' });
   });
 
   it('cuts the colour out of a name without eating the rest of it', () => {

@@ -60,10 +60,12 @@ const DuplicateSide: React.FC<{
         <FieldRow label={t('adminMaterials.duplicates.field.color')}>
           {filament.color_name || filament.color_hex ? (
             <span className="inline-flex min-w-0 items-center gap-2">
-              <span
-                className="h-3 w-3 shrink-0 rounded-full border border-white/20"
-                style={{ backgroundColor: filament.color_hex || 'transparent' }}
-              />
+              {filament.color_hex && (
+                <span
+                  className="h-3 w-3 shrink-0 rounded-full border border-white/20"
+                  style={{ backgroundColor: filament.color_hex }}
+                />
+              )}
               <span className="truncate">{filament.color_name || '—'}</span>
               {filament.color_hex && <span className="shrink-0 text-xs text-gray-500">{filament.color_hex}</span>}
             </span>

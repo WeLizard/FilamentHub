@@ -9511,7 +9511,10 @@
     "mergeAction": "Merge",
     "filamentMerged": "Duplicate merged into “{{name}}”",
     "mergeFailed": "Could not merge.",
-    "recommended": "suggested: more data here",
+    "recommended": {
+      "moreData": "suggested: more data here",
+      "older": "suggested: it was here first"
+    },
     "fixKept": "Also fix the card you keep",
     "fixName": "Name",
     "fixColor": "Colour name",

@@ -9476,7 +9476,10 @@
     "mergeAction": "合并",
     "filamentMerged": "重复项已合并到“{{name}}”",
     "mergeFailed": "合并失败。",
-    "recommended": "建议：这里数据更多",
+    "recommended": {
+      "moreData": "建议：这里数据更多",
+      "older": "建议：这张更早"
+    },
     "fixKept": "顺便修改保留的卡片",
     "fixName": "名称",
     "fixColor": "颜色名称",
