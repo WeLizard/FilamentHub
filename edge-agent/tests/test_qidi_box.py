@@ -113,7 +113,8 @@ class QidiBoxTest(unittest.TestCase):
         # neither is a dictionary index, and black PLA Basic must not become
         # the white PLA that index 1 stands for.
         status = fixture("query_q2_new_format.json")["result"]["status"]
-        slots = {slot["provider_index"]: slot for slot in qidi_box.build_slots(status, {1: "PLA"}, {1: "FAFAFA"})}
+        built = qidi_box.build_slots(status, {1: "PLA"}, {1: "FAFAFA"})
+        slots = {slot["provider_index"]: slot for slot in built}
         self.assertEqual((slots[2]["material"], slots[2]["color_hex"]), ("PLA", "060606"))
         self.assertEqual((slots[3]["material"], slots[3]["color_hex"]), ("PLA", "060606"))
         # The Box's own name for the filament is kept beside the type.
@@ -124,7 +125,8 @@ class QidiBoxTest(unittest.TestCase):
         # The Box is off: box_extras is empty and the saved variables are all there is.
         status = fixture("query_q2_new_format.json")["result"]["status"]
         del status["box_extras"]
-        slots = {slot["provider_index"]: slot for slot in qidi_box.build_slots(status, {1: "#FAFAFA"}, {1: "PLA"})}
+        built = qidi_box.build_slots(status, {1: "#FAFAFA"}, {1: "PLA"})
+        slots = {slot["provider_index"]: slot for slot in built}
         self.assertNotIn("material", slots[2])
         self.assertEqual(slots[2]["color_hex"], "060606")
 

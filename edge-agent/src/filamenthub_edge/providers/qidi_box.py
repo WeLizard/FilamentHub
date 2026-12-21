@@ -114,8 +114,11 @@ def _resolved(
     name = info.get("filament_str")
     colors = info.get("color_rgb_str")
     first = colors[0] if isinstance(colors, list) and colors else colors
+    material_type = None
+    if isinstance(material, str) and material.strip():
+        material_type = normalize_material(material)[:80]
     return (
-        normalize_material(material)[:80] if isinstance(material, str) and material.strip() else None,
+        material_type,
         name.strip()[:80] if isinstance(name, str) and name.strip() else None,
         _color(first) if isinstance(first, str) else None,
     )
