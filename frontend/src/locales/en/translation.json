@@ -9518,6 +9518,8 @@
     "fixKept": "Also fix the card you keep",
     "fixName": "Name",
     "fixColor": "Colour name",
+    "fixColorHex": "Colour",
+    "borrowedFrom": "taken from #{{id}}",
     "result": "#{{keptId}} “{{kept}}” stays. Card #{{goneId}} goes away and its presets, spools and reviews move to the one that stays.",
     "correctionFailed": "The cards were merged, but the corrected name was not saved. Fix it with “Edit”.",
     "brandTitle": "Merge brands",

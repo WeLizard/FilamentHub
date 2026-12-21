@@ -9483,6 +9483,8 @@
     "fixKept": "顺便修改保留的卡片",
     "fixName": "名称",
     "fixColor": "颜色名称",
+    "fixColorHex": "颜色",
+    "borrowedFrom": "取自 #{{id}}",
     "result": "保留 #{{keptId}}「{{kept}}」。卡片 #{{goneId}} 将消失，其预设、料盘和评价会转移到保留的卡片。",
     "correctionFailed": "卡片已合并，但修改后的名称未保存。请用「编辑」修改。",
     "brandTitle": "合并品牌",

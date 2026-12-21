@@ -5,9 +5,10 @@ import type { AxiosError } from 'axios';
 import { CheckCircle2, GitMerge, Loader2 } from 'lucide-react';
 import { filamentsAPI } from '../api/client';
 import type { Filament, MergeFilamentSummary } from '../types/api';
-import { nameWithoutColor, recommendedKeep } from '../utils/filamentMergeHints';
+import { isHexColor, mergeDraft, recommendedKeep } from '../utils/filamentMergeHints';
 import { translateApiError } from '../utils/translateApiError';
 import { Dropdown } from './Dropdown';
+import { HSLColorPicker } from './HSLColorPicker';
 import { ModalOverlay } from './ModalOverlay';
 import { toast } from './Toast';
 
@@ -59,11 +60,6 @@ interface FilamentMergeModalProps {
   reviewPair?: { filament: MergeFilamentSummary; candidate: MergeFilamentSummary };
 }
 
-const draftFor = (filament?: MergeFilamentSummary) => ({
-  name: filament ? nameWithoutColor(filament.name, filament.color_name) : '',
-  colorName: filament?.color_name ?? '',
-});
-
 export const FilamentMergeModal: React.FC<FilamentMergeModalProps> = ({
   filament,
   onClose,
@@ -77,9 +73,13 @@ export const FilamentMergeModal: React.FC<FilamentMergeModalProps> = ({
   const recommendation = reviewPair ? recommendedKeep(reviewPair) : null;
   const recommendedId = recommendation?.id ?? null;
   const [selectedKeepId, setSelectedKeepId] = useState<number | null>(recommendedId);
-  const [draft, setDraft] = useState(() =>
-    draftFor(reviewPair && [reviewPair.filament, reviewPair.candidate].find((item) => item.id === recommendedId)),
-  );
+  const [draft, setDraft] = useState(() => {
+    if (!reviewPair) return mergeDraft();
+    const kept = reviewPair.filament.id === recommendedId ? reviewPair.filament : reviewPair.candidate;
+    const gone = kept === reviewPair.filament ? reviewPair.candidate : reviewPair.filament;
+    return mergeDraft(kept, gone);
+  });
+  const [colorPickerOpen, setColorPickerOpen] = useState(false);
   const reviewMode = reviewPair !== undefined;
   const mergeSourceId = reviewMode
     ? selectedKeepId === reviewPair.filament.id
@@ -118,15 +118,20 @@ export const FilamentMergeModal: React.FC<FilamentMergeModalProps> = ({
 
   const chooseKeep = (choice: MergeFilamentSummary) => {
     setSelectedKeepId(choice.id);
-    setDraft(draftFor(choice));
+    setDraft(mergeDraft(choice, keepChoices.find((item) => item.id !== choice.id)));
   };
 
   const draftName = draft.name.trim();
   const draftColor = draft.colorName.trim();
+  const draftHex = draft.colorHex.trim();
+  const hexInvalid = draftHex !== '' && !isHexColor(draftHex);
   const correction = reviewMode && mergeTarget
     ? {
       ...(draftName && draftName !== mergeTarget.name ? { name: draftName } : {}),
       ...(draftColor && draftColor !== (mergeTarget.color_name ?? '') ? { color_name: draftColor } : {}),
+      ...(draftHex && !hexInvalid && draftHex.toLowerCase() !== (mergeTarget.color_hex ?? '').toLowerCase()
+        ? { color_hex: draftHex.toUpperCase() }
+        : {}),
     }
     : {};
   const correctionPending = Object.keys(correction).length > 0;
@@ -254,7 +259,41 @@ export const FilamentMergeModal: React.FC<FilamentMergeModalProps> = ({
                         maxLength={100}
                         className="rounded-lg border border-white/15 bg-black/30 px-3 py-1.5 text-sm text-white focus:border-purple-400 focus:outline-none"
                       />
+                      {draft.borrowed.colorName !== undefined && (
+                        <span className="text-[11px] text-green-300">
+                          {t('catalogMerge.borrowedFrom', { id: draft.borrowed.colorName })}
+                        </span>
+                      )}
                     </label>
+                    <div className="flex flex-col gap-1 text-xs text-gray-400">
+                      <label htmlFor="filament-merge-color-hex">{t('catalogMerge.fixColorHex')}</label>
+                      <div className="flex items-center gap-2">
+                        <HSLColorPicker
+                          color={isHexColor(draftHex) ? draftHex : '#FFFFFF'}
+                          onChange={(hex) => setDraft((current) => ({ ...current, colorHex: hex.toUpperCase() }))}
+                          isOpen={colorPickerOpen}
+                          onToggle={setColorPickerOpen}
+                          showTrigger
+                          triggerClassName="h-8 w-8 shrink-0 cursor-pointer rounded-lg border border-white/20 shadow-inner"
+                        />
+                        <input
+                          id="filament-merge-color-hex"
+                          value={draft.colorHex}
+                          onChange={(event) => setDraft((current) => ({ ...current, colorHex: event.target.value }))}
+                          maxLength={7}
+                          placeholder="#RRGGBB"
+                          aria-invalid={hexInvalid}
+                          className={`w-24 rounded-lg border bg-black/30 px-3 py-1.5 font-mono text-sm text-white focus:outline-none ${
+                            hexInvalid ? 'border-red-400' : 'border-white/15 focus:border-purple-400'
+                          }`}
+                        />
+                      </div>
+                      {draft.borrowed.colorHex !== undefined && (
+                        <span className="text-[11px] text-green-300">
+                          {t('catalogMerge.borrowedFrom', { id: draft.borrowed.colorHex })}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </fieldset>
                 <p className="rounded-xl border border-white/10 bg-white/5 p-3 text-sm text-gray-200">
@@ -316,7 +355,7 @@ export const FilamentMergeModal: React.FC<FilamentMergeModalProps> = ({
           <button
             type="button"
             onClick={() => selectedTargetId && target && mergeMutation.mutate(selectedTargetId)}
-            disabled={!selectedTargetId || !target || mergeMutation.isPending}
+            disabled={!selectedTargetId || !target || mergeMutation.isPending || hexInvalid}
             className="flex items-center gap-2 rounded-xl bg-purple-600 px-4 py-2 text-white transition-all hover:bg-purple-700 disabled:opacity-50"
           >
             {mergeMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <GitMerge className="h-4 w-4" />}
