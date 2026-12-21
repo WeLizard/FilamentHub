@@ -20,6 +20,40 @@ interface LegalDocumentPageProps {
   iconClassName: string;
 }
 
+const SOURCE_CODE_URL = 'https://github.com/WeLizard/FilamentHub';
+const SUPPORT_EMAIL = 'support@filamenthub.ru';
+const SUMMARY_ITEMS = ['operator', 'noAccount', 'account', 'services', 'noAds'] as const;
+const SUMMARY_LINK_CLASS = 'text-purple-300 underline decoration-purple-400/60 underline-offset-2 hover:text-purple-200';
+
+/** A plain-language reading aid above the legal text; the text itself is what applies. */
+function LegalPlainSummary() {
+  const { t } = useTranslation();
+  return (
+    <section
+      aria-labelledby="legal-plain-summary"
+      className="mb-6 rounded-2xl border border-purple-400/30 bg-purple-500/10 p-5 sm:p-6"
+    >
+      <h2 id="legal-plain-summary" className="mb-3 text-lg font-semibold text-white">
+        {t('legalSummary.title')}
+      </h2>
+      <ul className="ml-5 list-disc space-y-2 text-[15px] leading-6 text-gray-200">
+        {SUMMARY_ITEMS.map((item) => <li key={item}>{t(`legalSummary.${item}`)}</li>)}
+        <li>
+          {t('legalSummary.openSource')}{' '}
+          <a href={SOURCE_CODE_URL} target="_blank" rel="noopener noreferrer" className={SUMMARY_LINK_CLASS}>
+            github.com/WeLizard/FilamentHub
+          </a>
+        </li>
+        <li>
+          {t('legalSummary.leave')}{' '}
+          <a href={`mailto:${SUPPORT_EMAIL}`} className={SUMMARY_LINK_CLASS}>{SUPPORT_EMAIL}</a>
+        </li>
+      </ul>
+      <p className="mt-4 text-sm text-gray-400">{t('legalSummary.note')}</p>
+    </section>
+  );
+}
+
 function normalizePack(value: string | null): LegalPack | null {
   return value === 'ru' || value === 'eu' || value === 'intl' ? value : null;
 }
@@ -81,6 +115,8 @@ export function LegalDocumentPage({
               <p className="text-sm text-gray-400">{documentQuery.data.revision_label}</p>
             )}
           </header>
+
+          {documentQuery.data && <LegalPlainSummary />}
 
           <div className="rounded-2xl border border-white/20 bg-white/10 p-5 shadow-xl backdrop-blur-sm sm:p-8">
             {documentQuery.isLoading && (

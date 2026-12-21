@@ -11518,5 +11518,16 @@
     "notPublished": "该预设尚未发布，登录后才能获取。",
     "offline": "无法连接 FilamentHub。请检查网络后重试。",
     "failed": "未能将预设添加到 OrcaSlicer。请重试。"
+  },
+  "legalSummary": {
+    "title": "简要说明",
+    "operator": "下文文件中列出的运营者是开发并运营 FilamentHub 的开发者。俄罗斯个人数据法（152-FZ）要求在此写明其真实姓名。",
+    "noAccount": "无需账户即可浏览目录并将预设导入 OrcaSlicer。",
+    "account": "有账户时，我们保存您的邮箱、昵称以及您自己添加的内容：耗材卷、打印机、预设。文件中的大多数条款只在您使用相应功能时才适用。",
+    "services": "邮件通过 Yandex Cloud Postbox 发送。使用 Yandex 或 Google 登录是可选的。在俄罗斯境外，注册时由 Google reCAPTCHA 防范机器人。",
+    "noAds": "没有广告，也没有分析追踪器。您的数据不会被出售或用于营销。",
+    "openSource": "代码开源（AGPL-3.0）：",
+    "leave": "您可以在个人资料设置中删除账户，并可随时发邮件撤回同意：",
+    "note": "本摘要帮助您阅读文件。以下完整文本才具有效力。"
   }
 }

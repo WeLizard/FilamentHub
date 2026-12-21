@@ -11562,5 +11562,16 @@
     "notPublished": "This preset isn't published yet — it's available only after you sign in.",
     "offline": "Can't reach FilamentHub. Check your connection and try again.",
     "failed": "Couldn't add the preset to OrcaSlicer. Try again."
+  },
+  "legalSummary": {
+    "title": "In short, in plain words",
+    "operator": "The operator named in the document below is the developer who builds and runs FilamentHub. Russian personal data law (152-FZ) requires the operator's legal name there.",
+    "noAccount": "You don't need an account to browse the catalog or import presets into OrcaSlicer.",
+    "account": "With an account we keep your email, nickname, and what you add yourself: spools, printers, presets. Most items in the document apply to you only if you use that feature.",
+    "services": "Emails are sent through Yandex Cloud Postbox. Signing in with Yandex or Google is optional. Outside Russia, sign-up is protected from bots by Google reCAPTCHA.",
+    "noAds": "No ads and no analytics trackers. Your data isn't sold or shared for marketing.",
+    "openSource": "The code is open source (AGPL-3.0):",
+    "leave": "You can delete your account in your profile settings and withdraw consent at any time by writing to",
+    "note": "This summary helps you read the document. The full text below is what applies."
   }
 }
