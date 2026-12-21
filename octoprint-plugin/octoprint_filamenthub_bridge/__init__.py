@@ -9,7 +9,7 @@ import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
-from typing import Dict, Optional, Set
+from typing import Dict, List, Optional, Set
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
@@ -399,6 +399,9 @@ class FilamentHubBridgePlugin(
         self._job_started_at: Optional[str] = None
         self._job_routes: Dict[int, dict] = {}
         self._job_binding: Optional[dict] = None
+        # Why part of the job went uncharged, told when the job ends.
+        self._job_skipped: List[dict] = []
+        self._job_charged = False
         self._usage_event_sequence = 0
         self._last_usage_checkpoint_monotonic: Optional[float] = None
         self._last_retry_after_seconds: Optional[float] = None
@@ -1335,6 +1338,8 @@ class FilamentHubBridgePlugin(
                 self._settings.get(["snapshot"]) or {}
             )
             self._job_binding = self._current_binding()
+            self._job_skipped = []
+            self._job_charged = False
             self._usage_event_sequence = 0
             self._last_usage_checkpoint_monotonic = time.monotonic()
             available = self._available_slots()
@@ -1414,6 +1419,20 @@ class FilamentHubBridgePlugin(
                 "Skipped unattributed usage in FilamentHub slot(s): %s",
                 ", ".join(str(slot + 1) for slot in unattributed_slots),
             )
+        lost = [
+            {"reason": "slot_without_spool", "slot_index": slot_index}
+            if self._job_routes
+            else {"reason": "no_spool_assigned"}
+            for slot_index in unattributed_slots
+        ]
+        if self._tracker.drain_unrouted() > 0:
+            # A tool mapped to no slot, or no slot chosen for the print.
+            lost.append({"reason": "active_slot_unknown"})
+        for entry in lost:
+            if entry not in self._job_skipped:
+                self._job_skipped.append(entry)
+        if items:
+            self._job_charged = True
 
         outbox = list(self._settings.get(["outbox"]) or [])
         observed_at = datetime.now(timezone.utc).isoformat()
@@ -1497,8 +1516,16 @@ class FilamentHubBridgePlugin(
                 "items": items,
                 "_binding": self._job_binding,
             }
+            # A job that charged nothing, or lost a part, says why instead of
+            # looking like a print that used no filament.
+            skipped = []
             if self._job_on_printer_storage:
-                event["skipped"] = [{"reason": "printer_storage_print"}]
+                skipped.append({"reason": "printer_storage_print"})
+            skipped += [entry for entry in self._job_skipped if entry not in skipped]
+            if not skipped and not self._job_charged:
+                skipped.append({"reason": "nothing_counted"})
+            if skipped:
+                event["skipped"] = skipped
         else:
             raise ValueError(f"Unsupported usage event type: {event_type}")
 
@@ -1533,6 +1560,8 @@ class FilamentHubBridgePlugin(
             self._job_started_at = None
             self._job_routes = {}
             self._job_binding = None
+            self._job_skipped = []
+            self._job_charged = False
             self._last_usage_checkpoint_monotonic = None
         self._wake_worker.set()
 

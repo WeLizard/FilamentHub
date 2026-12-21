@@ -292,7 +292,8 @@ def test_terminal_event_closes_a_print_even_without_new_usage():
     assert outbox[0]["event_type"] == "terminal"
     assert outbox[0]["outcome"] == "failed"
     assert outbox[0]["items"] == []
-    assert "skipped" not in outbox[0]
+    # Not a print that used no filament: nothing passed OctoPrint to count.
+    assert outbox[0]["skipped"] == [{"reason": "nothing_counted"}]
 
 
 def test_print_from_printer_storage_says_why_nothing_was_counted():
@@ -313,7 +314,54 @@ def test_print_from_printer_storage_says_why_nothing_was_counted():
     assert outbox[0]["skipped"] == [{"reason": "printer_storage_print"}]
 
     plugin._begin_print({"name": "local.gcode", "path": "local.gcode", "origin": "local"})
+    plugin.on_gcode_sent(PrintingComm(), "sent", "G1 E5", None, "G1")
     plugin._finish_print("completed", {"time": 1.0})
+    assert "skipped" not in plugin._settings.get(["outbox"])[-1]
+
+
+def test_a_print_that_lost_part_of_its_usage_says_why_at_its_end():
+    # Material from a slot with no spool, or from a tool that feeds no known
+    # slot, is charged to nobody: the end says so instead of hiding it.
+    plugin = FilamentHubBridgePlugin()
+    plugin._settings = FakeSettings()
+    plugin._settings.set(
+        ["snapshot"],
+        {
+            "slots": [
+                {"material_slot_id": 17, "index": 0, "spool": {"id": 41}},
+                {"material_slot_id": 18, "index": 1, "spool": None},
+            ]
+        },
+    )
+    plugin._settings.set_boolean(["map_tools_to_slots"], True)
+    plugin._settings.set(["tool_slot_map"], {"0": 0, "1": 1})
+    plugin._printer = FakePrinter()
+    plugin._logger = logging.getLogger("filamenthub-bridge-test")
+    comm = PrintingComm()
+
+    plugin._begin_print({"name": "three-tools.gcode"})
+    for command, gcode in (
+        ("M83", "M83"), ("G1 E10", "G1"),
+        ("T1", "T"), ("G1 E5", "G1"),
+        ("T2", "T"), ("G1 E3", "G1"),
+    ):
+        plugin.on_gcode_sent(comm, "sent", command, None, gcode)
+    plugin._finish_print("completed", {"time": 30.0})
+
+    outbox = plugin._settings.get(["outbox"])
+    charged = [(item["slot_index"], item["used_length_mm"]) for event in outbox for item in event["items"]]
+    assert charged == [(0, 10.0)]
+    assert outbox[-1]["skipped"] == [
+        {"reason": "slot_without_spool", "slot_index": 1},
+        {"reason": "active_slot_unknown"},
+    ]
+
+    # The next print starts with a clean record.
+    plugin._settings.set(["tool_slot_map"], {"0": 0})
+    plugin._begin_print({"name": "one-tool.gcode"})
+    plugin.on_gcode_sent(comm, "sent", "T0", None, "T")
+    plugin.on_gcode_sent(comm, "sent", "G1 E4", None, "G1")
+    plugin._finish_print("completed", {"time": 5.0})
     assert "skipped" not in plugin._settings.get(["outbox"])[-1]
 
 

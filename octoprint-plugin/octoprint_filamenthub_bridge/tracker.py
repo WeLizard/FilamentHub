@@ -23,12 +23,19 @@ class ExtrusionTracker:
         self.used_length_by_slot: Dict[int, float] = {}
         self.seen_tools: Set[int] = set()
         self.unmapped_tools: Set[int] = set()
+        # Material pushed while no slot was known: charged to nobody.
+        self.unrouted_length = 0.0
 
     def drain_usage(self) -> Dict[int, float]:
         """Return checkpoint deltas without losing extrusion-mode/tool state."""
         usage = dict(self.used_length_by_slot)
         self.used_length_by_slot = {}
         return usage
+
+    def drain_unrouted(self) -> float:
+        """Return the material pushed while no slot was known, and forget it."""
+        length, self.unrouted_length = self.unrouted_length, 0.0
+        return length
 
     def _slot_for_tool(
         self,
@@ -132,4 +139,6 @@ class ExtrusionTracker:
                 self.used_length_by_slot.get(slot, 0.0) + consumed
             )
             return slot, consumed
+        if consumed > 0:
+            self.unrouted_length += consumed
         return slot, 0.0
