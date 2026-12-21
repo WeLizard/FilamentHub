@@ -1,7 +1,8 @@
 """Flashforge LAN reader (Adventurer 5M series, AD5X, Creator 5).
 
-The fixture is synthetic: it follows the field list published by the community
-API reference for Creator 5 firmware 1.7.8-1.9.8 and is not a device capture.
+The main fixture is synthetic: it follows the field list published by the
+community API reference for Creator 5 firmware 1.7.8-1.9.8 and is not a device
+capture. ``creator5_detail_printing.json`` is a real Creator 5 answer.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from filamenthub_edge.state import EdgeState
 from filamenthub_edge.usage import capture_usage_events
 
 FIXTURE = Path(__file__).parent / "fixtures" / "flashforge" / "detail_printing.json"
+CREATOR5 = FIXTURE.with_name("creator5_detail_printing.json")
 
 
 class FlashforgeHttp:
@@ -223,10 +225,34 @@ class FlashforgeProviderTest(unittest.TestCase):
             with self.subTest(at=step["at"]):
                 self.assertEqual(events, expected)
 
-    def test_without_an_estimate_there_is_no_usage_to_report(self) -> None:
-        response = json.loads(FIXTURE.read_text())
-        del response["detail"]["estimatedRightLen"]
-        self.assertIsNone(provider(FlashforgeHttp(response)).observe().usage)
+    def test_a_job_the_printer_tells_no_length_of_ends_saying_why(self) -> None:
+        # A real Creator 5 reports every job with estimatedRightLen 0: nothing
+        # can be charged, and the site must not show a print that used nothing.
+        state = EdgeState(
+            desired_snapshot={
+                "slots": [{"index": 3, "spool": {"id": 14}, "usage_route_proof": "proof"}]
+            }
+        )
+        base = json.loads(CREATOR5.read_text(encoding="utf-8"))
+        events: list[dict[str, Any]] = []
+        for at, reading in (
+            ("2026-11-27T10:00:00+00:00", {}),
+            ("2026-11-27T10:25:00+00:00", {"printProgress": 0.5, "printDuration": 1500}),
+            # After the end this model resets the progress to 0.
+            ("2026-11-27T10:55:00+00:00", {"status": "completed", "printProgress": 0.0}),
+        ):
+            response = copy.deepcopy(base)
+            response["detail"].update(reading)
+            snapshot = provider(FlashforgeHttp(response)).observe()
+            events += capture_usage_events(state, snapshot, observed_at=at)
+
+        (terminal,) = events
+        self.assertEqual((terminal["outcome"], terminal["items"]), ("completed", []))
+        # Four hot nozzles also leave the feeding slot in doubt.
+        self.assertEqual(
+            terminal["skipped"],
+            [{"reason": "active_slot_unknown"}, {"reason": "job_length_unknown"}],
+        )
 
     def test_printer_status_uses_only_unambiguous_readings(self) -> None:
         snapshot = provider(FlashforgeHttp()).observe()

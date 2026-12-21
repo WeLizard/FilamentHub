@@ -476,6 +476,34 @@ def test_a_printer_the_site_deducts_through_another_helper_is_not_charged(watche
     assert watched.batches() == []
 
 
+def test_a_job_the_printer_tells_no_length_of_ends_saying_why(watched, monkeypatch):
+    # A real Creator 5 reports every job with estimatedRightLen 0. Nothing can
+    # be charged, and the site must not show a print that used no filament.
+    plugin, calls = watched.plugin, watched.calls
+    creator5 = json.loads(
+        (EDGE_FIXTURES / "creator5_detail_printing.json").read_text(encoding="utf-8")
+    )["detail"]
+
+    def read(connection):
+        calls.reads.append(connection)
+        return dict(copy.deepcopy(creator5), **calls.reading), None
+
+    monkeypatch.setattr(plugin, "read_flashforge_detail", read)
+    calls.reading = {}
+    watched.runtime.watch_once()
+    calls.reading = {"printProgress": 0.5, "printDuration": 1500}
+    watched.runtime.watch_once()
+    # After the end this model resets the progress to 0.
+    calls.reading = {"status": "completed", "printProgress": 0.0}
+    watched.runtime.watch_once()
+
+    (batch,) = watched.batches()
+    (event,) = batch["events"]
+    assert (event["outcome"], event["items"]) == ("completed", [])
+    # Four hot nozzles also leave the feeding slot in doubt.
+    assert event["skipped"] == [{"reason": "active_slot_unknown"}, {"reason": "job_length_unknown"}]
+
+
 def test_an_idle_printer_costs_the_site_nothing(watched):
     watched.runtime.watch_once()
     reports = len(watched.calls.posted)

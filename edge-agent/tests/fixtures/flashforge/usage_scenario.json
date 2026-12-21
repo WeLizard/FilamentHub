@@ -249,7 +249,7 @@
           {
             "slot_index": 1,
             "spool_id": 12,
-            "used_length_mm": 1234.0,
+            "used_length_mm": 2468.0,
             "evidence": "route_proof",
             "usage_route_proof": "proof-slot-2",
             "consumption_kind": "estimated",

@@ -447,25 +447,32 @@ def flashforge_usage(detail):
     total = _flashforge_number(detail.get("estimatedRightLen"))
     progress = _flashforge_number(detail.get("printProgress"))
     job = _flashforge_text(detail.get("printFileName"), 300)
-    if (
-        total is None
-        or not 0 < total <= FLASHFORGE_MAX_JOB_LENGTH_MM
-        or progress is None
-        or not 0 <= progress <= 1
-        or not job
-    ):
+    if not job:
         return None
-    if state == "complete":
-        # A finished job used its whole estimate, whatever the last reading said.
-        progress = 1.0
-    usage = {
-        "state": state,
-        "file_name": job,
-        "filament_used_mm": total * progress,
-        # The printer computed nothing and measured nothing: this is the
-        # slicer's figure.
-        "estimate_source": "slicer_progress",
-    }
+    if total is None or not 0 < total <= FLASHFORGE_MAX_JOB_LENGTH_MM:
+        # A job the printer names without its length (a Creator 5 always,
+        # others now and then): it is followed, and the books say what this
+        # cost them.
+        usage = {
+            "state": state,
+            "file_name": job,
+            "filament_used_mm": 0.0,
+            "uncounted": "job_length_unknown",
+        }
+    elif progress is None or not 0 <= progress <= 1:
+        return None
+    else:
+        if state == "complete":
+            # A finished job used its whole estimate, whatever the last reading said.
+            progress = 1.0
+        usage = {
+            "state": state,
+            "file_name": job,
+            "filament_used_mm": total * progress,
+            # The printer computed nothing and measured nothing: this is the
+            # slicer's figure.
+            "estimate_source": "slicer_progress",
+        }
     duration = _flashforge_number(detail.get("printDuration"))
     if duration is not None and 0 <= duration <= 31_536_000:
         usage["duration_s"] = duration

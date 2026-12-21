@@ -903,6 +903,7 @@ class EdgeRuntimeTest(unittest.TestCase):
                     provider_snapshot(40, 40),
                     ProviderUnavailable("moonraker offline"),
                     provider_snapshot(70, 70),
+                    provider_snapshot(100, 100),
                 ]
             )
             runtime = EdgeRuntime(
@@ -926,6 +927,9 @@ class EdgeRuntimeTest(unittest.TestCase):
                 40,
             )
 
+            # What the printer counted while it did not answer is charged to
+            # nobody, as in the plugin: the feed may have switched meanwhile.
+            runtime.run_cycle()
             runtime.run_cycle()
             runtime.shutdown()
 

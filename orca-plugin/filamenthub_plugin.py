@@ -14083,6 +14083,7 @@ from filamenthub_usage_books import (
     COUNTER_USAGE_CHECKPOINT_S,
     capture_counter_usage,
     counter_usage_counted_elsewhere,
+    counter_usage_held,
     counter_usage_marked_route,
     counter_usage_route,
     flush_counter_usage,
@@ -14306,7 +14307,7 @@ class _UsageWatchRuntime(_BoundedDaemonRuntime):
         # The stretch nobody reads is charged to nobody when readings resume.
         if len(books["events"]) < USAGE_WATCH_QUEUE_LIMIT:
             books["events"].extend(flush_counter_usage(books, observed_at, "disconnect"))
-        capture_counter_usage(books, None, None, observed_at)
+        capture_counter_usage(books, None, None, observed_at, {"reason": "printer_unreachable"})
 
     def _desired(self, binding):
         """The site's current assignments: ``(desired, linked)``."""
@@ -14482,14 +14483,12 @@ class FlashforgeWatchRuntime(_UsageWatchRuntime):
             desired, linked = self._desired(binding)
             if not linked:
                 return False
-            if (
-                desired is None
-                or len(books["events"]) >= USAGE_WATCH_QUEUE_LIMIT
-                # Another helper counts this printer for the site.
-                or counter_usage_counted_elsewhere(desired)
-            ):
-                # Without the site's assignments no spool can be named.
-                capture_counter_usage(books, None, None, observed_at)
+            held, held_issue = counter_usage_held(
+                desired, len(books["events"]) >= USAGE_WATCH_QUEUE_LIMIT
+            )
+            if held:
+                # No spool can be named here, or another helper deducts it.
+                capture_counter_usage(books, None, None, observed_at, held_issue)
             else:
                 route, issue = counter_usage_route(slots, desired)
                 books["events"].extend(capture_counter_usage(
@@ -14622,14 +14621,12 @@ class _SlicerEstimateWatchRuntime(_UsageWatchRuntime):
         desired, linked = self._desired(binding)
         if not linked:
             return False
-        if (
-            desired is None
-            or len(books["events"]) >= USAGE_WATCH_QUEUE_LIMIT
-            # Another helper counts this printer for the site.
-            or counter_usage_counted_elsewhere(desired)
-        ):
-            # Without the site's assignments no spool can be named.
-            capture_counter_usage(books, None, None, observed_at)
+        held, held_issue = counter_usage_held(
+            desired, len(books["events"]) >= USAGE_WATCH_QUEUE_LIMIT
+        )
+        if held:
+            # No spool can be named here, or another helper deducts it.
+            capture_counter_usage(books, None, None, observed_at, held_issue)
             return True
         if estimate is None:
             route, issue = None, {"reason": "print_not_sliced_here"}
@@ -14994,14 +14991,13 @@ class MoonrakerWatchRuntime(_UsageWatchRuntime):
             desired, linked = self._desired(link)
             if not linked:
                 return False
-            if (
-                desired is None
-                or len(books["events"]) >= USAGE_WATCH_QUEUE_LIMIT
-                # Moonraker itself or another helper counts this printer.
-                or counter_usage_counted_elsewhere(desired)
-            ):
-                # Without the site's assignments no spool can be named.
-                capture_counter_usage(books, None, None, observed_at)
+            held, held_issue = counter_usage_held(
+                desired, len(books["events"]) >= USAGE_WATCH_QUEUE_LIMIT
+            )
+            if held:
+                # No spool can be named here, or Moonraker itself or another
+                # helper deducts it.
+                capture_counter_usage(books, None, None, observed_at, held_issue)
             else:
                 route, issue = counter_usage_route(
                     moonraker_feed_slots(
@@ -17259,14 +17255,12 @@ class CrealityWatchRuntime(_UsageWatchRuntime):
             desired, linked = self._desired(binding)
             if not linked:
                 return False
-            if (
-                desired is None
-                or len(books["events"]) >= USAGE_WATCH_QUEUE_LIMIT
-                # Another helper counts this printer for the site.
-                or counter_usage_counted_elsewhere(desired)
-            ):
-                # Without the site's assignments no spool can be named.
-                capture_counter_usage(books, None, None, observed_at)
+            held, held_issue = counter_usage_held(
+                desired, len(books["events"]) >= USAGE_WATCH_QUEUE_LIMIT
+            )
+            if held:
+                # No spool can be named here, or another helper deducts it.
+                capture_counter_usage(books, None, None, observed_at, held_issue)
             else:
                 route, issue = counter_usage_route(slots, desired)
                 # One counter serves every colour and the slot is read every

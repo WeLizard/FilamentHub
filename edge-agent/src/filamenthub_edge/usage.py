@@ -18,7 +18,7 @@ from typing import Any, Literal
 
 from .providers._usage_books import (
     capture_counter_usage,
-    counter_usage_counted_elsewhere,
+    counter_usage_held,
     counter_usage_marked_route,
     counter_usage_route,
     flush_counter_usage,
@@ -84,12 +84,13 @@ def capture_usage_events(
     """Advance the books by one observation; return the usage that is certain."""
     books: dict[str, Any] = {"tracker": _counter_books(state)}
     reading = snapshot.usage
-    desired = state.desired_snapshot
-    if not isinstance(reading, dict) or desired is None or counter_usage_counted_elsewhere(desired):
+    held, issue = counter_usage_held(state.desired_snapshot, False)
+    if not isinstance(reading, dict) or held:
         # Nothing to read, no assignments yet, or the site deducts another
         # helper's reports of this printer: this stretch is not charged here.
-        events = capture_counter_usage(books, None, None, observed_at)
+        events = capture_counter_usage(books, None, None, observed_at, issue)
     else:
+        desired = state.desired_snapshot
         route, issue = counter_usage_route(snapshot.slots, desired)
         route, issue = counter_usage_marked_route(
             route, issue, reading.get("feed_mark"), reading.get("feed_switches") is True
@@ -113,5 +114,9 @@ def capture_pending_usage_event(
         return []
     books: dict[str, Any] = {"tracker": tracker}
     events = flush_counter_usage(books, observed_at, reason)
+    if reason == "disconnect":
+        # As in the plugin, the stretch nobody reads is charged to nobody
+        # when the printer answers again, and the job's end says so.
+        capture_counter_usage(books, None, None, observed_at, {"reason": "printer_unreachable"})
     _keep(state, books)
     return events

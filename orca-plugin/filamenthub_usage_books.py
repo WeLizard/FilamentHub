@@ -9,8 +9,13 @@ number came from.
 A reading is a dictionary: ``state`` (``standby``, ``printing``, ``paused``,
 ``complete``, ``cancelled`` or ``error``), ``filament_used_mm``, and optionally
 ``file_name``, ``duration_s`` (time spent printing), ``clock_s`` (any clock
-that runs while the job does, for a printer that reports no duration) and
-``estimate_source`` (set when nothing measured the figure).
+that runs while the job does, for a printer that reports no duration),
+``estimate_source`` (set when nothing measured the figure) and ``uncounted``
+(why a printer that reports the job does not say how much it has used; such a
+reading leaves the counter where the last one that told it put it).
+
+A job that ends having charged nothing always says why, so the site never
+shows a print that used no filament when it simply was not counted.
 
 FH Edge runs a copy of this file (edge-agent ``providers/_usage_books.py``,
 made by ``edge-agent/scripts/mirror_plugin_modules.py``), so a job costs the
@@ -82,6 +87,22 @@ def counter_usage_counted_elsewhere(desired):
         and type(slot["spool"].get("id")) is int
     ]
     return bool(slots) and not any(slot.get("usage_route_proof") for slot in slots)
+
+
+def counter_usage_held(desired, queue_full):
+    """Whether a reading cannot be charged by this helper, and why: ``(held, issue)``.
+
+    A printer that another helper deducts loses nothing here, so it has no
+    issue; missing assignments and a full queue lose the stretch, and say so
+    at the job's end.
+    """
+    if desired is None:
+        return True, {"reason": "assignments_unavailable"}
+    if queue_full:
+        return True, {"reason": "usage_queue_full"}
+    if counter_usage_counted_elsewhere(desired):
+        return True, None
+    return False, None
 
 
 def counter_usage_marked_route(route, issue, mark, can_switch):
@@ -190,15 +211,25 @@ def capture_counter_usage(state, usage, route, observed_at, issue=None, job_pref
     reading, is charged to nobody. The books start at the first
     reading, so the part of a job printed before that is not charged either.
     A job that is gone at the next reading, its end unseen, still hands over
-    what was counted for it.
+    what was counted for it. A reading that tells no length (``uncounted``)
+    leaves the counter where it was, so the next one that tells it charges
+    the stretch when the same spool fed throughout.
     """
     tracker = state.get("tracker")
     if not isinstance(usage, dict):
         if isinstance(tracker, dict):
             tracker["suspended"] = True
+            if issue is not None and not tracker.get("terminal"):
+                # Why this stretch goes uncharged, should the printer count any.
+                tracker.setdefault("held", issue)
         return []
+    uncounted = usage.get("uncounted")
     status = usage["state"]
     counter = usage["filament_used_mm"]
+    if uncounted:
+        # Nothing is known to have grown since the last reading that told it.
+        live = isinstance(tracker, dict) and not tracker.get("terminal")
+        counter = tracker["counter_mm"] if live else 0.0
     # Parts of a long job are told apart by the time printed; a printer that
     # reports none is given the reader's clock instead.
     printed_s = usage.get("duration_s") or usage.get("clock_s") or 0.0
@@ -216,7 +247,16 @@ def capture_counter_usage(state, usage, route, observed_at, issue=None, job_pref
         tracker["estimate_source"] = usage["estimate_source"]
     if isinstance(tracker, dict) and tracker.get("suspended"):
         events = flush_counter_usage(state, observed_at, "disconnect")
+        held = tracker.pop("held", None)
         if same_job:
+            if uncounted:
+                # Where the counter stands now is unknown: the next reading
+                # that tells it starts the books afresh.
+                tracker["rebase"] = True
+                tracker.setdefault("missed", held or {"reason": uncounted})
+            elif held is not None and counter > tracker["counter_mm"] + _COUNTER_USAGE_EPSILON_MM:
+                # The printer counted filament nobody charged: the job's end says why.
+                tracker.setdefault("missed", held)
             tracker.pop("suspended")
             tracker["counter_mm"] = counter
             tracker["printed_s"] = tracker["emitted_at_s"] = printed_s
@@ -250,12 +290,20 @@ def capture_counter_usage(state, usage, route, observed_at, issue=None, job_pref
             # A job first seen finished has nothing left to charge.
             "terminal": outcome is not None,
         }
+        if uncounted:
+            # The counter of a job first seen without its length is unknown.
+            state["tracker"]["rebase"] = True
         return events
 
     previous = tracker.get("route")
     pending = tracker["pending_mm"]
     changed = _counter_usage_feed(previous) != _counter_usage_feed(route)
     tracker["duration_s"] = usage.get("duration_s")
+    grown = max(counter - tracker["counter_mm"], 0.0)
+    if tracker.get("rebase") and not uncounted:
+        # The first length told after an unknown stretch only sets the books.
+        tracker.pop("rebase")
+        grown = 0.0
     events = []
     if changed:
         if previous is not None and pending > _COUNTER_USAGE_EPSILON_MM:
@@ -269,8 +317,16 @@ def capture_counter_usage(state, usage, route, observed_at, issue=None, job_pref
             ))
         pending = 0.0
         tracker["emitted_at_s"] = printed_s
+        if uncounted and not tracker.get("rebase"):
+            # The feed changed where the counter is unknown: what the next
+            # reading tells cannot be split at the change.
+            tracker["rebase"] = True
+            tracker.setdefault("missed", {"reason": uncounted})
     elif route is not None:
-        pending += max(counter - tracker["counter_mm"], 0.0)
+        pending += grown
+    elif issue is not None and grown > _COUNTER_USAGE_EPSILON_MM:
+        # Filament the printer counted with no spool to charge it to.
+        tracker.setdefault("missed", issue)
 
     def checkpoint(reason):
         nonlocal pending
@@ -290,8 +346,17 @@ def capture_counter_usage(state, usage, route, observed_at, issue=None, job_pref
             "terminal",
             outcome,
         ))
+        skipped = []
         if issue is not None and not tracker.get("charged"):
-            events[-1]["skipped"] = [issue]
+            skipped.append(issue)
+        for lost in ({"reason": uncounted} if uncounted else None, tracker.get("missed")):
+            # The end told no length, or a stretch before it went uncharged.
+            if lost is not None and lost not in skipped:
+                skipped.append(lost)
+        if not skipped and not tracker.get("charged"):
+            skipped.append({"reason": "nothing_counted"})
+        if skipped:
+            events[-1]["skipped"] = skipped
         pending = 0.0
         tracker["terminal"] = True
     elif pending > _COUNTER_USAGE_EPSILON_MM:
