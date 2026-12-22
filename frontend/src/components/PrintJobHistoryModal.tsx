@@ -41,6 +41,8 @@ import {
 import { ModalOverlay } from './ModalOverlay';
 import { toast } from './Toast';
 import { apiErrorDetail } from '../utils/apiErrorDetail';
+import { printerSlotName } from '../utils/materialSlotComparison';
+import { usageIssueText } from '../utils/usageIssues';
 
 interface PrintJobHistoryModalProps {
   printer: PhysicalPrinter;
@@ -552,10 +554,7 @@ export function PrintJobHistoryModal({ printer, onClose }: PrintJobHistoryModalP
                             <ul className="mt-1 space-y-0.5">
                               {job.usage_issues!.map((issue) => (
                                 <li key={`${issue.reason}:${issue.slot_index ?? ''}`}>
-                                  {t(`printJobs.usageIssues.reason.${issue.reason}`, {
-                                    slot: issue.slot_index,
-                                    defaultValue: t('printJobs.usageIssues.reason.unknown'),
-                                  })}
+                                  {usageIssueText(issue, printer, t)}
                                 </li>
                               ))}
                             </ul>
@@ -721,9 +720,7 @@ export function PrintJobHistoryModal({ printer, onClose }: PrintJobHistoryModalP
                                             </span>
                                           )}
                                           <span className="text-slate-400">
-                                            {t('printJobs.usageSegments.slot', {
-                                              index: item.slot_index,
-                                            })}
+                                            {printerSlotName(printer, item.slot_index, t)}
                                           </span>
                                           {item.tool_index != null && (
                                             <span className="text-slate-400">

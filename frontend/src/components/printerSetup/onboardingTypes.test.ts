@@ -50,6 +50,26 @@ describe('what the connection step may say about a printer', () => {
   });
 });
 
+describe('a printer opened again', () => {
+  const reopened = (provider: string, kind: string, slotKind: string) => draftFromPhysicalPrinter({
+    id: 4, name: 'Printer', printer_profile_ids: [], reports_feed: false,
+    material_systems: [{ provider, kind, slots: [0, 1, 2, 3].map((index) => ({
+      id: index, provider_index: index, kind: slotKind, label: null, active: true,
+      assignment: null, assignment_revision: 0,
+    })) }],
+  } as unknown as PhysicalPrinter);
+
+  it('keeps the numbers the printer shows: these labels are saved back', () => {
+    expect(reopened('happy_hare', 'mmu', 'slot').slots.map((slot) => slot.label)).toEqual(['0', '1', '2', '3']);
+    expect(reopened('flashforge', 'mmu', 'slot').slots.map((slot) => slot.label)).toEqual(['1', '2', '3', '4']);
+  });
+
+  it('counts gates and tool heads as slots', () => {
+    expect(reopened('happy_hare', 'mmu', 'gate').slotCount).toBe(4);
+    expect(reopened('manual', 'multi_tool', 'tool').slotCount).toBe(4);
+  });
+});
+
 describe('the Kobra X built-in feeder', () => {
   it('takes the slot numbers the plugin reports and is recognised when opened again', () => {
     const slots = buildSlotsForFeed('anycubic_built_in', 1, false);

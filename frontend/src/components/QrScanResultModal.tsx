@@ -23,6 +23,7 @@ import {
   type UserSpool,
 } from '../api/client';
 import { useConfigurationPresetRecommendation } from '../hooks/useConfigurationPresetRecommendation';
+import { materialSlotName } from '../utils/materialSlotComparison';
 import { getSpoolCurrentLocation } from '../utils/spoolLocation';
 import { translateApiError } from '../utils/translateApiError';
 import { mergeSpoolFeedPages, spoolQueryKeys } from '../utils/spoolQueries';
@@ -165,7 +166,7 @@ export function QrScanResultModal({
         if (slot) {
           return {
             printer: printer.name,
-            slot: slot.label || slot.provider_index + 1,
+            slot: materialSlotName(slot, system.provider, t),
           };
         }
       }
@@ -176,13 +177,14 @@ export function QrScanResultModal({
   const spoolLocation = (spool: UserSpool) => {
     const canonicalLocation = assignedLocation(spool.id);
     if (canonicalLocation) {
-      return t('qrScanResult.inventoryLocationPrinter', canonicalLocation);
+      return t('profilePage.spoolInRoute', canonicalLocation);
     }
     const currentLocation = getSpoolCurrentLocation(spool.extra);
     if (currentLocation) {
-      return t('qrScanResult.inventoryLocationPrinter', {
+      // Only Happy Hare keeps the location on the spool, by its own gate number.
+      return t('profilePage.spoolInSlot', {
         printer: currentLocation.printer,
-        slot: currentLocation.gate + 1,
+        slot: currentLocation.gate,
       });
     }
     return t(`profilePage.spoolState.${spool.state}`);

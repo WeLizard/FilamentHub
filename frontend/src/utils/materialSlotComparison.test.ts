@@ -4,7 +4,10 @@ import {
   compareMaterialSlot,
   MATERIAL_SLOT_OBSERVATION_FRESH_MS,
   materialSlotLabel,
+  materialSlotName,
+  materialSlotOwnLabel,
   materialSlotShortLabel,
+  printerSlotName,
 } from './materialSlotComparison';
 
 const NOW = Date.parse('2026-07-30T00:02:00Z');
@@ -289,9 +292,52 @@ describe('materialSlotLabel', () => {
   it('shows the Kobra X built-in feeder slots in the person\'s language', () => {
     const t = (key: string, options?: Record<string, unknown>) =>
       options ? `${key}:${JSON.stringify(options)}` : key;
-    expect(materialSlotLabel({ kind: 'slot', label: 'Built-in slot 3', provider_index: 18 }, t))
+    expect(materialSlotLabel({ kind: 'slot', label: 'Built-in slot 3', provider_index: 18 }, 'anycubic', t))
       .toBe('presetSlots.route.builtInSlot:{"n":3}');
-    expect(materialSlotLabel({ kind: 'slot', label: 'ACE 1 slot 3', provider_index: 2 }, t))
+    expect(materialSlotLabel({ kind: 'slot', label: 'ACE 1 slot 3', provider_index: 2 }, 'anycubic', t))
       .toBe('ACE 1 slot 3');
+  });
+
+  it.each([
+    // The printer's own numbers start at 0 only for Happy Hare gates and tool heads.
+    ['happy_hare', 'slot', null, 0, '0'],
+    ['happy_hare', 'gate', 'Gate 3', 3, '3'],
+    // A setup page once saved gate 0 as "1": the gate itself is the truth.
+    ['happy_hare', 'slot', '1', 0, '0'],
+    ['manual', 'tool', null, 0, 'T0'],
+    ['manual', 'tool', 'T1', 1, 'T1'],
+    ['prusalink', 'tool', null, 0, '1'],
+    ['bambu', 'slot', null, 0, '1'],
+    ['flashforge', 'slot', null, 3, '4'],
+    ['flashforge', 'slot', 'Slot 4', 3, '4'],
+    ['prusalink', 'slot', null, 4, '5'],
+    ['manual', 'slot', '2', 1, '2'],
+    ['moonraker', 'slot', 'Box 1 slot 2', 1, 'Box 1 slot 2'],
+  ])('numbers a %s %s "%s" at index %i as %s', (provider, kind, label, index, expected) => {
+    expect(materialSlotOwnLabel({ kind, label, provider_index: index }, provider)).toBe(expected);
+  });
+
+  it('names the slot of a print report as the printer shows it', () => {
+    const t = (key: string, options?: Record<string, unknown>) =>
+      options ? `${key}:${JSON.stringify(options)}` : key;
+    const printer = (provider: string, slots: Array<[number, string, string | null]>) => ({
+      material_systems: [{
+        provider,
+        slots: slots.map(([provider_index, kind, label], id) => ({ id, provider_index, kind, label })),
+      }],
+    }) as never;
+    const numbered = (index: string) => `printJobs.usageSegments.slot:{"index":"${index}"}`;
+
+    const bambu = printer('bambu', [[1, 'slot', 'AMS 1 · 2'], [2, 'slot', null], [255, 'external', 'External spool']]);
+    expect(printerSlotName(bambu, 1, t)).toBe('AMS 1 · 2');
+    expect(printerSlotName(bambu, 2, t)).toBe(numbered('3'));
+    // Not "slot 255": the outer spool has a name, not a number.
+    expect(printerSlotName(bambu, 255, t)).toBe('presetSlots.route.external');
+    expect(printerSlotName(printer('happy_hare', [[0, 'slot', null]]), 0, t)).toBe(numbered('0'));
+    expect(printerSlotName(printer('flashforge', [[0, 'external', 'Spool']]), 0, t))
+      .toBe('presetSlots.route.external');
+    // A slot that was removed after the print keeps its number.
+    expect(printerSlotName(printer('flashforge', []), 2, t)).toBe(numbered('3'));
+    expect(materialSlotName({ kind: 'tool', label: null, provider_index: 1 }, 'moonraker', t)).toBe('T1');
   });
 });

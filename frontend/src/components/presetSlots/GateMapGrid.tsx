@@ -137,7 +137,7 @@ export function GateMapGrid({
         }}
       >
         {sortedSlots.map((slot, index) => {
-        const slotLabel = materialSlotLabel(slot, t);
+        const slotLabel = materialSlotLabel(slot, provider, t);
         const routeKind = slot.kind === 'external' || slot.kind === 'bypass' ? slot.kind : null;
         const externalSlots = sortedSlots.filter((item) => item.kind === 'external');
         const displaySlotLabel = materialSlotShortLabel(slot, sortedSlots, provider, t);

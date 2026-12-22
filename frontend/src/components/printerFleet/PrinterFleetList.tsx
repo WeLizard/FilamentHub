@@ -16,6 +16,7 @@ import type { PhysicalPrinter } from '../../api/client';
 import { normalizeColorHex } from '../../utils/colorHex';
 import { formatLastSeen } from '../../utils/deviceLink';
 import { materialSlotLabel, materialSlotShortLabel } from '../../utils/materialSlotComparison';
+import { usageIssueText } from '../../utils/usageIssues';
 import { formatNetWeight } from '../../utils/packaging';
 import {
   FLEET_DETAILS,
@@ -62,7 +63,7 @@ const GROUP_DOT: Record<FleetGroup, string> = {
  */
 function SlotTag({ item, locale }: { item: FleetSlot; locale: string }) {
   const { t } = useTranslation();
-  const fullName = materialSlotLabel(item.slot, t);
+  const fullName = materialSlotLabel(item.slot, item.system.provider, t);
   const name = materialSlotShortLabel(item.slot, item.system.slots, item.system.provider, t);
   const base = 'inline-flex h-6 max-w-full items-center gap-1.5 rounded-md border px-2 font-mono text-xs tabular-nums';
   if (item.spoolId == null) {
@@ -132,10 +133,11 @@ function attentionText(
       return item.reason
         ? {
             text: t('myPrinters.fleet.attention.usageNotCounted'),
-            hint: t(`printJobs.usageIssues.reason.${item.reason}`, {
-              slot: row.lastJob?.usage_issues?.[0]?.slot_index,
-              defaultValue: t('printJobs.usageIssues.reason.unknown'),
-            }),
+            hint: usageIssueText(
+              row.lastJob?.usage_issues?.[0] ?? { reason: item.reason, slot_index: null },
+              row.printer,
+              t,
+            ),
           }
         : {
             text: t('myPrinters.fleet.attention.trackingInterrupted'),

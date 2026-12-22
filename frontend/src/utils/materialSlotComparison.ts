@@ -1,4 +1,4 @@
-import type { GateState, MaterialSlot, UserSpool } from '../api/client';
+import type { GateState, MaterialSlot, PhysicalPrinter, UserSpool } from '../api/client';
 
 export type MaterialSlotConflict =
   | 'assigned_but_observed_empty'
@@ -12,18 +12,70 @@ export type MaterialSlotObservationState = 'none' | 'unknown' | 'empty' | 'loade
 
 export const MATERIAL_SLOT_OBSERVATION_FRESH_MS = 5 * 60_000;
 
-/** The name a person sees on a slot; printers report the outer paths in English. */
+type SlotIdentity = Pick<MaterialSlot, 'kind' | 'label' | 'provider_index'>;
+type Translate = (key: string, options?: Record<string, unknown>) => string;
+
+/**
+ * The slot's number as the printer itself shows it. Every feed is stored by an
+ * index from 0, but only Happy Hare counts its gates that way and tool heads are
+ * T0, T1; all other printers count their slots from 1.
+ */
+export function materialSlotNumber(slot: SlotIdentity, provider: string | undefined): string {
+  const named = /^(?:(?:Slot|Gate) )?(\d+)$/.exec(slot.label?.trim() ?? '');
+  if (provider === 'happy_hare' || slot.kind === 'gate') return String(slot.provider_index);
+  if (named) return named[1];
+  // Prusa XL numbers its heads from 1 on the screen.
+  if (slot.kind === 'tool' && provider !== 'prusalink') return `T${slot.provider_index}`;
+  return String(slot.provider_index + 1);
+}
+
+/** The slot's own name when it has one, otherwise its number. */
+export function materialSlotOwnLabel(slot: SlotIdentity, provider: string | undefined): string {
+  const label = slot.label?.trim();
+  return label && !/^(?:(?:Slot|Gate) )?\d+$/.test(label) ? label : materialSlotNumber(slot, provider);
+}
+
+/** What a slot's cell shows; printers report the outer paths in English. */
 export function materialSlotLabel(
-  slot: Pick<MaterialSlot, 'kind' | 'label' | 'provider_index'>,
-  t: (key: string, options?: Record<string, unknown>) => string,
+  slot: SlotIdentity,
+  provider: string | undefined,
+  t: Translate,
 ): string {
   if (slot.kind === 'bypass') return t('presetSlots.route.bypass');
   const builtIn = slot.label ? /^Built-in slot (\d+)$/.exec(slot.label) : null;
   if (builtIn) return t('presetSlots.route.builtInSlot', { n: Number(builtIn[1]) });
-  if (slot.kind === 'external' && (!slot.label || /^External spool(?: \d+)?$/.test(slot.label))) {
+  if (slot.kind === 'external' && (!slot.label || /^(?:External spool(?: \d+)?|Spool)$/.test(slot.label))) {
     return t('presetSlots.route.external');
   }
-  return slot.label ?? String(slot.provider_index);
+  return materialSlotOwnLabel(slot, provider);
+}
+
+/** The slot named in a sentence: a bare number needs the word "slot" before it. */
+export function materialSlotName(
+  slot: SlotIdentity,
+  provider: string | undefined,
+  t: Translate,
+): string {
+  const label = materialSlotLabel(slot, provider, t);
+  return /^\d+$/.test(label) ? t('printJobs.usageSegments.slot', { index: label }) : label;
+}
+
+/** The name of the slot a print report refers to by its index. */
+export function printerSlotName(
+  printer: Pick<PhysicalPrinter, 'material_systems'>,
+  slotIndex: number,
+  t: Translate,
+): string {
+  for (const system of printer.material_systems) {
+    const slot = system.slots.find((item) => item.provider_index === slotIndex);
+    if (slot) return materialSlotName(slot, system.provider, t);
+  }
+  // The feed was changed after that print: its slot is gone, its number is not.
+  return materialSlotName(
+    { kind: 'slot', label: null, provider_index: slotIndex },
+    printer.material_systems[0]?.provider,
+    t,
+  );
 }
 
 type LabelledSlot = Pick<MaterialSlot, 'id' | 'kind' | 'label' | 'provider_index'>;
@@ -36,9 +88,9 @@ export function materialSlotShortLabel(
   slot: LabelledSlot,
   systemSlots: readonly LabelledSlot[],
   provider: string | undefined,
-  t: (key: string) => string,
+  t: Translate,
 ): string {
-  const label = materialSlotLabel(slot, t);
+  const label = materialSlotLabel(slot, provider, t);
   // A cell is too narrow for "Built-in · N": like an AMS slot it shows the
   // number, and the full name stays in the slot dialog.
   const builtIn = provider === 'anycubic' && slot.kind === 'slot'

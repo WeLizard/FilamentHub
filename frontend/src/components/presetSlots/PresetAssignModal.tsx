@@ -81,7 +81,7 @@ export function PresetAssignModal({
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const slotDisplayLabel = materialSlotLabel(
-    { kind: slotKind, label: slotLabel, provider_index: gateIndex }, t,
+    { kind: slotKind, label: slotLabel, provider_index: gateIndex }, provider, t,
   );
 
   const [search, setSearch] = useState('');

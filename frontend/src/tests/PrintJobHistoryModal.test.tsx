@@ -87,7 +87,17 @@ vi.mock('../components/Toast', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-const printer = { id: 7, name: 'Workshop printer', material_systems: [] } as never;
+const printer = {
+  id: 7,
+  name: 'Workshop printer',
+  material_systems: [{
+    provider: 'flashforge',
+    slots: [
+      { id: 1, provider_index: 0, kind: 'slot', label: null },
+      { id: 2, provider_index: 1, kind: 'slot', label: 'Slot 2' },
+    ],
+  }],
+} as never;
 
 async function renderModal() {
   const { PrintJobHistoryModal } = await import('../components/PrintJobHistoryModal');
@@ -123,7 +133,7 @@ describe('PrintJobHistoryModal usage segments', () => {
     await renderModal();
     expect(await screen.findByText('printJobs.usageIssues.nothing')).toBeInTheDocument();
     expect(
-      screen.getByText('printJobs.usageIssues.reason.slot_without_spool:slot=1'),
+      screen.getByText('printJobs.usageIssues.reason.slot_without_spool:slot=printJobs.usageSegments.slot:index=2'),
     ).toBeInTheDocument();
     // A silent job must not go on claiming that it is printing.
     expect(screen.getByText('printJobs.trackingInterrupted')).toBeInTheDocument();

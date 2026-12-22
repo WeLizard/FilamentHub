@@ -31,7 +31,7 @@ const { recommendationState } = vi.hoisted(() => ({
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string, values?: Record<string, string | number>) =>
-      key === 'qrScanResult.inventoryLocationPrinter'
+      key === 'profilePage.spoolInRoute' || key === 'profilePage.spoolInSlot'
         ? `${key}:${values?.printer}:${values?.slot}`
         : key,
   }),
@@ -445,7 +445,10 @@ describe('QrScanResultModal', () => {
           mmu_gate_map: JSON.stringify(1),
         },
       }),
-      makeSpool({ id: 22 }),
+      makeSpool({
+        id: 22,
+        extra: { printer_name: JSON.stringify('Voron'), mmu_gate_map: JSON.stringify(0) },
+      }),
       makeSpool({ id: 23, remaining_weight_g: 500 }),
       makeSpool({ id: 24, remaining_weight_g: 300 }),
       makeSpool({ id: 25, state: 'archived' }),
@@ -460,9 +463,11 @@ describe('QrScanResultModal', () => {
     expect(screen.queryByTestId('qr-inventory-spool-24')).not.toBeInTheDocument();
     expect(
       screen.getByText(
-        'qrScanResult.inventoryLocationPrinter:Canonical Printer:AMS A3',
+        'profilePage.spoolInRoute:Canonical Printer:AMS A3',
       ),
     ).toBeInTheDocument();
+    // Happy Hare calls its first gate 0, and so does the site.
+    expect(screen.getByText('profilePage.spoolInSlot:Voron:0')).toBeInTheDocument();
     expect(screen.getByText('qrScanResult.inventoryArchived')).toBeInTheDocument();
     expect(screen.getByText('qrScanResult.inventoryEmpty')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'qrScanResult.inventoryLoadMore' })).toBeInTheDocument();

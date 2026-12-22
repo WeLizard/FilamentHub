@@ -85,7 +85,7 @@ import {
   spoolSlotPlaces,
   type SpoolSlotPlace,
 } from '../utils/spoolLocation';
-import { materialSlotShortLabel } from '../utils/materialSlotComparison';
+import { materialSlotLabel, materialSlotShortLabel } from '../utils/materialSlotComparison';
 import { currencySymbol, normalizeCurrency, splitTotalPrice } from '../utils/currency';
 import { formatImportedPresetTemperature } from '../utils/presetImport';
 import { isPluginEmbed, notifyProfileChanged } from '../utils/pluginBridge';
@@ -3702,7 +3702,7 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
               <div className="flex flex-wrap gap-2">
                 {selectedTarget.slots.map((slot) => {
                   const occupied = slot.assignment?.spool_id != null;
-                  const slotLabel = slot.label?.trim() || String(slot.provider_index);
+                  const slotLabel = materialSlotLabel(slot, selectedTarget.provider, t);
                   return (
                     <button
                       key={slot.id}

@@ -33,6 +33,7 @@ import { ordinaryTopologies } from './topology';
 import { isPairingAccessDenied, retryPairingStatusQuery } from '../pairingPolling';
 import { useNow } from '../../../utils/deviceLink';
 import { apiErrorDetail } from '../../../utils/apiErrorDetail';
+import { materialSlotName } from '../../../utils/materialSlotComparison';
 
 export function octoPrintPairingRefetchInterval(
   error: unknown,
@@ -226,9 +227,7 @@ function RoutingEditor({ printer, system, status, onClose, onRefresh }: RoutingE
                       )}
                       {slots.map((slot) => (
                         <option key={slot.id} value={slot.provider_index}>
-                          {slot.label || t('presetSlots.octoprint.slotLabel', {
-                            count: slot.provider_index + 1,
-                          })}
+                          {materialSlotName(slot, system.provider, t)}
                         </option>
                       ))}
                     </select>

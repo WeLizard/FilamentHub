@@ -31,6 +31,7 @@ import {
 } from '../../api/client';
 import { usePrinterSlotSpools } from '../../hooks/usePrinterSlotSpools';
 import { formatLastSeen, useNow } from '../../utils/deviceLink';
+import { materialSlotOwnLabel } from '../../utils/materialSlotComparison';
 import { spoolmanLinkLost } from '../../utils/printerFleet';
 import type { PrinterProfile } from '../../types/api';
 import { ConfirmModal } from '../ConfirmModal';
@@ -111,7 +112,7 @@ function printerToDraft(printer: PhysicalPrinter): WizardPrinterDraft {
   const hasExternal = activeSlots.some(
     (s) => s.kind === 'external' || s.kind === 'bypass',
   );
-  const mainCount = activeSlots.filter((s) => s.kind === 'slot').length || 1;
+  const mainCount = activeSlots.filter((s) => s.kind !== 'external' && s.kind !== 'bypass').length || 1;
 
   const mappedSlots: WizardSlotDraft[] = activeSlots.map((s) => ({
     slotKey: `mslot-${s.id}`,
@@ -133,7 +134,7 @@ function printerToDraft(printer: PhysicalPrinter): WizardPrinterDraft {
           ? 'External spool'
           : s.kind === 'bypass'
             ? 'Bypass'
-            : s.label || String(s.provider_index + 1),
+            : materialSlotOwnLabel(s, provider),
     spoolId: s.assignment?.spool_id ?? null,
     presetId: s.assignment?.preset_id ?? null,
     detectedMaterial: s.observation?.material ?? null,

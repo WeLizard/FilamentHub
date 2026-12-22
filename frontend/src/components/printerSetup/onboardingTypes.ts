@@ -8,6 +8,7 @@ import type {
 } from '../../api/client';
 import type { Preset, PrinterProfile } from '../../types/api';
 import type { PrinterSetupCandidate } from '../../utils/pluginBridge';
+import { materialSlotOwnLabel } from '../../utils/materialSlotComparison';
 import { adapterForConnection, feedAdapterFor } from '../presetSlots/adapters';
 
 export type OnboardingConnectionId =
@@ -522,7 +523,7 @@ export function draftFromPhysicalPrinter(physicalPrinter: PhysicalPrinter): Wiza
   const hasExt = normalSlots.some(
     (s) => s.kind === 'external' || s.kind === 'bypass',
   );
-  const mainCount = normalSlots.filter((s) => s.kind === 'slot').length || 1;
+  const mainCount = normalSlots.filter((s) => s.kind !== 'external' && s.kind !== 'bypass').length || 1;
   const singleDraft: WizardPrinterDraft = {
     id: `existing:${physicalPrinter.id}`,
     existingPrinterId: physicalPrinter.id,
@@ -553,7 +554,7 @@ export function draftFromPhysicalPrinter(physicalPrinter: PhysicalPrinter): Wiza
       slotKey: `slot-${s.id}`,
       providerIndex: s.provider_index,
       kind: s.kind === 'bypass' ? 'bypass' : s.kind === 'external' ? 'external' : 'slot',
-      label: s.label || String(s.provider_index + 1),
+      label: materialSlotOwnLabel(s, provider),
       spoolId: s.assignment?.spool_id ?? null,
       presetId: s.assignment?.preset_id ?? null,
       materialSlotId: s.id,
