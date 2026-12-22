@@ -124,8 +124,9 @@ Edge передаёт состояние принтера и текущее за
 есть ли пруток, материал, цвет, остаток и какой слот подаёт. Принтер на прошивке
 Rinkhals подключайте как принтер на Klipper (`adapter: moonraker`).
 
-Расход Edge пока не списывает: смысл числа, которое принтер сообщает о задании,
-не подтверждён. На живом принтере это подключение ещё не проверено.
+Длину израсходованного прутка считает сам принтер, по ней Edge и списывает
+катушку слота, который подаёт. На живом принтере это подключение ещё не
+проверено.
 
 #### Bambu Lab
 
@@ -178,8 +179,13 @@ Edge сам узнаёт номер платы принтера.
 Edge передаёт состояние печати и текущее задание. С CANVAS на прошивке 1.2 или
 новее — ещё и четыре слота каждого блока: есть ли пруток, материал и цвет, как их
 видит принтер, и какой слот сейчас подаёт; без CANVAS — катушку на держателе.
-Принтеру Edge отправляет только запросы чтения. Расход принтер не считает, поэтому
-с катушек ничего не списывается.
+Принтеру Edge отправляет только запросы чтения.
+
+Расход принтер не считает, но хранит файл печати. Когда печать закончилась, Edge
+читает этот файл с принтера и списывает с катушек столько, сколько напечатано, с
+пометкой «оценка». Поэтому расход появляется после печати, а не по ходу. Если за
+два часа файл прочитать не удалось, печать остаётся несписанной, и сайт
+показывает причину.
 
 #### Elegoo Centauri Carbon 2
 
@@ -197,8 +203,8 @@ Centauri Carbon 2 говорит не по SDCP, а по своему MQTT-ин�
 ```
 
 Edge передаёт состояние печати, текущее задание и слоты CANVAS (без CANVAS —
-материал единственной катушки). Edge только читает принтер. Расход принтер не
-считает, поэтому с катушек ничего не списывается.
+материал единственной катушки). Edge только читает принтер. Расход списывается
+после печати по файлу на принтере, как у принтеров на SDCP.
 
 #### Creality на стоковой прошивке
 
@@ -237,8 +243,9 @@ PrusaLink на принтере: **Settings → Network → PrusaLink**. Там 
 
 Edge передаёт состояние печати и текущее задание, а у принтера с одним соплом и
 без MMU — ещё и материал. Слоты MMU3 и инструменты XL принтер не сообщает. Edge
-только читает принтер. Расход принтер не считает, поэтому с катушек ничего не
-списывается.
+только читает принтер. С одной катушкой расход списывается после печати по файлу
+на принтере, подходит и обычный, и двоичный G-код. С MMU и на XL расход не
+списывается: принтер не говорит, какая катушка подаёт.
 
 ### Обновлять назначения без Orca
 
@@ -410,8 +417,8 @@ of each unit: whether filament is loaded, the material, colour, what is left and
 which slot is feeding. A printer running Rinkhals connects as a Klipper printer
 (`adapter: moonraker`).
 
-Edge does not deduct usage yet: the meaning of the job figure the printer
-reports is not confirmed. This connection has not been tried on a printer yet.
+The printer counts the filament it has used, and Edge charges that length to the
+spool in the slot that feeds. This connection has not been tried on a printer yet.
 
 #### Bambu Lab
 
@@ -474,7 +481,13 @@ Edge reports the print state and the current job. With CANVAS on firmware 1.2
 or later it also reports the four slots of each unit: whether filament is
 loaded, the material and colour as the printer sees them, and which slot is
 feeding; without CANVAS, the spool on the holder. Edge sends the printer read
-requests only. The printer counts no filament, so no spool is charged.
+requests only.
+
+The printer counts no filament but keeps the file it printed. Once a print is
+over, Edge reads that file from the printer and charges the spools what was
+printed, marked as an estimate. So usage appears after a print, not during it. If
+the file cannot be read within two hours, the print stays uncharged and the site
+shows why.
 
 #### Elegoo Centauri Carbon 2
 
@@ -492,8 +505,8 @@ the code was never changed.
 ```
 
 Edge reports the print state, the current job and the CANVAS slots (without
-CANVAS, the material of its single spool). Edge only reads the printer. The
-printer counts no filament, so no spool is charged.
+CANVAS, the material of its single spool). Edge only reads the printer. Usage is
+charged after a print by the file on the printer, as for SDCP printers.
 
 #### Creality on stock firmware
 
@@ -532,8 +545,9 @@ settings as `password`. `username` is needed only if you changed the user name.
 
 Edge reports the print state and the current job and, on a single-nozzle printer
 without an MMU, the material. The printer does not report MMU3 slots or XL tools.
-Edge only reads the printer. The printer counts no filament, so no spool is
-charged.
+Edge only reads the printer. With a single spool, usage is charged after a print by
+the file on the printer, plain or binary G-code. With an MMU or on an XL no spool is
+charged: the printer does not say which one feeds.
 
 ### Update assignments without Orca
 

@@ -625,6 +625,58 @@ def test_a_cancelled_last_job_of_a_free_printer_is_a_failure_not_idle(plugin_mod
     assert plugin_module.anycubic_printer(data)["state"] == "failed"
 
 
+# Shapes and figures of real reports attached to public issues of a Home Assistant
+# integration (Nino6689/hass-anycubic 50, 51, 55 and 58), shortened to the fields read.
+@pytest.mark.parametrize(("info", "expected"), [
+    pytest.param(
+        {"state": "busy", "project": {
+            "filename": "a.gcode", "state": "printing", "pause": 0, "curr_layer": 23,
+            "total_layers": 104, "print_time": 9, "supplies_usage": 1074}},
+        {"state": "printing", "file_name": "a.gcode", "filament_used_mm": 1074.0,
+         "duration_s": 540.0, "layer": 23}, id="a running job"),
+    pytest.param(
+        {"state": "busy", "project": {
+            "filename": "a.gcode", "state": "printing", "pause": 1, "curr_layer": 23,
+            "print_time": 9, "supplies_usage": 1074}},
+        {"state": "paused", "file_name": "a.gcode", "filament_used_mm": 1074.0,
+         "duration_s": 540.0, "layer": 23}, id="a paused job"),
+    pytest.param(
+        {"state": "busy", "project": {
+            "filename": "a.gcode", "state": "preheating", "curr_layer": 0, "print_time": 0,
+            "supplies_usage": 0}},
+        {"state": "printing", "file_name": "a.gcode", "filament_used_mm": 0.0, "layer": 0},
+        id="heating up"),
+    pytest.param(
+        # Kobra X 2.0.2.8: free again, the job still in ``project``, its counters cleared.
+        {"state": "free", "project": {
+            "filename": "a.gcode", "state": "finished", "progress": 100, "curr_layer": 0,
+            "total_layers": 161, "print_time": 0, "supplies_usage": 0}},
+        {"state": "complete", "file_name": "a.gcode", "filament_used_mm": 0.0, "layer": 0},
+        id="finished with the counter cleared"),
+    pytest.param(
+        {"state": "free", "last_project": {
+            "filename": "a.gcode", "state": "stoped", "progress": 0, "curr_layer": 40,
+            "print_time": 31, "supplies_usage": 1703.99}},
+        {"state": "error", "file_name": "a.gcode", "filament_used_mm": 1703.99,
+         "duration_s": 1860.0, "layer": 40}, id="stopped by the person"),
+    pytest.param(
+        {"state": "busy", "project": {"filename": "a.gcode", "state": "printing"}},
+        {"state": "printing", "file_name": "a.gcode", "filament_used_mm": 0.0,
+         "uncounted": "nothing_counted"}, id="a firmware that tells no length"),
+    pytest.param({"state": "free"}, {"state": "standby", "filament_used_mm": 0.0}, id="no job"),
+    pytest.param(
+        {"state": "busy", "project": {"filename": "a.gcode", "state": "new firmware word",
+                                      "supplies_usage": 5}},
+        {"state": "unclear", "file_name": "a.gcode", "filament_used_mm": 5.0},
+        id="an unknown phase"),
+    pytest.param({"state": "busy", "project": {"state": "printing", "supplies_usage": 5}}, None,
+                 id="a job without a name"),
+    pytest.param(None, None, id="no report"),
+])
+def test_the_printer_counts_the_filament_it_has_moved(plugin_module, info, expected):
+    assert plugin_module.anycubic_usage(info) == expected
+
+
 def test_the_feeding_slot_comes_from_feed_status_when_loaded_slot_is_minus_one(plugin_module):
     # Shape of a real Kobra 4 print: loaded_slot -1 while feed_status names slot 1.
     unit = {"id": 0, "loaded_slot": -1, "feed_status": {"current_status": 10, "slot_index": 1},

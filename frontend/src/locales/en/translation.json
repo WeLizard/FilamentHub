@@ -587,13 +587,13 @@
       "creality": "Creality (K1, K2, Ender-3 V3)",
       "crealityHint": "Creality printers on stock firmware, through the OrcaSlicer plugin or FH Edge. Shows the print and the CFS slots: material, colour and what is left. Usage is deducted by the length the printer itself counts, while OrcaSlicer is open or Edge is running.",
       "prusalink": "Prusa (PrusaLink)",
-      "prusalinkHint": "Prusa MK4/MK4S, MK3.5/3.9, XL, CORE One, MINI and the MK3S with Prusa-Link, through the OrcaSlicer plugin or FH Edge. Shows the print and, on a single-nozzle printer without an MMU, the material. The printer does not report MMU3 slots or XL tools. Only the plugin deducts usage, and only with a single spool: slice the print in this OrcaSlicer and save it as plain, not binary, G-code.",
+      "prusalinkHint": "Prusa MK4/MK4S, MK3.5/3.9, XL, CORE One, MINI and the MK3S with Prusa-Link, through the OrcaSlicer plugin or FH Edge. Shows the print and, on a single-nozzle printer without an MMU, the material. The printer does not report MMU3 slots or XL tools. Usage is deducted with a single spool: by Edge after the print, from the file on the printer; by the plugin, if the print was sliced in this OrcaSlicer and saved as plain, not binary, G-code.",
       "anycubic": "Anycubic (Kobra 3, S1, X)",
-      "anycubicHint": "Anycubic Kobra 3, S1 and X on stock firmware in LAN mode, through the OrcaSlicer plugin or FH Edge. Shows the print state and the ACE slots: material, colour and what is left, as the printer sees them. Through the plugin, filament use is deducted by the slicer's estimate for prints sliced in this OrcaSlicer.",
+      "anycubicHint": "Anycubic Kobra 3, S1 and X on stock firmware in LAN mode, through the OrcaSlicer plugin or FH Edge. Shows the print and the ACE slots: material, colour and what is left. Usage is deducted by the length the printer itself counts, while OrcaSlicer is open or Edge is running.",
       "sdcp": "SDCP (Elegoo Centauri Carbon)",
-      "sdcpHint": "Printers on the open SDCP protocol, such as the Elegoo Centauri Carbon, through the OrcaSlicer plugin or FH Edge. Shows the print state and, with CANVAS on recent firmware, its slots with material and colour as the printer sees them. The printers count no filament used; through the plugin, a print is deducted by the slicer's estimate if it was sliced in this OrcaSlicer.",
+      "sdcpHint": "Printers on the open SDCP protocol, such as the Elegoo Centauri Carbon, through the OrcaSlicer plugin or FH Edge. Shows the print and, with CANVAS on recent firmware, its slots: material and colour. Usage is deducted by Edge after the print, from the file on the printer, and by the plugin if the print was sliced in this OrcaSlicer.",
       "elegooMqtt": "Elegoo Centauri Carbon 2",
-      "elegooMqttHint": "Elegoo Centauri Carbon 2 through the OrcaSlicer plugin or FH Edge. Shows the print state and the CANVAS slots with material and colour, as the printer sees them. The printer counts no filament used; through the plugin, a print is deducted by the slicer's estimate if it was sliced in this OrcaSlicer."
+      "elegooMqttHint": "Elegoo Centauri Carbon 2 through the OrcaSlicer plugin or FH Edge. Shows the print and the CANVAS slots: material and colour. Usage is deducted by Edge after the print, from the file on the printer, and by the plugin if the print was sliced in this OrcaSlicer."
     },
     "feed": {
       "hidesWhenEmpty": "Hides once it is empty",
@@ -11293,6 +11293,7 @@
       "estimateSlicer3mf": "based on slicer calculation",
       "estimateSlicerProgress": "approximate from print progress",
       "estimateAmsRemaining": "based on printer remaining amount",
+      "estimatePrinterJobFile": "from the print file",
       "reversal": "reverted write-off"
     },
     "revert": "Revert",

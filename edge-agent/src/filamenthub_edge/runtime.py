@@ -30,7 +30,9 @@ from .providers.base import EdgeProvider, ProviderSnapshot
 from .refresh import baseline_matches, refresh_happy_hare
 from .state import (
     MAX_SNAPSHOT_SEQUENCE,
+    MAX_USAGE_BATCH_EVENTS,
     MAX_USAGE_OUTBOX_BATCHES,
+    MAX_USAGE_OUTBOX_EVENTS,
     EdgeState,
     StateStore,
 )
@@ -74,6 +76,9 @@ class EdgeRuntime:
         self.stop_event = stop_event
         if self._stopping():
             return
+        follow_stop = getattr(self.provider, "follow_stop", None)
+        if callable(follow_stop):
+            follow_stop(self._stopping)
         self._ensure_paired()
         desired_fresh = False
         cloud_error: EdgeError | None = None
@@ -134,7 +139,7 @@ class EdgeRuntime:
         self._refresh_material_map(snapshot, desired_fresh=desired_fresh)
         if self.config.auto_refresh and callable(getattr(self.provider, "set_refresh_ready", None)):
             snapshot = replace(snapshot, capabilities=self.provider.capabilities())
-        if len(self.state.usage_outbox) >= MAX_USAGE_OUTBOX_BATCHES:
+        if self._usage_outbox_full():
             raise StateError(
                 "Edge usage outbox is full; local counters were left untouched until "
                 "synchronization recovers"
@@ -587,24 +592,34 @@ class EdgeRuntime:
             ).hexdigest(),
         }
 
+    def _usage_outbox_full(self) -> bool:
+        outbox = self.state.usage_outbox
+        return (
+            len(outbox) >= MAX_USAGE_OUTBOX_BATCHES
+            or sum(len(batch["events"]) for batch in outbox) >= MAX_USAGE_OUTBOX_EVENTS
+        )
+
     def _enqueue_usage_batch(self, events: list[dict[str, Any]]) -> None:
-        if len(self.state.usage_outbox) >= MAX_USAGE_OUTBOX_BATCHES:
+        if self._usage_outbox_full():
             raise StateError(
                 "Edge usage outbox is full; usage evidence was preserved but synchronization "
                 "must recover before another checkpoint can be queued"
             )
         if self.state.last_usage_batch_sequence >= MAX_SNAPSHOT_SEQUENCE:
             raise PairingRequired("Edge usage sequence is exhausted; reset and pair Edge again")
-        self.state.last_usage_batch_sequence += 1
-        sequence = self.state.last_usage_batch_sequence
-        batch_events = [{**event, "event_id": self._usage_event_id(event)} for event in events]
-        self.state.usage_outbox.append(
-            {
-                **self._context_payload(),
-                "sequence": sequence,
-                "events": batch_events,
-            }
-        )
+        # A job counted at its end brings all of its events at once.
+        for start in range(0, len(events), MAX_USAGE_BATCH_EVENTS):
+            self.state.last_usage_batch_sequence += 1
+            self.state.usage_outbox.append(
+                {
+                    **self._context_payload(),
+                    "sequence": self.state.last_usage_batch_sequence,
+                    "events": [
+                        {**event, "event_id": self._usage_event_id(event)}
+                        for event in events[start : start + MAX_USAGE_BATCH_EVENTS]
+                    ],
+                }
+            )
         self.store.save(self.state)
 
     def _usage_event_id(self, event: dict[str, Any]) -> str:
@@ -625,7 +640,7 @@ class EdgeRuntime:
         reason: LifecycleCheckpointReason,
         observed_at: str | None = None,
     ) -> None:
-        if len(self.state.usage_outbox) >= MAX_USAGE_OUTBOX_BATCHES:
+        if self._usage_outbox_full():
             raise StateError(
                 "Edge usage outbox is full; pending provider evidence was left untouched"
             )

@@ -33,8 +33,9 @@ class PrinterUsageItem(HelperReport):
     usage_started_at: datetime | None = None
     consumption_kind: Literal["measured", "estimated"] | None = None
     # Where an estimated amount came from: "slicer_gcode", "slicer_3mf",
-    # "slicer_progress" or "ams_remaining" today. A newer helper may name
-    # another; the site then shows the amount as estimated without the source.
+    # "slicer_progress", "ams_remaining" or "printer_job_file" (the G-code the
+    # printer kept) today. A newer helper may name another; the site then shows
+    # the amount as estimated without the source.
     estimate_source: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]{0,47}$")
 
     @model_validator(mode="after")

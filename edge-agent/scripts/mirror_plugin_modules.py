@@ -6,9 +6,9 @@ do the same way (read a Bambu status report, judge a Bambu printer
 certificate, count a Bambu job's filament, open an Anycubic LAN session and
 read its reports, read a Klipper printer and its feeders, read a Flashforge,
 an SDCP, an Elegoo MQTT, a Creality or a PrusaLink printer and Elegoo's CANVAS
-unit, keep the books of a job's running filament counter) is written once, in ``orca-plugin/``, and
-copied here. Run this after editing a source; the Edge
-tests fail while a copy differs from it.
+unit, read a job's G-code for its filament, keep the books of a job's running
+filament counter) is written once, in ``orca-plugin/``, and copied here. Run
+this after editing a source; the Edge tests fail while a copy differs from it.
 
 Whole modules are copied as they are. From the plugin's main file only the
 named definitions are taken, in the order they appear there.
@@ -30,6 +30,7 @@ MODULES = {
     "filamenthub_flashforge.py": "_flashforge.py",
     "filamenthub_moonraker.py": "_moonraker.py",
     "filamenthub_usage_books.py": "_usage_books.py",
+    "filamenthub_job_gcode.py": "_job_gcode.py",
     "filamenthub_sdcp.py": "_sdcp.py",
     "filamenthub_elegoo_mqtt.py": "_elegoo_mqtt.py",
     "filamenthub_canvas.py": "_canvas.py",
@@ -43,18 +44,8 @@ USAGE_TARGET = "_bambu_usage.py"
 USAGE_NAMES = (
     "_MAX_INPUT",
     "_MAX_METADATA",
-    "_MAX_GCODE",
     "_MAX_RATIO",
-    "_WEIGHT_VECTOR_RE",
-    "_LAYER_CHANGE_RE",
-    "_TOOL_COMMAND_RE",
-    "_EXTRUSION_RE",
     "_bambu_number",
-    "_finite_positive",
-    "_weights_from_gcode",
-    "_weights_from_gcode_stream",
-    "_layer_weights_from_gcode_stream",
-    "_layer_weights_from_gcode",
     "_safe_zip_info",
     "_normal_name",
     "_plate_number",
@@ -89,6 +80,14 @@ import zipfile
 from xml.etree import ElementTree
 
 from ._bambu_report import BAMBU_WIDE_UNIT_BASE, _bambu_bits, _bambu_int, parse_bambu_feed
+from ._job_gcode import (
+    _MAX_GCODE,
+    _finite_positive,
+    _layer_weights_from_gcode,
+    _layer_weights_from_gcode_stream,
+    _weights_from_gcode,
+    _weights_from_gcode_stream,
+)
 '''
 
 

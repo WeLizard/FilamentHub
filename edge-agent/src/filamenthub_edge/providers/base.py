@@ -18,6 +18,14 @@ class ProviderSnapshot:
 
 
 class EdgeProvider(Protocol):
+    """What the runtime needs of a printer connection.
+
+    A provider may also define ``capture_usage(state, *, observed_at)`` to keep
+    books of its own instead of handing over one running counter, and
+    ``follow_stop(stopping)`` to learn whether Edge is stopping while it reads
+    something long.
+    """
+
     def observe(self) -> ProviderSnapshot: ...
 
     def capabilities(self) -> list[str]: ...

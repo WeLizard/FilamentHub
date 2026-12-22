@@ -20,6 +20,14 @@ import zipfile
 from xml.etree import ElementTree
 
 from ._bambu_report import BAMBU_WIDE_UNIT_BASE, _bambu_bits, _bambu_int, parse_bambu_feed
+from ._job_gcode import (
+    _MAX_GCODE,
+    _finite_positive,
+    _layer_weights_from_gcode,
+    _layer_weights_from_gcode_stream,
+    _weights_from_gcode,
+    _weights_from_gcode_stream,
+)
 
 
 def _bambu_number(report, name):
@@ -39,172 +47,7 @@ _MAX_INPUT = 64 * 1024 * 1024
 _MAX_METADATA = 1024 * 1024
 
 
-_MAX_GCODE = 256 * 1024 * 1024
-
-
 _MAX_RATIO = 1_000
-
-
-_WEIGHT_VECTOR_RE = re.compile(
-    rb"^\s*;\s*filament\s+(?:used|weight)\s*\[g\]\s*[:=]\s*([^\r\n;]+)",
-    re.IGNORECASE | re.MULTILINE,
-)
-
-
-_LAYER_CHANGE_RE = re.compile(
-    rb"^\s*;\s*(?:(?:CHANGE_LAYER|LAYER_CHANGE)\b|layer\s+num/total_layer_count\s*:)",
-    re.IGNORECASE,
-)
-
-
-_TOOL_COMMAND_RE = re.compile(rb"^\s*T(\d+)\b", re.IGNORECASE)
-
-
-_EXTRUSION_RE = re.compile(
-    rb"(?:^|\s)E([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)"
-)
-
-
-def _finite_positive(value: str) -> float | None:
-    try:
-        parsed = float(value)
-    except (TypeError, ValueError):
-        return None
-    return parsed if math.isfinite(parsed) and parsed > 0 else None
-
-
-def _weights_from_gcode(data: bytes, pattern=_WEIGHT_VECTOR_RE) -> dict[int, float] | None:
-    match = pattern.search(data)
-    if match is None:
-        return None
-    values: dict[int, float] = {}
-    for index, raw in enumerate(re.split(rb"[,\s]+", match.group(1).strip())):
-        value = _finite_positive(raw.decode("ascii", "ignore"))
-        if value is not None:
-            values[index] = value
-    return values or None
-
-
-def _weights_from_gcode_stream(stream, pattern=_WEIGHT_VECTOR_RE) -> dict[int, float] | None:
-    scanned = 0
-    for line in stream:
-        scanned += len(line)
-        match = pattern.match(line)
-        if match is not None:
-            return _weights_from_gcode(line, pattern)
-        if scanned >= _MAX_GCODE:
-            break
-    return None
-
-
-def _layer_weights_from_gcode_stream(
-    stream, weights: dict[int, float], switches: list | None = None
-) -> dict[int, list[float]]:
-    """Distribute declared slicer weights over layers using net E advance.
-
-    The totals may be grams or millimetres: they are only shared out. When
-    ``switches`` is a list it receives, for each layer, how many times the
-    tool changed from the start through the end of that layer.
-    """
-    if not weights:
-        return {}
-    only_tool = next(iter(weights)) if len(weights) == 1 else None
-    active_tool = only_tool
-    selected_tool = None
-    changes = 0
-    changes_by_layer: dict[int, int] = {}
-    relative_extrusion = True
-    absolute_e: dict[int, float] = {}
-    layer_index = 0
-    saw_layer = False
-    per_layer: dict[int, dict[int, float]] = {}
-
-    scanned = 0
-    for raw_line in stream:
-        scanned += len(raw_line)
-        if scanned > _MAX_GCODE:
-            return {}
-        line = raw_line.strip()
-        if not line:
-            continue
-        if _LAYER_CHANGE_RE.match(line):
-            if saw_layer:
-                layer_index += 1
-            else:
-                saw_layer = True
-            continue
-        command = line.split(b";", 1)[0].strip()
-        if not command:
-            continue
-        upper = command.upper()
-        if re.match(rb"^M83(?:\s|$)", upper):
-            relative_extrusion = True
-            continue
-        if re.match(rb"^M82(?:\s|$)", upper):
-            relative_extrusion = False
-            continue
-        tool_match = _TOOL_COMMAND_RE.match(command)
-        if tool_match is not None:
-            candidate = int(tool_match.group(1))
-            if selected_tool is not None and candidate != selected_tool:
-                changes += 1
-                changes_by_layer[layer_index] = changes
-            selected_tool = candidate
-            active_tool = candidate if candidate in weights else only_tool
-            continue
-        extrusion_match = _EXTRUSION_RE.search(command)
-        if extrusion_match is None or active_tool is None:
-            continue
-        try:
-            value = float(extrusion_match.group(1))
-        except (TypeError, ValueError):
-            continue
-        if not math.isfinite(value):
-            continue
-        if re.match(rb"^G92(?:\s|$)", upper):
-            absolute_e[active_tool] = value
-            continue
-        if not re.match(rb"^G(?:0|1)(?:\s|$)", upper):
-            continue
-        if relative_extrusion:
-            delta = value
-        else:
-            previous = absolute_e.get(active_tool)
-            absolute_e[active_tool] = value
-            if previous is None:
-                continue
-            delta = value - previous
-        if delta != 0:
-            layer = per_layer.setdefault(layer_index, {})
-            layer[active_tool] = layer.get(active_tool, 0.0) + delta
-
-    if not per_layer:
-        return {}
-    layer_count = max(per_layer) + 1
-    if switches is not None:
-        running = 0
-        for layer in range(layer_count):
-            running = changes_by_layer.get(layer, running)
-            switches.append(running)
-    result: dict[int, list[float]] = {}
-    for logical, total_weight in weights.items():
-        cumulative = 0.0
-        peak = 0.0
-        advances = []
-        for layer in range(layer_count):
-            cumulative += per_layer.get(layer, {}).get(logical, 0.0)
-            peak = max(peak, cumulative)
-            advances.append(peak)
-        if not math.isfinite(peak) or peak <= 0:
-            continue
-        curve = [total_weight * advance / peak for advance in advances]
-        curve[-1] = total_weight
-        result[logical] = curve
-    return result
-
-
-def _layer_weights_from_gcode(data: bytes, weights: dict[int, float]) -> dict[int, list[float]]:
-    return _layer_weights_from_gcode_stream(io.BytesIO(data), weights)
 
 
 def _safe_zip_info(info: zipfile.ZipInfo, limit: int) -> bool:

@@ -15,22 +15,25 @@ that worked. A Prusa-Link with its own user name is given that name.
 
 The local API names no MMU3 slot and no XL tool, so one spool is reported for
 a Buddy printer with one nozzle and no MMU, and no slot for the others. It
-tells no filament length: the plugin charges the slicer's estimate from
-OrcaSlicer's copy of the job, which Edge does not have, so nothing is charged.
-Edge sends the printer GET requests only.
+tells no filament length, but gives out the file it prints: once a job of a
+one-spool printer has ended, its slicer's figure is read from that file
+(``job_usage.py``). Edge sends the printer GET requests only.
 """
 
 from __future__ import annotations
 
 import secrets
 import time
+import urllib.parse
+from collections.abc import Callable, Mapping
 from typing import Any
 
-from ..errors import HttpRequestError, ProviderUnavailable
+from ..errors import HttpRequestError, JobFileError, ProviderUnavailable
 from ..http import JsonHttpClient
+from ..job_usage import JobFileUsage, run_id
+from ..state import EdgeState
 from ._lan import local_http_client
 from ._prusalink import (
-    PRUSALINK_CAPABILITIES,
     PRUSALINK_DEFAULT_PORT,
     PRUSALINK_IDENTITY_KIND,
     PRUSALINK_INFO_PATH,
@@ -38,9 +41,11 @@ from ._prusalink import (
     PRUSALINK_LEGACY_PRINTER_PATH,
     PRUSALINK_STATUS_PATH,
     PRUSALINK_VERSION_PATH,
+    prusalink_capabilities,
     prusalink_credentials,
     prusalink_digest_authorization,
     prusalink_digest_challenge,
+    prusalink_job_file,
     prusalink_printer,
     prusalink_serial,
     prusalink_single_spool,
@@ -48,6 +53,7 @@ from ._prusalink import (
     prusalink_version_kind,
 )
 from .base import ProviderSnapshot
+from .job_file import read_job_lengths
 
 DEVICE = "PrusaLink printer"
 # The one user Buddy knows.
@@ -73,33 +79,19 @@ def prusalink_logins(username: str | None, password: str | None) -> list[dict[st
     return usable
 
 
-class PrusaLinkProvider:
-    def __init__(
-        self,
-        host: str,
-        *,
-        port: int = PRUSALINK_DEFAULT_PORT,
-        username: str | None,
-        password: str | None,
-        timeout: float,
-    ) -> None:
-        self._host = host
-        self._port = port
-        self._timeout = timeout
-        self._logins = prusalink_logins(username, password)
-        self._login = 0
+class _Login:
+    """One conversation with the printer: which login it takes, and its Digest count."""
+
+    def __init__(self, logins: list[dict[str, Any]]) -> None:
+        self._logins = logins
+        self._current = 0
         # The Digest challenge being answered, kept while the printer accepts it.
         self._challenge: dict[str, Any] | None = None
         self._count = 0
         self._cnonce = secrets.token_hex(8)
-        # Serial number, /api/version and when it was asked.
-        self._known: tuple[str, Any, float] | None = None
-
-    def capabilities(self) -> list[str]:
-        return list(PRUSALINK_CAPABILITIES)
 
     def _headers(self, path: str) -> dict[str, str]:
-        login = self._logins[self._login]
+        login = self._logins[self._current]
         if login["mode"] == "key":
             return {"X-Api-Key": login["key"]}
         if self._challenge is None:
@@ -117,20 +109,17 @@ class PrusaLinkProvider:
             )
         }
 
-    def _get(self, client: JsonHttpClient, path: str) -> Any:
-        """One answer, logging in on the way; HttpRequestError keeps its status code."""
+    def run(self, path: str, ask: Callable[[Mapping[str, str]], Any]) -> Any:
+        """What ``ask`` brings from ``path``, logging in on the way."""
         answered = False
         while True:
             try:
-                _status, answer, _headers = client.request(
-                    "GET", path, headers=self._headers(path), expected_statuses={200, 204}
-                )
-                return answer
+                return ask(self._headers(path))
             except HttpRequestError as exc:
                 if exc.status_code not in {401, 403}:
                     raise
                 refusal = exc
-            if self._logins[self._login]["mode"] == "digest" and not answered:
+            if self._logins[self._current]["mode"] == "digest" and not answered:
                 # First contact, or a nonce the printer let expire.
                 self._challenge = prusalink_digest_challenge(refusal.challenges)
                 self._count = 0
@@ -139,10 +128,65 @@ class PrusaLinkProvider:
                     continue
             self._challenge = None
             answered = False
-            self._login += 1
-            if self._login == len(self._logins):
-                self._login = 0
+            self._current += 1
+            if self._current == len(self._logins):
+                self._current = 0
                 raise ProviderUnavailable(REFUSED) from refusal
+
+
+class PrusaLinkProvider:
+    def __init__(
+        self,
+        host: str,
+        *,
+        port: int = PRUSALINK_DEFAULT_PORT,
+        username: str | None,
+        password: str | None,
+        timeout: float,
+    ) -> None:
+        self._host = host
+        self._port = port
+        self._timeout = timeout
+        logins = prusalink_logins(username, password)
+        self._login = _Login(logins)
+        # A file is fetched while the readings go on, and a Digest count is of one of them.
+        self._file_login = _Login(logins)
+        # Serial number, /api/version and when it was asked.
+        self._known: tuple[str, Any, float] | None = None
+        # Of a printer not read yet, what one with a single spool can do.
+        self._capabilities = prusalink_capabilities(True)
+        self._usage = JobFileUsage(self._job_lengths)
+        self._stopping: Callable[[], bool] = lambda: False
+
+    def capabilities(self) -> list[str]:
+        return list(self._capabilities)
+
+    def follow_stop(self, stopping: Callable[[], bool]) -> None:
+        self._stopping = stopping
+
+    def capture_usage(self, state: EdgeState, *, observed_at: str) -> list[dict[str, Any]]:
+        return self._usage.capture(state, observed_at=observed_at)
+
+    def _job_lengths(self, file: str) -> dict[str, Any]:
+        client = local_http_client(self._host, self._port, device=DEVICE, timeout=self._timeout)
+        path = urllib.parse.quote(file, safe="/%~!$&'()*+,;=:@")
+
+        def ask(headers: Mapping[str, str]) -> dict[str, Any]:
+            return read_job_lengths(client, path, headers=headers, stopping=self._stopping)
+
+        try:
+            lengths: dict[str, Any] = self._file_login.run(path, ask)
+        except HttpRequestError as exc:
+            raise JobFileError(NO_ANSWER) from exc
+        return lengths
+
+    def _get(self, client: JsonHttpClient, path: str) -> Any:
+        """One JSON answer; HttpRequestError keeps its status code."""
+
+        def ask(headers: Mapping[str, str]) -> Any:
+            return client.request("GET", path, headers=headers, expected_statuses={200, 204})[1]
+
+        return self._login.run(path, ask)
 
     def _optional(self, client: JsonHttpClient, path: str) -> Any:
         """An answer the reading can do without, such as a job that has just ended."""
@@ -212,11 +256,18 @@ class PrusaLinkProvider:
     def observe(self) -> ProviderSnapshot:
         reading = self.read()
         slots, complete = prusalink_slots(reading["version"], reading["info"], reading["printer"])
-        return ProviderSnapshot(
+        # An MMU or a tool changer names no slot, so nothing says what is loaded.
+        self._capabilities = prusalink_capabilities(slots)
+        snapshot = ProviderSnapshot(
             printer=prusalink_printer(reading["status"], reading["job"]),
             slots=slots,
             slot_topology_complete=complete,
-            # An MMU or a tool changer names no slot, so nothing says what is loaded.
-            capabilities=self.capabilities() if slots else ["read"],
+            capabilities=self.capabilities(),
             device_identity=(PRUSALINK_IDENTITY_KIND, reading["serial"]),
         )
+        self._usage.observed(
+            snapshot,
+            file=prusalink_job_file(reading["job"]),
+            run=run_id(reading["status"].get("job"), "id"),
+        )
+        return snapshot

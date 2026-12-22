@@ -9,6 +9,7 @@ are fakes on a socket pair that speak the protocol as those sources describe.
 from __future__ import annotations
 
 import copy
+import http.server
 import json
 import socket
 import struct
@@ -20,13 +21,16 @@ from typing import Any
 from unittest.mock import patch
 
 from fake_websocket import accept, receive_exactly, receive_text, send_message
+from job_files import settled
 
 from filamenthub_edge.config import NodeConfig
 from filamenthub_edge.errors import ConfigurationError, HttpRequestError, ProviderUnavailable
+from filamenthub_edge.http import JsonHttpClient
 from filamenthub_edge.node import build_connection
 from filamenthub_edge.providers import _canvas
 from filamenthub_edge.providers.elegoo_mqtt import ElegooMqttProvider
 from filamenthub_edge.providers.sdcp import SdcpProvider, build_printer
+from filamenthub_edge.state import EdgeState
 
 FIXTURES = Path(__file__).parent / "fixtures"
 BOARD = "1c7319d30105041800009c0000000000"
@@ -35,6 +39,64 @@ SERIAL = "CC2A1B2C3D4E5F"
 
 def fixture(name: str) -> dict[str, Any]:
     return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
+
+
+GCODE = (
+    b"M83\nT0\n"
+    + b"".join(b";LAYER_CHANGE\nG1 X10 Y10 E2\n" for _ in range(200))
+    + b"; filament used [mm] = 400.00\n"
+)
+
+
+class PrintFiles:
+    """The web server of an Elegoo printer: its files are given out when it is free."""
+
+    def __init__(self, *, silent: bool = False) -> None:
+        self.free = False
+        self.asked: list[tuple[str, str | None]] = []
+        outer = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802
+                outer.asked.append((self.path, self.headers.get("X-Token")))
+                if not outer.free:
+                    if not silent:
+                        self.send_error(500, "device busy")
+                    return
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(GCODE)
+
+            def log_message(self, *_args: Any) -> None:
+                pass
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+
+    def __enter__(self) -> PrintFiles:
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        return self
+
+    def __exit__(self, *_exc: Any) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+
+
+def follow(
+    provider: Any, state: EdgeState, minute: int
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """One round of the runtime: read the printer, then advance its books."""
+    printer: dict[str, Any] = {}
+
+    def read() -> list[dict[str, Any]]:
+        printer.update(provider.observe().printer)
+        return provider.capture_usage(state, observed_at=f"2026-12-22T10:{minute:02d}:00+00:00")
+
+    return settled(provider._usage, read), printer
+
+
+def assigned(slot: int) -> EdgeState:
+    slots = [{"index": slot, "spool": {"id": 11}, "usage_route_proof": "proof"}]
+    return EdgeState(desired_snapshot={"slots": slots})
 
 
 # --------------------------------------------------------------------------- #
@@ -104,7 +166,7 @@ class SdcpTest(unittest.TestCase):
         # The CANVAS request names the board the attributes reported.
         self.assertEqual(printer.requests[2]["Data"]["MainboardID"], BOARD)
         self.assertEqual(snapshot.device_identity, ("sdcp_mainboard", BOARD))
-        self.assertEqual(snapshot.capabilities, ["read", "presence"])
+        self.assertEqual(snapshot.capabilities, ["read", "presence", "consumption"])
         self.assertIsNone(snapshot.usage)
         self.assertEqual(snapshot.printer["state"], "printing")
         self.assertEqual(snapshot.printer["remaining_seconds"], 4692)
@@ -170,6 +232,36 @@ class SdcpTest(unittest.TestCase):
         with self.assertRaisesRegex(ProviderUnavailable, "did not answer"):
             SdcpProvider("192.168.1.139", timeout=1, connect=refuse).observe()
 
+    def test_a_finished_print_is_charged_from_the_file_on_the_printer(self) -> None:
+        printer = FakeSdcpPrinter()
+        job = printer.status["Status"]["PrintInfo"]
+        job.update(Filename="/local/my part #1.gcode", TotalLayer=200, CurrentLayer=50)
+        with PrintFiles() as files:
+            port = files.server.server_port
+            # Both the readings and the files come from the printer's one port.
+            provider = SdcpProvider("127.0.0.1", port=port, timeout=3, connect=printer.connect)
+            slots = provider.observe().slots
+            state = assigned(next(s["provider_index"] for s in slots if s.get("active_feed")))
+            self.assertIn("consumption", provider.capabilities())
+            self.assertEqual(follow(provider, state, 0)[0], [])
+            job["CurrentLayer"] = 150
+            self.assertEqual(follow(provider, state, 5)[0], [])
+            self.assertEqual(files.asked, [])
+
+            # Idle again, the name of the job is gone and only its outcome stays.
+            idle = fixture("sdcp/status_idle.json")
+            idle["Status"]["PrintInfo"]["Status"] = 9
+            printer.status = idle
+            self.assertEqual(follow(provider, state, 10)[0], [])
+            files.free = True
+            events, _printer = follow(provider, state, 12)
+
+        self.assertEqual({path for path, _ in files.asked}, {"/local/my%20part%20%231.gcode"})
+        self.assertEqual(len(files.asked), 2)
+        self.assertEqual([event["outcome"] for event in events], ["completed"])
+        self.assertAlmostEqual(events[0]["items"][0]["used_length_mm"], 300.0)
+        self.assertEqual(events[0]["file_name"], "my part #1.gcode")
+
     def test_an_idle_printer_with_the_last_jobs_totals_reads_as_idle(self) -> None:
         printer = build_printer(fixture("sdcp/status_idle.json")["Status"])
         self.assertEqual(printer["state"], "idle")
@@ -216,6 +308,7 @@ class FakeElegooBroker:
     ) -> None:
         self.access_code = access_code
         self.canvas = canvas or fixture("elegoo_mqtt/canvas.json")
+        self.status = fixture("elegoo_mqtt/status_printing.json")
         self.register = register
         self.logins: list[tuple[str, str, str]] = []
         self.subscriptions: list[str] = []
@@ -276,7 +369,7 @@ class FakeElegooBroker:
                     elif topic == f"elegoo/{SERIAL}/{client}/api_request":
                         self.methods.append(message["method"])
                         result = {
-                            1002: fixture("elegoo_mqtt/status_printing.json"),
+                            1002: self.status,
                             2005: self.canvas,
                             1061: fixture("elegoo_mqtt/mono_filament.json"),
                         }[message["method"]]
@@ -385,6 +478,39 @@ class ElegooMqttTest(unittest.TestCase):
 # --------------------------------------------------------------------------- #
 # Settings
 # --------------------------------------------------------------------------- #
+class CarbonTwoUsageTest(unittest.TestCase):
+    def test_a_finished_print_is_charged_from_the_file_on_the_printer(self) -> None:
+        broker = FakeElegooBroker(access_code="k3y#code")
+        status = broker.status
+        job = status["print_status"]
+        job.update(filename="cube & co.gcode", current_layer=50, total_layer=200)
+        with PrintFiles(silent=True) as files:
+            web = JsonHttpClient(
+                f"http://127.0.0.1:{files.server.server_port}", allow_http=True, timeout=3
+            )
+            provider = carbon2(broker, access_code="k3y#code")
+            with (
+                patch.object(provider, "_serial", return_value=SERIAL),
+                patch.object(provider, "_http", web),
+            ):
+                slots = provider.observe().slots
+                state = assigned(next(s["provider_index"] for s in slots if s.get("active_feed")))
+                self.assertEqual(follow(provider, state, 0)[0], [])
+                job["current_layer"] = 150
+                follow(provider, state, 5)
+                # The end clears the job at once: no name, layer 0.
+                status["machine_status"].update(status=1, sub_status=0, progress=0)
+                job.update(filename="", uuid="", current_layer=0, remaining_time_sec=0)
+                self.assertEqual(follow(provider, state, 40)[0], [], "no answer yet")
+                files.free = True
+                events, _printer = follow(provider, state, 42)
+
+        path = "/download?X-Token=k3y%23code&file_name=cube%20%26%20co.gcode"
+        self.assertEqual(set(files.asked), {(path, "k3y#code")})
+        self.assertEqual([event["outcome"] for event in events], ["completed"])
+        self.assertAlmostEqual(events[0]["items"][0]["used_length_mm"], 300.0)
+
+
 class ProfileLanConfigTest(unittest.TestCase):
     def load(self, entry: dict[str, Any]) -> NodeConfig:
         with tempfile.TemporaryDirectory() as directory:

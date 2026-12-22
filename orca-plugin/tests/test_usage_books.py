@@ -142,6 +142,58 @@ def test_a_job_first_seen_without_its_length_charges_only_what_follows():
     assert "skipped" not in events[-1]
 
 
+def test_a_counter_cleared_with_the_job_keeps_what_it_showed_before():
+    # A Kobra X on 2.0.2.8 reports the finished job with its counter back at 0.
+    events = run([told("printing", 0), told("printing", 1500), told("complete", 0)])
+
+    (terminal,) = [event for event in events if event["event_type"] == "terminal"]
+    assert charged(events) == pytest.approx(1500)
+    assert terminal["outcome"] == "completed" and "skipped" not in terminal
+
+
+def test_a_counter_started_again_inside_a_job_does_not_split_the_print():
+    # A Kobra 3 Max resumed after an interruption: layer 44, counter from zero again.
+    at = "2026-12-22T10:%02d:00+00:00"
+    books: dict = {}
+    events = []
+    for minute, (layer, used) in enumerate([(1, 0), (40, 900), (44, 87), (50, 187)]):
+        usage = {"state": "printing", "filament_used_mm": used, "file_name": "a", "layer": layer}
+        events += books_module.capture_counter_usage(books, usage, A, at % minute, None, "test")
+    usage = {"state": "complete", "filament_used_mm": 287, "file_name": "a", "layer": 60}
+    events += books_module.capture_counter_usage(books, usage, A, at % 9, None, "test")
+
+    assert charged(events) == pytest.approx(900 + 100 + 100)
+    assert len({event["job_id"] for event in events}) == 1
+
+
+def test_the_same_file_printed_again_is_another_job():
+    books: dict = {}
+    events = []
+    for minute, (layer, used) in enumerate([(1, 0), (40, 900), (1, 5), (9, 105)]):
+        usage = {"state": "printing", "filament_used_mm": used, "file_name": "a", "layer": layer}
+        events += books_module.capture_counter_usage(
+            books, usage, A, "2026-12-22T10:%02d:00+00:00" % minute, None, "test"
+        )
+    events += books_module.flush_counter_usage(books, "2026-12-22T11:00:00+00:00", "shutdown")
+
+    assert charged(events) == pytest.approx(900 + 100)
+    assert len({event["job_id"] for event in events}) == 2
+
+
+def test_a_printer_that_does_not_say_what_it_is_doing_loses_nothing():
+    # A phase of a newer firmware: the printer counts on.
+    events = run([told("printing", 0), told("printing", 100), told("unclear", 150),
+                  told("printing", 300), told("complete", 400)])
+    assert charged(events) == pytest.approx(400)
+    assert "skipped" not in events[-1]
+    # Another spool fed meanwhile: its stretch is not charged to the first one.
+    events = run([told("printing", 0), told("printing", 100), told("unclear", 150, B),
+                  told("printing", 300), told("complete", 400)])
+    assert charged(events) == pytest.approx(200)
+    # It is no job of its own.
+    assert run([told("unclear", 50), told("standby", 0)]) == []
+
+
 def test_no_job_ends_in_silence_whatever_the_printer_does():
     # Murphy's law: a thousand jobs of random readings, lost answers, held
     # stretches and switched feeds. Every end either charges a spool or says

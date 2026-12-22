@@ -21,6 +21,8 @@ from filamenthub_edge.config import NodeConfig
 from filamenthub_edge.errors import ConfigurationError, ProviderUnavailable
 from filamenthub_edge.node import build_connection
 from filamenthub_edge.providers.anycubic import AnycubicProvider
+from filamenthub_edge.state import EdgeState
+from filamenthub_edge.usage import capture_usage_events
 
 FIXTURES = Path(__file__).parent / "fixtures" / "anycubic"
 HOST = "192.168.1.60"
@@ -172,9 +174,43 @@ class AnycubicReadingTest(unittest.TestCase):
         feeding = [slot for slot in snapshot.slots if slot["active_feed"]]
         self.assertEqual([(s["provider_index"], s["material"]) for s in feeding], [(2, "PETG")])
         self.assertTrue(snapshot.slot_topology_complete)
-        self.assertEqual(snapshot.capabilities, ["read", "presence"])
-        self.assertIsNone(snapshot.usage)
+        self.assertEqual(snapshot.capabilities, ["read", "presence", "consumption"])
+        self.assertEqual(snapshot.usage["filament_used_mm"], 4120)
         self.assertEqual(snapshot.device_identity, ("anycubic_serial", SERIAL))
+
+    def test_the_printers_own_count_is_charged_to_the_slot_that_fed(self) -> None:
+        printer = Printer()
+        source = provider(printer)
+        info = printer.answers["info"][0]
+        project = info["data"]["project"]
+        state = EdgeState(
+            desired_snapshot={
+                "slots": [
+                    {"index": slot, "spool": {"id": 10 + slot}, "usage_route_proof": f"p{slot}"}
+                    for slot in range(4)
+                ]
+            }
+        )
+        events: list[dict[str, Any]] = []
+        for minute, (used, layer, phase) in enumerate(
+            [(0, 0, "printing"), (4120, 48, "printing"), (9800, 130, "printing")]
+        ):
+            project.update(supplies_usage=used, curr_layer=layer, state=phase)
+            events += capture_usage_events(
+                state, source.observe(), observed_at=f"2026-12-22T10:{minute:02d}:00+00:00"
+            )
+        # A Kobra X clears its count the moment the print is over.
+        info["data"]["state"] = "free"
+        project.update(supplies_usage=0, state="finished")
+        events += capture_usage_events(
+            state, source.observe(), observed_at="2026-12-22T10:05:00+00:00"
+        )
+
+        self.assertEqual(events[-1]["outcome"], "completed")
+        items = [item for event in events for item in event["items"]]
+        self.assertEqual({(item["slot_index"], item["spool_id"]) for item in items}, {(2, 12)})
+        self.assertAlmostEqual(sum(item["used_length_mm"] for item in items), 9800)
+        self.assertEqual({item.get("estimate_source") for item in items}, {None})
 
     def test_the_login_is_opened_and_only_read_requests_are_sent(self) -> None:
         printer = Printer()

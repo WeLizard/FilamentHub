@@ -579,13 +579,13 @@
       "creality": "Creality（K1、K2、Ender-3 V3）",
       "crealityHint": "使用原厂固件的 Creality 打印机，通过 OrcaSlicer 插件或 FH Edge 连接。显示打印状态和 CFS 料槽：材料、颜色和剩余量。在 OrcaSlicer 打开或 Edge 运行期间，按打印机自己统计的长度扣减用量。",
       "prusalink": "Prusa（PrusaLink）",
-      "prusalinkHint": "Prusa MK4/MK4S、MK3.5/3.9、XL、CORE One、MINI 以及使用 Prusa-Link 的 MK3S，通过 OrcaSlicer 插件或 FH Edge 连接。显示打印状态；单喷嘴且无 MMU 的打印机还显示材料。打印机不报告 MMU3 料槽和 XL 工具头。只有插件会扣减用量，且仅限单料卷：请在此 OrcaSlicer 中切片，并保存为普通（非二进制）G 代码。",
+      "prusalinkHint": "Prusa MK4/MK4S、MK3.5/3.9、XL、CORE One、MINI 以及使用 Prusa-Link 的 MK3S，通过 OrcaSlicer 插件或 FH Edge 连接。显示打印状态；单喷嘴且无 MMU 的打印机还显示材料。打印机不报告 MMU3 料槽和 XL 工具头。仅单料卷时扣减用量：Edge 在打印结束后按打印机上的文件扣减；插件仅扣减在此 OrcaSlicer 中切片并保存为普通（非二进制）G 代码的打印。",
       "anycubic": "Anycubic（Kobra 3、S1、X）",
-      "anycubicHint": "通过 OrcaSlicer 插件或 FH Edge，以局域网模式连接使用原厂固件的 Anycubic Kobra 3、S1 和 X。显示打印状态和 ACE 料槽：打印机所见的材料、颜色和剩余量。通过插件，在此 OrcaSlicer 中切片的打印会按切片软件的估算扣减用量。",
+      "anycubicHint": "通过 OrcaSlicer 插件或 FH Edge，以局域网模式连接使用原厂固件的 Anycubic Kobra 3、S1 和 X。显示打印状态和 ACE 料槽：材料、颜色和剩余量。在 OrcaSlicer 打开或 Edge 运行期间，按打印机自己统计的长度扣减用量。",
       "sdcp": "SDCP（Elegoo Centauri Carbon）",
-      "sdcpHint": "通过 OrcaSlicer 插件或 FH Edge 连接使用开放 SDCP 协议的打印机，例如 Elegoo Centauri Carbon。显示打印状态；在较新固件上连接 CANVAS 时，还会显示打印机所见的料槽材料和颜色。这些打印机本身不统计耗材用量；通过插件，在此 OrcaSlicer 中切片的打印会按切片软件的估算扣减。",
+      "sdcpHint": "通过 OrcaSlicer 插件或 FH Edge 连接使用开放 SDCP 协议的打印机，例如 Elegoo Centauri Carbon。显示打印状态；在较新固件上连接 CANVAS 时，还会显示料槽的材料和颜色。Edge 在打印结束后按打印机上的文件扣减用量；插件仅扣减在此 OrcaSlicer 中切片的打印。",
       "elegooMqtt": "Elegoo Centauri Carbon 2",
-      "elegooMqttHint": "通过 OrcaSlicer 插件或 FH Edge 连接 Elegoo Centauri Carbon 2。显示打印状态，以及打印机所见的 CANVAS 料槽材料和颜色。打印机本身不统计耗材用量；通过插件，在此 OrcaSlicer 中切片的打印会按切片软件的估算扣减。"
+      "elegooMqttHint": "通过 OrcaSlicer 插件或 FH Edge 连接 Elegoo Centauri Carbon 2。显示打印状态和 CANVAS 料槽的材料和颜色。Edge 在打印结束后按打印机上的文件扣减用量；插件仅扣减在此 OrcaSlicer 中切片的打印。"
     },
     "feed": {
       "hidesWhenEmpty": "清空后将隐藏",
@@ -11250,6 +11250,7 @@
       "estimateSlicer3mf": "根据切片器计算",
       "estimateSlicerProgress": "根据打印进度近似估算",
       "estimateAmsRemaining": "根据打印机余量变化",
+      "estimatePrinterJobFile": "按打印文件计算",
       "reversal": "撤销扣减"
     },
     "revert": "撤销",

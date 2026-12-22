@@ -56,7 +56,7 @@ ELEGOO_MQTT_STATUS = 1002
 ELEGOO_MQTT_CANVAS = 2005
 ELEGOO_MQTT_MONO_FILAMENT = 1061
 ELEGOO_MQTT_IDENTITY_KIND = "elegoo_serial"
-ELEGOO_MQTT_CAPABILITIES = ("read", "presence")
+ELEGOO_MQTT_CAPABILITIES = ("read", "presence", "consumption")
 # Host types a Carbon 2 profile is found under; ElegooLink is the right one.
 ELEGOO_MQTT_HOST_TYPES = ("elegoolink", "moonraker", "octoprint")
 _ELEGOO_MQTT_SERIAL = re.compile(r"[A-Za-z0-9_-]{4,64}")

@@ -27,6 +27,7 @@ const ESTIMATE_SOURCE_KEYS: Record<string, string> = {
   slicer_3mf: 'spoolUsage.source.estimateSlicer3mf',
   slicer_progress: 'spoolUsage.source.estimateSlicerProgress',
   ams_remaining: 'spoolUsage.source.estimateAmsRemaining',
+  printer_job_file: 'spoolUsage.source.estimatePrinterJobFile',
 };
 
 const formatWeight = (weight: number, locale: string, precise = false) =>

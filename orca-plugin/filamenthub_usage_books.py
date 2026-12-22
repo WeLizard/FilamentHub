@@ -7,12 +7,14 @@ charged to. This file keeps those books; it does not know which printer the
 number came from.
 
 A reading is a dictionary: ``state`` (``standby``, ``printing``, ``paused``,
-``complete``, ``cancelled`` or ``error``), ``filament_used_mm``, and optionally
+``complete``, ``cancelled`` or ``error``; ``unclear`` for a printer that counts on
+but does not say what it is doing), ``filament_used_mm``, and optionally
 ``file_name``, ``duration_s`` (time spent printing), ``clock_s`` (any clock
 that runs while the job does, for a printer that reports no duration),
-``estimate_source`` (set when nothing measured the figure) and ``uncounted``
-(why a printer that reports the job does not say how much it has used; such a
-reading leaves the counter where the last one that told it put it).
+``layer`` (the layer the job is on), ``estimate_source`` (set when nothing
+measured the figure) and ``uncounted`` (why a printer that reports the job does
+not say how much it has used; such a reading leaves the counter where the last
+one that told it put it).
 
 A job that ends having charged nothing always says why, so the site never
 shows a print that used no filament when it simply was not counted.
@@ -140,6 +142,10 @@ def _counter_usage_feed(route):
     )
 
 
+def _counter_usage_spool(route):
+    return None if route is None else (route["slot_index"], route["spool_id"])
+
+
 def _counter_usage_event(tracker, event_type, observed_at, route, length_mm, reason, outcome):
     sequence = tracker["segment_sequence"]
     tracker["segment_sequence"] = sequence + 1
@@ -198,6 +204,26 @@ def flush_counter_usage(state, observed_at, reason):
     return [event]
 
 
+def _counter_usage_restarted(tracker, usage):
+    """Whether a counter lower than before still belongs to the job in the books.
+
+    A printer may clear its counter together with the job it reports as over,
+    and one that resumes a job after an interruption may count from zero again.
+    The same file printed anew starts at its first layer instead.
+    """
+    if (
+        tracker.get("terminal")
+        or not tracker.get("file_name")
+        or tracker["file_name"] != usage.get("file_name")
+        or usage["filament_used_mm"] + _COUNTER_USAGE_EPSILON_MM >= tracker["counter_mm"]
+    ):
+        return False
+    layer, before = usage.get("layer"), tracker.get("layer")
+    return usage["state"] in _COUNTER_USAGE_OUTCOMES or (
+        type(layer) is int and type(before) is int and layer >= before > 0
+    )
+
+
 def capture_counter_usage(state, usage, route, observed_at, issue=None, job_prefix="job"):
     """Advance the books in ``state`` by one reading; return the usage that is certain.
 
@@ -211,11 +237,22 @@ def capture_counter_usage(state, usage, route, observed_at, issue=None, job_pref
     reading, is charged to nobody. The books start at the first
     reading, so the part of a job printed before that is not charged either.
     A job that is gone at the next reading, its end unseen, still hands over
-    what was counted for it. A reading that tells no length (``uncounted``)
-    leaves the counter where it was, so the next one that tells it charges
-    the stretch when the same spool fed throughout.
+    what was counted for it. A counter that starts again inside the job costs
+    the stretch in which it did, never what was counted before. A reading that
+    tells no length (``uncounted``) leaves the counter where it was, so the next
+    one that tells it charges the stretch when the same spool fed throughout. An
+    ``unclear`` reading only tells that another spool feeds; the job goes on.
     """
     tracker = state.get("tracker")
+    if isinstance(usage, dict) and usage["state"] == "unclear":
+        if (
+            not isinstance(tracker, dict)
+            or tracker.get("terminal")
+            or tracker.get("file_name") != usage.get("file_name")
+            or _counter_usage_spool(route) == _counter_usage_spool(tracker.get("route"))
+        ):
+            return []
+        usage = dict(usage, state=tracker["status"])
     if not isinstance(usage, dict):
         if isinstance(tracker, dict):
             tracker["suspended"] = True
@@ -230,6 +267,11 @@ def capture_counter_usage(state, usage, route, observed_at, issue=None, job_pref
         # Nothing is known to have grown since the last reading that told it.
         live = isinstance(tracker, dict) and not tracker.get("terminal")
         counter = tracker["counter_mm"] if live else 0.0
+    elif isinstance(tracker, dict) and _counter_usage_restarted(tracker, usage):
+        if status in _COUNTER_USAGE_OUTCOMES:
+            counter = tracker["counter_mm"]
+        else:
+            tracker["counter_mm"] = counter
     # Parts of a long job are told apart by the time printed; a printer that
     # reports none is given the reader's clock instead.
     printed_s = usage.get("duration_s") or usage.get("clock_s") or 0.0
@@ -261,6 +303,7 @@ def capture_counter_usage(state, usage, route, observed_at, issue=None, job_pref
             tracker["counter_mm"] = counter
             tracker["printed_s"] = tracker["emitted_at_s"] = printed_s
             tracker["duration_s"] = usage.get("duration_s")
+            tracker["layer"] = usage.get("layer")
             tracker["route"] = route
         else:
             state["tracker"] = None
@@ -283,6 +326,7 @@ def capture_counter_usage(state, usage, route, observed_at, issue=None, job_pref
             "printed_s": printed_s,
             "emitted_at_s": printed_s,
             "duration_s": usage.get("duration_s"),
+            "layer": usage.get("layer"),
             "route": route,
             "estimate_source": usage.get("estimate_source"),
             "segment_sequence": 1,
@@ -366,6 +410,7 @@ def capture_counter_usage(state, usage, route, observed_at, issue=None, job_pref
             checkpoint("periodic")
     tracker["status"] = status
     tracker["counter_mm"] = counter
+    tracker["layer"] = usage.get("layer")
     tracker["printed_s"] = printed_s
     tracker["route"] = route
     tracker["pending_mm"] = pending

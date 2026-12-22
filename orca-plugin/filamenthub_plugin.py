@@ -10971,185 +10971,45 @@ def _bambu_material_preview(report, assignments, host_profiles):
     return changes, unresolved, targets
 
 
+# What a job's G-code says about its filament: shared with FH Edge.
+# fh-bundle: filamenthub_job_gcode
+from filamenthub_job_gcode import (
+    SLICER_ESTIMATE_END_MARGIN_S,
+    SLICER_ESTIMATE_MAX_LAYERS,
+    SLICER_ESTIMATE_MAX_TOOLS,
+    _MAX_GCODE,
+    _SLICER_ESTIMATE_STATES,
+    _finite_positive,
+    _layer_weights_from_gcode,
+    _layer_weights_from_gcode_stream,
+    _weights_from_gcode,
+    _weights_from_gcode_stream,
+    gcode_length_profile,
+    slicer_estimate_ended_unseen,
+    slicer_estimate_followed,
+    slicer_estimate_usage,
+)
+# fh-bundle-end
+
 _MAX_INPUT = 64 * 1024 * 1024
 _MAX_METADATA = 1024 * 1024
-_MAX_GCODE = 256 * 1024 * 1024
 _MAX_RATIO = 1_000
-_WEIGHT_VECTOR_RE = re.compile(
-    rb"^\s*;\s*filament\s+(?:used|weight)\s*\[g\]\s*[:=]\s*([^\r\n;]+)",
-    re.IGNORECASE | re.MULTILINE,
-)
-# The same summary line in millimetres, which a counter of length is kept in.
-_LENGTH_VECTOR_RE = re.compile(
-    rb"^\s*;\s*filament\s+used\s*\[mm\]\s*[:=]\s*([^\r\n;]+)",
-    re.IGNORECASE | re.MULTILINE,
-)
-_LAYER_CHANGE_RE = re.compile(
-    rb"^\s*;\s*(?:(?:CHANGE_LAYER|LAYER_CHANGE)\b|layer\s+num/total_layer_count\s*:)",
-    re.IGNORECASE,
-)
-_TOOL_COMMAND_RE = re.compile(rb"^\s*T(\d+)\b", re.IGNORECASE)
-_EXTRUSION_RE = re.compile(
-    rb"(?:^|\s)E([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)"
-)
 
 
-def _finite_positive(value: str) -> float | None:
-    try:
-        parsed = float(value)
-    except (TypeError, ValueError):
-        return None
-    return parsed if math.isfinite(parsed) and parsed > 0 else None
-
-
-def _weights_from_gcode(data: bytes, pattern=_WEIGHT_VECTOR_RE) -> dict[int, float] | None:
-    match = pattern.search(data)
-    if match is None:
-        return None
-    values: dict[int, float] = {}
-    for index, raw in enumerate(re.split(rb"[,\s]+", match.group(1).strip())):
-        value = _finite_positive(raw.decode("ascii", "ignore"))
-        if value is not None:
-            values[index] = value
-    return values or None
-
-
-def _weights_from_gcode_stream(stream, pattern=_WEIGHT_VECTOR_RE) -> dict[int, float] | None:
-    scanned = 0
-    for line in stream:
-        scanned += len(line)
-        match = pattern.match(line)
-        if match is not None:
-            return _weights_from_gcode(line, pattern)
-        if scanned >= _MAX_GCODE:
-            break
-    return None
-
-
-def _weights_from_gcode_path(path: str, pattern=_WEIGHT_VECTOR_RE) -> dict[int, float] | None:
-    """The per-tool vector of one summary line (grams by default) of a text G-code."""
+def _weights_from_gcode_path(path: str) -> dict[int, float] | None:
+    """The grams per tool the slicer wrote into one text G-code."""
     try:
         size = os.path.getsize(path)
         with open(path, "rb") as stream:
             stream.seek(max(0, size - _MAX_METADATA))
             tail = stream.read(_MAX_METADATA)
-            weights = _weights_from_gcode(tail, pattern)
+            weights = _weights_from_gcode(tail)
             if weights is not None:
                 return weights
             stream.seek(0)
-            return _weights_from_gcode_stream(stream, pattern)
+            return _weights_from_gcode_stream(stream)
     except OSError:
         return None
-
-
-def _layer_weights_from_gcode_stream(
-    stream, weights: dict[int, float], switches: list | None = None
-) -> dict[int, list[float]]:
-    """Distribute declared slicer weights over layers using net E advance.
-
-    The totals may be grams or millimetres: they are only shared out. When
-    ``switches`` is a list it receives, for each layer, how many times the
-    tool changed from the start through the end of that layer.
-    """
-    if not weights:
-        return {}
-    only_tool = next(iter(weights)) if len(weights) == 1 else None
-    active_tool = only_tool
-    selected_tool = None
-    changes = 0
-    changes_by_layer: dict[int, int] = {}
-    relative_extrusion = True
-    absolute_e: dict[int, float] = {}
-    layer_index = 0
-    saw_layer = False
-    per_layer: dict[int, dict[int, float]] = {}
-
-    scanned = 0
-    for raw_line in stream:
-        scanned += len(raw_line)
-        if scanned > _MAX_GCODE:
-            return {}
-        line = raw_line.strip()
-        if not line:
-            continue
-        if _LAYER_CHANGE_RE.match(line):
-            if saw_layer:
-                layer_index += 1
-            else:
-                saw_layer = True
-            continue
-        command = line.split(b";", 1)[0].strip()
-        if not command:
-            continue
-        upper = command.upper()
-        if re.match(rb"^M83(?:\s|$)", upper):
-            relative_extrusion = True
-            continue
-        if re.match(rb"^M82(?:\s|$)", upper):
-            relative_extrusion = False
-            continue
-        tool_match = _TOOL_COMMAND_RE.match(command)
-        if tool_match is not None:
-            candidate = int(tool_match.group(1))
-            if selected_tool is not None and candidate != selected_tool:
-                changes += 1
-                changes_by_layer[layer_index] = changes
-            selected_tool = candidate
-            active_tool = candidate if candidate in weights else only_tool
-            continue
-        extrusion_match = _EXTRUSION_RE.search(command)
-        if extrusion_match is None or active_tool is None:
-            continue
-        try:
-            value = float(extrusion_match.group(1))
-        except (TypeError, ValueError):
-            continue
-        if not math.isfinite(value):
-            continue
-        if re.match(rb"^G92(?:\s|$)", upper):
-            absolute_e[active_tool] = value
-            continue
-        if not re.match(rb"^G(?:0|1)(?:\s|$)", upper):
-            continue
-        if relative_extrusion:
-            delta = value
-        else:
-            previous = absolute_e.get(active_tool)
-            absolute_e[active_tool] = value
-            if previous is None:
-                continue
-            delta = value - previous
-        if delta != 0:
-            layer = per_layer.setdefault(layer_index, {})
-            layer[active_tool] = layer.get(active_tool, 0.0) + delta
-
-    if not per_layer:
-        return {}
-    layer_count = max(per_layer) + 1
-    if switches is not None:
-        running = 0
-        for layer in range(layer_count):
-            running = changes_by_layer.get(layer, running)
-            switches.append(running)
-    result: dict[int, list[float]] = {}
-    for logical, total_weight in weights.items():
-        cumulative = 0.0
-        peak = 0.0
-        advances = []
-        for layer in range(layer_count):
-            cumulative += per_layer.get(layer, {}).get(logical, 0.0)
-            peak = max(peak, cumulative)
-            advances.append(peak)
-        if not math.isfinite(peak) or peak <= 0:
-            continue
-        curve = [total_weight * advance / peak for advance in advances]
-        curve[-1] = total_weight
-        result[logical] = curve
-    return result
-
-
-def _layer_weights_from_gcode(data: bytes, weights: dict[int, float]) -> dict[int, list[float]]:
-    return _layer_weights_from_gcode_stream(io.BytesIO(data), weights)
 
 
 def _same_weight_vector(left: dict, right: dict) -> bool:
@@ -14198,11 +14058,17 @@ class _UsageWatchRuntime(_BoundedDaemonRuntime):
 
     def _job_estimate(self, books, printer):
         """The slicer's figures for the job on the printer, kept in its books once found."""
-        job = printer.get("job_name")
-        if not job or printer.get("state") not in _SLICER_ESTIMATE_STATES or printer["state"] == "idle":
+        state = printer.get("state")
+        if state == "idle":
             return None
         kept = books.get("estimate")
         tracker = books.get("tracker")
+        job = printer.get("job_name")
+        if not job or state not in _SLICER_ESTIMATE_STATES:
+            # The printer does not say what it is doing: the job goes on.
+            followed = slicer_estimate_followed(tracker)
+            goes_on = followed and job in (None, "", followed)
+            return kept if goes_on and isinstance(kept, dict) and kept.get("job") == followed else None
         if (
             isinstance(kept, dict)
             and kept.get("job") == job
@@ -14527,13 +14393,11 @@ def _wake_usage_watch(runtime, key=None):
         return True
 
 
-def _with_estimated_usage(capabilities):
-    """A printer that counts no filament is charged the slicer's estimate by the plugin."""
-    return list(capabilities) + ["consumption"]
-
-
 class _SlicerEstimateWatchRuntime(_UsageWatchRuntime):
-    """Follows printers that count no filament: a job is charged the slicer's estimate.
+    """Follows printers read through OrcaSlicer's connection, one job at a time.
+
+    A printer that counts no filament is charged the slicer's estimate of the
+    job; one that does (``_own_usage``) is charged its own count.
 
     A subclass names the links it follows (``_bindings``), the OrcaSlicer
     connections it works from (``_connections``, None until they are copied),
@@ -14541,7 +14405,8 @@ class _SlicerEstimateWatchRuntime(_UsageWatchRuntime):
     books are kept (``_books_config``, ``books_folder``). The figures come
     from the plugin's own copy of the job's G-code, so only a job sliced in
     this OrcaSlicer is charged; another one ends as not counted, with the
-    reason. A printer whose report does not offer "consumption" is only
+    reason. For a printer that counts, they only say where the filament
+    changed. A printer whose report does not offer "consumption" is only
     reported.
     """
 
@@ -14605,17 +14470,35 @@ class _SlicerEstimateWatchRuntime(_UsageWatchRuntime):
         """How the printer says its last job ended, where it says so while idle."""
         return None
 
+    def _own_usage(self, binding):
+        """The printer's own count of its job's filament in this reading, or None."""
+        return None
+
     def _count(self, binding, books, printer, slots, observed_at):
         """Advance one printer's books; False when the site no longer knows the link."""
         tracker = books.get("tracker")
         estimate = self._job_estimate(books, printer)
         usage, mark = slicer_estimate_usage(printer, estimate, tracker)
-        if usage is not None:
+        own = self._own_usage(binding)
+        open_job = isinstance(tracker, dict) and not tracker.get("terminal")
+        measured = own is not None and not own.get("uncounted") and not (
+            # A job begun on the slicer's figures ends on them.
+            open_job and tracker.get("estimate_source")
+        )
+        if measured:
+            if own["state"] == "standby" and usage is not None and usage["state"] != "standby":
+                # The job ended unseen: it is closed with what was counted.
+                own = dict(
+                    own, state=usage["state"], file_name=usage["file_name"],
+                    filament_used_mm=tracker["counter_mm"],
+                )
+            usage = own
+        elif usage is not None:
             # These printers report no time printed; the parts of a long job
             # are told apart by this clock.
             usage["clock_s"] = time.time()
         in_job = usage is not None and usage["state"] in ("printing", "paused")
-        if not (in_job or (isinstance(tracker, dict) and not tracker.get("terminal"))):
+        if not (in_job or open_job):
             capture_counter_usage(books, usage, None, observed_at, job_prefix=self.job_prefix)
             return True
         desired, linked = self._desired(binding)
@@ -14628,11 +14511,11 @@ class _SlicerEstimateWatchRuntime(_UsageWatchRuntime):
             # No spool can be named here, or another helper deducts it.
             capture_counter_usage(books, None, None, observed_at, held_issue)
             return True
-        if estimate is None:
+        if estimate is None and not measured:
             route, issue = None, {"reason": "print_not_sliced_here"}
         else:
             route, issue = counter_usage_route(slots, desired)
-            if route is not None:
+            if route is not None and estimate is not None:
                 route = dict(route, feed_mark=mark)
         books["events"].extend(capture_counter_usage(
             books, usage, route, observed_at, issue, self.job_prefix
@@ -15118,6 +15001,7 @@ from filamenthub_anycubic import (
     ANYCUBIC_IDENTITY_KIND,
     ANYCUBIC_INFO_PORT,
     ANYCUBIC_MAX_BOXES,
+    ANYCUBIC_MAX_JOB_LENGTH_MM,
     ANYCUBIC_MAX_MESSAGE_BYTES,
     ANYCUBIC_MODELS,
     ANYCUBIC_PROVIDER,
@@ -15138,6 +15022,7 @@ from filamenthub_anycubic import (
     anycubic_session,
     anycubic_sign,
     anycubic_slots,
+    anycubic_usage,
 )
 # fh-bundle-end
 
@@ -15494,7 +15379,7 @@ def build_anycubic_bridge_snapshot(binding, source_instance_id, reading):
         "transport": "orca_plugin_lan",
         "source_instance_id": _bridge_binding_source(binding, source_instance_id),
         "observed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-        "capabilities": _with_estimated_usage(ANYCUBIC_CAPABILITIES),
+        "capabilities": list(ANYCUBIC_CAPABILITIES),
         "printer": anycubic_printer(reading["info"]),
         "slots": slots,
         "slot_topology_complete": complete,
@@ -15597,7 +15482,7 @@ def configure_anycubic_bridge(
             return {"ok": False, "code": "linked"}
     paired = _request_orca_bridge(
         pairing_code, ANYCUBIC_PROVIDER, physical_printer_id, material_system_id,
-        source_instance_id, _with_estimated_usage(ANYCUBIC_CAPABILITIES), previous,
+        source_instance_id, list(ANYCUBIC_CAPABILITIES), previous,
     )
     bridge_token = paired.get("bridge_token") if isinstance(paired, dict) else None
     if not _valid_fresh_bridge_token(bridge_token):
@@ -15767,14 +15652,19 @@ def refresh_anycubic_connections():
 class AnycubicWatchRuntime(_SlicerEstimateWatchRuntime):
     """Follows every linked Anycubic printer while OrcaSlicer is open.
 
-    The printer's own usage figure is not understood well enough to deduct
-    filament; the slicer's estimate of the job is charged instead.
+    The printer counts the filament it moves, whoever sliced the job. A firmware
+    that tells no length is charged the slicer's estimate instead.
     """
 
     thread_name = "filamenthub-anycubic-watch"
     label = "Anycubic"
     books_folder = "anycubic_usage"
     job_prefix = "anycubic"
+
+    def __init__(self):
+        super().__init__()
+        # What the last reading counted, by printer card.
+        self._usage = {}
 
     def _provider(self, binding):
         return ANYCUBIC_PROVIDER
@@ -15796,7 +15686,16 @@ class AnycubicWatchRuntime(_SlicerEstimateWatchRuntime):
         reading, failure = read_anycubic_printer(binding, connections)
         if reading is None:
             return None, failure
+        self._usage[binding["physical_printer_id"]] = anycubic_usage(reading["info"])
         return build_anycubic_bridge_snapshot(binding, source_instance_id, reading), None
+
+    def _own_usage(self, binding):
+        return self._usage.get(binding["physical_printer_id"])
+
+    def _ended_job_state(self, binding):
+        # A free printer may keep the job that is over under ``project``.
+        usage = self._own_usage(binding) or {}
+        return {"complete": "finished", "error": "failed"}.get(usage.get("state"))
 
 
 ANYCUBIC_WATCH_RUNTIME = AnycubicWatchRuntime()
@@ -15844,6 +15743,7 @@ from filamenthub_prusalink import (
     PRUSALINK_STATUS_PATH,
     PRUSALINK_VERSION_PATH,
     prusalink_capabilities,
+    prusalink_job_file,
     prusalink_credentials,
     prusalink_digest_authorization,
     prusalink_digest_challenge,
@@ -17317,6 +17217,7 @@ from filamenthub_sdcp import (
     sdcp_attributes,
     sdcp_canvas_supported,
     sdcp_ended_job_state,
+    sdcp_job_file,
     sdcp_mainboard_id,
     sdcp_message,
     sdcp_printer,
@@ -17408,7 +17309,7 @@ def _profile_lan_identity_kind(provider):
 
 
 def _profile_lan_capabilities(provider):
-    return _with_estimated_usage(
+    return list(
         SDCP_CAPABILITIES if provider == SDCP_PROVIDER else ELEGOO_MQTT_CAPABILITIES
     )
 
@@ -18785,19 +18686,13 @@ def bambu_estimate_from_sent_print(config, report, now=None):
     return None
 
 
-# A printer that counts no filament itself (Anycubic, Elegoo, Prusa) is charged
-# the slicer's figure for the job it prints, read from the plugin's own copy of
-# that job's G-code. The figures of a few kept slices stay in memory.
+# A printer that counts no filament itself (Elegoo, Prusa, an Anycubic whose
+# firmware leaves the count out) is charged the slicer's figure for the job it
+# prints, read from the plugin's own copy of that job's G-code. The figures of a
+# few kept slices stay in memory.
 _SLICE_PROFILES = {}
 _SLICE_PROFILES_LIMIT = 8
 _SLICE_PROFILES_LOCK = threading.Lock()
-# The figures are kept in the printer's usage books; a job with more layers
-# than this is not counted rather than made to fill them.
-SLICER_ESTIMATE_MAX_LAYERS = 20000
-_SLICER_ESTIMATE_STATES = {
-    "idle": "standby", "preparing": "printing", "printing": "printing",
-    "paused": "paused", "attention": "paused", "finished": "complete", "failed": "error",
-}
 
 
 def _job_name_key(value):
@@ -18806,11 +18701,7 @@ def _job_name_key(value):
 
 
 def _slice_length_profile(path):
-    """Millimetres used and tool changes made through each layer of one text G-code.
-
-    Returns ``{"lengths", "switches", "total_mm"}`` or None: a binary G-code,
-    or one without OrcaSlicer's length summary, has no figures to give.
-    """
+    """What :func:`gcode_length_profile` finds in one kept slice, or None."""
     try:
         info = os.stat(path)
     except OSError:
@@ -18820,23 +18711,12 @@ def _slice_length_profile(path):
         if cache_key in _SLICE_PROFILES:
             return _SLICE_PROFILES[cache_key]
     profile = None
-    totals = _weights_from_gcode_path(path, _LENGTH_VECTOR_RE) if 0 < info.st_size <= _MAX_GCODE else None
-    if totals:
-        switches = []
+    if 0 < info.st_size <= _MAX_GCODE:
         try:
             with open(path, "rb") as stream:
-                curves = _layer_weights_from_gcode_stream(stream, totals, switches)
+                profile = gcode_length_profile(stream)
         except OSError:
-            curves = {}
-        layers = len(switches)
-        if curves and 0 < layers <= SLICER_ESTIMATE_MAX_LAYERS:
-            lengths = [
-                round(sum(curve[layer] for curve in curves.values()), 1)
-                for layer in range(layers)
-            ]
-            profile = {
-                "lengths": lengths, "switches": switches, "total_mm": lengths[-1],
-            }
+            pass
     with _SLICE_PROFILES_LOCK:
         _SLICE_PROFILES[cache_key] = profile
         while len(_SLICE_PROFILES) > _SLICE_PROFILES_LIMIT:
@@ -18932,118 +18812,6 @@ def slicer_job_estimate(job_name, total_layers=None, now=None):
     return dict(profile, job=job_name, layers=total_layers)
 
 
-def slicer_estimate_usage(printer, estimate, tracker=None):
-    """One reading for the usage books of a printer that counts no filament.
-
-    ``printer`` is the provider-neutral state a bridge report carries and
-    ``estimate`` what :func:`slicer_job_estimate` found for its job. The
-    figure is the slicer's through the layer the printer is on, the job's
-    total by progress where no layer is reported, and all of it once the job
-    is finished. Returns ``(usage, feed_mark)``: ``feed_mark`` counts the tool
-    changes the G-code has made by then, so a stretch with a change in it is
-    charged to nobody. Without an estimate the job is still followed, with
-    nothing to charge, so that its end says why.
-    """
-    printer = printer if isinstance(printer, dict) else {}
-    state = _SLICER_ESTIMATE_STATES.get(printer.get("state"))
-    if state is None:
-        return None, None
-    progress = printer.get("progress_percent")
-    if printer.get("state") == "attention" and not progress and not (
-        isinstance(tracker, dict)
-        and not tracker.get("terminal")
-        and tracker.get("file_name") == printer.get("job_name")
-    ):
-        # A question on the printer's screen before the first layer: the job
-        # has not begun, and one cancelled there used nothing.
-        state = "standby"
-    if state == "standby":
-        return {"state": state, "filament_used_mm": 0.0}, None
-    job = printer.get("job_name")
-    if not job:
-        return None, None
-    usage = {"state": state, "file_name": job, "filament_used_mm": 0.0}
-    if estimate is None:
-        return usage, None
-    usage["estimate_source"] = "slicer_gcode"
-    lengths, switches = estimate["lengths"], estimate["switches"]
-    count = len(lengths)
-    layer = printer.get("current_layer")
-    total_layers = printer.get("total_layers")
-    if state == "complete":
-        position = count - 1
-    elif type(layer) is int and layer >= 0:
-        if layer == 0:
-            return usage, 0
-        if type(total_layers) is int and total_layers > 0 and total_layers != count:
-            layer = round(layer * count / total_layers)
-        position = min(max(layer, 1), count) - 1
-    elif isinstance(progress, (int, float)) and 0 <= progress <= 100:
-        used = estimate["total_mm"] * progress / 100.0
-        usage["filament_used_mm"] = used
-        reached = next((index for index, value in enumerate(lengths) if value >= used), count - 1)
-        return usage, switches[reached]
-    elif isinstance(tracker, dict) and tracker.get("file_name") == job:
-        # A job that stopped without saying where: what was charged stands.
-        usage["filament_used_mm"] = tracker["counter_mm"]
-        route = tracker.get("route")
-        return usage, route.get("feed_mark") if isinstance(route, dict) else None
-    else:
-        return None, None
-    usage["filament_used_mm"] = float(lengths[position])
-    return usage, switches[position]
-
-
-# A job that could have ended since its last reading, give or take this much,
-# is taken to have finished when the printer shows none.
-SLICER_ESTIMATE_END_MARGIN_S = 60.0
-
-
-def slicer_estimate_ended_unseen(books, printer, ended_state, now):
-    """The printer state to count from, closing a job whose end no reading showed.
-
-    Some printers go from printing straight to idle, and a short job can end
-    between two readings. The job the books still follow is then closed with
-    what is known: the printer's own word on how its last job ended
-    (``ended_state``), else finished if the time it had left has passed or
-    every layer was counted, else stopped where it was last seen. While a
-    job runs, the time it has left is noted in ``books["seen"]`` for this.
-    """
-    printer = printer if isinstance(printer, dict) else {}
-    state = printer.get("state")
-    if state in ("preparing", "printing", "paused", "attention"):
-        books["seen"] = {"at": now, "remaining_s": printer.get("remaining_seconds")}
-        return printer
-    seen = books.pop("seen", None)
-    tracker = books.get("tracker")
-    if (
-        state != "idle"
-        or not isinstance(tracker, dict)
-        or tracker.get("terminal")
-        or tracker.get("status") not in ("printing", "paused")
-        or not tracker.get("file_name")
-    ):
-        return printer
-    kept = books.get("estimate")
-    kept = kept if isinstance(kept, dict) and kept.get("job") == tracker["file_name"] else None
-    if ended_state not in ("finished", "failed"):
-        ended_state = "failed"
-        seen = seen if isinstance(seen, dict) else {}
-        seen_at, remaining = seen.get("at"), seen.get("remaining_s")
-        total = kept.get("total_mm") if kept else None
-        if (
-            isinstance(seen_at, (int, float)) and isinstance(remaining, (int, float))
-            and now - seen_at + SLICER_ESTIMATE_END_MARGIN_S >= remaining >= 0
-        ) or (
-            isinstance(total, (int, float)) and tracker["counter_mm"] + 0.05 >= total
-        ):
-            ended_state = "finished"
-    ended = {"state": ended_state, "job_name": tracker["file_name"]}
-    if kept and kept.get("layers") is not None:
-        ended["total_layers"] = kept["layers"]
-    return ended
-
-
 def hurry_usage_watchers():
     """Have the running usage watchers look now instead of at their next round."""
     for runtime in (
@@ -19081,8 +18849,9 @@ def _event_succeeded(event, ctx):
 def slicer_estimate_wanted():
     """Whether a linked printer may be charged the slicer's estimate.
 
-    Anycubic, Elegoo and Prusa count no filament; a Bambu job whose file
-    cannot be read back from the printer falls back on the same copies.
+    Elegoo and Prusa count no filament, and an Anycubic may leave its count
+    out; a Bambu job whose file cannot be read back from the printer falls
+    back on the same copies.
     """
     return any(
         os.path.exists(path) for path in (

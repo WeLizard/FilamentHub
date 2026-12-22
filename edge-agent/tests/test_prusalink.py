@@ -19,10 +19,13 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
+from job_files import bgcode, settled
+
 from filamenthub_edge.config import NodeConfig
 from filamenthub_edge.errors import ConfigurationError, ProviderUnavailable
 from filamenthub_edge.node import build_connection
 from filamenthub_edge.providers.prusalink import PrusaLinkProvider
+from filamenthub_edge.state import EdgeState
 
 FIXTURES = Path(__file__).parent / "fixtures" / "prusalink"
 BUDDY_SERIAL = "10589-3742441632176154"
@@ -48,6 +51,7 @@ class FakePrusa:
         self.nonce_lasts = 1000
         self.requests: list[tuple[str, int]] = []
         self.keys_sent = 0
+        self.files: dict[str, bytes] = {}
         self.answers: dict[str, Any] = (
             {
                 "/api/version": fixture("buddy_version.json"),
@@ -115,7 +119,8 @@ class FakePrusa:
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self) -> None:  # noqa: N802
                 code = printer.allowed(self.headers, self.path)
-                answer = printer.answers.get(self.path)
+                file = printer.files.get(self.path)
+                answer = printer.answers.get(self.path) if file is None else True
                 if code == 200 and answer is None:
                     code = 404
                 if code == 200 and answer == 204:
@@ -123,6 +128,8 @@ class FakePrusa:
                 printer.requests.append((self.path, code))
                 # Buddy refuses in plain text, not JSON.
                 body = json.dumps(answer).encode() if code == 200 else b"%d: refused" % code
+                if code == 200 and file is not None:
+                    body = file
                 self.send_response(code)
                 if code == 401 and printer.digest:
                     self.send_header("WWW-Authenticate", 'Basic realm="decoy"')
@@ -176,8 +183,8 @@ class PrusaLinkTest(unittest.TestCase):
             [(s["provider_index"], s["present"], s["material"]) for s in snapshot.slots],
             [(0, True, "PLA")],
         )
-        # The printer tells no filament length, so Edge claims to count none.
-        self.assertEqual(snapshot.capabilities, ["read", "presence"])
+        # The printer tells no filament length: a job is counted by its file, later.
+        self.assertEqual(snapshot.capabilities, ["read", "presence", "consumption"])
         self.assertIsNone(snapshot.usage)
 
     def test_the_password_alone_opens_every_firmware(self) -> None:
@@ -232,6 +239,8 @@ class PrusaLinkTest(unittest.TestCase):
             printer.answers["/api/v1/info"] = fixture("buddy_info_mmu.json")
             mmu = printer.provider().observe()
         self.assertEqual((mmu.slots, mmu.slot_topology_complete), ([], False))
+        # Nothing says which spool feeds, so no print is promised to be counted.
+        self.assertEqual(mmu.capabilities, ["read"])
         self.assertNotIn("/api/printer", printer.paths)
 
     def test_a_job_that_ended_between_two_requests_does_not_spoil_the_reading(self) -> None:
@@ -282,6 +291,92 @@ class PrusaLinkTest(unittest.TestCase):
         )
         with self.assertRaisesRegex(ProviderUnavailable, "local network"):
             source.observe()
+
+
+class PrusaLinkUsageTest(unittest.TestCase):
+    FILE = "/usb/BENCHY~1.BGC"
+
+    def follow(
+        self, printer: FakePrusa, *readings: tuple[Any, ...], state: EdgeState | None = None
+    ) -> list[dict[str, Any]]:
+        """Read the printer minute by minute (state, percent, print number, named)."""
+        state = state or EdgeState(
+            desired_snapshot={
+                "slots": [{"index": 0, "spool": {"id": 11}, "usage_route_proof": "proof"}]
+            }
+        )
+        source = printer.provider()
+        events: list[dict[str, Any]] = []
+        for minute, reading in enumerate(readings):
+            name, percent, run, named = reading + (297, True)[len(reading) - 2 :]
+            status = fixture("buddy_status_printing.json")
+            status["printer"]["state"] = name
+            status["job"].update(progress=percent, id=run)
+            job = {**fixture("buddy_job.json"), "state": name, "progress": percent}
+            if name == "IDLE":
+                del status["job"]
+            printer.answers.update({"/api/v1/status": status, "/api/v1/job": job})
+            if not named:
+                del printer.answers["/api/v1/job"]
+
+            def read(at: str = f"2026-12-22T10:{minute:02d}:00+00:00") -> list[dict[str, Any]]:
+                source.observe()
+                return source.capture_usage(state, observed_at=at)
+
+            events += settled(source._usage, read)
+        return events
+
+    def test_a_print_is_counted_by_the_file_the_printer_gives_out(self) -> None:
+        for login in ({"key": False}, {"digest": False}):
+            with self.subTest(**login), FakePrusa(**login) as printer:
+                printer.files[self.FILE] = bgcode(b"filament used [mm]=1000.00\n")
+                events = self.follow(
+                    printer, ("PRINTING", 0), ("PRINTING", 60), ("FINISHED", 100)
+                )
+                self.assertEqual([event["outcome"] for event in events], ["completed"])
+                (item,) = events[0]["items"]
+                self.assertEqual((item["spool_id"], item["used_length_mm"]), (11, 1000.0))
+                self.assertEqual(item["estimate_source"], "printer_job_file")
+                self.assertEqual(printer.paths.count(self.FILE), 1)
+
+    def test_a_stopped_print_is_counted_to_where_it_stopped(self) -> None:
+        with FakePrusa() as printer:
+            printer.files[self.FILE] = bgcode(b"filament used [mm]=1000.00\n")
+            events = self.follow(printer, ("PRINTING", 0), ("PRINTING", 40), ("STOPPED", 40))
+        # The plugin files a stopped Prusa print the same way.
+        self.assertEqual([event["outcome"] for event in events], ["failed"])
+        self.assertAlmostEqual(events[0]["items"][0]["used_length_mm"], 400.0)
+
+    def test_a_print_the_printer_does_not_name_for_a_moment_is_one_print(self) -> None:
+        with FakePrusa() as printer:
+            printer.files[self.FILE] = bgcode(b"filament used [mm]=1000.00\n")
+            events = self.follow(
+                printer, ("PRINTING", 0), ("PRINTING", 40), ("PRINTING", 50, 297, False),
+                ("PRINTING", 60), ("FINISHED", 100, 297, False),
+            )
+        self.assertEqual([event["outcome"] for event in events], ["completed"])
+        self.assertAlmostEqual(events[0]["items"][0]["used_length_mm"], 1000.0)
+
+    def test_the_same_file_printed_again_unseen_is_two_prints(self) -> None:
+        with FakePrusa() as printer:
+            printer.files[self.FILE] = bgcode(b"filament used [mm]=1000.00\n")
+            events = self.follow(
+                printer, ("PRINTING", 0, 7), ("PRINTING", 60, 7),
+                ("PRINTING", 70, 8), ("FINISHED", 100, 8), ("FINISHED", 100, 8),
+            )
+        self.assertEqual([event["outcome"] for event in events], ["failed", "completed"])
+        self.assertEqual(
+            [round(event["items"][0]["used_length_mm"]) for event in events], [600, 300]
+        )
+
+    def test_a_stick_pulled_out_leaves_the_print_uncounted_and_the_reader_working(self) -> None:
+        with FakePrusa() as printer:
+            events = self.follow(printer, ("PRINTING", 0), ("PRINTING", 60), ("FINISHED", 100))
+            self.assertIn((self.FILE, 404), printer.requests)
+            self.assertEqual(printer.provider().observe().printer["state"], "finished")
+        self.assertEqual([event["outcome"] for event in events], ["completed"])
+        self.assertEqual(events[0]["items"], [])
+        self.assertEqual(events[0]["skipped"], [{"reason": "print_file_unavailable"}])
 
 
 class PrusaLinkConfigTest(unittest.TestCase):

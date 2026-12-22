@@ -1589,21 +1589,11 @@ async def test_flashforge_edge_reports_station_slots_and_estimated_usage(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("provider", "expected"),
-    [
-        ("sdcp", ["presence", "read"]),
-        ("elegoo_mqtt", ["presence", "read"]),
-        ("prusalink", ["presence", "read"]),
-        # The only one of them that measures the filament a job uses.
-        ("creality", ["consumption", "presence", "read"]),
-    ],
-)
+@pytest.mark.parametrize("provider", ["sdcp", "elegoo_mqtt", "prusalink", "creality"])
 async def test_lan_printers_report_through_edge(
     auth_client: AsyncClient,
     db_session: AsyncSession,
     provider: str,
-    expected: list[str],
 ) -> None:
     created = await auth_client.post(
         "/api/v1/physical-printers",
@@ -1635,7 +1625,7 @@ async def test_lan_printers_report_through_edge(
             "source_instance_id": source_instance_id,
             "plugin_version": "0.1.0-test",
             "node_instance_id": f"edge-node-{provider}-01",
-            # Edge sends the printer nothing, and most of them count no filament: trimmed.
+            # Edge sends the printer nothing: a wider claim is trimmed.
             "capabilities": ["read", "presence", "consumption", "write"],
         },
     )
@@ -1647,7 +1637,7 @@ async def test_lan_printers_report_through_edge(
         )
     )
     assert connector is not None and connector.provider == provider
-    assert sorted(connector.capabilities) == expected
+    assert sorted(connector.capabilities) == ["consumption", "presence", "read"]
 
     snapshot = await auth_client.post(
         "/api/v1/printer-bridge/snapshot",
@@ -1685,7 +1675,7 @@ async def test_lan_printers_report_through_edge(
 
 
 @pytest.mark.asyncio
-async def test_anycubic_edge_reports_ace_slots_and_claims_no_usage(
+async def test_anycubic_edge_reports_ace_slots_and_usage(
     auth_client: AsyncClient,
     db_session: AsyncSession,
 ) -> None:
@@ -1716,7 +1706,7 @@ async def test_anycubic_edge_reports_ace_slots_and_claims_no_usage(
             "source_instance_id": source_instance_id,
             "plugin_version": "0.1.0-test",
             "node_instance_id": "edge-node-anycubic-01",
-            # Edge counts no Anycubic usage yet: a wider claim is trimmed.
+            # The printer never names a spool: a wider claim is trimmed.
             "capabilities": ["read", "presence", "consumption", "spool_identity"],
         },
     )
@@ -1728,7 +1718,7 @@ async def test_anycubic_edge_reports_ace_slots_and_claims_no_usage(
         )
     )
     assert connector is not None and connector.provider == "anycubic"
-    assert sorted(connector.capabilities) == ["presence", "read"]
+    assert sorted(connector.capabilities) == ["consumption", "presence", "read"]
 
     snapshot = await auth_client.post(
         "/api/v1/printer-bridge/snapshot",

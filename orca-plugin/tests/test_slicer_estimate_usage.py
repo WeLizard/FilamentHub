@@ -1,7 +1,8 @@
 """Printers that count no filament are charged the slicer's estimate of the job.
 
-Anycubic, Elegoo (SDCP and MQTT) and Prusa report the job, its layer or its
-progress, never the filament it used. The plugin finds its own copy of the
+Elegoo (SDCP and MQTT) and Prusa report the job, its layer or its progress,
+never the filament it used; an Anycubic printer counts it, unless its firmware
+tells no length. The plugin finds its own copy of the
 job's G-code by name and charges OrcaSlicer's figure through the layer the
 printer is on.
 """
@@ -231,6 +232,60 @@ def test_progress_stands_in_for_the_layer_where_the_printer_reports_none(kept):
     assert done["state"] == "complete" and done["filament_used_mm"] == 130.0
 
 
+def _count_live(plugin, estimate, readings):
+    """What the books charge for these readings of one job, one spool feeding."""
+    books, events = {}, []
+    for minute, reading in enumerate(readings):
+        printer = {"job_name": "bracket.gcode", "total_layers": LAYERS, **reading}
+        usage, mark = plugin.slicer_estimate_usage(printer, estimate, books.get("tracker"))
+        route = {"slot_index": 0, "spool_id": 11, "feed_mark": mark}
+        events += plugin.capture_counter_usage(
+            books, usage, route, "2026-12-22T10:%02d:00+00:00" % minute
+        )
+    return sum(item["used_length_mm"] for item in _charged(events)), events
+
+
+@pytest.mark.parametrize("slip", [
+    pytest.param({"state": "paused", "current_layer": 0}, id="layer zero"),
+    pytest.param({"state": "printing", "current_layer": 39}, id="one layer back"),
+    pytest.param({"state": "unknown"}, id="an unknown state"),
+    pytest.param({"state": "printing", "job_name": None}, id="no name and no layer"),
+    pytest.param({"state": "printing", "job_name": None, "current_layer": 40}, id="no name"),
+])
+def test_a_slip_of_the_printer_in_mid_print_is_not_a_new_print(kept, slip):
+    _keep_slice(kept.plugin, kept.tmp, "bracket.gcode", _gcode(second=()))
+    estimate = kept.plugin.slicer_job_estimate("bracket.gcode")
+
+    used, events = _count_live(kept.plugin, estimate, [
+        {"state": "printing", "current_layer": 0}, {"state": "printing", "current_layer": 40},
+        slip, slip, {"state": "printing", "current_layer": 41}, {"state": "finished"},
+    ])
+
+    assert used == pytest.approx(130.0)
+    assert [event["event_type"] for event in events if event["event_type"] == "terminal"] == [
+        "terminal"
+    ]
+    assert "skipped" not in events[-1]
+
+
+def test_a_percent_that_steps_back_is_not_a_new_print(kept):
+    _keep_slice(kept.plugin, kept.tmp, "bracket.gcode", _gcode(second=()))
+    estimate = kept.plugin.slicer_job_estimate("bracket.gcode")
+    used, _events = _count_live(kept.plugin, estimate, [
+        {"state": "printing", "progress_percent": percent} for percent in (0, 60, 59, 60, 0, 61)
+    ] + [{"state": "finished"}])
+    assert used == pytest.approx(130.0)
+
+
+def test_a_file_with_more_filaments_than_a_printer_feeds_has_no_figures(plugin_module):
+    header = b"M83\n;LAYER_CHANGE\n"
+    summary = b"; filament used [mm] = " + b",".join([b"1.0"] * 65) + b"\n"
+    one = b"; filament used [mm] = 5.0\n"
+    tools = b"".join(b"T%d\nG1 X1 E1\n" % tool for tool in range(65))
+    for text in (header + b"G1 X1 E5\n" + summary, header + tools + one):
+        assert plugin_module.gcode_length_profile(text.splitlines(True)) is None
+
+
 def test_a_printer_waiting_for_the_person_before_the_job_starts_starts_no_job(kept):
     _keep_slice(kept.plugin, kept.tmp, "bracket.gcode")
     estimate = kept.plugin.slicer_job_estimate("bracket.gcode")
@@ -258,6 +313,8 @@ def test_a_printer_waiting_for_the_person_before_the_job_starts_starts_no_job(ke
 def watched(kept, monkeypatch, tmp_path):
     plugin = kept.plugin
     calls = SimpleNamespace(posted=[], info=_fixture("info_printing_s1.json"), events=[])
+    # The figure of the printer itself is put back by the tests that count by it.
+    del calls.info["data"]["project"]["supplies_usage"]
     monkeypatch.setattr(plugin, "ANYCUBIC_CONFIG_FILE", str(tmp_path / ".fh_anycubic.json"))
     monkeypatch.setattr(plugin, "_ANYCUBIC_KNOWN_HOSTS", {})
     monkeypatch.setattr(plugin, "plugin_source_instance_id", lambda: "desktop-source-instance")
@@ -299,9 +356,9 @@ def watched(kept, monkeypatch, tmp_path):
     calls.posted.clear()
     runtime = plugin.AnycubicWatchRuntime()
 
-    def at_layer(layer, state="printing"):
+    def at_layer(layer, state="printing", **reported):
         info = copy.deepcopy(calls.info)
-        info["data"]["project"].update(curr_layer=layer, state=state)
+        info["data"]["project"].update(curr_layer=layer, state=state, **reported)
         calls.info = info
         return runtime.watch_once()
 
@@ -335,6 +392,74 @@ def test_an_anycubic_job_is_charged_the_slicer_estimate_of_its_layers(watched, k
     terminal = watched.calls.events[-1]
     assert terminal["event_type"] == "terminal" and terminal["outcome"] == "completed"
     assert terminal["file_name"] == "bracket_PLA_0.2.gcode.3mf"
+
+
+def test_an_anycubic_job_sliced_anywhere_is_charged_what_the_printer_counted(watched):
+    watched.at_layer(48, supplies_usage=4120)
+    watched.at_layer(58, supplies_usage=5120)
+    watched.at_layer(LAYERS, state="finished", supplies_usage=5900)
+    watched.at_layer(LAYERS, state="finished", supplies_usage=5900)
+
+    items = _charged(watched.calls.events)
+    assert sum(item["used_length_mm"] for item in items) == pytest.approx(5900 - 4120)
+    # Measured by the printer: no estimate, and so no source of one.
+    assert not any("consumption_kind" in item for item in items)
+    terminal = watched.calls.events[-1]
+    assert terminal["outcome"] == "completed" and "skipped" not in terminal
+
+
+def test_a_colour_change_between_two_readings_of_the_counter_is_charged_to_nobody(watched, kept):
+    # The printer's one counter serves every slot; the copy of the job's G-code
+    # says that layers 61 and 62 fed another one.
+    _keep_slice(kept.plugin, kept.tmp, "bracket_PLA_0.2.gcode")
+    for layer, used in ((48, 480), (58, 580), (64, 640), (100, 1000)):
+        watched.at_layer(layer, supplies_usage=used)
+    watched.at_layer(LAYERS, state="finished", supplies_usage=1300)
+    watched.at_layer(LAYERS, state="finished", supplies_usage=1300)
+
+    assert [item["used_length_mm"] for item in _charged(watched.calls.events)] == [100.0, 660.0]
+
+
+@pytest.mark.parametrize("measured", [True, False])
+def test_a_phase_the_plugin_does_not_know_loses_no_filament(watched, kept, measured):
+    _keep_slice(kept.plugin, kept.tmp, "bracket_PLA_0.2.gcode", _gcode(second=()))
+    for layer, state in ((48, "printing"), (52, "new firmware word"), (58, "printing"),
+                         (LAYERS, "finished"), (LAYERS, "finished")):
+        watched.at_layer(layer, state=state, **({"supplies_usage": layer} if measured else {}))
+
+    items = _charged(watched.calls.events)
+    assert sum(item["used_length_mm"] for item in items) == pytest.approx(LAYERS - 48)
+    assert any("estimate_source" in item for item in items) is not measured
+    assert "skipped" not in watched.calls.events[-1]
+
+
+def test_an_anycubic_job_that_ended_with_its_counter_cleared_is_closed(watched):
+    watched.at_layer(48, supplies_usage=4120)
+    watched.at_layer(120, supplies_usage=5800)
+    # Kobra X 2.0.2.8: the printer is free, the job is still there, its counters are not.
+    watched.calls.info["data"]["state"] = "free"
+    watched.at_layer(0, state="finished", supplies_usage=0, print_time=0)
+    watched.at_layer(0, state="finished", supplies_usage=0, print_time=0)
+
+    assert sum(
+        item["used_length_mm"] for item in _charged(watched.calls.events)
+    ) == pytest.approx(1680)
+    terminals = [event for event in watched.calls.events if event["event_type"] == "terminal"]
+    assert [event["outcome"] for event in terminals] == ["completed"]
+
+
+def test_an_anycubic_job_whose_end_was_not_seen_is_closed_with_what_was_counted(watched):
+    watched.at_layer(48, supplies_usage=4120)
+    watched.at_layer(LAYERS, supplies_usage=5900, remain_time=0)
+    watched.calls.info["data"].update(state="free", project=None)
+    watched.runtime.watch_once()
+    watched.runtime.watch_once()
+
+    (terminal,) = [event for event in watched.calls.events if event["event_type"] == "terminal"]
+    assert terminal["outcome"] == "completed"
+    assert sum(
+        item["used_length_mm"] for item in _charged(watched.calls.events)
+    ) == pytest.approx(1780)
 
 
 def test_the_figures_stay_for_the_job_when_its_g_code_copy_is_gone(watched, kept):

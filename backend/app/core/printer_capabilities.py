@@ -75,27 +75,28 @@ ADAPTER_CAPABILITY_MANIFESTS: dict[tuple[str, str], frozenset[str]] = {
     # a job has used, and takes no spool identity. The plugin and Edge only read it.
     ("creality", "orca_plugin_lan"): frozenset({"read", "presence", "consumption"}),
     ("creality", "edge_agent"): frozenset({"read", "presence", "consumption"}),
-    # The printers below count no filament a job uses. While OrcaSlicer is open
-    # the plugin charges a job the slicer's estimate, taken from its own copy of
-    # the job's G-code; a job sliced elsewhere is reported as not counted.
+    # Prusa and Elegoo printers count no filament a job uses, so a job is charged
+    # the slicer's estimate. The plugin takes it from its own copy of the job's
+    # G-code while OrcaSlicer is open, and reports a job sliced elsewhere as not
+    # counted; Edge reads the file the printer kept once the job is over.
     # PrusaLink, the local HTTP API of Buddy firmware and of Prusa-Link, gives the
     # printer's state and, on a single-nozzle printer without an MMU, the material
     # loaded. It names no MMU slot or XL tool; such a printer reports neither
     # presence nor consumption.
     ("prusalink", "orca_plugin_lan"): frozenset({"read", "presence", "consumption"}),
-    ("prusalink", "edge_agent"): frozenset({"read", "presence"}),
+    ("prusalink", "edge_agent"): frozenset({"read", "presence", "consumption"}),
     # SDCP (Chitu's open protocol; the Elegoo Centauri Carbon speaks it) and
     # Elegoo's MQTT API (the Centauri Carbon 2) report the print and the CANVAS
     # slots. Edge only reads them.
     ("sdcp", "orca_plugin_lan"): frozenset({"read", "presence", "consumption"}),
-    ("sdcp", "edge_agent"): frozenset({"read", "presence"}),
+    ("sdcp", "edge_agent"): frozenset({"read", "presence", "consumption"}),
     ("elegoo_mqtt", "orca_plugin_lan"): frozenset({"read", "presence", "consumption"}),
-    ("elegoo_mqtt", "edge_agent"): frozenset({"read", "presence"}),
-    # Anycubic's LAN mode reports the job and the ACE slots over the printer's
-    # own MQTT broker.
+    ("elegoo_mqtt", "edge_agent"): frozenset({"read", "presence", "consumption"}),
+    # Anycubic's LAN mode reports the job, the length of filament it has used and
+    # the ACE slots over the printer's own MQTT broker.
     ("anycubic", "orca_plugin_lan"): frozenset({"read", "presence", "consumption"}),
     # Edge reads the same LAN mode with a copy of the plugin's protocol code.
-    ("anycubic", "edge_agent"): frozenset({"read", "presence"}),
+    ("anycubic", "edge_agent"): frozenset({"read", "presence", "consumption"}),
     ("legacy", "spoolman_compat"): frozenset(),
     ("legacy", "legacy_adapter"): frozenset(),
 }
@@ -163,12 +164,6 @@ _KLIPPER_NAMES_NO_SPOOL = (
     "Klipper names no spool; the assignment made on the site is the only link.",
 )
 _KLIPPER_NO_READER = ("device", "A Klipper printer without an MMU has no tag reader.")
-# Edge has no copy of the job's G-code to take the slicer's estimate from.
-_EDGE_NO_ESTIMATE = (
-    "planned",
-    "The printer reports no filament used. The plugin charges the slicer's estimate from "
-    "its own copy of the job's G-code; Edge has no such copy yet.",
-)
 # What SDCP and Elegoo's MQTT API lack alike: both carry the same CANVAS slots.
 _CANVAS_GAPS: dict[str, tuple[GapKind, str]] = {
     "write": (
@@ -184,7 +179,6 @@ _CANVAS_GAPS: dict[str, tuple[GapKind, str]] = {
         "FilamentHub reads no spool tag from these printers yet.",
     ),
 }
-_CANVAS_EDGE_GAPS = {**_CANVAS_GAPS, "consumption": _EDGE_NO_ESTIMATE}
 
 # Anycubic's LAN mode lacks the same needs whether the plugin or Edge reads it.
 _ANYCUBIC_LAN_GAPS: dict[str, tuple[GapKind, str]] = {
@@ -201,14 +195,6 @@ _ANYCUBIC_LAN_GAPS: dict[str, tuple[GapKind, str]] = {
         "planned",
         "An ACE reports the product code of an Anycubic spool it recognised; FilamentHub "
         "does not match that to a spool yet.",
-    ),
-}
-_ANYCUBIC_EDGE_GAPS = {
-    **_ANYCUBIC_LAN_GAPS,
-    "consumption": (
-        "planned",
-        "The printer reports a job's filament use, but its unit is not confirmed, and Edge "
-        "has no copy of the job's G-code for the slicer's estimate the plugin charges.",
     ),
 }
 # Creality's stock firmware lacks the same needs whether the plugin or Edge reads it.
@@ -275,13 +261,13 @@ ADAPTER_CAPABILITY_GAPS: dict[tuple[str, str], dict[str, tuple[GapKind, str]]] =
     ("creality", "orca_plugin_lan"): _CREALITY_GAPS,
     ("creality", "edge_agent"): _CREALITY_GAPS,
     ("prusalink", "orca_plugin_lan"): _PRUSALINK_GAPS,
-    ("prusalink", "edge_agent"): {**_PRUSALINK_GAPS, "consumption": _EDGE_NO_ESTIMATE},
+    ("prusalink", "edge_agent"): _PRUSALINK_GAPS,
     ("sdcp", "orca_plugin_lan"): _CANVAS_GAPS,
-    ("sdcp", "edge_agent"): _CANVAS_EDGE_GAPS,
+    ("sdcp", "edge_agent"): _CANVAS_GAPS,
     ("elegoo_mqtt", "orca_plugin_lan"): _CANVAS_GAPS,
-    ("elegoo_mqtt", "edge_agent"): _CANVAS_EDGE_GAPS,
+    ("elegoo_mqtt", "edge_agent"): _CANVAS_GAPS,
     ("anycubic", "orca_plugin_lan"): _ANYCUBIC_LAN_GAPS,
-    ("anycubic", "edge_agent"): _ANYCUBIC_EDGE_GAPS,
+    ("anycubic", "edge_agent"): _ANYCUBIC_LAN_GAPS,
     ("legacy", "spoolman_compat"): dict.fromkeys(PARITY_CAPABILITIES, _KLIPPER_ELSEWHERE),
     ("legacy", "legacy_adapter"): dict.fromkeys(PARITY_CAPABILITIES, _KLIPPER_ELSEWHERE),
 }

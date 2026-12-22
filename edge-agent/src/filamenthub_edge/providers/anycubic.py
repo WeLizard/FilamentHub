@@ -16,8 +16,10 @@ plugin understand a printer the same way. This file only does the I/O:
 Every request goes to the one address resolved inside the local network; the
 broker host the printer names is ignored. The broker's certificate is the
 printer's own and nothing can vouch for it, so it is not verified. Nothing is
-ever sent to the printer except these read requests, and no filament usage is
-counted: the meaning of the job's ``supplies_usage`` figure is not confirmed.
+ever sent to the printer except these read requests.
+
+The printer counts the filament it moves, for all slots together. A stretch
+between two readings is charged to the slot that fed at both ends of it.
 
 Nothing here has run against a real printer yet; see the plugin module for
 the sources and for what they leave open.
@@ -53,6 +55,7 @@ from ._anycubic import (
     anycubic_report_filter,
     anycubic_session,
     anycubic_slots,
+    anycubic_usage,
 )
 from ._lan import MqttLink, mqtt_field, mqtt_published, resolve_local
 from .base import ProviderSnapshot
@@ -258,6 +261,7 @@ class AnycubicProvider:
             slots=slots,
             slot_topology_complete=complete,
             capabilities=self.capabilities(),
+            usage=anycubic_usage(reading["info"]),
             # The printer reported this serial number itself.
             device_identity=(ANYCUBIC_IDENTITY_KIND, reading["serial"]),
         )

@@ -41,20 +41,30 @@ as a running job.
 
 Edge sends the printer only read commands: 1 (attributes), 0 (status) and, on
 firmware with multi-colour support, 324 (CANVAS). A command the firmware does
-not know may stop its daemon, so nothing else is sent. The printer counts no
-filament, so nothing is charged to a spool.
+not know may stop its daemon, so nothing else is sent.
+
+The printer counts no filament. It keeps the file it printed and gives it out on
+its web server once the print is over (while it prints it answers 500), so a job
+is counted when it has ended, by ``job_usage.py``.
+
+[dl]    danielcherubini/elegoo-homeassistant, ``gcode/download.py``: the file is
+        served at the path the status names, ``http://<printer>:3030/local/<name>``,
+        without a login; seen on a Centauri Carbon with firmware V1.4.49.
 """
 
 from __future__ import annotations
 
 import secrets
 import time
+import urllib.parse
 from collections.abc import Callable
 from typing import Any
 
-from ..errors import ProviderUnavailable
+from ..errors import HttpRequestError, JobFileError, ProviderUnavailable
+from ..job_usage import JobFileUsage, run_id
+from ..state import EdgeState
 from ._canvas import canvas_feed
-from ._lan import WebSocketLink, connect_local
+from ._lan import WebSocketLink, connect_local, local_http_client
 from ._sdcp import (
     SDCP_CAPABILITIES,
     SDCP_CMD_ATTRIBUTES,
@@ -65,6 +75,8 @@ from ._sdcp import (
     SDCP_PORT,
     sdcp_attributes,
     sdcp_canvas_supported,
+    sdcp_ended_job_state,
+    sdcp_job_file,
     sdcp_mainboard_id,
     sdcp_message,
     sdcp_request,
@@ -74,6 +86,7 @@ from ._sdcp import (
 )
 from ._sdcp import sdcp_printer as build_printer
 from .base import ProviderSnapshot
+from .job_file import REFUSED, read_job_lengths
 
 MAX_MESSAGE_BYTES = 256 * 1024
 # How long the printer may take for one answer once the link is open.
@@ -103,9 +116,26 @@ class SdcpProvider:
         self._port = port
         self._timeout = timeout
         self._connect = connect
+        self._usage = JobFileUsage(self._job_lengths)
+        self._stopping: Callable[[], bool] = lambda: False
 
     def capabilities(self) -> list[str]:
         return list(SDCP_CAPABILITIES)
+
+    def follow_stop(self, stopping: Callable[[], bool]) -> None:
+        self._stopping = stopping
+
+    def capture_usage(self, state: EdgeState, *, observed_at: str) -> list[dict[str, Any]]:
+        return self._usage.capture(state, observed_at=observed_at)
+
+    def _job_lengths(self, file: str) -> dict[str, Any]:
+        client = local_http_client(
+            self._host, self._port, device="SDCP printer", timeout=self._timeout
+        )
+        try:
+            return read_job_lengths(client, urllib.parse.quote(file), stopping=self._stopping)
+        except HttpRequestError as exc:
+            raise JobFileError(REFUSED, final=True) from exc
 
     def read(self) -> dict[str, Any]:
         """One reading: the board ID, status, attributes and CANVAS answer, if asked."""
@@ -199,7 +229,7 @@ class SdcpProvider:
             # Older firmware has no CANVAS to ask about: the printer feeds its own spool.
             reading["canvas"] is not None or not reading["canvas_asked"],
         )
-        return ProviderSnapshot(
+        snapshot = ProviderSnapshot(
             printer=build_printer(reading["status"]),
             slots=slots,
             slot_topology_complete=complete,
@@ -207,3 +237,10 @@ class SdcpProvider:
             # The board ID comes from the printer itself, not from a setting.
             device_identity=(SDCP_IDENTITY_KIND, reading["board"]),
         )
+        self._usage.observed(
+            snapshot,
+            file=sdcp_job_file(reading["status"]),
+            run=run_id(reading["status"].get("PrintInfo"), "TaskId"),
+            ended_state=sdcp_ended_job_state(reading["status"]),
+        )
+        return snapshot

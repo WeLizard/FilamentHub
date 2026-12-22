@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import ssl
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from typing import Any
 
 from .errors import ConfigurationError, HttpRequestError
@@ -72,14 +74,7 @@ class JsonHttpClient:
         expected_statuses: set[int] | None = None,
         as_text: bool = False,
     ) -> tuple[int, Any, Mapping[str, str]]:
-        if not path.startswith("/") or path.startswith("//"):
-            raise ValueError("request path must be origin-relative")
-        request_headers = {
-            "Accept": "application/json",
-            "User-Agent": "FilamentHub-Edge/0.1.0",
-            **self.default_headers,
-            **dict(headers or {}),
-        }
+        request_headers = self._headers(path, "application/json", headers)
         data = None
         if payload is not None:
             data = json.dumps(payload, separators=(",", ":")).encode("utf-8")
@@ -126,6 +121,41 @@ class JsonHttpClient:
             except (UnicodeDecodeError, ValueError) as exc:
                 raise HttpRequestError("HTTP peer returned invalid JSON") from exc
         return status, decoded, response_headers
+
+    def _headers(
+        self, path: str, accept: str, headers: Mapping[str, str] | None
+    ) -> dict[str, str]:
+        if not path.startswith("/") or path.startswith("//"):
+            raise ValueError("request path must be origin-relative")
+        return {
+            "Accept": accept,
+            "User-Agent": "FilamentHub-Edge/0.1.0",
+            **self.default_headers,
+            **dict(headers or {}),
+        }
+
+    @contextmanager
+    def stream(self, path: str, *, headers: Mapping[str, str] | None = None) -> Iterator[Any]:
+        """The answer to a GET as it arrives; whoever reads it bounds its size and time."""
+        request = urllib.request.Request(
+            self.base_url + path, headers=self._headers(path, "*/*", headers), method="GET"
+        )
+        try:
+            response = self._opener.open(request, timeout=self.timeout)
+        except urllib.error.HTTPError as exc:
+            challenges = tuple(exc.headers.get_all("WWW-Authenticate") or ()) if exc.headers else ()
+            exc.close()
+            raise HttpRequestError(
+                f"HTTP peer returned {exc.code}", status_code=exc.code, challenges=challenges
+            ) from exc
+        except (OSError, ValueError, http.client.HTTPException) as exc:
+            raise HttpRequestError("HTTP peer is unreachable") from exc
+        with response:
+            if response.getcode() != 200:
+                raise HttpRequestError(
+                    f"HTTP peer returned {response.getcode()}", status_code=response.getcode()
+                )
+            yield response
 
     @staticmethod
     def _read_limited(response) -> bytes:  # noqa: ANN001

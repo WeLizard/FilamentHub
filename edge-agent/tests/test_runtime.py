@@ -462,6 +462,48 @@ class EdgeRuntimeTest(unittest.TestCase):
             self.assertEqual(store.load().usage_outbox, [])
             self.assertIsNone(store.load().pending_observation)
 
+    def test_a_job_counted_at_its_end_is_sent_in_batches_the_server_takes(self) -> None:
+        class CountsAtTheEnd(FakeProvider):
+            """Names a spool change every minute, and only when the print is over."""
+
+            stopping = None
+
+            def follow_stop(self, stopping) -> None:  # noqa: ANN001
+                self.stopping = stopping
+
+            def capture_usage(self, state, *, observed_at) -> list[dict]:  # noqa: ANN001
+                return [
+                    {
+                        "contract_version": 2,
+                        "job_id": "job-1",
+                        "segment_sequence": number,
+                        "observed_at": observed_at,
+                        "items": [],
+                        "outcome": None if number < 300 else "completed",
+                    }
+                    for number in range(1, 301)
+                ]
+
+        with tempfile.TemporaryDirectory() as directory:
+            state_path = Path(directory) / "edge-state.json"
+            cloud = FakeCloud()
+            cloud.fail_upload = False
+            store = StateStore(state_path)
+            provider = CountsAtTheEnd()
+            EdgeRuntime(
+                config=self._config(state_path),
+                cloud=cloud,
+                provider=provider,
+                store=store,
+                state=store.load(),
+            ).run_cycle()
+
+        self.assertIsNotNone(provider.stopping)
+        self.assertEqual([len(batch["events"]) for batch in cloud.usage_uploads], [128, 128, 44])
+        sent = [event for batch in cloud.usage_uploads for event in batch["events"]]
+        self.assertEqual([event["segment_sequence"] for event in sent], list(range(1, 301)))
+        self.assertEqual(len({event["event_id"] for event in sent}), 300)
+
     def test_rotation_preserves_binding_and_idle_reset_revokes_token(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             state_path = Path(directory) / "edge-state.json"

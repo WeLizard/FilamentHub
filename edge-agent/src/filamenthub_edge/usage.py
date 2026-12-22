@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
+from .job_usage import note_unreachable
 from .providers._usage_books import (
     capture_counter_usage,
     counter_usage_held,
@@ -109,6 +110,8 @@ def capture_pending_usage_event(
     reason: LifecycleCheckpointReason,
 ) -> list[dict[str, Any]]:
     """Hand over what an earlier observation already charged to a spool."""
+    if reason == "disconnect":
+        note_unreachable(state, observed_at)
     tracker = _counter_books(state)
     if tracker is None:
         return []

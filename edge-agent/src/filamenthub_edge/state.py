@@ -9,9 +9,15 @@ from typing import Any
 from .errors import StateError
 from .storage import JsonStateFile
 
-MAX_STATE_BYTES = 4 * 1024 * 1024
+MAX_STATE_BYTES = 16 * 1024 * 1024
 MAX_SNAPSHOT_SEQUENCE = 9_223_372_036_854_775_807
 MAX_USAGE_OUTBOX_BATCHES = 1024
+# A batch holds from one event to 128 of them, some 600 bytes each.
+MAX_USAGE_OUTBOX_EVENTS = 4096
+# Room beyond the limit above for one job counted at its end, in several batches.
+MAX_USAGE_JOB_BATCHES = 256
+# What the server takes in one batch.
+MAX_USAGE_BATCH_EVENTS = 128
 
 
 @dataclass
@@ -143,7 +149,7 @@ class StateStore(JsonStateFile):
         ):
             raise StateError("Edge usage batch sequence is invalid")
         if not isinstance(state.usage_outbox, list) or len(state.usage_outbox) > (
-            MAX_USAGE_OUTBOX_BATCHES
+            MAX_USAGE_OUTBOX_BATCHES + MAX_USAGE_JOB_BATCHES
         ):
             raise StateError("Edge usage outbox is invalid")
         if state.usage_outbox and state.material_system_id is None:
@@ -187,7 +193,7 @@ class StateStore(JsonStateFile):
                 or sequence > state.last_usage_batch_sequence
                 or not isinstance(events, list)
                 or not events
-                or len(events) > 128
+                or len(events) > MAX_USAGE_BATCH_EVENTS
             ):
                 raise StateError("Edge usage outbox batch is invalid")
             previous_sequence = sequence

@@ -304,11 +304,12 @@ their own LAN protocol, not Moonraker. The plugin finds such a printer by the
   the handshake used.
 - Slots are numbered unit * 4 + slot for the ACE units and 255 for the spool
   holder. The connector claims `read`, `presence` and `consumption`. The
-  job's `supplies_usage` figure is not understood well enough to deduct
-  filament, so the watcher charges the slicer's estimate (see below) by the
-  layer the printer reports, to the ACE slot it names as loaded. The spool
-  holder is the feeding slot only when the printer answers that it has no
-  ACE.
+  job's `supplies_usage` is the length of filament extruded so far, in
+  millimetres, for all slots together; the watcher charges it to the ACE slot
+  the printer names as loaded, whichever slicer made the job. Firmware that
+  leaves the figure out is charged the slicer's estimate (see below) by the
+  layer it reports. The spool holder is the feeding slot only when the printer
+  answers that it has no ACE.
 - The private `.fh_anycubic.json` holds only the FilamentHub bridge token, the
   printer's serial number and the account-scoped identity evidence. The LAN
   login is asked for again on every read and never written to disk.
@@ -360,8 +361,9 @@ what no source confirms is marked there.
 
 ### The slicer's estimate for printers that count no filament
 
-Anycubic, SDCP, Elegoo MQTT and single-spool Prusa printers report a job's
-name, layer or progress, never the filament it used. Their watchers charge
+SDCP, Elegoo MQTT and single-spool Prusa printers report a job's name, layer
+or progress, never the filament it used; an Anycubic counts it, except on a
+firmware that leaves the figure out. Without a count, the watchers charge
 OrcaSlicer's own figure for the job instead, marked as an estimate
 (`estimate_source` `slicer_gcode`):
 
@@ -405,7 +407,9 @@ the Centauri Carbon 2), `filamenthub_canvas.py` (CANVAS slots, shared by the two
 `filamenthub_moonraker.py`
 (Happy Hare, QIDI Box and filament usage through Moonraker's printer objects),
 `filamenthub_usage_books.py` (charging a printer's running filament counter to
-spools, shared by Flashforge and Klipper),
+spools, shared by the printers other than Bambu Lab's),
+`filamenthub_job_gcode.py` (a job's filament by layer, read from its G-code, and
+the slicer's estimate made of it),
 `filamenthub_bambu.py` (reading a Bambu status report) and
 `filamenthub_bambu_trust.py` (Bambu Lab's issuing certificates). The plugin
 imports them inside a marked block:

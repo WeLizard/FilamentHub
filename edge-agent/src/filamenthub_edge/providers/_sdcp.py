@@ -65,7 +65,7 @@ SDCP_CMD_STATUS = 0
 SDCP_CMD_ATTRIBUTES = 1
 SDCP_CMD_CANVAS = 324
 SDCP_IDENTITY_KIND = "sdcp_mainboard"
-SDCP_CAPABILITIES = ("read", "presence")
+SDCP_CAPABILITIES = ("read", "presence", "consumption")
 # OrcaSlicer host types under which SDCP printers are found. ElegooLink is the
 # right one; production profiles also show Centauri Carbon printers set up as
 # Moonraker or OctoPrint.
@@ -214,6 +214,20 @@ def _sdcp_machine_status(status):
     if codes[0] == _SDCP_MACHINE_FILE_TRANSFER and len(codes) > 1:
         return codes[1]
     return codes[0]
+
+
+def sdcp_job_file(status):
+    """Where the printer keeps the file of its job (``/local/<name>``), or None.
+
+    ``PrintInfo.Filename`` names the storage too; a bare name is in the
+    printer's own memory.
+    """
+    info = status.get("PrintInfo") if isinstance(status, dict) else None
+    name = info.get("Filename") if isinstance(info, dict) else None
+    parts = [part for part in str(name or "").replace("\\", "/").split("/") if part.strip()]
+    if not parts or len(str(name)) > 1000 or any(part in (".", "..") for part in parts):
+        return None
+    return "/" + "/".join(parts if len(parts) > 1 else ["local", *parts])
 
 
 def sdcp_ended_job_state(status):

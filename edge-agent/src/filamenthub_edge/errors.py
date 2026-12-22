@@ -67,6 +67,17 @@ class PairingRequired(EdgeError):
     """A new one-time pairing code is required."""
 
 
+class JobFileError(EdgeError):
+    """The file of a finished job could not be read from the printer.
+
+    ``final`` when asking again cannot help. The message goes to the log, as below.
+    """
+
+    def __init__(self, message: str, *, final: bool = False) -> None:
+        super().__init__(message)
+        self.final = final
+
+
 class ProviderUnavailable(EdgeError):
     """The configured local provider is unavailable or returned invalid data.
 

@@ -33,6 +33,12 @@ the line references.
         5 or it names a material.
 [orca]  OrcaSlicer/OrcaSlicer @ a0663e6e: every Kobra 3 / S1 / X profile in
         ``resources/profiles/Anycubic/machine`` sets host type ``octoprint``.
+[diag]  Nino6689/hass-anycubic issues 50, 51, 55 and 58: diagnostics of Kobra
+        S1, S1 Max, 3 V2, 3 Max, 4 and X printers. Over a hundred jobs carry
+        ``supplies_usage`` beside the slicer's grams: it is the length of
+        1.75 mm filament the extruder has moved, in millimetres, 1-2 % off the
+        slicer on long single-colour jobs and higher by the priming on short
+        ones.
 
 Not confirmed on a printer of FilamentHub's own: the whole module. Not
 confirmed by a source: the mapping of the printer's job phases to
@@ -60,7 +66,7 @@ import urllib.parse
 
 ANYCUBIC_PROVIDER = "anycubic"
 ANYCUBIC_IDENTITY_KIND = "anycubic_serial"
-ANYCUBIC_CAPABILITIES = ("read", "presence")
+ANYCUBIC_CAPABILITIES = ("read", "presence", "consumption")
 ANYCUBIC_INFO_PORT = 18910
 ANYCUBIC_TOPIC_PREFIX = "anycubic/anycubicCloud/v1"
 ANYCUBIC_SLOTS_PER_BOX = 4
@@ -116,6 +122,11 @@ _ANYCUBIC_PAUSED = frozenset({"pausing", "paused"})
 _ANYCUBIC_STOPPED = frozenset({
     "stopping", "stoped", "stopped", "failed", "canceled", "cancelled",
 })
+ANYCUBIC_MAX_JOB_LENGTH_MM = 10_000_000.0
+_ANYCUBIC_USAGE_STATES = {
+    "idle": "standby", "preparing": "printing", "printing": "printing",
+    "paused": "paused", "finished": "complete", "failed": "error",
+}
 
 
 def anycubic_profile(printer_model):
@@ -472,17 +483,20 @@ def _anycubic_state(raw_state, project):
     return "unknown"
 
 
+def _anycubic_project(info):
+    """The job an ``info`` report tells about, marked ``_last`` when it is over."""
+    if isinstance(info.get("project"), dict):
+        return dict(info["project"])
+    if isinstance(info.get("last_project"), dict):
+        return dict(info["last_project"], _last=True)
+    return {}
+
+
 def anycubic_printer(info):
     """Normalize an ``info`` report into the provider-neutral bridge contract."""
     if not isinstance(info, dict):
         return {"state": "unknown"}
-    project = info.get("project")
-    if isinstance(project, dict):
-        project = dict(project)
-    elif isinstance(info.get("last_project"), dict):
-        project = dict(info["last_project"], _last=True)
-    else:
-        project = {}
+    project = _anycubic_project(info)
     raw_state = _anycubic_text(info.get("state"), 20).lower()
     state = _anycubic_state(raw_state, project) if raw_state in ("free", "busy") else "unknown"
     printer: dict = {"state": state}
@@ -516,6 +530,43 @@ def anycubic_printer(info):
         if value is not None and low <= value <= high:
             printer[key] = round(value, 1)
     return printer
+
+
+def anycubic_usage(info):
+    """The job's filament so far, as the usage books read it, or None.
+
+    The printer counts it itself (``supplies_usage``, see [diag] above). The
+    count is kept with the last job after it ends; a Kobra X clears it then,
+    and the books keep what it showed before. A firmware that tells no length
+    is said to count nothing (``uncounted``), and a phase this file does not
+    know leaves the count standing (``unclear``).
+    """
+    raw_state = _anycubic_text(info.get("state"), 20).lower() if isinstance(info, dict) else ""
+    if raw_state not in ("free", "busy"):
+        return None
+    project = _anycubic_project(info)
+    if raw_state == "free":
+        # Whatever a free printer still tells about is a job that is over.
+        project["_last"] = True
+    state = _ANYCUBIC_USAGE_STATES.get(_anycubic_state(raw_state, project))
+    if state == "standby":
+        return {"state": state, "filament_used_mm": 0.0}
+    job = _anycubic_job_name(project.get("filename"))
+    if not job:
+        return None
+    usage = {"state": state or "unclear", "file_name": job, "filament_used_mm": 0.0}
+    used = _anycubic_number(project.get("supplies_usage"))
+    if used is not None and 0 <= used <= ANYCUBIC_MAX_JOB_LENGTH_MM:
+        usage["filament_used_mm"] = used
+    else:
+        usage["uncounted"] = "nothing_counted"
+    minutes = _anycubic_number(project.get("print_time"))
+    if minutes is not None and 0 < minutes <= 525_600:
+        usage["duration_s"] = minutes * 60.0
+    layer = _anycubic_integer(project.get("curr_layer"))
+    if layer is not None and layer >= 0:
+        usage["layer"] = layer
+    return usage
 
 
 def _anycubic_color(value):

@@ -53,6 +53,7 @@ PRUSALINK_JOB_PATH = "/api/v1/job"
 PRUSALINK_LEGACY_PRINTER_PATH = "/api/printer"
 _PRUSALINK_SERIAL = re.compile(r"[A-Za-z0-9_-]{4,64}")
 _PRUSALINK_SECRET = re.compile(r"[\x20-\x7e]{1,256}")
+_PRUSALINK_FILE_PATH = re.compile(r"/(?!/)[^\s?#\x00-\x1f\x7f]{1,1000}")
 # Buddy model codes ("type.version.subversion" in /api/version) of printers
 # with one nozzle; an MMU is reported separately. XL (3.x.x) and the INDX
 # tool changers (x.10.x) have several, and an unknown code is not guessed.
@@ -275,6 +276,19 @@ def _prusalink_job_name(job):
     return ""
 
 
+def prusalink_job_file(job):
+    """The path the printer gives its job's file out at, or None.
+
+    Buddy names it in 8.3 letters (``/usb/BENCHY~1.BGC``), ready to be asked for.
+    """
+    file = job.get("file") if isinstance(job, dict) else None
+    refs = file.get("refs") if isinstance(file, dict) else None
+    path = refs.get("download") if isinstance(refs, dict) else None
+    if not isinstance(path, str) or not _PRUSALINK_FILE_PATH.fullmatch(path):
+        return None
+    return None if ".." in path.split("/") else path
+
+
 def prusalink_printer(status, job=None):
     """Normalize ``/api/v1/status`` (and ``/api/v1/job``) into the bridge contract."""
     printer_status = status.get("printer") if isinstance(status, dict) else None
@@ -343,7 +357,8 @@ def prusalink_slots(version, info, legacy_printer):
 def prusalink_capabilities(slots):
     """What this printer's connection can do; presence only where a spool is shown.
 
-    The plugin charges a single-spool printer the slicer's estimate of a job;
-    an MMU or an XL names no feeding slot, so nothing is charged there.
+    A single-spool printer is charged the slicer's figure of the job: the
+    plugin takes it from OrcaSlicer's copy, FH Edge from the printer's file. An
+    MMU or an XL names no feeding slot, so nothing is charged there.
     """
     return list(PRUSALINK_CAPABILITIES) + ["consumption"] if slots else ["read"]

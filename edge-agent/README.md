@@ -327,8 +327,16 @@ on firmware 1.2 or later, the CANVAS slots (command 324), and nothing else: a
 command the firmware does not know may stop its daemon. Edge reports the print
 state and, with CANVAS, the four slots of each unit with the material and colour
 the printer sees and the slot that feeds; without CANVAS, the spool holder. The
-printer is recognised by the mainboard ID it reports. It counts no filament, so
-no spool is charged.
+printer is recognised by the mainboard ID it reports.
+
+It counts no filament, but keeps the G-code it printed. Edge follows the job by
+its layers and, once the printer is free again, reads that file from it
+(`http://<printer>:3030/local/<name>`; while it prints, the printer refuses) and
+charges what the file says was printed, marked as an estimate. So the filament of
+a job appears after it ends. Each stretch goes to the spool in the slot that fed
+it, and a stretch in which the slot changed between two readings to nobody. A file
+that cannot be read is asked for again for about two hours; then the job is
+reported as not counted, with the reason.
 
 ### Elegoo Centauri Carbon 2
 
@@ -352,8 +360,9 @@ changed: the printer's default code is used, as Elegoo's own apps do.
 
 Edge keeps one client id for the printer and registers it again on every
 reading, as Elegoo's library does on reconnecting, so its readings never take
-another app's place. The printer counts no filament, so no spool is charged.
-Both readers are held to the fixtures in `tests/fixtures/sdcp` and
+another app's place. The printer counts no filament; a job is charged by the file
+it kept, as for SDCP above, read from its web server on port 80 with the access
+code. Both readers are held to the fixtures in `tests/fixtures/sdcp` and
 `tests/fixtures/elegoo_mqtt`, shared with the OrcaSlicer plugin, and are not yet
 confirmed on a printer.
 
@@ -386,9 +395,10 @@ stored. Edge reports the printer state and current job and, with an ACE Pro,
 each unit's slots: whether filament is loaded, the material, colour, what is
 left and which slot is feeding. The protocol code is a copy of the OrcaSlicer
 plugin's `filamenthub_anycubic.py` (see `scripts/mirror_plugin_modules.py`).
-No usage is deducted yet: the meaning of the job figure the printer reports is
-not confirmed. Not yet tried on a printer. A printer running Rinkhals answers
-through Moonraker and uses the Moonraker adapter instead.
+The printer counts the filament a job has used; Edge charges that length to the
+spool in the slot that feeds, when the same slot fed at both readings. The figure
+is one for all slots together. Not yet tried on a printer. A printer running
+Rinkhals answers through Moonraker and uses the Moonraker adapter instead.
 
 ### Creality on stock firmware
 
@@ -436,7 +446,13 @@ the printer refuses, offers the same text as an API key; for an MK3S, enter the
 API key from the Prusa-Link settings. Add `username` only if it was changed there.
 Edge sends read requests only. It reports the print state and the current job and,
 on a single-nozzle printer without an MMU, the material; the API does not list
-MMU3 slots or XL tools. The printer counts no filament, so no spool is charged.
+MMU3 slots or XL tools.
+
+The printer counts no filament. On a printer with one spool Edge reads the file of
+a job from the printer once the job is over, plain or binary G-code, and charges
+the slicer's figure in it, marked as an estimate: all of it for a finished job, by
+the progress for a stopped one. With an MMU or on an XL nothing says which spool
+feeds, so no spool is charged.
 
 The Creality reader is held to captures of a K1C 2025 and to hand-written slot
 answers, the Prusa reader to answers built from the firmware's code

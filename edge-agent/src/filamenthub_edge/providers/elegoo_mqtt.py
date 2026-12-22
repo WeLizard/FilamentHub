@@ -38,7 +38,15 @@ paused job.
 Edge only reads: it registers as a client, asks for methods 1002, 2005 and,
 without CANVAS, 1061, and leaves. It keeps one client id for the printer, as
 Elegoo's library does, so its readings never take another client's place.
-The printer counts no filament, so nothing is charged to a spool.
+
+The printer names no length while it prints. It keeps the file it printed and
+gives it out on its web server once the print is over (while it prints it does
+not answer), so a job is counted when it has ended, by ``job_usage.py``.
+
+[dl]    danielcherubini/elegoo-homeassistant, ``gcode/download.py`` and
+        ``docs/CC2_PROTOCOL.md``: ``GET /download`` on port 80 with the access
+        code as ``X-Token`` and the bare name as ``file_name``; the whole file
+        every time.
 """
 
 from __future__ import annotations
@@ -50,8 +58,10 @@ import urllib.parse
 from collections.abc import Callable
 from typing import Any
 
-from ..errors import HttpRequestError, ProviderUnavailable
+from ..errors import HttpRequestError, JobFileError, ProviderUnavailable
 from ..http import JsonHttpClient
+from ..job_usage import JobFileUsage, run_id
+from ..state import EdgeState
 from ._canvas import canvas_feed, canvas_units
 from ._elegoo_mqtt import (
     ELEGOO_MQTT_CANVAS,
@@ -82,6 +92,7 @@ from ._lan import (
     mqtt_published,
 )
 from .base import ProviderSnapshot
+from .job_file import REFUSED, read_job_lengths
 
 MAX_PACKET_BYTES = 512 * 1024
 REPLY_SECONDS = 4.0
@@ -124,15 +135,40 @@ class ElegooMqttProvider:
         self._http = http_client
         # One client for the printer's whole life here, as Elegoo's library keeps.
         self._client_id = f"1_PC_{1000 + secrets.randbelow(9000)}"
+        self._usage = JobFileUsage(self._job_lengths)
+        self._stopping: Callable[[], bool] = lambda: False
 
     def capabilities(self) -> list[str]:
         return list(ELEGOO_MQTT_CAPABILITIES)
 
-    def _serial(self) -> str:
-        """The serial number the printer reports for this access code."""
-        client = self._http or local_http_client(
+    def follow_stop(self, stopping: Callable[[], bool]) -> None:
+        self._stopping = stopping
+
+    def capture_usage(self, state: EdgeState, *, observed_at: str) -> list[dict[str, Any]]:
+        return self._usage.capture(state, observed_at=observed_at)
+
+    def _http_client(self) -> JsonHttpClient:
+        return self._http or local_http_client(
             self._host, ELEGOO_MQTT_HTTP_PORT, device="Elegoo printer", timeout=self._timeout
         )
+
+    def _job_lengths(self, file: str) -> dict[str, Any]:
+        query = urllib.parse.urlencode(
+            {"X-Token": self._access_code, "file_name": file}, quote_via=urllib.parse.quote, safe=""
+        )
+        try:
+            return read_job_lengths(
+                self._http_client(),
+                f"/download?{query}",
+                headers={"X-Token": self._access_code},
+                stopping=self._stopping,
+            )
+        except HttpRequestError as exc:
+            raise JobFileError(REFUSED, final=True) from exc
+
+    def _serial(self) -> str:
+        """The serial number the printer reports for this access code."""
+        client = self._http_client()
         token = urllib.parse.quote(self._access_code, safe="")
         try:
             _status, answer, _headers = client.request(
@@ -272,7 +308,7 @@ class ElegooMqttProvider:
             elegoo_mqtt_mono_filament(answers.get(ELEGOO_MQTT_MONO_FILAMENT)),
             canvas is not None,
         )
-        return ProviderSnapshot(
+        snapshot = ProviderSnapshot(
             printer=elegoo_mqtt_printer(answers[ELEGOO_MQTT_STATUS]),
             slots=slots,
             slot_topology_complete=complete,
@@ -280,3 +316,10 @@ class ElegooMqttProvider:
             # The serial number comes from the printer itself, for this access code.
             device_identity=(ELEGOO_MQTT_IDENTITY_KIND, reading["serial"]),
         )
+        # The printer keeps the file under the job's own name.
+        self._usage.observed(
+            snapshot,
+            file=snapshot.printer.get("job_name"),
+            run=run_id(answers[ELEGOO_MQTT_STATUS].get("print_status"), "uuid"),
+        )
+        return snapshot
