@@ -285,6 +285,19 @@ class JobLogTest(unittest.TestCase):
         printer.reads("finished", 100)
         self.assertEqual((printer.events, printer.asked, printer.open), ([], [], False))
 
+    def test_a_job_two_helpers_share_is_charged_only_where_edge_had_the_right(self) -> None:
+        # The site gives the proofs to one helper at a time. The plugin counts to
+        # layer 40 and from 70 on; between them OrcaSlicer is closed.
+        printer = Printer()
+        without = desired(11, 12)
+        for slot in without["slots"]:
+            slot.pop("usage_route_proof")
+        for layer, ours in ((0, False), (40, False), (41, True), (70, True), (71, False)):
+            printer.state.desired_snapshot = desired(11, 12) if ours else without
+            printer.reads("printing", layer)
+        printer.reads("finished", 100)
+        self.assertEqual(printer.charged(), {11: 290.0})
+
     def test_a_zero_or_a_step_back_in_mid_print_is_not_a_new_print(self) -> None:
         for run in (None, "8a1b"):
             for slip in (0, 39):
