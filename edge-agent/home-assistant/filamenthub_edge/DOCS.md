@@ -70,6 +70,11 @@ connections:
 из FilamentHub, но наблюдения принтера не заменяют их автоматически. Пустой слот
 или неизвестная катушка не снимают ваше назначение.
 
+Если к принтеру подключён и плагин в OrcaSlicer, расход считают оба, а
+списывается он один раз. Главный — Edge. Если Edge молчит больше шести минут,
+сайт берёт счёт плагина с того места, где Edge остановился. Когда Edge вернётся,
+он продолжит.
+
 Для Happy Hare обмен катушками и назначениями использует штатную интеграцию
 Spoolman в Moonraker: сначала выполните
 [настройку принтера](https://github.com/WeLizard/FilamentHub/tree/main/edge-agent#installation).
@@ -155,8 +160,9 @@ Edge держит одно соединение с принтером и пер�
 пометкой «оценка». С отменённого задания списывается только напечатанное. Если
 файл задания на принтере не найден, катушка Bambu с меткой учитывается по
 остатку, который сообщает принтер, а остальные не списываются. Часть задания до
-запуска Edge или во время обрыва связи не списывается. Если за тем же принтером
-следит и плагин в OrcaSlicer, сайт учитывает отчёты только одного из них.
+запуска Edge или во время обрыва связи Edge не считает. Если за тем же принтером
+следит и плагин в OrcaSlicer, эту часть сайт возьмёт у него. Дважды ничего не
+списывается.
 
 Edge запоминает сертификат, который принтер показал, когда впервые принял код
 доступа. Если позже по этому адресу ответит другое устройство, код доступа ему
@@ -335,6 +341,11 @@ assignments only in Home Assistant's local `/data` volume.
 After the first successful pairing, clear the one-time code from the app options.
 Paste a newly issued code only when rotating the same binding.
 
+If the OrcaSlicer plugin is connected to the printer too, both count its filament
+and it is charged once. Edge is the main one. If Edge is silent for more than six
+minutes, the site takes the plugin's count from where Edge stopped. When Edge is
+back, it goes on.
+
 Example configuration (add entries with distinct IDs, addresses and pairing codes):
 
 ```yaml
@@ -450,8 +461,8 @@ marking the amounts as estimates. A cancelled job is charged what was printed.
 When no file on the printer matches the job, a Bambu spool with a tag is
 followed by the remaining weight the printer reports, and other spools are not
 charged. The part of a job before Edge started, or while the link was down, is
-not charged. If the OrcaSlicer plugin watches the same printer, the site deducts
-the reports of one of the two, never both.
+not counted by Edge. If the OrcaSlicer plugin watches the same printer, the site
+takes that part from it. Nothing is charged twice.
 
 Edge remembers the certificate the printer showed when it first accepted the
 access code. If another device later answers at that address, it does not
@@ -634,6 +645,10 @@ Moonraker 配合 Happy Hare（`happy_hare`）或 Klipper 直送料（`legacy`）
 设置 `enabled: false` 仅暂停该连接。移除配置项不会删除已保存的数据；恢复相同
 `id` 即可继续。某台打印机离线不会阻塞其他连接。
 
+如果打印机同时连接了 OrcaSlicer 插件，两者都会统计用量，但只扣减一次，以 Edge
+为主。Edge 超过六分钟没有上报时，网站从 Edge 中断处起采用插件的统计；Edge 恢复后
+继续统计。
+
 `/data` 保存连接状态及从 FilamentHub 获取的料盘分配。观测到空槽位或未知料盘
 不会自动清除您指定的分配。Happy Hare 的料盘和分配交换使用 Moonraker 原生
 Spoolman 集成；请先完成
@@ -693,7 +708,7 @@ Edge 暂不扣减用量：打印机上报的任务数值含义尚未确认。此
 
 Edge 与打印机保持一条连接，上报打印机状态、当前任务，以及每个 AMS 槽位和外置料盘：是否装有耗材、材料、颜色、打印机测得的余量和 Bambu 料盘标签。Edge 每次连接只向打印机请求一次状态，不发送其他内容。在网站上设置槽位材料仍需通过 OrcaSlicer 插件。
 
-打印机不测量耗材用量。Edge 从打印机读取当前任务的文件，取得切片软件对每种耗材的估算，按层或按打印进度折算，并从分配给任务所用槽位的料盘中扣减，同时标记为估算值。取消的任务只扣减已打印的部分。打印机上找不到与任务对应的文件时，带标签的 Bambu 料盘按打印机上报的余量统计，其他料盘不扣减。Edge 启动之前或连接中断期间打印的部分不扣减。如果 OrcaSlicer 插件也在监视同一台打印机，网站只采用其中一方的上报。
+打印机不测量耗材用量。Edge 从打印机读取当前任务的文件，取得切片软件对每种耗材的估算，按层或按打印进度折算，并从分配给任务所用槽位的料盘中扣减，同时标记为估算值。取消的任务只扣减已打印的部分。打印机上找不到与任务对应的文件时，带标签的 Bambu 料盘按打印机上报的余量统计，其他料盘不扣减。Edge 不统计启动之前或连接中断期间打印的部分。如果 OrcaSlicer 插件也在监视同一台打印机，网站会采用插件对这部分的统计，不会重复扣减。
 
 Edge 会记住打印机首次接受访问码时出示的证书。之后如果有其他设备在该地址应答，Edge 不会向它发送访问码，并在日志中说明原因。更换打印机或主板后，请为该连接设置新的 `id`。
 

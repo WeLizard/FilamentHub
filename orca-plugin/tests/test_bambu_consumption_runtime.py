@@ -48,6 +48,133 @@ def _events(plugin_module, state, report, desired, when, estimate=None):
     )
 
 
+def _items(events):
+    return [item for event in events for item in event["items"]]
+
+
+def test_a_bambu_amount_says_where_in_the_print_it_was_used(plugin_module):
+    estimate = {"weights": {"0": 50.0}, "sha256": "file"}
+    state = {}
+    events = []
+    for minute, percent in enumerate((10, 20, 34, 100)):
+        report = _report("FINISH" if percent == 100 else "RUNNING", mc_percent=percent)
+        report["ams_mapping"] = [0]
+        events += _events(plugin_module, state, report, _desired(),
+                          "2026-12-22T10:%02d:00+00:00" % (minute * 4), estimate)
+
+    first, last = _items(events)
+    assert (first["position_axis"], first["position_from"], first["position_to"]) == (
+        "slot_progress", pytest.approx(0.1), pytest.approx(0.34))
+    assert (first["usage_started_at"][11:16], first["usage_ended_at"][11:16]) == ("10:00", "10:08")
+    assert (last["position_from"], last["position_to"]) == (first["position_to"], 1)
+    assert first["used_weight_g"] + last["used_weight_g"] == pytest.approx(45)
+
+
+@pytest.mark.parametrize("file_known_at_once", (True, False))
+def test_the_place_does_not_depend_on_when_the_plugin_began_to_watch(
+    plugin_module, file_known_at_once,
+):
+    """Two helpers name one stretch alike, or the site charges it twice.
+
+    One watched the printer heat up at 4 %, by percentage; the other joined at
+    layer 10. The first one's books ran in a scale of their own ever after.
+    """
+    estimate = {"weights": {"0": 100.0}, "sha256": "file"}
+    layered = {**estimate, "layer_weights": {"0": [5.0 * layer for layer in range(1, 21)]}}
+
+    def layer_report(layer, percent, state="RUNNING"):
+        report = _report(state, mc_percent=percent)
+        report.update(ams_mapping=[0], layer_num=layer, total_layer_num=20)
+        return report
+
+    def watch(begin):
+        state, events = {}, []
+        for layer in range(begin, 21):
+            known = file_known_at_once or layer > 2
+            events += _events(
+                plugin_module, state,
+                layer_report(layer, 4 + layer * 4.8, "PREPARE" if not layer else "RUNNING"),
+                _desired(), "2026-12-22T10:%02d:00+00:00" % (layer * 2),
+                layered if known else estimate,
+            )
+        return _items(events)
+
+    whole, joined = watch(0), watch(10)
+
+    # The books of the late one begin at layer 10; from there both agree.
+    assert joined and {item["position_axis"] for item in joined} == {"slot_share"}
+    assert joined[0]["position_from"] == pytest.approx(0.5)
+    by_layer = [item for item in whole if item["position_axis"] == "slot_share"]
+    assert by_layer
+    for item in by_layer + joined:
+        assert item["usage_ended_at"] == "2026-12-22T10:%02d:00+00:00" % round(
+            item["position_to"] * 40), item
+    if file_known_at_once:
+        # Heating used no filament: as much is charged as layers were printed.
+        assert sum(item["used_weight_g"] for item in whole) == pytest.approx(
+            whole[-1]["position_to"] * 100)
+
+
+def test_a_bambu_stretch_has_no_holes(plugin_module):
+    # The slot is reported empty for one reading: what was used meanwhile is
+    # nobody's, and must not look as if it had been charged.
+    state = {}
+    events = []
+    readings = [(1000, "1"), (996, "1"), (990, "0"), (986, "1"), (980, "1")]
+    for minute, (remaining, present) in enumerate(readings):
+        report = _report("RUNNING", remaining=remaining)
+        report["ams"]["tray_exist_bits"] = present
+        events += _events(plugin_module, state, report, _desired(),
+                          "2026-12-22T10:%02d:00+00:00" % minute)
+    events += _events(plugin_module, state, _report("FINISH", remaining=980), _desired(),
+                      "2026-12-22T10:09:00+00:00")
+
+    assert [
+        (item["position_axis"], item["position_from"], item["position_to"], item["used_weight_g"])
+        for item in _items(events)
+    ] == [("slot_left_g", -1000, -996, 4), ("slot_left_g", -986, -980, 6)]
+
+
+@pytest.mark.parametrize("standby", [True, False])
+def test_a_plugin_on_standby_counts_and_leaves_the_notice_to_the_other(
+    plugin_module, tmp_path, monkeypatch, standby,
+):
+    plugin = plugin_module
+    monkeypatch.setattr(plugin, "BAMBU_CONFIG_FILE", str(tmp_path / "bambu.json"))
+    desired = _desired()
+    if standby:
+        slot = desired["slots"][0]
+        slot["standby_route_proof"] = slot.pop("usage_route_proof")
+        slot["usage_route_proof"] = None
+    monkeypatch.setattr(
+        plugin, "http_get_bridge_json", lambda *_args: (200, json.dumps(desired).encode())
+    )
+    monkeypatch.setattr(plugin, "read_bambu_consumption_file", lambda *_args: None)
+    sent, notices = [], []
+    monkeypatch.setattr(plugin, "http_post_bridge_json", lambda _path, _token, payload: (
+        sent.append(payload),
+        (200, json.dumps({"accepted": True, "ack_sequence": payload["sequence"]}).encode(), 0),
+    )[1])
+    monkeypatch.setattr(plugin, "push_native_notification", lambda *args: notices.append(args))
+    config = {"physical_printer_id": 3, "material_system_id": 5, "bridge_token": "token"}
+    runtime = plugin.BambuBridgeRuntime()
+    for at, report in (
+        ("09:00", _report("RUNNING", remaining=1000)), ("09:10", _report("FINISH", remaining=990)),
+        # The next print tells nothing that could be counted.
+        ("09:20", _report("RUNNING", remaining=None, job="job-2")),
+        ("09:30", _report("FINISH", remaining=None, job="job-2")),
+    ):
+        for tray in report["ams"]["ams"][0]["tray"]:
+            if tray["remain_g"] is None:
+                tray.pop("remain_g"), tray.pop("remain")
+        runtime._record_usage(config, "source", report, "2026-09-19T%s:00+00:00" % at)
+
+    events = [event for batch in sent for event in batch["events"]]
+    assert [item["used_weight_g"] for item in _items(events)] == [10]
+    assert events[-1]["skipped"]
+    assert len(notices) == (0 if standby else 1)
+
+
 def test_the_observer_loop_charges_a_print_it_watched(plugin_module, monkeypatch, tmp_path):
     # The loop and the accounting were tested apart: every test of the loop
     # replaced the accounting, every test of the accounting called it directly.
@@ -385,6 +512,8 @@ def test_runtime_retries_identical_outbox_after_lost_ack(
         runtime._usage_retry_at[binding] = 0
     runtime._record_usage(config, "instance", report, "2026-09-19T10:00:00+00:00")
     assert len(posts) == 2
+    # Only the hour of sending is new.
+    assert posts[0].pop("sent_at") <= posts[1].pop("sent_at")
     assert posts[0] == posts[1]
     assert posts[0]["sequence"] == 1
     if move_to_native_storage:
@@ -808,6 +937,7 @@ def test_runtime_retries_same_batch_when_journal_ack_write_fails(
     for _ in range(3):
         assert runtime._record_usage(config, "source", terminal, "2026-09-19T10:02:00+00:00")
     journal = next((tmp_path / "bambu_usage").glob("*.json"))
+    assert all(payload.pop("sent_at") for payload in uploads)
     assert json.loads(journal.read_text())["outbox"] == uploads[0]
     assert len(uploads) == 3 and all(payload == uploads[0] for payload in uploads)
     assert len([line for line in log if "journal ack" in line]) == 1
@@ -1128,7 +1258,7 @@ def test_a_binding_follows_its_merged_card_and_keeps_its_books(plugin_module, tm
     )[1])
     restarted = plugin.BambuBridgeRuntime()
     restarted._record_usage(stored, source, _report("FINISH", remaining=990), "2026-09-19T10:00:00+00:00")
-    assert posts == [pending]
+    assert posts[0].pop("sent_at") and posts == [pending]
     moved = plugin.hashlib.sha256(json.dumps([9, 11, source]).encode()).hexdigest()
     books = json.loads((tmp_path / "bambu_usage" / (moved + ".json")).read_text())
     assert books["outbox"] is None and books["next_sequence"] == 2

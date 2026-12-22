@@ -285,6 +285,16 @@ class JobLogTest(unittest.TestCase):
         printer.reads("finished", 100)
         self.assertEqual((printer.events, printer.asked, printer.open), ([], [], False))
 
+    def test_a_job_the_plugin_is_deducted_for_is_counted_in_reserve(self) -> None:
+        printer = Printer()
+        assert printer.state.desired_snapshot is not None
+        for slot in printer.state.desired_snapshot["slots"]:
+            slot["standby_route_proof"] = slot.pop("usage_route_proof")
+        printer.reads("printing", 0)
+        printer.reads("printing", 50)
+        printer.reads("finished", 100)
+        self.assertEqual(printer.charged(), {11: 1000.0})
+
     def test_a_job_two_helpers_share_is_charged_only_where_edge_had_the_right(self) -> None:
         # The site gives the proofs to one helper at a time. The plugin counts to
         # layer 40 and from 70 on; between them OrcaSlicer is closed.

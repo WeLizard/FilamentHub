@@ -121,7 +121,7 @@ async def test_one_connector_per_system_holds_usage_authority(
     from sqlalchemy import select
 
     from app.models.material_system import PhysicalPrinterConnector
-    from app.services.printer_usage_route_service import hold_usage_authority
+    from app.services.printer_usage_route_service import usage_role
 
     printer_id = (await auth_client.post("/api/v1/physical-printers", json={"name": "P2S"})).json()["id"]
     system_id = (
@@ -142,12 +142,12 @@ async def test_one_connector_per_system_holds_usage_authority(
     ).all()
     first.last_seen_at = second.last_seen_at = datetime.now(timezone.utc)
 
-    assert await hold_usage_authority(db_session, first) is True
-    assert await hold_usage_authority(db_session, second) is False  # first is fresh
-    assert await hold_usage_authority(db_session, first) is True
+    assert await usage_role(db_session, first) == "counts"
+    assert await usage_role(db_session, second) == "waits"  # first is fresh
+    assert await usage_role(db_session, first) == "counts"
 
     first.last_seen_at = datetime.now(timezone.utc) - timedelta(hours=1)
-    assert await hold_usage_authority(db_session, second) is True  # first went silent
+    assert await usage_role(db_session, second) == "counts"  # first went silent
     await db_session.refresh(first)
     assert first.usage_authority is False and second.usage_authority is True
 

@@ -107,6 +107,7 @@ from app.models.printer_connection_recovery import PrinterConnectionRecovery
 from app.models.printer_identity import PrinterIdentity, WorkshopPrinterIdentity
 from app.models.printer_profile import PrinterProfile
 from app.models.printer_request import PrinterRequest, PrinterRequestStatus
+from app.models.printer_usage_waiting import PrinterUsageWaiting
 from app.models.qr_identity import (
     QrManufacturerBatch,
     QrManufacturerBatchItem,
@@ -254,6 +255,7 @@ __all__ = [
     "PrinterBridgeCredential",
     "PrinterConnectionRecovery",
     "PrinterBridgeReceipt",
+    "PrinterUsageWaiting",
     "Notification",
     "DeletedPresetDecisionItem",
     "NotificationCampaign",

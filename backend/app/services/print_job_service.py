@@ -539,7 +539,7 @@ async def transition_print_job(
     return _response(await _load_job(db, user_id=user_id, job_id=job.id))
 
 
-async def _ensure_provider_job_materials(
+async def ensure_provider_job_materials(
     db: AsyncSession,
     *,
     job: PrintJob,
@@ -630,7 +630,7 @@ async def ensure_provider_job_event(
             existing.file_name_snapshot = file_name
         if existing.started_at is None and started_at is not None:
             existing.started_at = started_at
-        await _ensure_provider_job_materials(db, job=existing, materials=materials)
+        await ensure_provider_job_materials(db, job=existing, materials=materials)
         if status != previous_status:
             # Lifecycle events stay compact: periodic/tool checkpoints do not
             # duplicate the current state, while pause/resume/terminal do.
@@ -673,7 +673,7 @@ async def ensure_provider_job_event(
     )
     db.add(job)
     await db.flush()
-    await _ensure_provider_job_materials(db, job=job, materials=materials)
+    await ensure_provider_job_materials(db, job=job, materials=materials)
     db.add(
         PrintJobEvent(
             print_job_id=job.id,

@@ -16,6 +16,8 @@
   the printer counts. Prusa printers over PrusaLink: print state and, on a single-nozzle
   printer without an MMU, the material and usage, charged after a print by the file the
   printer kept. Not yet confirmed on a printer.
+- A printer followed by the OrcaSlicer plugin as well: Edge is the main counter, the
+  plugin's count covers what Edge missed, and nothing is charged twice.
 - The log says why a printer is not read, for example that it rejected the password.
 - Transparent FilamentHub icon and logo, with app introduction, instructions and configuration
   labels in Russian, English and Chinese.

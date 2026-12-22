@@ -168,6 +168,13 @@ async def _start_background_tasks(application: FastAPI) -> None:
         name="inbound-mail-poller",
     )
 
+    from app.services.printer_bridge_usage_service import run_waiting_usage_sweeper
+
+    application.state.waiting_usage_sweeper_task = asyncio.create_task(
+        run_waiting_usage_sweeper(AsyncSessionLocal),
+        name="waiting-usage-sweeper",
+    )
+
     application.state.weighted_preset_refresh_task = asyncio.create_task(
         run_weighted_preset_refresh_worker(AsyncSessionLocal),
         name="weighted-preset-refresh-worker",
@@ -239,6 +246,7 @@ async def _stop_background_tasks(application: FastAPI) -> None:
         "gcode_artifact_sweeper_task",
         "qr_binding_sweeper_task",
         "inbound_mail_task",
+        "waiting_usage_sweeper_task",
         "weighted_preset_refresh_task",
         "agent_access_log_sweeper_task",
         "catalog_quote_check_task",

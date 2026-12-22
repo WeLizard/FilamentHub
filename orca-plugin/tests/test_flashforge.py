@@ -377,6 +377,8 @@ def test_usage_books_match_the_print_scenario_shared_with_edge(plugin_module):
             event.pop("job_id")
             for item in event["items"]:
                 item["used_length_mm"] = round(item["used_length_mm"], 3)
+                for end in ("position_from", "position_to"):
+                    item[end] = round(item[end], 6)
         assert events == expected, step["at"]
 
 
@@ -410,7 +412,10 @@ def watched(bridge, monkeypatch):
     monkeypatch.setattr(plugin, "http_get_bridge_json", desired)
 
     def batches():
-        return [payload for path, _token, payload in calls.posted if path.endswith("usage-batches")]
+        sent = [payload for path, _token, payload in calls.posted if path.endswith("usage-batches")]
+        # Every sending says when it is made; the rest of a batch never changes.
+        assert all(payload["sent_at"] for payload in sent)
+        return [{key: payload[key] for key in payload if key != "sent_at"} for payload in sent]
 
     def at(status, progress):
         calls.reading = {"status": status, "printProgress": progress}

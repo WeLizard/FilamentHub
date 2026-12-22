@@ -31,6 +31,16 @@ class PrinterUsageItem(HelperReport):
     used_length_mm: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     used_weight_g: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     usage_started_at: datetime | None = None
+    usage_ended_at: datetime | None = None
+    # Where in the print this amount was used, so that two helpers following one
+    # printer are charged once for the same filament. ``print_mm`` is the length
+    # the job had used, ``print_share`` its share of the job's estimate,
+    # ``slot_share`` the same for the slot alone, by layers, ``slot_progress`` by
+    # the printer's percentage, and ``slot_left_g`` minus the grams left in the
+    # slot. All of them only grow while a job is printed.
+    position_axis: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]{0,31}$")
+    position_from: float | None = Field(default=None, allow_inf_nan=False)
+    position_to: float | None = Field(default=None, allow_inf_nan=False)
     consumption_kind: Literal["measured", "estimated"] | None = None
     # Where an estimated amount came from: "slicer_gcode", "slicer_3mf",
     # "slicer_progress", "ams_remaining" or "printer_job_file" (the G-code the
@@ -44,6 +54,13 @@ class PrinterUsageItem(HelperReport):
             raise ValueError("exactly one usage amount is required")
         if (self.consumption_kind == "estimated") != (self.estimate_source is not None):
             raise ValueError("estimated consumption requires its source")
+        if self.position_axis is None:
+            if self.position_from is not None or self.position_to is not None:
+                raise ValueError("a position requires its axis")
+        elif self.position_from is None or self.position_to is None:
+            raise ValueError("a position requires both of its ends")
+        elif self.position_to <= self.position_from:
+            raise ValueError("a position must end after it begins")
         return self
 
 

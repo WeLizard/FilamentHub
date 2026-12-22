@@ -71,6 +71,8 @@ class EdgeRuntime:
         self.stop_event: Event | None = None
         self._verified_refresh_revision: str | None = None
         self._verified_refresh_identity: tuple[str, str] | None = None
+        # What the site was last told this printer can do; unknown after a start.
+        self._declared: set[str] | None = None
 
     def run_cycle(self, *, stop_event: Event | None = None) -> None:
         self.stop_event = stop_event
@@ -322,16 +324,18 @@ class EdgeRuntime:
             return
         if not self.config.pairing_code:
             raise PairingRequired("A FilamentHub Edge pairing code is required")
+        capabilities = self.provider.capabilities()
         result = self.cloud.pair(
             pairing_code=self.config.pairing_code,
             provider=self.config.material_provider,
             instance_id=self.state.instance_id,
             node_instance_id=self.config.node_instance_id,
             version=__version__,
-            capabilities=self.provider.capabilities(),
+            capabilities=capabilities,
             previous_physical_printer_id=self.state.physical_printer_id,
             previous_material_system_id=self.state.material_system_id,
         )
+        self._declared = set(capabilities)
         self.state.bridge_token = result.bridge_token
         if result.source_instance_id is not None:
             pending = self.state.pending_observation
@@ -384,6 +388,11 @@ class EdgeRuntime:
         if self.state.pending_observation is None or self._stopping():
             return
         token = self._token()
+        capabilities = self.state.pending_observation.get("capabilities") or []
+        if set(capabilities) != self._declared:
+            # A reading can show more than was declared at pairing: spools named
+            # by the gates, tags. The site takes it only once that is declared.
+            self._heartbeat(capabilities)
         try:
             result = self.cloud.upload_observation(
                 token=token, payload=self.state.pending_observation
@@ -429,7 +438,10 @@ class EdgeRuntime:
             acknowledged = self.state.last_acked_usage_batch_sequence or 0
             try:
                 self.cloud.upload_usage_batch(
-                    token=self._token(), payload={**batch, "sequence": sequence}
+                    token=self._token(),
+                    # The site compares these times with another helper's; the
+                    # hour of sending tells it how right this clock is.
+                    payload={**batch, "sequence": sequence, "sent_at": _now_iso()},
                 )
             except UsageBatchSequenceConflict as exc:
                 if exc.expected_sequence <= acknowledged:
@@ -663,6 +675,7 @@ class EdgeRuntime:
                 "capabilities": capabilities,
             },
         )
+        self._declared = set(capabilities)
 
     def _token(self) -> str:
         if self.state.bridge_token is None:

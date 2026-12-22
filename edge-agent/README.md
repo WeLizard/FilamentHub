@@ -17,6 +17,16 @@ spool itself, so FilamentHub's spools still go down. When `[spoolman]` reports t
 FilamentHub, Edge also passes on whether Moonraker can reach it, so the site can
 warn that usage is not being deducted.
 
+The OrcaSlicer plugin may follow the same printer. Edge is the main counter: both
+count every print and say where in it each amount was used, and the site charges
+every stretch once. When Edge has been silent for more than six minutes, the site
+takes the plugin's count from where Edge stopped; when Edge is back, it goes on
+counting and only what nobody charged is added. A stretch when neither was
+running is charged if the printer's own count or the job's file still shows it.
+This takes plugin 0.3.7 or newer. An older one does not say where in the print
+the filament was used, so the site charges only one of the two at a time, and
+Edge gets its turn after the plugin has been silent for six minutes.
+
 ## Installation
 
 Edge is intended to bridge a home, office, or printer farm to FilamentHub: one
@@ -296,9 +306,9 @@ feeds from, marking the amounts as estimates. A cancelled job is charged what
 was printed. When no file on the printer matches the job, a Bambu spool with a
 tag is followed by the remaining weight the printer reports for it, and any
 other spool is not charged. The part of a job that ran before Edge started
-watching, or while the link was down, is not charged. If the OrcaSlicer plugin
-watches the same printer, the site deducts the reports of one of the two, never
-both. Assign spools to slots on the website.
+watching, or while the link was down, is not charged by Edge. If the OrcaSlicer
+plugin watches the same printer, its count covers that part; no part is charged
+twice. Assign spools to slots on the website.
 
 Edge remembers the certificate the printer showed when it first accepted the
 access code. If another device later answers at that address, it does not

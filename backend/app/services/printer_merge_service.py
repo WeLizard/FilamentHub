@@ -7,7 +7,7 @@ keeps one card and moves everything the other one carries onto it.
 A second OrcaSlicer that watched the machine through the removed card keeps
 watching it: its connection joins the kept card's feed system as a helper.
 Only one connection of a feed system deducts usage
-(``printer_usage_route_service.hold_usage_authority``), so the helper never
+(``printer_usage_route_service.usage_role``), so the helper never
 charges a print twice.
 
 Within a workshop the kept card may belong to another member. The removed card

@@ -24,7 +24,8 @@ played twice is still one job there; ``run`` is the printer's own number of this
 print, which tells the same file printed anew; ``places`` are the spools (or the
 reasons there was none) the job was fed from; ``runs`` are ``[state, place, points]`` with one point
 ``[seconds since the start, layer or percent]`` for each change, so a day of
-printing takes some tens of kilobytes; ``points`` is how many there are.
+printing takes some tens of kilobytes; a point that later readings repeated has
+the last of them as its third number; ``points`` is how many there are.
 """
 
 from __future__ import annotations
@@ -32,7 +33,7 @@ from __future__ import annotations
 import logging
 import threading
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import Future, wait
 from datetime import datetime, timedelta, timezone
 from functools import partial
@@ -106,9 +107,12 @@ def _note(
     seconds = max(0, round(at - _epoch(log["started_at"])))
     if last is not None:
         # A clock set back must not reorder the log.
-        seconds = max(seconds, last[2][-1][0])
+        point = last[2][-1]
+        seconds = max(seconds, _last_seen(point))
         if last[:2] == [state, place]:
-            if last[2][-1][1] == position or (position is None and state != GAP):
+            if point[1] == position or (position is None and state != GAP):
+                # What is printed next begins where the job still stood now.
+                point[2:] = [seconds]
                 return
             if log["points"] < MAX_POINTS:
                 last[2].append([seconds, position])
@@ -121,6 +125,10 @@ def _note(
             return
     runs.append([state, place, [[seconds, position]]])
     log["points"] += 1
+
+
+def _last_seen(point: list[Any]) -> int:
+    return int(point[2] if len(point) > 2 else point[0])
 
 
 def _last_position(log: dict[str, Any]) -> float:
@@ -368,6 +376,14 @@ def _check_layers(log: dict[str, Any], lengths: dict[str, Any]) -> None:
         raise JobFileError("the file on the printer is not the one it printed", final=True)
 
 
+def _readings(points: list[list[Any]]) -> Iterator[tuple[int, Any]]:
+    """When each point was first read, and when it was read last."""
+    for point in points:
+        yield point[0], point[1]
+        if len(point) > 2:
+            yield point[2], point[1]
+
+
 def _replay(
     log: dict[str, Any], lengths: dict[str, Any] | None, needed: bool, job_prefix: str
 ) -> list[dict[str, Any]]:
@@ -378,7 +394,7 @@ def _replay(
     furthest = 0
     for state, index, points in log["runs"]:
         place = log["places"][index]
-        for seconds, position in points:
+        for seconds, position in _readings(points):
             observed_at = (started + timedelta(seconds=seconds)).isoformat()
             if state == GAP:
                 events += capture_counter_usage(books, None, None, observed_at, place["issue"])

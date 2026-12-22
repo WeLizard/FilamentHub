@@ -219,6 +219,11 @@ class PhysicalPrinterConnector(Base):
     usage_authority: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="false"
     )
+    # Its last usage batch said where in the print each amount was used, so its
+    # reports can be compared with another helper's (``printer_usage_coverage``).
+    usage_positioned: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
     last_topology_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )

@@ -175,7 +175,12 @@
             "evidence": "route_proof",
             "usage_route_proof": "proof-slot-1",
             "consumption_kind": "estimated",
-            "estimate_source": "slicer_progress"
+            "estimate_source": "slicer_progress",
+            "usage_started_at": "2026-11-19T10:00:00+00:00",
+            "usage_ended_at": "2026-11-19T10:03:00+00:00",
+            "position_axis": "print_share",
+            "position_from": 0.1,
+            "position_to": 0.25
           }
         ],
         "file_name": "bracket.3mf",
@@ -201,7 +206,12 @@
             "evidence": "route_proof",
             "usage_route_proof": "proof-slot-1",
             "consumption_kind": "estimated",
-            "estimate_source": "slicer_progress"
+            "estimate_source": "slicer_progress",
+            "usage_started_at": "2026-11-19T10:03:00+00:00",
+            "usage_ended_at": "2026-11-19T10:05:00+00:00",
+            "position_axis": "print_share",
+            "position_from": 0.25,
+            "position_to": 0.3
           }
         ],
         "file_name": "bracket.3mf",
@@ -226,7 +236,12 @@
             "evidence": "route_proof",
             "usage_route_proof": "proof-slot-2",
             "consumption_kind": "estimated",
-            "estimate_source": "slicer_progress"
+            "estimate_source": "slicer_progress",
+            "usage_started_at": "2026-11-19T10:06:00+00:00",
+            "usage_ended_at": "2026-11-19T10:12:00+00:00",
+            "position_axis": "print_share",
+            "position_from": 0.4,
+            "position_to": 0.6
           }
         ],
         "file_name": "bracket.3mf",
@@ -253,7 +268,12 @@
             "evidence": "route_proof",
             "usage_route_proof": "proof-slot-2",
             "consumption_kind": "estimated",
-            "estimate_source": "slicer_progress"
+            "estimate_source": "slicer_progress",
+            "usage_started_at": "2026-11-19T10:12:00+00:00",
+            "usage_ended_at": "2026-11-19T10:20:00+00:00",
+            "position_axis": "print_share",
+            "position_from": 0.6,
+            "position_to": 1.0
           }
         ],
         "file_name": "bracket.3mf",
@@ -281,7 +301,12 @@
             "evidence": "route_proof",
             "usage_route_proof": "proof-slot-1",
             "consumption_kind": "estimated",
-            "estimate_source": "slicer_progress"
+            "estimate_source": "slicer_progress",
+            "usage_started_at": "2026-11-19T10:30:00+00:00",
+            "usage_ended_at": "2026-11-19T10:31:00+00:00",
+            "position_axis": "print_share",
+            "position_from": 0.1,
+            "position_to": 0.2
           }
         ],
         "file_name": "bracket.3mf",

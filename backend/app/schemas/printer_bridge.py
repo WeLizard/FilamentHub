@@ -187,6 +187,10 @@ class PrinterBridgeUsageBatchRequest(HelperReport):
     transport: PrinterBridgeTransport
     source_instance_id: str = Field(min_length=16, max_length=100)
     sequence: int = Field(ge=1, le=9_223_372_036_854_775_807)
+    # The helper's clock as it sends the batch. A helper that names it follows
+    # the printer whether or not its reports are the ones deducted, and says
+    # where in the print each amount was used (``position_axis``).
+    sent_at: datetime | None = None
     events: list[PrinterUsageEvent] = Field(min_length=1, max_length=128)
 
     model_config = {"str_strip_whitespace": True}
@@ -231,6 +235,9 @@ class PrinterBridgeDesiredSlotSnapshot(BaseModel):
     kind: str
     assignment_revision: int = Field(ge=0)
     usage_route_proof: str | None = None
+    # The same proof for a helper that is not the one deducted: it counts along,
+    # and its reports are used where the other one's are missing.
+    standby_route_proof: str | None = None
     spool: PrinterBridgeDesiredSpoolSnapshot | None
     preset: PrinterBridgeDesiredPresetSnapshot | None
 

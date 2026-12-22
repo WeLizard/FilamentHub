@@ -222,6 +222,8 @@ class FlashforgeProviderTest(unittest.TestCase):
                 event.pop("job_id")
                 for item in event["items"]:
                     item["used_length_mm"] = round(item["used_length_mm"], 3)
+                    for end in ("position_from", "position_to"):
+                        item[end] = round(item[end], 6)
             with self.subTest(at=step["at"]):
                 self.assertEqual(events, expected)
 

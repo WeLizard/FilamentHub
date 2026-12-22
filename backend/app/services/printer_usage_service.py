@@ -7,10 +7,10 @@ import json
 import math
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -28,15 +28,23 @@ from app.models.material_slot_assignment import MaterialSlotAssignment
 from app.models.material_system import MaterialSlot, PhysicalPrinterConnector
 from app.models.preset import Preset
 from app.models.preset_usage_event import PresetUsageEvent, PresetUsageEventType
-from app.models.print_job import PrintJob, PrintJobStatus
+from app.models.print_job import PrintJob, PrintJobEvent, PrintJobStatus
 from app.models.printer_bridge_receipt import PrinterBridgeReceipt
 from app.models.user_spool import UserSpool
 from app.schemas.printer_usage import PrinterUsageEvent
 from app.services.material_contract_service import require_physical_printer
 from app.services.material_reference_service import load_material_reference
 from app.services.print_job_service import (
+    TERMINAL_STATUSES,
     confirmed_consumption_for_job,
     ensure_provider_job_event,
+    ensure_provider_job_materials,
+)
+from app.services.printer_usage_coverage_service import (
+    CLOCK_TOLERANCE,
+    find_shared_print_job,
+    shift_usage_times,
+    uncharged_items,
 )
 from app.services.printer_usage_route_service import identity_timestamp, resolve_usage_routes
 from app.services.spool_usage_service import (
@@ -86,7 +94,15 @@ def usage_payload_data(payload: PrinterUsageEvent) -> dict:
             item.pop("tool_index", None)
         if item.get("evidence") is None:
             item.pop("evidence", None)
-        for field in ("consumption_kind", "estimate_source", "usage_started_at"):
+        for field in (
+            "consumption_kind",
+            "estimate_source",
+            "usage_started_at",
+            "usage_ended_at",
+            "position_axis",
+            "position_from",
+            "position_to",
+        ):
             if item.get(field) is None:
                 item.pop(field, None)
     return payload_data
@@ -365,6 +381,37 @@ async def _suppressed_edge_predecessors(
     ]
 
 
+async def _status_after(
+    db: AsyncSession, job: PrintJob, status: PrintJobStatus, occurred_at: datetime
+) -> PrintJobStatus:
+    """The state of an open job after a report that may have come late."""
+    if job.status in TERMINAL_STATUSES:
+        return job.status
+    last = await db.scalar(
+        select(func.max(PrintJobEvent.occurred_at)).where(PrintJobEvent.print_job_id == job.id)
+    )
+    return job.status if last is not None and occurred_at < _as_utc(last) else status
+
+
+def _saw_all_of(job: PrintJob, payload: PrinterUsageEvent) -> bool:
+    return (
+        job.started_at is not None
+        and payload.started_at is not None
+        and _as_utc(payload.started_at) <= _as_utc(job.started_at) + CLOCK_TOLERANCE
+    )
+
+
+async def _forget_usage_issues(db: AsyncSession, job: PrintJob) -> None:
+    """The print was counted after all: the reasons it was not no longer hold."""
+    for event in await db.scalars(
+        select(PrintJobEvent).where(PrintJobEvent.print_job_id == job.id)
+    ):
+        issues = (event.details or {}).get("usage_issues")
+        if issues:
+            kept = {key: value for key, value in event.details.items() if key != "usage_issues"}
+            event.details = {**kept, "answered_usage_issues": issues}
+
+
 async def process_printer_usage_event(
     db: AsyncSession,
     *,
@@ -375,12 +422,24 @@ async def process_printer_usage_event(
     print_job_source_ref: str,
     adapter: str,
     conflict_error: str = ERR_PRINTER_BRIDGE_EVENT_CONFLICT,
+    positioned: bool = False,
+    clock_offset: timedelta = timedelta(),
+    spools_in_slot: frozenset[int] = frozenset(),
 ) -> PrinterUsageResult:
     """Apply one transport event once through PrintJob and the shared spool ledger.
 
     The caller serializes its connector/connection and owns the transaction.
     This function never commits, which lets a whole Edge batch be acknowledged
     only after all of its receipts and ledger rows are durable together.
+
+    A ``positioned`` event says where in the print each amount was used. Its
+    helper is not the only one that may report the print: what another helper
+    was charged for is left out, the print keeps one entry in the history, and
+    the event's segments may arrive in any order. ``clock_offset`` brings its
+    times to the server's clock.
+
+    ``spools_in_slot`` were found in the slots the event names when it was
+    received, and are charged even if another spool has been loaded since.
     """
     payload_hash = usage_payload_hash(payload)
     edge_event = (
@@ -431,6 +490,56 @@ async def process_printer_usage_event(
         payload = payload.model_copy(
             update={"items": [item for item in payload.items if item not in stale]}
         )
+    shared_job: PrintJob | None = None
+    if positioned:
+        if clock_offset:
+            payload = shift_usage_times(payload, clock_offset)
+        shared_job = await find_shared_print_job(
+            db,
+            connector=connector,
+            source_instance_id=source_instance_id,
+            payload=payload,
+            source=print_job_source,
+            source_ref=print_job_source_ref,
+        )
+        reported = payload
+        payload = payload.model_copy(
+            update={
+                "items": await uncharged_items(
+                    db,
+                    connector=connector,
+                    source_instance_id=source_instance_id,
+                    payload=payload,
+                )
+            }
+        )
+        ended = shared_job is not None and shared_job.status in TERMINAL_STATUSES
+        if (
+            ended
+            and reported.event_type == "terminal"
+            and not reported.skipped
+            and _saw_all_of(shared_job, reported)
+        ):
+            # This helper counted all of the print the other one could not.
+            await _forget_usage_issues(db, shared_job)
+        if not payload.items and (
+            ended or payload.event_type == "checkpoint" or (reported.items and shared_job is None)
+        ):
+            # All of it was charged before, and the print has nothing to learn.
+            db.add(
+                PrinterBridgeReceipt(
+                    connector_id=connector.id,
+                    source_instance_id=source_instance_id,
+                    receipt_kind=USAGE_RECEIPT_KIND,
+                    receipt_id=payload.event_id,
+                    payload_hash=payload_hash,
+                    consumed_weight_g=0.0,
+                )
+            )
+            await db.flush()
+            return PrinterUsageResult(payload.event_id, False, 0.0)
+        if shared_job is not None:
+            print_job_source_ref = shared_job.source_ref
     spool_ids = {item.spool_id for item in payload.items}
     spools = list(
         (
@@ -438,7 +547,12 @@ async def process_printer_usage_event(
                 select(UserSpool)
                 # In a shared printer the spool may be another member's: it
                 # is charged while it sits in one of this owner's slots.
-                .where(UserSpool.id.in_(spool_ids), held_spool_filter(connector.user_id))
+                .where(
+                    UserSpool.id.in_(spool_ids),
+                    or_(
+                        held_spool_filter(connector.user_id), UserSpool.id.in_(spools_in_slot)
+                    ),
+                )
                 .order_by(UserSpool.id)
                 .options(selectinload(UserSpool.filament).selectinload(Filament.brand))
                 .execution_options(populate_existing=True)
@@ -456,7 +570,11 @@ async def process_printer_usage_event(
         ):
             raise_error(409, ERR_MATERIAL_ASSIGNMENT_CONFLICT)
 
-    legacy_items = [item for item in payload.items if item.usage_route_proof is None]
+    legacy_items = [
+        item
+        for item in payload.items
+        if item.usage_route_proof is None and item.spool_id not in spools_in_slot
+    ]
     if legacy_items:
         slot_rows = (
             await db.execute(
@@ -503,7 +621,13 @@ async def process_printer_usage_event(
     # False when a later segment starts at a guessed time (the job start stands in
     # for a previous report whose own time the source did not provide).
     segment_start_known = True
-    if payload.contract_version == 2:
+    if positioned:
+        # Every item says itself when it began.
+        segment_started_at = started_at
+        segment_start_known = False
+        if shared_job is not None and payload.event_type == "checkpoint":
+            status = await _status_after(db, shared_job, status, occurred_at)
+    elif payload.contract_version == 2:
         existing_job_id = await db.scalar(
             select(PrintJob.id)
             .where(
@@ -581,28 +705,38 @@ async def process_printer_usage_event(
         if usage_issues:
             details["usage_issues"] = usage_issues
 
+    if positioned and shared_job is not None:
+        if started_at is not None and (
+            shared_job.started_at is None or started_at < _as_utc(shared_job.started_at)
+        ):
+            shared_job.started_at = started_at
+    materials = [
+        (spools_by_id[item.spool_id], f"slot:{item.slot_index}", None) for item in payload.items
+    ]
     try:
-        print_job, should_record_usage = await ensure_provider_job_event(
-            db,
-            user_id=connector.user_id,
-            physical_printer_id=connector.physical_printer_id,
-            printer_name=physical_printer.name,
-            source=print_job_source,
-            source_ref=print_job_source_ref,
-            event_key=f"{payload.event_type}:{payload.event_id}",
-            payload_hash=job_payload_hash,
-            status=status,
-            title=payload.file_name or payload.job_id,
-            file_name=payload.file_name,
-            actual_duration_s=payload.duration_s,
-            materials=[
-                (spools_by_id[item.spool_id], f"slot:{item.slot_index}", None)
-                for item in payload.items
-            ],
-            occurred_at=occurred_at,
-            started_at=started_at,
-            details=details,
-        )
+        if shared_job is not None and shared_job.status in TERMINAL_STATUSES:
+            # The print is over and stays so; only what it used is added.
+            await ensure_provider_job_materials(db, job=shared_job, materials=materials)
+            print_job, should_record_usage = shared_job, True
+        else:
+            print_job, should_record_usage = await ensure_provider_job_event(
+                db,
+                user_id=connector.user_id,
+                physical_printer_id=connector.physical_printer_id,
+                printer_name=physical_printer.name,
+                source=print_job_source,
+                source_ref=print_job_source_ref,
+                event_key=f"{payload.event_type}:{payload.event_id}",
+                payload_hash=job_payload_hash,
+                status=status,
+                title=payload.file_name or payload.job_id,
+                file_name=payload.file_name,
+                actual_duration_s=payload.duration_s,
+                materials=materials,
+                occurred_at=occurred_at,
+                started_at=started_at,
+                details=details,
+            )
     except HTTPException as exc:
         if edge_event and exc.status_code == 409 and exc.detail == {
             "code": ERR_PRINT_JOB_REPLAY_CONFLICT
@@ -652,8 +786,12 @@ async def process_printer_usage_event(
         balance_observed_at = await latest_spool_balance_observation(db, spool.id)
         balance_accounting = None
         prorated_fraction = 1.0
+        item_ended_at = (
+            min(_as_utc(item.usage_ended_at), occurred_at)
+            if item.usage_ended_at is not None else occurred_at
+        )
         item_started_at = (
-            min(_as_utc(item.usage_started_at), occurred_at)
+            min(_as_utc(item.usage_started_at), item_ended_at)
             if item.usage_started_at is not None else segment_started_at
         )
         if balance_observed_at is not None:
@@ -661,7 +799,7 @@ async def process_printer_usage_event(
                 # Without a source time nothing proves the report is newer than
                 # the weighing: charging it could subtract the same grams twice.
                 balance_accounting = "needs_reconciliation"
-            elif occurred_at <= balance_observed_at:
+            elif item_ended_at <= balance_observed_at:
                 balance_accounting = "already_in_balance"
             elif item_started_at is None:
                 balance_accounting = "needs_reconciliation"
@@ -671,8 +809,8 @@ async def process_printer_usage_event(
                     # printed after it is missing from the balance, assuming
                     # steady flow.
                     balance_accounting = "prorated_after_balance"
-                    prorated_fraction = (occurred_at - balance_observed_at) / (
-                        occurred_at - item_started_at
+                    prorated_fraction = (item_ended_at - balance_observed_at) / (
+                        item_ended_at - item_started_at
                     )
                 else:
                     # A guessed start would skew the fraction either way.
@@ -735,6 +873,14 @@ async def process_printer_usage_event(
                 "consumption_kind": item.consumption_kind,
                 "estimate_source": item.estimate_source,
                 "usage_started_at": item_started_at.isoformat() if item_started_at else None,
+                **({
+                    "usage_ended_at": item_ended_at.isoformat(),
+                } if item.usage_ended_at is not None else {}),
+                **({
+                    "position_axis": item.position_axis,
+                    "position_from": item.position_from,
+                    "position_to": item.position_to,
+                } if item.position_axis is not None else {}),
                 "source_instance_id": source_instance_id,
                 **({
                     "balance_accounting": balance_accounting,

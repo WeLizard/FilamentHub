@@ -48,8 +48,15 @@ transitions remain ordered until journaled; cancellation records only the
 observed partial estimate. A bounded queue overflow starts a fresh baseline
 instead of estimating an interval whose observations were lost. The plugin cannot reconstruct
 arbitrary jobs that ran while Orca was closed and are no longer identifiable on
-the printer. Continuous collection with Orca closed requires a separate local
-runtime; the existing standalone Edge runtime does not yet provide Bambu support.
+the printer. Collecting with Orca closed takes FH Edge, a separate local runtime.
+
+FH Edge and the plugin may follow the same printer. Both count every print and
+say where in it, and when, each amount was used. The site charges every stretch
+once: Edge's reports while Edge is in touch, the plugin's from where Edge stopped
+once it has been silent for more than six minutes. Reports of the helper that is
+not charged wait on the site until it is clear whether they are needed. A slot's
+`standby_route_proof` in the bridge snapshot tells the plugin that it is the
+waiting one.
 
 The matching FilamentHub backend must support estimated bridge usage before
 these reports can be accepted. Older backends leave the local reports pending.

@@ -821,6 +821,8 @@ def test_pre_upgrade_event_and_terminal_receipt_hashes_are_unchanged():
     old["items"][0].pop("consumption_kind")
     old["items"][0].pop("estimate_source")
     old["items"][0].pop("usage_started_at")
+    for field in ("usage_ended_at", "position_axis", "position_from", "position_to"):
+        old["items"][0].pop(field)
     old.pop("contract_version")
     old.pop("segment_sequence")
     old.pop("skipped")
@@ -880,6 +882,7 @@ async def test_pre_upgrade_batch_receipt_replays_without_new_optional_field(
             "events": [event],
         }
     ).model_dump(mode="json")
+    payload.pop("sent_at")
     event_payload = payload["events"][0]
     event_payload.pop("contract_version")
     event_payload.pop("segment_sequence")
@@ -890,6 +893,8 @@ async def test_pre_upgrade_batch_receipt_replays_without_new_optional_field(
     event_payload["items"][0].pop("consumption_kind")
     event_payload["items"][0].pop("estimate_source")
     event_payload["items"][0].pop("usage_started_at")
+    for field in ("usage_ended_at", "position_axis", "position_from", "position_to"):
+        event_payload["items"][0].pop(field)
     connector = await db_session.scalar(
         select(PhysicalPrinterConnector).where(
             PhysicalPrinterConnector.physical_printer_id == bridge.printer_id

@@ -45,13 +45,20 @@ from app.schemas.printer_bridge import (
 from app.schemas.printer_usage import PrinterUsageEvent, PrinterUsageEventResult
 from app.services.material_contract_service import require_physical_printer
 from app.services.orca_import_guard import hold_account_import_lock
+from app.services.printer_bridge_usage_service import (
+    charge_bridge_usage,
+    keep_usage_waiting,
+)
 from app.services.printer_capability_service import refresh_material_system_capabilities
 from app.services.printer_confirmation_service import confirm_printer_if_needed
 from app.services.printer_identity_service import discovery_key
-from app.services.printer_usage_route_service import hold_usage_authority, resolve_usage_routes
+from app.services.printer_usage_route_service import (
+    lock_printer_usage,
+    resolve_usage_routes,
+    usage_role,
+)
 from app.services.printer_usage_service import (
     USAGE_RECEIPT_KIND,
-    process_printer_usage_event,
     replay_edge_usage_receipt,
     replay_suppressed_edge_usage_event,
     usage_payload_data,
@@ -74,7 +81,8 @@ BATCH_RECEIPT_KIND = "usage_batch"
 # One row per pairing code and workstation: the last reason that setup failed.
 # Receipts keep it without a migration; audit_events allows only fixed actions.
 SETUP_ATTEMPT_KIND = "setup_attempt"
-PRINT_JOB_SOURCE = "printer_bridge"
+# A smaller difference is the time a report spends on its way.
+CLOCK_IS_RIGHT_WITHIN = timedelta(seconds=30)
 
 
 @dataclass(frozen=True)
@@ -105,13 +113,6 @@ def _payload_digest(value: object) -> str:
             default=str,
         ).encode("utf-8")
     ).hexdigest()
-
-
-def _print_job_source_ref(connector_id: int, job_id: str) -> str:
-    source_ref = f"{connector_id}:{job_id}"
-    if len(source_ref) <= 200:
-        return source_ref
-    return f"{connector_id}:sha256:{_digest(job_id)}"
 
 
 def _normalize_pairing_code(value: str) -> str:
@@ -804,12 +805,24 @@ def _new_suppressed_usage_receipt(
     )
 
 
+def _clock_offset(sent_at: datetime | None, received_at: datetime) -> timedelta:
+    """What to add to a helper's times; the way here takes seconds, not a wrong clock."""
+    if sent_at is None:
+        return timedelta()
+    offset = received_at - (
+        sent_at if sent_at.tzinfo is not None else sent_at.replace(tzinfo=timezone.utc)
+    )
+    return offset if abs(offset) > CLOCK_IS_RIGHT_WITHIN else timedelta()
+
+
 async def record_printer_bridge_usage_batch(
     db: AsyncSession,
     context: PrinterBridgeContext,
     payload: PrinterBridgeUsageBatchRequest,
 ) -> PrinterBridgeUsageBatchResponse:
     """Atomically apply one ordered Edge batch and return its durable ACK."""
+    received_at = _now()
+    await lock_printer_usage(db, context.connector.physical_printer_id)
     connector = await db.scalar(
         select(PhysicalPrinterConnector)
         .where(PhysicalPrinterConnector.id == context.connector.id)
@@ -832,7 +845,7 @@ async def record_printer_bridge_usage_batch(
     require_printer_bridge_capability(connector, "consumption")
 
     receipt_id = str(payload.sequence)
-    payload_data = payload.model_dump(mode="json")
+    payload_data = payload.model_dump(mode="json", exclude={"sent_at"})
     payload_data["events"] = [usage_payload_data(event) for event in payload.events]
     payload_hash = _payload_digest(payload_data)
     existing = await db.scalar(
@@ -873,10 +886,17 @@ async def record_printer_bridge_usage_batch(
         )
 
     event_results: list[PrinterUsageEventResult] = []
-    adapter = f"{connector.provider}_{connector.transport}"
     # A second helper watching the same printer is acknowledged, so its queue
     # drains, but its reports are not deducted: the authority already counts them.
-    applies = await hold_usage_authority(db, connector)
+    # One that says where in the print each amount was used has them kept, for
+    # the parts the authority turns out not to have reported.
+    connector.usage_positioned = payload.sent_at is not None
+    # Charging reads the printer with its connectors anew.
+    await db.flush()
+    role = await usage_role(db, connector)
+    applies = role == "counts"
+    kept_event_ids: set[str] = set()
+    clock_offset = _clock_offset(payload.sent_at, received_at)
     try:
         suppressed = await _legacy_edge_suppressed_events(db, connector.id, payload)
         usage_receipts = {}
@@ -896,6 +916,11 @@ async def record_printer_bridge_usage_batch(
                 )
             }
         for event in payload.events:
+            # A helper updated in the middle of a print also sends what it had
+            # written down before, and that says nothing about the place.
+            positioned = payload.sent_at is not None and all(
+                item.usage_started_at is not None for item in event.items
+            )
             if not applies:
                 # Still refuse forged or foreign proofs; only the deduction is skipped.
                 await resolve_usage_routes(
@@ -918,15 +943,30 @@ async def record_printer_bridge_usage_batch(
                     # A later event in the same batch can depend on this segment.
                     await db.flush([receipt])
             elif applies:
-                result = await process_printer_usage_event(
+                result = await charge_bridge_usage(
                     db,
                     connector=connector,
                     source_instance_id=payload.source_instance_id,
                     payload=event,
-                    print_job_source=PRINT_JOB_SOURCE,
-                    print_job_source_ref=_print_job_source_ref(connector.id, event.job_id),
-                    adapter=adapter,
+                    positioned=positioned,
+                    clock_offset=clock_offset,
                 )
+            elif role == "waits" and positioned:
+                kept_event_ids.add(event.event_id)
+                event_results.append(
+                    PrinterUsageEventResult(
+                        event_id=event.event_id,
+                        deduplicated=not await keep_usage_waiting(
+                            db,
+                            connector=connector,
+                            source_instance_id=payload.source_instance_id,
+                            payload=event,
+                            clock_offset=clock_offset,
+                        ),
+                        consumed_weight_g=0.0,
+                    )
+                )
+                continue
             else:
                 if prior is not None:
                     await replay_edge_usage_receipt(
@@ -967,6 +1007,11 @@ async def record_printer_bridge_usage_batch(
         ack_sequence=payload.sequence,
         events=event_results,
     )
+    not_applied_events = [] if applies else [
+        data
+        for event, data in zip(payload.events, payload_data["events"], strict=True)
+        if event.event_id not in kept_event_ids
+    ]
     db.add(
         PrinterBridgeReceipt(
             connector_id=connector.id,
@@ -979,7 +1024,7 @@ async def record_printer_bridge_usage_batch(
             response_payload={
                 **response.model_dump(mode="json"),
                 # Kept so an unapplied report can still be audited or replayed.
-                **({} if applies else {"not_applied_events": payload_data["events"]}),
+                **({"not_applied_events": not_applied_events} if not_applied_events else {}),
             },
         )
     )

@@ -311,6 +311,8 @@ class EdgeNodeTest(unittest.TestCase):
                 self.assertEqual(batch["material_system_id"], index + 101)
                 self.assertEqual(batch["source_instance_id"], runtime.state.instance_id)
                 event = batch["events"][0]
+                (item,) = event["items"]
+                self.assertLessEqual(item.pop("usage_started_at"), item.pop("usage_ended_at"))
                 self.assertEqual(
                     event["items"],
                     [
@@ -320,6 +322,9 @@ class EdgeNodeTest(unittest.TestCase):
                             "used_length_mm": 100.0,
                             "evidence": "route_proof",
                             "usage_route_proof": f"proof-{index}",
+                            "position_axis": "print_mm",
+                            "position_from": 0.0,
+                            "position_to": 100.0,
                         }
                     ],
                 )

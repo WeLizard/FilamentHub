@@ -164,6 +164,8 @@ def test_a_counter_started_again_inside_a_job_does_not_split_the_print():
 
     assert charged(events) == pytest.approx(900 + 100 + 100)
     assert len({event["job_id"] for event in events}) == 1
+    # The site reads a stretch as one run of the counter, so it is cut there.
+    assert places(events) == [("print_mm", 0, 900), ("print_mm", 87, 287)]
 
 
 def test_the_same_file_printed_again_is_another_job():
@@ -192,6 +194,77 @@ def test_a_printer_that_does_not_say_what_it_is_doing_loses_nothing():
     assert charged(events) == pytest.approx(200)
     # It is no job of its own.
     assert run([told("unclear", 50), told("standby", 0)]) == []
+
+
+def places(events):
+    return [
+        (item["position_axis"], round(item["position_from"], 6), round(item["position_to"], 6))
+        for event in events for item in event["items"]
+    ]
+
+
+def times(events):
+    return [
+        (item["usage_started_at"][11:19], item["usage_ended_at"][11:19])
+        for event in events for item in event["items"]
+    ]
+
+
+def test_every_amount_says_where_in_the_print_it_was_used_and_when():
+    events = run([told("printing", 40), told("printing", 40), told("printing", 90),
+                  told("paused", 100), told("paused", 100), told("printing", 100),
+                  told("printing", 160), told("printing", 200, B), told("printing", 250, B),
+                  untold("printing", B), told("complete", 300, B)])
+
+    assert places(events) == [
+        ("print_mm", 40, 100), ("print_mm", 100, 160), ("print_mm", 200, 300),
+    ]
+    # From the last reading before the filament moved to the one that saw it.
+    assert times(events) == [
+        ("10:00:01", "10:00:03"), ("10:00:05", "10:00:06"), ("10:00:07", "10:00:10"),
+    ]
+
+
+def test_an_estimate_is_placed_by_its_share_of_the_job():
+    def estimated(state, used, total):
+        kind, usage, route, issue = told(state, used)
+        return kind, dict(usage, estimate_source="slicer_gcode", total_mm=total), route, issue
+
+    # Two helpers with other figures for the same file agree on how far it is.
+    for total in (1000.0, 1010.0):
+        events = run([estimated("printing", 0, total), estimated("printing", total / 4, total),
+                      estimated("complete", total, total)])
+        assert places(events) == [("print_share", 0, 1)]
+
+
+def test_a_helper_on_standby_counts_like_the_one_deducted():
+    def desired(key):
+        return {"slots": [{"index": 0, "assignment_revision": 1, "spool": {"id": 11},
+                           key: "proof-a"}]}
+
+    counts, waits = desired("usage_route_proof"), desired("standby_route_proof")
+    assert books_module.counter_usage_held(waits, False) == (False, None)
+    assert books_module.usage_on_standby(waits) and not books_module.usage_on_standby(counts)
+    routes = [books_module.counter_usage_route([], source)[0] for source in (counts, waits)]
+    # The same proof under both names: taking over does not cut a stretch.
+    events = run([told("printing", 0, routes[1]), told("printing", 50, routes[0]),
+                  told("printing", 90, routes[1]), told("complete", 120, routes[0])])
+    assert places(events) == [("print_mm", 0, 120)]
+    # An older site names no proof at all to a helper it does not deduct.
+    bare = {"slots": [{"index": 0, "spool": {"id": 11}}]}
+    assert books_module.counter_usage_held(bare, False) == (True, None)
+
+
+def test_books_begun_by_an_older_plugin_go_on_without_a_guess():
+    books = {}
+    run([told("printing", 0), told("printing", 100)], books=books)
+    for key in ("read_at", "pending_from_mm", "pending_since", "pending_until", "total_mm"):
+        books["tracker"].pop(key)
+    events = run([told("paused", 150), told("printing", 150), told("complete", 200)],
+                 books=books, minute=2)
+    (old,), (new,) = (event["items"] for event in events)
+    assert old["used_length_mm"] == 150 and "position_axis" not in old
+    assert (new["position_from"], new["position_to"]) == (150, 200)
 
 
 def test_no_job_ends_in_silence_whatever_the_printer_does():
@@ -231,3 +304,14 @@ def test_no_job_ends_in_silence_whatever_the_printer_does():
         assert any(event["items"] for event in events) or terminal.get("skipped"), (job, steps)
         assert all(SERVER_REASON.match(entry["reason"]) for entry in terminal.get("skipped", []))
         assert charged(events) <= used + 0.001, (job, steps)
+        # Each stretch is as long as what it charges and begins, in the print
+        # and in time, no earlier than the one before it ended.
+        reached, clock = 0.0, ""
+        for event in events:
+            for item in event["items"]:
+                length = item["position_to"] - item["position_from"]
+                assert length == pytest.approx(item["used_length_mm"]), (job, steps)
+                assert item["position_from"] >= reached - 0.001, (job, steps)
+                assert clock <= item["usage_started_at"] <= item["usage_ended_at"], (job, steps)
+                assert item["usage_ended_at"] <= event["observed_at"], (job, steps)
+                reached, clock = item["position_to"], item["usage_ended_at"]

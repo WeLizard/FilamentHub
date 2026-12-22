@@ -71,7 +71,7 @@ from app.services.printer_confirmation_service import (
     confirm_printer_if_needed,
     confirmed_printer_clause,
 )
-from app.services.printer_usage_route_service import hold_usage_authority, issue_usage_route_proofs
+from app.services.printer_usage_route_service import issue_usage_route_proofs, usage_role
 from app.services.workshop_scope import workshop_peer_ids
 
 # Happy Hare and the plain Klipper adapter describe the same feed, so they share
@@ -1035,7 +1035,7 @@ async def build_printer_bridge_desired_snapshot(
             transport=connector.transport,
         )
         # Only a connector that can report consumption may claim authority.
-        and await hold_usage_authority(db, connector)
+        and (role := await usage_role(db, connector)) != "none"
     ):
         await issue_usage_route_proofs(
             db,
@@ -1044,6 +1044,7 @@ async def build_printer_bridge_desired_snapshot(
             system=system,
             slots=system.slots,
             snapshots=slots,
+            standby=role == "waits",
         )
     from app.services.happy_hare_refresh_service import build_happy_hare_refresh_target
 

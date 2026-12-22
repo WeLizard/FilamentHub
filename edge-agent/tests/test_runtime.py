@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from copy import deepcopy
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -62,7 +63,10 @@ class FakeCloud:
     def upload_usage_batch(self, **kwargs) -> None:  # noqa: ANN003
         if self.fail_upload:
             raise HttpRequestError("cloud unavailable")
-        self.usage_uploads.append(kwargs["payload"])
+        # Every sending says when it is made; the rest of a batch never changes.
+        payload = dict(kwargs["payload"])
+        assert datetime.fromisoformat(payload.pop("sent_at"))
+        self.usage_uploads.append(payload)
 
     def heartbeat(self, **kwargs) -> None:  # noqa: ANN003
         self.heartbeats.append(kwargs["payload"])
@@ -285,6 +289,47 @@ class EdgeRuntimeTest(unittest.TestCase):
             run_once=True,
         )
 
+    def test_what_only_a_reading_shows_is_declared_before_the_reading_is_sent(self) -> None:
+        """A new Happy Hare printer was refused for ever: its gates name spools."""
+
+        class StrictCloud(FakeCloud):
+            declared: frozenset[str] = frozenset()
+
+            def pair(self, **kwargs) -> PairingResult:  # noqa: ANN003
+                self.declared = frozenset(kwargs["capabilities"])
+                return super().pair(**kwargs)
+
+            def heartbeat(self, **kwargs) -> None:  # noqa: ANN003
+                self.declared = frozenset(kwargs["payload"]["capabilities"])
+                super().heartbeat(**kwargs)
+
+            def upload_observation(self, **kwargs) -> ObservationResult:  # noqa: ANN003
+                if any(slot.get("spool_identity_known") for slot in kwargs["payload"]["slots"]):
+                    if "spool_identity" not in self.declared:
+                        raise HttpRequestError("capability required", status_code=409)
+                return super().upload_observation(**kwargs)
+
+        reading = ProviderSnapshot(
+            printer={"state": "idle"},
+            slots=[{"provider_index": 0, "present": True, "spool_identity_known": True}],
+            slot_topology_complete=True,
+            capabilities=["read", "presence", "spool_identity", "consumption"],
+            device_identity=("moonraker_instance", "a" * 32),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            store = StateStore(Path(directory) / "edge-state.json")
+            cloud = StrictCloud()
+            cloud.fail_upload = False
+            EdgeRuntime(
+                config=self._config(Path(directory) / "edge-state.json"),
+                cloud=cloud,
+                provider=SequenceProvider([reading]),
+                store=store,
+                state=store.load(),
+            ).run_cycle()
+
+        self.assertTrue(cloud.uploads)
+
     def test_pending_observation_survives_restart_and_is_flushed_first(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             state_path = Path(directory) / "edge-state.json"
@@ -327,7 +372,8 @@ class EdgeRuntimeTest(unittest.TestCase):
             self.assertEqual(cloud.uploads[1]["sequence"], 2)
             self.assertIsNone(store.load().pending_observation)
             self.assertEqual(store.load().last_snapshot_sequence, 2)
-            self.assertEqual(len(cloud.heartbeats), 1)
+            # What the kept report shows is declared again after the restart.
+            self.assertEqual(len(cloud.heartbeats), 2)
 
     def test_the_same_print_segment_gets_the_same_event_id_after_a_rollback(self) -> None:
         # The server drops a usage event it has already counted by its id. A
@@ -628,8 +674,9 @@ class EdgeRuntimeTest(unittest.TestCase):
             def request(self, method, path, *, payload, headers, expected_statuses):
                 assert (method, path) == ("POST", "/api/v1/printer-bridge/usage-batches")
                 assert headers == {"X-FilamentHub-Bridge-Token": "fhpb_recovered"}
-                assert payload.keys() == {**context, "sequence": None, "events": None}.keys()
                 payload = deepcopy(payload)
+                assert datetime.fromisoformat(payload.pop("sent_at"))
+                assert payload.keys() == {**context, "sequence": None, "events": None}.keys()
                 self.usage_uploads.append(payload)
                 sequence = payload["sequence"]
 

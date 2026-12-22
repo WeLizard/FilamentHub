@@ -11487,7 +11487,7 @@ def _bambu_usage_routes(desired):
         if not isinstance(slot, dict):
             continue
         spool = slot.get("spool")
-        proof = slot.get("usage_route_proof")
+        proof = slot_route_proof(slot)
         index = slot.get("index")
         if (isinstance(spool, dict) and isinstance(spool.get("id"), int)
                 and isinstance(index, int) and isinstance(proof, str) and proof):
@@ -11520,7 +11520,13 @@ def _bambu_usage_counters(report, routes, estimate, issues=None):
     weights = (estimate or {}).get("weights") or {}
     layer_weights = (estimate or {}).get("layer_weights") or {}
     current_layer = _bambu_int(report.get("layer_num"))
-    finished = str(report.get("gcode_state") or "").upper() == "FINISH"
+    state = str(report.get("gcode_state") or "").upper()
+    finished = state == "FINISH"
+    # Heating and levelling move the percentage, but no filament yet. A printer
+    # that never names its layers says 0 of 0 and is counted by percentage.
+    before_first_layer = current_layer == 0 and (
+        state == "PREPARE" or (_bambu_int(report.get("total_layer_num")) or 0) > 0
+    )
     mapping = report.get("ams_mapping")
     totals = {}
     if not routes:
@@ -11552,6 +11558,8 @@ def _bambu_usage_counters(report, routes, estimate, issues=None):
                     layer_point = float(weight) if finished else _finite_positive(
                         curve[min(max(current_layer, 1), len(curve)) - 1]
                     )
+                elif isinstance(curve, list) and curve and before_first_layer:
+                    layer_point = 0.0
                 entry = totals.setdefault(index, {
                     "counter": 0.0,
                     "total": 0.0,
@@ -11595,6 +11603,23 @@ def _bambu_usage_counters(report, routes, estimate, issues=None):
                     "identity": identity, "scale": slot.get("reported_capacity_g"),
                 }
     return result
+
+
+def _bambu_usage_place(before, point):
+    """Where in the job a slot's stretch lies: ``(axis, from, to)``.
+
+    A slicer figure is a share of what the job takes from the slot, by the layer
+    or by the printer's percentage; a sensor reading is what is left on the
+    spool. Each grows as the job goes on. The place is what the printer showed,
+    not where these books stand: another helper of the printer compares it with
+    its own, and one that began later has books of another history.
+    """
+    if point["source"] == "ams_remaining":
+        return "slot_left_g", float(before["counter"]), float(point["counter"])
+    total = float(point["scale"][1])
+    axis = "slot_share" if point["source"] == "slicer_gcode" else "slot_progress"
+    begin, end = (item.get("shown", item["counter"]) for item in (before, point))
+    return axis, begin / total, end / total
 
 
 def _bambu_keep_gap_safe_baselines(tracker):
@@ -11713,7 +11738,9 @@ def capture_bambu_usage(state, report, desired, estimate, observed_at):
                 # spool merely because it occupies the same printer slot.
                 issues.append({"reason": "tag_mismatch", "slot_index": index})
                 continue
-        point = {**counter, "route": route, "observed_at": observed_at}
+        point = {
+            **counter, "shown": counter["counter"], "route": route, "observed_at": observed_at,
+        }
         before = previous.get(str(index))
         remaps = tracker.setdefault("counter_remaps", {})
         remap = remaps.get(str(index))
@@ -11735,6 +11762,9 @@ def capture_bambu_usage(state, report, desired, estimate, observed_at):
             and point.get("source") in {"slicer_progress", "slicer_gcode"}
             and before.get("scale") == point.get("scale")
         )
+        if same_slicer_job and before["counter"] == 0:
+            # Nothing used is nothing by either way of counting.
+            before = {**before, "source": point["source"], "shown": 0.0}
         if same_slicer_job and before["source"] != point["source"]:
             raw = float(counter["counter"])
             total = float(point["scale"][1])
@@ -11773,9 +11803,15 @@ def capture_bambu_usage(state, report, desired, estimate, observed_at):
             continue
         pending_key = str(route["spool_id"])
         pending = tracker["pending"].get(pending_key)
+        axis, begin, end = _bambu_usage_place(before, point)
+        if end <= begin:
+            # Less than a number of this size can tell: rounding, not filament.
+            continue
         if pending is not None and (
             pending["estimate_source"] != point["source"] or pending["slot_index"] != index
             or pending["usage_route_proof"] != proof
+            # A stretch says where it begins and ends, so it has no holes.
+            or pending.get("position_axis") != axis or pending.get("position_to") != begin
         ):
             emit(tracker, reason="slot_change")
             pending = None
@@ -11784,9 +11820,11 @@ def capture_bambu_usage(state, report, desired, estimate, observed_at):
                 **route, "used_weight_g": 0.0, "consumption_kind": "estimated",
                 "estimate_source": point["source"],
                 "usage_started_at": before["observed_at"],
+                "position_axis": axis, "position_from": begin,
             }
             tracker["pending"][pending_key] = pending
         pending["used_weight_g"] += delta
+        pending["usage_ended_at"], pending["position_to"] = observed_at, end
         if index not in tracker.setdefault("charged", []):
             tracker["charged"].append(index)
     tracker["issues"] = issues
@@ -11834,6 +11872,14 @@ def _buffer_bambu_usage_report(stream, report, observed_at):
         pending.clear()
         observation["report"]["_fh_observation_gap"] = True
     pending.append(observation)
+
+
+def _usage_batch_now(batch):
+    """A batch as it is sent: with this computer's time, which the site checks.
+
+    The site compares the times of this plugin's reports with another helper's.
+    """
+    return dict(batch, sent_at=datetime.datetime.now(datetime.timezone.utc).isoformat())
 
 
 def _bridge_expected_sequence(status, body):
@@ -12158,12 +12204,14 @@ class BambuBridgeRuntime:
         self._usage_states[binding] = state
         # Only once the books hold the job's end: a repeated observation after
         # a failed write must not repeat the notice.
-        notify_uncounted_prints(captured)
+        # And not where another helper is the one deducted: that one says it.
+        if captured and not usage_on_standby(desired):
+            notify_uncounted_prints(captured)
         pending = state.get("outbox")
         if pending is None or time.monotonic() < self._usage_retry_at.get(binding, 0):
             return observation_accepted
         status, body, retry_after = http_post_bridge_json(
-            "/printer-bridge/usage-batches", config["bridge_token"], pending
+            "/printer-bridge/usage-batches", config["bridge_token"], _usage_batch_now(pending)
         )
         if status == 200:
             ack = json.loads(body.decode("utf-8"))
@@ -13947,6 +13995,8 @@ from filamenthub_usage_books import (
     counter_usage_marked_route,
     counter_usage_route,
     flush_counter_usage,
+    slot_route_proof,
+    usage_on_standby,
 )
 # fh-bundle-end
 
@@ -14213,7 +14263,7 @@ class _UsageWatchRuntime(_BoundedDaemonRuntime):
         if self._stop.is_set():
             return True
         status, body, retry_after = http_post_bridge_json(
-            "/printer-bridge/usage-batches", binding["bridge_token"], pending
+            "/printer-bridge/usage-batches", binding["bridge_token"], _usage_batch_now(pending)
         )
         try:
             answer = json.loads(body.decode("utf-8")) if body else {}

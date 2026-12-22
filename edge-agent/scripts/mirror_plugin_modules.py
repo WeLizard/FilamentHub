@@ -56,6 +56,7 @@ USAGE_NAMES = (
     "_bambu_usage_routes",
     "_bambu_progress",
     "_bambu_usage_counters",
+    "_bambu_usage_place",
     "_bambu_keep_gap_safe_baselines",
     "_bambu_skipped_usage",
     "capture_bambu_usage",
@@ -88,6 +89,7 @@ from ._job_gcode import (
     _weights_from_gcode,
     _weights_from_gcode_stream,
 )
+from ._usage_books import slot_route_proof
 '''
 
 

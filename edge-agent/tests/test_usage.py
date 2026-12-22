@@ -76,6 +76,11 @@ class UsageTrackerTest(unittest.TestCase):
                     "used_length_mm": 40,
                     "evidence": "route_proof",
                     "usage_route_proof": "route-a",
+                    "usage_started_at": "2026-09-05T00:00:00+00:00",
+                    "usage_ended_at": "2026-09-05T00:00:00+00:00",
+                    "position_axis": "print_mm",
+                    "position_from": 0,
+                    "position_to": 40,
                 }
             ],
         )
@@ -93,6 +98,11 @@ class UsageTrackerTest(unittest.TestCase):
                     "used_length_mm": 20,
                     "evidence": "route_proof",
                     "usage_route_proof": "route-a-new-generation",
+                    "usage_started_at": "2026-09-05T00:01:00+00:00",
+                    "usage_ended_at": "2026-09-05T00:02:00+00:00",
+                    "position_axis": "print_mm",
+                    "position_from": 60,
+                    "position_to": 80,
                 }
             ],
         )
@@ -279,6 +289,11 @@ class UsageTrackerTest(unittest.TestCase):
                 "used_length_mm": 50.0,
                 "evidence": "route_proof",
                 "usage_route_proof": "c",
+                "usage_started_at": "2026-01-01T00:00:00+00:00",
+                "usage_ended_at": "2026-01-01T00:05:00+00:00",
+                "position_axis": "print_mm",
+                "position_from": 0,
+                "position_to": 50,
             },
         )
 

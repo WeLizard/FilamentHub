@@ -8,8 +8,9 @@ import json
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
+from typing import Literal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ERR_MATERIAL_ASSIGNMENT_CONFLICT, raise_error
@@ -51,8 +52,12 @@ async def issue_usage_route_proofs(
     system: MaterialSystem,
     slots: list[MaterialSlot],
     snapshots: list[PrinterBridgeDesiredSlotSnapshot],
+    standby: bool = False,
 ) -> None:
     """Issue at most one receipt per route while the caller holds the connector.
+
+    A helper on ``standby`` gets the same proofs under another name: one that
+    does not know it leaves the counting to the helper that is deducted.
 
     Read the desired graph in one SQL statement before calling. The receipt
     remains valid after an assignment changes, but never authenticates a caller.
@@ -128,7 +133,11 @@ async def issue_usage_route_proofs(
                 response_payload={"route": route, "proof_secret": secret},
             )
             db.add(receipt)
-        snapshot.usage_route_proof = f"{receipt_id}.{receipt.response_payload['proof_secret']}"
+        proof = f"{receipt_id}.{receipt.response_payload['proof_secret']}"
+        if standby:
+            snapshot.standby_route_proof = proof
+        else:
+            snapshot.usage_route_proof = proof
     await db.flush()
 
 
@@ -202,6 +211,15 @@ async def resolve_usage_routes(
 
 
 USAGE_AUTHORITY_STALE_AFTER = timedelta(minutes=6)
+# FH Edge runs all the time and the plugin only while OrcaSlicer is open, so of
+# the two Edge is the one deducted whenever it is in touch. The right changes
+# hands in the middle of a print only between helpers whose reports can be
+# compared; one that says no places would be charged for the same filament.
+PRIMARY_TRANSPORT = "edge_agent"
+# ``counts``: the reports are deducted. ``waits``: another helper's are, and
+# these stand in for what it leaves out. ``none``: neither.
+UsageRole = Literal["counts", "waits", "none"]
+_USAGE_LOCK_NAMESPACE = 0x55534745
 # Helpers that count Klipper's own extruder figure. Moonraker's Spoolman link
 # reports the same figure when it points at FilamentHub, so only one of the two
 # may deduct a print.
@@ -212,7 +230,7 @@ KLIPPER_HELPER_PROVIDERS = frozenset({"happy_hare", "legacy", "moonraker"})
 NATIVE_LINK_DEDUCTS_FOR = timedelta(hours=1)
 
 
-async def _moonraker_link_deducts(db: AsyncSession, connector: PhysicalPrinterConnector) -> bool:
+async def moonraker_link_deducts(db: AsyncSession, connector: PhysicalPrinterConnector) -> bool:
     """Whether Moonraker's own Spoolman link is the one deducting for this printer."""
     if connector.provider not in KLIPPER_HELPER_PROVIDERS or connector.transport not in {
         "orca_plugin_lan",
@@ -231,24 +249,38 @@ async def _moonraker_link_deducts(db: AsyncSession, connector: PhysicalPrinterCo
     return datetime.now(timezone.utc) - seen < NATIVE_LINK_DEDUCTS_FOR
 
 
-async def hold_usage_authority(db: AsyncSession, connector: PhysicalPrinterConnector) -> bool:
-    """Whether this connector is the one whose usage reports are deducted.
+async def lock_printer_usage(db: AsyncSession, physical_printer_id: int) -> None:
+    """Let the reports on one printer be charged one after another.
 
-    The first connector that can report consumption claims its system. Another
-    takes over only when the holder is inactive or has been silent for a while,
-    so two helpers watching one printer never deduct the same print twice.
+    Two helpers may report the same filament at the same moment. Whoever comes
+    second has to see what the first one charged. Taken before any row lock.
+    """
+    if db.get_bind().dialect.name != "postgresql":
+        return
+    await db.execute(
+        select(func.pg_advisory_xact_lock(_USAGE_LOCK_NAMESPACE, physical_printer_id))
+    )
+
+
+async def usage_role(db: AsyncSession, connector: PhysicalPrinterConnector) -> UsageRole:
+    """What becomes of this connector's usage reports; claims the right where it may.
+
+    The first connector that can report consumption claims its system. FH Edge
+    takes the right from the plugin once both have said where in the print the
+    filament was used. Otherwise a connector takes over only when the holder is
+    inactive or has been silent for a while.
     A Klipper helper never holds it while Moonraker's own Spoolman link is in
     touch with FilamentHub: that link deducts the same print itself.
     """
-    if await _moonraker_link_deducts(db, connector):
+    if await moonraker_link_deducts(db, connector):
         if connector.usage_authority:
             connector.usage_authority = False
             await db.flush()
-        return False
+        return "none"
     if connector.usage_authority:
-        return True
+        return "counts"
     if connector.material_system_id is None:
-        return False
+        return "none"
     holder = await db.scalar(
         select(PhysicalPrinterConnector)
         .where(
@@ -262,15 +294,22 @@ async def hold_usage_authority(db: AsyncSession, connector: PhysicalPrinterConne
         seen = holder.last_seen_at
         if seen is not None and seen.tzinfo is None:
             seen = seen.replace(tzinfo=timezone.utc)
+        outranked = (
+            connector.transport == PRIMARY_TRANSPORT
+            and holder.transport != PRIMARY_TRANSPORT
+            and connector.usage_positioned
+            and holder.usage_positioned
+        )
         if (
-            holder.active
+            not outranked
+            and holder.active
             and seen is not None
             and datetime.now(timezone.utc) - seen < USAGE_AUTHORITY_STALE_AFTER
         ):
-            return False
+            return "waits"
         holder.usage_authority = False
         await db.flush()
     connector.usage_authority = True
     await db.flush()
-    return True
+    return "counts"
 

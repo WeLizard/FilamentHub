@@ -312,6 +312,7 @@ def slicer_estimate_usage(printer, estimate, tracker=None):
     if estimate is None:
         return usage, None
     usage["estimate_source"] = estimate.get("source") or "slicer_gcode"
+    usage["total_mm"] = estimate["total_mm"]
     lengths, switches = estimate["lengths"], estimate["switches"]
     count = len(lengths)
     layer = printer.get("current_layer")
@@ -356,6 +357,7 @@ def _slicer_estimate_stands(state, tracker):
         "file_name": tracker["file_name"],
         "filament_used_mm": tracker["counter_mm"],
         "estimate_source": tracker["estimate_source"],
+        "total_mm": tracker.get("total_mm"),
     }
     return usage, route.get("feed_mark") if isinstance(route, dict) else None
 

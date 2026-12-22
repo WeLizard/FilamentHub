@@ -472,6 +472,7 @@ def flashforge_usage(detail):
             # The printer computed nothing and measured nothing: this is the
             # slicer's figure.
             "estimate_source": "slicer_progress",
+            "total_mm": total,
         }
     duration = _flashforge_number(detail.get("printDuration"))
     if duration is not None and 0 <= duration <= 31_536_000:
