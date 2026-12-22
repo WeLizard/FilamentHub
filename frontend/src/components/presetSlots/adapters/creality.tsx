@@ -21,15 +21,15 @@ const ROUTE: LanBridgeRoute = {
 
 // Creality printers on stock firmware (K1 and K2 families, newer Ender-3): the
 // printer lists the slots of its CFS with material, colour and what is left, and
-// counts the filament a job has used. It names no spool and the plugin sends it
-// nothing, so an assignment is saved on the site only.
+// counts the filament a job has used. It names no spool, and neither the plugin nor
+// FH Edge sends it anything, so an assignment is saved on the site only.
 export const crealityAdapter: FeedAdapter = {
   id: 'creality',
   onboarding: {
     connectionProviders: ['creality'],
     connectionLabelKey: 'printerSetup.connections.creality',
     connectionHintKey: 'printerSetup.connections.crealityHint',
-    methods: ['orca'],
+    methods: ['orca', 'edge'],
     matchesModel: (model) => /^creality$/i.test(model.manufacturer?.trim() ?? ''),
     topologies: [
       { id: 'cfs', labelKey: 'printerSetup.feed.crealityCfs', kind: 'mmu',
@@ -44,6 +44,8 @@ export const crealityAdapter: FeedAdapter = {
   fixedSlots: null,
   capabilities: ['read', 'presence', 'consumption'],
   orcaBridge: true,
+  supportsEdge: true,
+  edgeKinds: ['mmu', 'direct_feed'],
   link: null,
   renderSetup: (context) => <LanBridgeSetup route={ROUTE} {...context} />,
 };

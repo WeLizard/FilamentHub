@@ -200,6 +200,46 @@ Edge передаёт состояние печати, текущее задан
 материал единственной катушки). Edge только читает принтер. Расход принтер не
 считает, поэтому с катушек ничего не списывается.
 
+#### Creality на стоковой прошивке
+
+Принтеры Creality подключаются по адресу, пароль не нужен. Принтер с Moonraker
+подключайте как `moonraker`.
+
+```yaml
+- id: k1c
+  name: K1C
+  adapter: creality
+  printer_url: 192.168.1.62
+  pairing_code: FH-ZZZZZ-ZZZZZ
+```
+
+Edge передаёт состояние печати, текущее задание и слоты CFS: материал, цвет и
+остаток, как их видит принтер. Edge только читает принтер. Длину израсходованного
+прутка считает сам принтер, по ней Edge и списывает катушку слота, который подаёт.
+Если печать переключила цвет и вернулась обратно между двумя опросами, этот кусок
+спишется с одной катушки.
+
+#### Prusa через PrusaLink
+
+Подходят MK4/MK4S, MK3.5, MK3.9, XL, CORE One, MINI и MK3S с Prusa-Link. Включите
+PrusaLink на принтере: **Settings → Network → PrusaLink**. Там же показан пароль.
+Для MK3S в поле `password` введите API-ключ из настроек Prusa-Link. Строка
+`username` нужна, только если вы меняли имя пользователя.
+
+```yaml
+- id: mk4s
+  name: MK4S
+  adapter: prusalink
+  printer_url: 192.168.1.63
+  password: ПАРОЛЬ
+  pairing_code: FH-ZZZZZ-ZZZZZ
+```
+
+Edge передаёт состояние печати и текущее задание, а у принтера с одним соплом и
+без MMU — ещё и материал. Слоты MMU3 и инструменты XL принтер не сообщает. Edge
+только читает принтер. Расход принтер не считает, поэтому с катушек ничего не
+списывается.
+
 ### Обновлять назначения без Orca
 
 Для Happy Hare 4.2 в режиме **pull** доступна настройка `auto_refresh: true` у
@@ -455,6 +495,46 @@ Edge reports the print state, the current job and the CANVAS slots (without
 CANVAS, the material of its single spool). Edge only reads the printer. The
 printer counts no filament, so no spool is charged.
 
+#### Creality on stock firmware
+
+Creality printers connect by their address alone; there is no password. Connect a
+printer that runs Moonraker as `moonraker`.
+
+```yaml
+- id: k1c
+  name: K1C
+  adapter: creality
+  printer_url: 192.168.1.62
+  pairing_code: FH-ZZZZZ-ZZZZZ
+```
+
+Edge reports the print state, the current job and the CFS slots: the material,
+colour and what is left, as the printer sees them. Edge only reads the printer.
+The printer counts the filament it has used, and Edge charges that length to the
+spool in the slot that feeds. If a print switched colour and back between two
+readings, that stretch is charged to one spool.
+
+#### Prusa over PrusaLink
+
+Works with the MK4/MK4S, MK3.5, MK3.9, XL, CORE One, MINI and an MK3S with
+Prusa-Link. Turn PrusaLink on at the printer: **Settings > Network > PrusaLink**.
+The password is shown there. For an MK3S, enter the API key from the Prusa-Link
+settings as `password`. `username` is needed only if you changed the user name.
+
+```yaml
+- id: mk4s
+  name: MK4S
+  adapter: prusalink
+  printer_url: 192.168.1.63
+  password: PASSWORD-FROM-PRINTER
+  pairing_code: FH-ZZZZZ-ZZZZZ
+```
+
+Edge reports the print state and the current job and, on a single-nozzle printer
+without an MMU, the material. The printer does not report MMU3 slots or XL tools.
+Edge only reads the printer. The printer counts no filament, so no spool is
+charged.
+
 ### Update assignments without Orca
 
 For Happy Hare 4.2 in **pull** mode, optionally enable `auto_refresh: true` on a
@@ -631,6 +711,35 @@ Centauri Carbon 2 使用 Elegoo 自己的 MQTT 接口，而不是 SDCP。Edge �
 ```
 
 Edge 上报打印状态、当前任务和 CANVAS 料槽（未连接 CANVAS 时上报单卷的材料）。Edge 只读取打印机。打印机不统计耗材用量，因此不会扣减料卷。
+
+#### 使用原厂固件的 Creality
+
+Creality 打印机只需地址即可连接，无需密码。运行 Moonraker 的打印机请使用 `moonraker`。
+
+```yaml
+- id: k1c
+  name: K1C
+  adapter: creality
+  printer_url: 192.168.1.62
+  pairing_code: FH-ZZZZZ-ZZZZZ
+```
+
+Edge 上报打印状态、当前任务和 CFS 料槽：打印机所见的材料、颜色和剩余量。Edge 只读取打印机。打印机自己统计已用耗材的长度，Edge 按此长度从正在送料的料槽的料卷中扣减。如果打印在两次读取之间切换颜色后又切换回来，这一段会计入同一料卷。
+
+#### 通过 PrusaLink 连接 Prusa
+
+适用于 MK4/MK4S、MK3.5、MK3.9、XL、CORE One、MINI 以及使用 Prusa-Link 的 MK3S。在打印机上启用 PrusaLink：**Settings → Network → PrusaLink**，密码也显示在那里。MK3S 请在 `password` 中填写 Prusa-Link 设置中的 API 密钥。只有修改过用户名时才需要 `username`。
+
+```yaml
+- id: mk4s
+  name: MK4S
+  adapter: prusalink
+  printer_url: 192.168.1.63
+  password: 打印机密码
+  pairing_code: FH-ZZZZZ-ZZZZZ
+```
+
+Edge 上报打印状态和当前任务；单喷嘴且无 MMU 的打印机还会上报材料。打印机不报告 MMU3 料槽和 XL 工具头。Edge 只读取打印机。打印机不统计耗材用量，因此不会扣减料卷。
 
 ### 无需 Orca 更新分配
 

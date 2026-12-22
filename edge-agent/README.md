@@ -390,6 +390,59 @@ No usage is deducted yet: the meaning of the job figure the printer reports is
 not confirmed. Not yet tried on a printer. A printer running Rinkhals answers
 through Moonraker and uses the Moonraker adapter instead.
 
+### Creality on stock firmware
+
+Edge reads the printer the way Creality Print does: `GET /info` (port 80) for the
+MAC address that identifies it, then its status channel, a WebSocket on port 9999.
+There is no password. A printer that runs Moonraker uses the Moonraker adapter
+instead.
+
+```json
+{
+  "id": "k1c",
+  "name": "K1C",
+  "adapter": "creality",
+  "pairing_code": "FH-ZZZZZ-ZZZZZ",
+  "printer_url": "192.168.1.62"
+}
+```
+
+Each reading takes the status the printer sends on connecting and asks for the CFS
+slots (`boxsInfo`), and nothing else. Edge reports the print state, the current
+job and each slot's material, colour and what is left. The printer counts the
+filament a job has used; Edge charges that length to the spool in the slot that
+feeds, when the same slot fed at both readings. A switch away and back between two
+readings is not seen, so that stretch goes to one spool.
+
+### Prusa over PrusaLink
+
+Edge reads PrusaLink, the local API of the Buddy firmware (MK4/MK4S, MK3.5, MK3.9,
+XL, CORE One, MINI) and of Prusa-Link on a Raspberry Pi (MK3S). The password is on
+the printer's screen under Settings > Network > PrusaLink.
+
+```json
+{
+  "id": "mk4s",
+  "name": "MK4S",
+  "adapter": "prusalink",
+  "pairing_code": "FH-ZZZZZ-ZZZZZ",
+  "printer_url": "192.168.1.63",
+  "password": "PASSWORD-FROM-PRINTER"
+}
+```
+
+With a password alone Edge signs in as the printer's own user, `maker`, and, if
+the printer refuses, offers the same text as an API key; for an MK3S, enter the
+API key from the Prusa-Link settings. Add `username` only if it was changed there.
+Edge sends read requests only. It reports the print state and the current job and,
+on a single-nozzle printer without an MMU, the material; the API does not list
+MMU3 slots or XL tools. The printer counts no filament, so no spool is charged.
+
+The Creality reader is held to captures of a K1C 2025 and to hand-written slot
+answers, the Prusa reader to answers built from the firmware's code
+(`tests/fixtures/creality`, `tests/fixtures/prusalink`). Edge itself is not yet
+confirmed on either printer.
+
 ### Optional Happy Hare automatic refresh
 
 `connections[].auto_refresh` defaults to `false`, including after upgrading.

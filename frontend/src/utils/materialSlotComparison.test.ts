@@ -295,7 +295,18 @@ describe('materialSlotLabel', () => {
     expect(materialSlotLabel({ kind: 'slot', label: 'Built-in slot 3', provider_index: 18 }, 'anycubic', t))
       .toBe('presetSlots.route.builtInSlot:{"n":3}');
     expect(materialSlotLabel({ kind: 'slot', label: 'ACE 1 slot 3', provider_index: 2 }, 'anycubic', t))
-      .toBe('ACE 1 slot 3');
+      .toBe('ACE 1 · 3');
+  });
+
+  it('names the slots of every feed unit alike, and by number alone in a cell', () => {
+    const t = (key: string) => key;
+    const slots = [1, 2].map((n) => ({ id: n, kind: 'slot', label: `CFS 1 slot ${n}`, provider_index: n - 1 }));
+    expect(materialSlotLabel(slots[1], 'creality', t)).toBe('CFS 1 · 2');
+    expect(materialSlotShortLabel(slots[1], slots, 'creality', t)).toBe('2');
+    // Beside the printer's own feeder the number alone would name two slots.
+    const ace = { id: 3, kind: 'slot', label: 'ACE 1 slot 1', provider_index: 0 };
+    const builtIn = { id: 4, kind: 'slot', label: 'Built-in slot 1', provider_index: 16 };
+    expect(materialSlotShortLabel(ace, [ace, builtIn], 'anycubic', t)).toBe('ACE 1 · 1');
   });
 
   it.each([

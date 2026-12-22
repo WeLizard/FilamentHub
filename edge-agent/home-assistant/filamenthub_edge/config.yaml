@@ -24,14 +24,16 @@ schema:
     - id: match(^[a-z0-9][a-z0-9_-]{0,63}$)
       name: str?
       enabled: bool?
-      adapter: list(moonraker|flashforge|bambu|sdcp|elegoo_mqtt|anycubic)?
+      adapter: list(moonraker|flashforge|bambu|sdcp|elegoo_mqtt|anycubic|creality|prusalink)?
       pairing_code: password?
-      material_provider: list(happy_hare|legacy|flashforge|bambu|sdcp|elegoo_mqtt|anycubic)?
+      material_provider: list(happy_hare|legacy|flashforge|bambu|sdcp|elegoo_mqtt|anycubic|creality|prusalink)?
       moonraker_url: url?
       printer_url: str?
       serial_number: str?
       check_code: password?
       access_code: password?
+      username: str?
+      password: password?
       moonraker_api_key: password?
       sync_interval: int(15,3600)?
       auto_refresh: bool?

@@ -15,13 +15,22 @@ from urllib.parse import urlsplit
 
 from .cloud import FilamentHubCloud
 from .config import CONNECTION_ID, MAX_CONNECTIONS, EdgeConfig, NodeConfig
-from .errors import AuthenticationError, ConfigurationError, EdgeError, PairingRequired, StateError
+from .errors import (
+    AuthenticationError,
+    ConfigurationError,
+    EdgeError,
+    PairingRequired,
+    ProviderUnavailable,
+    StateError,
+)
 from .providers.anycubic import AnycubicProvider
 from .providers.bambu import MQTT_PORT, BambuProvider
 from .providers.base import EdgeProvider
+from .providers.creality import CrealityProvider
 from .providers.elegoo_mqtt import ElegooMqttProvider
 from .providers.flashforge import FlashforgeProvider
 from .providers.moonraker import MoonrakerProvider
+from .providers.prusalink import PrusaLinkProvider
 from .providers.sdcp import SdcpProvider
 from .runtime import EdgeRuntime
 from .state import EdgeState, StateStore
@@ -81,6 +90,23 @@ def _build_provider(config: EdgeConfig) -> EdgeProvider:
             )
         except ValueError as exc:
             raise ConfigurationError("The Elegoo access code is invalid") from exc
+    if config.adapter == "creality" and config.material_provider == "creality":
+        endpoint = urlsplit(config.moonraker_url)
+        return CrealityProvider(
+            endpoint.hostname or "", port=endpoint.port or 9999, timeout=config.request_timeout
+        )
+    if config.adapter == "prusalink" and config.material_provider == "prusalink":
+        endpoint = urlsplit(config.moonraker_url)
+        try:
+            return PrusaLinkProvider(
+                endpoint.hostname or "",
+                port=endpoint.port or 80,
+                username=config.username,
+                password=config.password,
+                timeout=config.request_timeout,
+            )
+        except ValueError as exc:
+            raise ConfigurationError("The PrusaLink login is invalid") from exc
     if config.adapter == "anycubic" and config.material_provider == "anycubic":
         # The printer hands out its own LAN login; nothing is configured but the address.
         return AnycubicProvider(config.moonraker_url, timeout=config.request_timeout)
@@ -187,7 +213,10 @@ class EdgeNode:
             self.runtimes[key].run_cycle(stop_event=stop)
         except EdgeError as exc:
             self.errors[key] = type(exc).__name__
-            logger.warning("Connection %s synchronization delayed (%s)", key, type(exc).__name__)
+            # A provider says in its own fixed words what is wrong with the printer; the
+            # text of other failures may quote an address and stays out of the log.
+            reason = str(exc) if isinstance(exc, ProviderUnavailable) else type(exc).__name__
+            logger.warning("Connection %s synchronization delayed: %s", key, reason)
         except Exception:
             self.errors[key] = "unexpected_error"
             logger.error("Connection %s encountered an unexpected failure", key)

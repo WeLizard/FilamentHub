@@ -87,6 +87,12 @@ const BUSY_STATES = new Set(['printing', 'preparing', 'paused', 'attention']);
 // A print that vanished days ago is no longer "lost in the middle of a print".
 const LOST_PRINT_WINDOW_MS = 24 * 60 * 60 * 1000;
 const FALLBACK_LOW_THRESHOLD_G = 100;
+// Printers read by a protocol of their own: whoever reads them says whether usage
+// is charged. Klipper and OctoPrint are not here, their usage may come through a
+// link of their own that no connection announces.
+const SELF_READ_PROVIDERS = new Set([
+  'anycubic', 'bambu', 'creality', 'elegoo_mqtt', 'flashforge', 'prusalink', 'sdcp',
+]);
 const GROUP_ORDER: FleetGroup[] = ['printing', 'idle', 'silent', 'manual', 'unset'];
 
 /** Where the chosen row details are remembered; the plugin window keeps its own. */
@@ -102,6 +108,18 @@ export function printerNeedsSetup(printer: PhysicalPrinter): boolean {
   return (
     printer.material_systems.length === 0 ||
     (!printer.reports_feed && printer.material_systems[0]?.provider !== 'manual')
+  );
+}
+
+/** The printer is read, but nobody who reads it learns the filament used: no spool is charged. */
+export function usageIsNotCounted(printer: PhysicalPrinter): boolean {
+  const readers = (printer.connectors ?? []).filter(
+    (connector) => connector.active && connector.last_observation_at,
+  );
+  return readers.length > 0 && readers.every(
+    (connector) =>
+      SELF_READ_PROVIDERS.has(connector.provider) &&
+      !connector.capabilities.includes('consumption'),
   );
 }
 
@@ -230,7 +248,8 @@ export function fleetRow(printer: PhysicalPrinter, context: FleetContext): Fleet
   if (spoolmanLinkLost(printer, now) != null) {
     attention.push({ kind: 'spoolman_disconnected' });
   }
-  if (group === 'printing' && slots.length > 0) {
+  // Where usage is not counted at all, assigning a spool would change nothing.
+  if (group === 'printing' && slots.length > 0 && !usageIsNotCounted(printer)) {
     const feeding = slots.filter((slot) => slot.feeding);
     const unaccounted = feeding.length > 0
       ? feeding.find((slot) => slot.spoolId == null)
@@ -240,7 +259,7 @@ export function fleetRow(printer: PhysicalPrinter, context: FleetContext): Fleet
     if (unaccounted) {
       attention.push({
         kind: 'printing_without_spool',
-        slotId: feeding.length > 0 ? unaccounted.slot.id : undefined,
+        slotId: feeding.length > 0 && slots.length > 1 ? unaccounted.slot.id : undefined,
       });
     }
   }

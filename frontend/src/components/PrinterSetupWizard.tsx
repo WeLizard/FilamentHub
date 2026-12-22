@@ -883,7 +883,7 @@ function ModalPrinterSetupWizard({
             {probe && !activated && <button type="button" className={button} disabled={busy} onClick={() => void save()}>{t('printerSetup.retryConnection')}</button>}
             {system && mode === 'edge'
               ? supportsEdgeSetup(system.provider, system.kind)
-                ? <EdgeConnectionSetup printer={current} system={system} />
+                ? <EdgeConnectionSetup printer={current} system={system} onConnectionObserved={() => setObserved(true)} />
                 : <p role="alert" className="text-sm text-amber-200">{t('printerSetup.edgeUnsupported')}</p>
               : system && mode !== 'manual' && !savedAdapter.link && savedAdapter.renderSetup?.({
                 printer: current,

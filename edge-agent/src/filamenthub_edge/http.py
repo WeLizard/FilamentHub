@@ -91,6 +91,7 @@ class JsonHttpClient:
             method=method,
         )
         expected = expected_statuses or {200}
+        challenges: tuple[str, ...] = ()
         try:
             with self._opener.open(request, timeout=self.timeout) as response:
                 status = response.getcode()
@@ -100,6 +101,8 @@ class JsonHttpClient:
             status = exc.code
             body = self._read_limited(exc)
             response_headers = dict(exc.headers.items()) if exc.headers else {}
+            if exc.headers:
+                challenges = tuple(exc.headers.get_all("WWW-Authenticate") or ())
         except (OSError, ValueError, urllib.error.URLError) as exc:
             raise HttpRequestError("HTTP peer is unreachable") from exc
         if status not in expected:
@@ -108,6 +111,7 @@ class JsonHttpClient:
             raise HttpRequestError(
                 f"HTTP peer returned {status}{detail}",
                 status_code=status,
+                challenges=challenges,
             )
         if as_text:
             try:

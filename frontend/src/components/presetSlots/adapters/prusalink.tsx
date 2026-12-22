@@ -31,7 +31,7 @@ export const prusaLinkAdapter: FeedAdapter = {
     connectionProviders: ['prusalink'],
     connectionLabelKey: 'printerSetup.connections.prusalink',
     connectionHintKey: 'printerSetup.connections.prusalinkHint',
-    methods: ['orca'],
+    methods: ['orca', 'edge'],
     matchesModel: (model) => /^prusa(\s+research)?$/i.test(model.manufacturer?.trim() ?? ''),
     topologies: [
       { id: 'single', labelKey: 'printerSetup.feed.prusalinkSingle', kind: 'direct_feed',
@@ -47,6 +47,8 @@ export const prusaLinkAdapter: FeedAdapter = {
   fixedSlots: null,
   capabilities: ['read', 'presence'],
   orcaBridge: true,
+  supportsEdge: true,
+  edgeKinds: ['mmu', 'direct_feed', 'multi_tool'],
   link: null,
   renderSetup: (context) => <LanBridgeSetup route={ROUTE} {...context} />,
 };

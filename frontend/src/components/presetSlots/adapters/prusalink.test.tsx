@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MaterialSystem, PhysicalPrinter } from '../../../api/client';
 import { prusaLinkAdapter } from './prusalink';
-import { feedAdapterFor } from './index';
+import { feedAdapterFor, supportsEdgeSetup } from './index';
 
 const { issuePairingCode, status, configure, refresh } = vi.hoisted(() => ({
   issuePairingCode: vi.fn(),
@@ -66,6 +66,8 @@ describe('Prusa through OrcaSlicer', () => {
     expect(tools.slots(2)).toEqual([
       { provider_index: 0, kind: 'tool' }, { provider_index: 1, kind: 'tool' },
     ]);
+    // FH Edge can read every one of them, so the wizard offers it for each layout.
+    for (const { kind } of onboarding.topologies) expect(supportsEdgeSetup('prusalink', kind)).toBe(true);
     // The local API cannot set a material, so the site never offers to write one.
     expect(prusaLinkAdapter.capabilities).toEqual(['read', 'presence']);
   });

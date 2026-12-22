@@ -10,20 +10,62 @@ import { ConfirmModal } from '../ConfirmModal';
 import type { AdapterViewContext } from './adapters/types';
 import { isPairingAccessDenied, retryPairingStatusQuery } from './pairingPolling';
 import { apiErrorDetail } from '../../utils/apiErrorDetail';
+import { useConnectionObserved } from './useConnectionObserved';
 
 const EDGE_TRANSPORT = 'edge_agent' as const;
-// Printers Edge reaches over their own LAN service ask for their own credentials.
-const LAN_PRINTER_TEXT = {
-  flashforge: { add: 'presetSlots.edge.addToNodeFlashforge', security: 'presetSlots.edge.securityFlashforge' },
-  bambu: { add: 'presetSlots.edge.addToNodeBambu', security: 'presetSlots.edge.securityBambu' },
-  sdcp: { add: 'presetSlots.edge.addToNodeSdcp', security: 'presetSlots.edge.securitySdcp' },
-  elegoo_mqtt: {
-    add: 'presetSlots.edge.addToNodeElegooMqtt', security: 'presetSlots.edge.securityElegooMqtt',
+// Printers Edge reaches over their own LAN service: the wording, and what the
+// person replaces in the entry with the details of their own printer.
+interface LanPrinter {
+  add: string;
+  security: string;
+  options: Record<string, string>;
+}
+const ADDRESS_ONLY = { printer_url: 'PRINTER-LAN-IP' };
+const LAN_PRINTERS: Partial<Record<string, LanPrinter>> = {
+  flashforge: {
+    add: 'presetSlots.edge.addToNodeFlashforge',
+    security: 'presetSlots.edge.securityFlashforge',
+    options: {
+      printer_url: 'http://PRINTER-LAN-IP',
+      serial_number: 'SERIAL-FROM-PRINTER',
+      check_code: 'CHECK-CODE-FROM-PRINTER',
+    },
   },
-  anycubic: { add: 'presetSlots.edge.addToNodeAnycubic', security: 'presetSlots.edge.securityAnycubic' },
-} as const;
-type LanPrinter = keyof typeof LAN_PRINTER_TEXT;
-const isLanPrinter = (provider: string): provider is LanPrinter => provider in LAN_PRINTER_TEXT;
+  bambu: {
+    add: 'presetSlots.edge.addToNodeBambu',
+    security: 'presetSlots.edge.securityBambu',
+    options: {
+      ...ADDRESS_ONLY,
+      serial_number: 'SERIAL-FROM-PRINTER',
+      access_code: 'ACCESS-CODE-FROM-PRINTER',
+    },
+  },
+  sdcp: {
+    add: 'presetSlots.edge.addToNodeSdcp',
+    security: 'presetSlots.edge.securityAddressOnly',
+    options: ADDRESS_ONLY,
+  },
+  elegoo_mqtt: {
+    add: 'presetSlots.edge.addToNodeElegooMqtt',
+    security: 'presetSlots.edge.securityElegooMqtt',
+    options: { ...ADDRESS_ONLY, access_code: 'ACCESS-CODE-FROM-PRINTER' },
+  },
+  anycubic: {
+    add: 'presetSlots.edge.addToNodeAnycubic',
+    security: 'presetSlots.edge.securityAnycubic',
+    options: ADDRESS_ONLY,
+  },
+  creality: {
+    add: 'presetSlots.edge.addToNodeCreality',
+    security: 'presetSlots.edge.securityAddressOnly',
+    options: ADDRESS_ONLY,
+  },
+  prusalink: {
+    add: 'presetSlots.edge.addToNodePrusalink',
+    security: 'presetSlots.edge.securityPrusalink',
+    options: { ...ADDRESS_ONLY, password: 'PASSWORD-FROM-PRINTER' },
+  },
+};
 
 export function edgePairingRefetchInterval(
   error: unknown,
@@ -43,7 +85,8 @@ export function EdgeConnectionSetup({
   printer,
   system,
   collapsible = false,
-}: Pick<AdapterViewContext, 'printer' | 'system'> & { collapsible?: boolean }) {
+  onConnectionObserved,
+}: Pick<AdapterViewContext, 'printer' | 'system' | 'onConnectionObserved'> & { collapsible?: boolean }) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const [issuing, setIssuing] = useState(false);
@@ -79,6 +122,8 @@ export function EdgeConnectionSetup({
       void queryClient.invalidateQueries({ queryKey: ['physical-printers'] });
     }
   }, [status?.last_observation_at, queryClient]);
+
+  useConnectionObserved(hasReceivedData ? status?.last_observation_at : null, onConnectionObserved);
 
   useEffect(() => {
     if (!pairingCode) return;
@@ -139,48 +184,15 @@ export function EdgeConnectionSetup({
   };
 
   const edgeProvider = status?.provider ?? system.provider;
-  const lanPrinter = isLanPrinter(edgeProvider) ? LAN_PRINTER_TEXT[edgeProvider] : null;
-  const connectionOptions = JSON.stringify(edgeProvider === 'bambu' ? {
+  const lanPrinter = LAN_PRINTERS[edgeProvider];
+  const connectionOptions = JSON.stringify({
     id: `printer-${printer.id}`,
     name: printer.name,
-    adapter: 'bambu',
-    printer_url: 'PRINTER-LAN-IP',
-    serial_number: 'SERIAL-FROM-PRINTER',
-    access_code: 'ACCESS-CODE-FROM-PRINTER',
-    pairing_code: pairingCode,
-  } : edgeProvider === 'anycubic' ? {
-    id: `printer-${printer.id}`,
-    name: printer.name,
-    adapter: 'anycubic',
-    printer_url: 'PRINTER-LAN-IP',
-    pairing_code: pairingCode,
-  } : edgeProvider === 'flashforge' ? {
-    id: `printer-${printer.id}`,
-    name: printer.name,
-    adapter: 'flashforge',
-    printer_url: 'http://PRINTER-LAN-IP',
-    serial_number: 'SERIAL-FROM-PRINTER',
-    check_code: 'CHECK-CODE-FROM-PRINTER',
-    pairing_code: pairingCode,
-  } : edgeProvider === 'sdcp' ? {
-    id: `printer-${printer.id}`,
-    name: printer.name,
-    adapter: 'sdcp',
-    printer_url: 'PRINTER-LAN-IP',
-    pairing_code: pairingCode,
-  } : edgeProvider === 'elegoo_mqtt' ? {
-    id: `printer-${printer.id}`,
-    name: printer.name,
-    adapter: 'elegoo_mqtt',
-    printer_url: 'PRINTER-LAN-IP',
-    access_code: 'ACCESS-CODE-FROM-PRINTER',
-    pairing_code: pairingCode,
-  } : {
-    id: `printer-${printer.id}`,
-    name: printer.name,
-    adapter: 'moonraker',
-    material_provider: edgeProvider,
-    moonraker_url: 'http://PRINTER-LAN-IP:7125',
+    ...(lanPrinter ? { adapter: edgeProvider, ...lanPrinter.options } : {
+      adapter: 'moonraker',
+      material_provider: edgeProvider,
+      moonraker_url: 'http://PRINTER-LAN-IP:7125',
+    }),
     pairing_code: pairingCode,
   }, null, 2);
 

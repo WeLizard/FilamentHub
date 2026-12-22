@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import type { PhysicalPrinter, UserSpool } from '../api/client';
 import type { PrintJob } from '../types/api';
-import { fleetRows, fleetSummary, latestJobByPrinter, type FleetContext } from './printerFleet';
+import {
+  fleetRows,
+  fleetSummary,
+  latestJobByPrinter,
+  usageIsNotCounted,
+  type FleetContext,
+} from './printerFleet';
 
 const NOW = Date.parse('2026-12-02T12:00:00Z');
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
@@ -132,6 +138,29 @@ describe('printer fleet', () => {
     expect(rows[4].attention).toEqual(['printing_without_spool']);
     expect(rows[5]).toEqual({ group: 'idle', attention: [] });
     expect(rows[6]).toEqual({ group: 'printing', attention: ['printing_without_spool'] });
+  });
+
+  it('promises no usage from a printer whose reader learns none, and asks for no spool there', () => {
+    const readBy = (provider: string, capabilities: string[], lastObservationAt: string | null = ago(0)) => {
+      const base = printer({ id: 1, status: { state: 'printing', minutesAgo: 0 }, slots: [null] });
+      return {
+        ...base,
+        connectors: base.connectors.map((connector) => ({
+          ...connector, active: true, provider, capabilities, last_observation_at: lastObservationAt,
+        })),
+      } as PhysicalPrinter;
+    };
+    const edgePrusa = readBy('prusalink', ['read', 'presence']);
+    expect(usageIsNotCounted(edgePrusa)).toBe(true);
+    expect(kinds([edgePrusa])[1].attention).toEqual([]);
+
+    const edgeCreality = readBy('creality', ['read', 'presence', 'consumption']);
+    expect(usageIsNotCounted(edgeCreality)).toBe(false);
+    expect(kinds([edgeCreality])[1].attention).toEqual(['printing_without_spool']);
+
+    // Not read yet: nothing is known. Klipper may be charged through its own Spoolman link.
+    expect(usageIsNotCounted(readBy('prusalink', [], null))).toBe(false);
+    expect(usageIsNotCounted(readBy('happy_hare', ['read', 'presence']))).toBe(false);
   });
 
   it('warns that nobody deducts while Klipper cannot reach FilamentHub', () => {

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Box,
@@ -41,6 +42,9 @@ import {
 } from '../../utils/pluginBridge';
 import { LayeredPrinterIcon } from '../icons/LayeredPrinterIcon';
 import { toast } from '../Toast';
+import { apiErrorDetail } from '../../utils/apiErrorDetail';
+import { translateApiError } from '../../utils/translateApiError';
+import { usageIsNotCounted } from '../../utils/printerFleet';
 import { WizardStepper } from './WizardStepper';
 import {
   buildCreatePayloadFromDraft,
@@ -307,6 +311,14 @@ export function PrinterOnboardingPageWizard({
       }
     }
   };
+
+  /** The saved printer behind a card, as last read from the site. */
+  const savedPrinterOf = (draft: WizardPrinterDraft): PhysicalPrinter | null =>
+    draft.existingPrinterId
+      ? persistedPrinters[draft.existingPrinterId] ??
+        existingPrinters.find((p) => p.id === draft.existingPrinterId) ??
+        null
+      : null;
 
   const refreshPersistedPrinter = async (printerId: number) => {
     try {
@@ -1299,13 +1311,7 @@ export function PrinterOnboardingPageWizard({
 
                 {activeFeedDraft.feedConfigured ? (
                   (() => {
-                    const livePrinter = activeFeedDraft.existingPrinterId
-                      ? persistedPrinters[activeFeedDraft.existingPrinterId] ??
-                        existingPrinters.find(
-                          (p) => p.id === activeFeedDraft.existingPrinterId,
-                        ) ??
-                        null
-                      : null;
+                    const livePrinter = savedPrinterOf(activeFeedDraft);
                     if (!livePrinter) {
                       return (
                         <div className="flex items-center justify-center gap-2 rounded-2xl border border-white/10 bg-black/15 py-6 text-xs text-purple-200/80">
@@ -1349,13 +1355,7 @@ export function PrinterOnboardingPageWizard({
 
                 {/* Live Connection, Pairing & Consumption Setup (real production adapters) */}
                 {(() => {
-                  const livePrinter = activeFeedDraft.existingPrinterId
-                    ? persistedPrinters[activeFeedDraft.existingPrinterId] ??
-                      existingPrinters.find(
-                        (p) => p.id === activeFeedDraft.existingPrinterId,
-                      ) ??
-                      null
-                    : null;
+                  const livePrinter = savedPrinterOf(activeFeedDraft);
                   if (livePrinter) {
                     return (
                       <PrinterLiveConnectionPanel
@@ -1476,6 +1476,8 @@ export function PrinterOnboardingPageWizard({
                     (s) => s.spoolId != null,
                   ).length;
                   const connOk = card.connectionStatus === 'ready';
+                  const savedPrinter = savedPrinterOf(card);
+                  const usageNotCounted = savedPrinter != null && usageIsNotCounted(savedPrinter);
 
                   return (
                     <article
@@ -1532,7 +1534,9 @@ export function PrinterOnboardingPageWizard({
                           </span>
                         </li>
                         <li className="flex items-start gap-2">
-                          {card.accountingVerified ? (
+                          {usageNotCounted ? (
+                            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+                          ) : card.accountingVerified ? (
                             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
                           ) : (
                             <Clock className="mt-0.5 h-4 w-4 shrink-0 text-purple-200/80" />
@@ -1540,9 +1544,11 @@ export function PrinterOnboardingPageWizard({
                           <span className="text-purple-100/90">
                             {card.route === 'manual'
                               ? t('printerSetup.manualTracking')
-                              : card.accountingVerified
-                                ? t('printerWizard.review.accountingVerified')
-                                : t('printerWizard.review.accountingLater')}
+                              : usageNotCounted
+                                ? t('printerSetup.usageNotCounted')
+                                : card.accountingVerified
+                                  ? t('printerWizard.review.accountingVerified')
+                                  : t('printerWizard.review.accountingLater')}
                           </span>
                         </li>
                       </ul>
@@ -1677,14 +1683,9 @@ export function PrinterOnboardingPageWizard({
               hasExternalSlot,
               slots: nextSlots,
             };
-            updateDraft(topologyTarget.id, () => nextDraft);
 
             if (topologyTarget.existingPrinterId) {
-              const live =
-                persistedPrinters[topologyTarget.existingPrinterId] ??
-                existingPrinters.find(
-                  (p) => p.id === topologyTarget.existingPrinterId,
-                );
+              const live = savedPrinterOf(topologyTarget);
               const payload = buildCreatePayloadFromDraft(t, nextDraft);
               try {
                 const sys = live?.material_systems[0];
@@ -1720,10 +1721,16 @@ export function PrinterOnboardingPageWizard({
                 await queryClient.invalidateQueries({
                   queryKey: ['physical-printers'],
                 });
-              } catch {
-                toast.error(t('printerWizard.toast.feedUpdateFailed'));
+              } catch (err) {
+                toast.error(
+                  translateApiError(t, apiErrorDetail(err), t('printerWizard.toast.feedUpdateFailed')),
+                );
+                // The printer listed its slots meanwhile: the next try starts from them.
+                void refreshPersistedPrinter(topologyTarget.existingPrinterId);
+                return;
               }
             }
+            updateDraft(topologyTarget.id, () => nextDraft);
           }}
         />
       )}

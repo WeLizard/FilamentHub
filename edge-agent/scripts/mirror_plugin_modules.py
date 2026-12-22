@@ -5,8 +5,8 @@ from ``edge-agent/`` alone, so neither can import the other. What both must
 do the same way (read a Bambu status report, judge a Bambu printer
 certificate, count a Bambu job's filament, open an Anycubic LAN session and
 read its reports, read a Klipper printer and its feeders, read a Flashforge,
-an SDCP or an Elegoo MQTT printer and Elegoo's CANVAS unit, keep the books of
-a job's running filament counter) is written once, in ``orca-plugin/``, and
+an SDCP, an Elegoo MQTT, a Creality or a PrusaLink printer and Elegoo's CANVAS
+unit, keep the books of a job's running filament counter) is written once, in ``orca-plugin/``, and
 copied here. Run this after editing a source; the Edge
 tests fail while a copy differs from it.
 
@@ -33,6 +33,8 @@ MODULES = {
     "filamenthub_sdcp.py": "_sdcp.py",
     "filamenthub_elegoo_mqtt.py": "_elegoo_mqtt.py",
     "filamenthub_canvas.py": "_canvas.py",
+    "filamenthub_creality.py": "_creality.py",
+    "filamenthub_prusalink.py": "_prusalink.py",
 }
 PLUGIN_FILE = "filamenthub_plugin.py"
 # How a Bambu job's filament is counted: the per-slot estimate read from the

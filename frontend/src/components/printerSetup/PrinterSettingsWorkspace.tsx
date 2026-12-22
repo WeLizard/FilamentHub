@@ -32,10 +32,12 @@ import {
 import { usePrinterSlotSpools } from '../../hooks/usePrinterSlotSpools';
 import { formatLastSeen, useNow } from '../../utils/deviceLink';
 import { materialSlotOwnLabel } from '../../utils/materialSlotComparison';
-import { spoolmanLinkLost } from '../../utils/printerFleet';
+import { spoolmanLinkLost, usageIsNotCounted } from '../../utils/printerFleet';
 import type { PrinterProfile } from '../../types/api';
 import { ConfirmModal } from '../ConfirmModal';
 import { toast } from '../Toast';
+import { apiErrorDetail } from '../../utils/apiErrorDetail';
+import { translateApiError } from '../../utils/translateApiError';
 import {
   buildCreatePayloadFromDraft,
   buildSlotsForFeed,
@@ -43,11 +45,12 @@ import {
   FEED_KIND_META,
   feedKindOfSystem,
   formatFeedSummary,
-  type OnboardingConnectionId,
   type OnboardingFeedKind,
   type OnboardingRouteId,
   type WizardPrinterDraft,
   type WizardSlotDraft,
+  savedAccountingMode,
+  savedConnection,
 } from './onboardingTypes';
 import {
   CandidateProfilesModal,
@@ -82,27 +85,6 @@ export interface PrinterSettingsWorkspaceProps {
 function printerToDraft(printer: PhysicalPrinter): WizardPrinterDraft {
   const sys = printer.material_systems[0];
   const provider = sys?.provider ?? 'manual';
-  const hasEdge = (printer.connectors ?? []).some(
-    (c) => c.transport === 'edge_agent' && c.active,
-  );
-  const conn: OnboardingConnectionId =
-    provider === 'bambu'
-      ? 'bambu'
-      : provider === 'octoprint'
-        ? 'octoprint'
-        : provider === 'creality'
-          ? 'creality'
-          : provider === 'anycubic'
-            ? 'anycubic'
-            : provider === 'flashforge'
-              ? 'flashforge'
-              : provider === 'prusalink'
-                ? 'prusalink'
-                : provider === 'sdcp'
-                  ? 'sdcp'
-                  : provider === 'elegoo_mqtt'
-                    ? 'elegoo_mqtt'
-                    : 'moonraker';
 
   const feedKind = feedKindOfSystem(sys);
 
@@ -152,14 +134,7 @@ function printerToDraft(printer: PhysicalPrinter): WizardPrinterDraft {
     name: printer.name,
     modelName: printer.name,
     modelRecognized: true,
-    connection: conn,
-    route: hasEdge
-      ? 'edge'
-      : provider === 'manual'
-        ? 'manual'
-        : conn === 'octoprint'
-          ? 'native'
-          : 'orca',
+    ...savedConnection(printer),
     endpoint: printer.printer_hostname || '',
     profiles: [],
     nozzles: ['0.4'],
@@ -176,14 +151,7 @@ function printerToDraft(printer: PhysicalPrinter): WizardPrinterDraft {
     hasExternalSlot: hasExternal,
     activeFeedPath: 'system',
     slots: mappedSlots,
-    accountingMode:
-      provider === 'manual'
-        ? 'manual'
-        : provider === 'happy_hare'
-          ? 'moonraker'
-          : provider === 'octoprint'
-            ? 'octoprint'
-            : 'plugin',
+    accountingMode: savedAccountingMode(printer),
     accountingVerified: Boolean(printer.reports_feed || printer.has_api_key),
   };
 }
@@ -268,6 +236,8 @@ export function PrinterSettingsWorkspace({
   const presets = presetsQuery.data?.items ?? [];
 
   const draft = printerToDraft(livePrinter);
+  const usageNotCounted = usageIsNotCounted(livePrinter);
+  const usageReady = draft.accountingVerified && !usageNotCounted;
   const linkedProfiles = printerProfiles.filter((prof) =>
     livePrinter.printer_profile_ids.includes(prof.id),
   );
@@ -386,8 +356,9 @@ export function PrinterSettingsWorkspace({
       queryClient.setQueryData(['physical-printer-detail', livePrinter.id], updated);
       await queryClient.invalidateQueries({ queryKey: ['physical-printers'] });
       toast.success(t('printerWorkspace.toast.feedSaved'));
-    } catch {
-      toast.error(t('printerWizard.toast.feedUpdateFailed'));
+    } catch (err) {
+      toast.error(translateApiError(t, apiErrorDetail(err), t('printerWizard.toast.feedUpdateFailed')));
+      void detailQuery.refetch();
     }
   };
 
@@ -608,12 +579,16 @@ export function PrinterSettingsWorkspace({
                         ? t('printerWorkspace.connection.routeManual')
                         : draft.route === 'native'
                           ? 'OctoPrint Bridge'
-                          : 'OrcaSlicer'}
+                          : draft.route === 'edge'
+                            ? 'FH Edge'
+                            : 'OrcaSlicer'}
                     </h4>
                     <p className="mt-1 text-xs text-purple-100/80">
                       {draft.route === 'manual'
                         ? t('printerWorkspace.connection.routeManualHint')
-                        : t('printerWorkspace.connection.routeHint')}
+                        : draft.route === 'edge'
+                          ? t('printerWizard.routeHints.edge')
+                          : t('printerWorkspace.connection.routeHint')}
                     </p>
                   </div>
 
@@ -907,20 +882,24 @@ export function PrinterSettingsWorkspace({
                           ? 'OctoPrint Bridge'
                           : draft.accountingMode === 'manual'
                             ? t('printerWorkspace.accounting.manual')
-                            : t('printerWorkspace.accounting.plugin')}
+                            : draft.accountingMode === 'edge'
+                              ? 'FH Edge'
+                              : t('printerWorkspace.accounting.plugin')}
                     </h4>
                   </div>
                   <span
                     className={`inline-flex w-fit items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
-                      draft.accountingVerified
+                      usageReady
                         ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200'
                         : 'border-amber-400/35 bg-amber-500/15 text-amber-200'
                     }`}
                   >
-                    <Check className="h-3 w-3" />
-                    {draft.accountingVerified
-                      ? t('printerWorkspace.accounting.verified')
-                      : t('printerWorkspace.accounting.needsKey')}
+                    {usageNotCounted ? <AlertTriangle className="h-3 w-3" /> : <Check className="h-3 w-3" />}
+                    {usageNotCounted
+                      ? t('printerSetup.usageNotCounted')
+                      : draft.accountingVerified
+                        ? t('printerWorkspace.accounting.verified')
+                        : t('printerWorkspace.accounting.needsKey')}
                   </span>
                   {mine && (
                     <div className="mt-auto pt-1">
@@ -957,17 +936,19 @@ export function PrinterSettingsWorkspace({
                       </span>
                     </li>
                     <li className="flex items-center gap-2">
-                      {lostSpoolman ? (
+                      {lostSpoolman || usageNotCounted ? (
                         <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300" />
                       ) : draft.accountingVerified ? (
                         <CheckCircle2 className="h-4 w-4 text-emerald-300" />
                       ) : (
                         <Clock className="h-4 w-4 text-amber-300" />
                       )}
-                      <span className={lostSpoolman ? 'text-amber-200' : 'text-purple-100'}>
+                      <span className={lostSpoolman || usageNotCounted ? 'text-amber-200' : 'text-purple-100'}>
                         {lostSpoolman
                           ? t('printerWorkspace.accounting.spoolmanDisconnected')
-                          : t('printerWorkspace.accounting.eventsSource')}
+                          : usageNotCounted
+                            ? t('printerSetup.usageNotCounted')
+                            : t('printerWorkspace.accounting.eventsSource')}
                       </span>
                     </li>
                   </ul>
@@ -1086,6 +1067,7 @@ export function PrinterSettingsWorkspace({
       {showAccounting && (
         <ConsumptionSetupModal
           draft={draft}
+          usageNotCounted={usageNotCounted}
           onClose={() => setShowAccounting(false)}
           onIssueKey={async () => {
             try {

@@ -173,7 +173,7 @@ export function PrinterLiveConnectionPanel({
       {showEdge && (
         <div className="rounded-2xl border border-white/10 bg-black/15 p-4">
           {supportsEdgeSetup(system.provider, system.kind) ? (
-            <EdgeConnectionSetup printer={printer} system={system} />
+            <EdgeConnectionSetup printer={printer} system={system} onConnectionObserved={onConnectionObserved} />
           ) : (
             <div className="flex items-start gap-2.5 text-xs text-amber-200">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />

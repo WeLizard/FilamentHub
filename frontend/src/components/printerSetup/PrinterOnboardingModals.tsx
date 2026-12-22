@@ -912,11 +912,14 @@ export function FeedTopologyModal({
 /** 6. "Учёт через Moonraker" / "Источник расхода" modal (`Qy` + `accounting` in prototype) */
 export function ConsumptionSetupModal({
   draft,
+  usageNotCounted = false,
   onIssueKey,
   onConfirmAccounting,
   onClose,
 }: {
   draft: WizardPrinterDraft;
+  /** The printer is read but reports no filament used: nothing is charged by itself. */
+  usageNotCounted?: boolean;
   onIssueKey?: () => Promise<string | null>;
   onConfirmAccounting: (apiKey?: string | null) => void;
   onClose: () => void;
@@ -977,6 +980,10 @@ export function ConsumptionSetupModal({
             <p>
               {t('printerWizard.consumption.manualText')}
             </p>
+          ) : usageNotCounted ? (
+            <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-100">
+              {t('printerSetup.usageNotCounted')}
+            </div>
           ) : (
             <>
               <div className="rounded-xl border border-emerald-400/25 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-100">

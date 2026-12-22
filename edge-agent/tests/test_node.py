@@ -105,7 +105,10 @@ class EdgeNodeTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             node = EdgeNode(self.config(Path(directory)), runtime_factory=factory)
             node.initialize()
-            self.assertFalse(node.run_once())
+            with self.assertLogs("filamenthub_edge", "WARNING") as logs:
+                self.assertFalse(node.run_once())
+            # The person reads in the log what to fix, not the name of an exception.
+            self.assertIn("printer-0 synchronization delayed: First printer", logs.output[0])
             self.assertTrue(second_finished.is_set())
             self.assertEqual(node.errors, {"printer-0": "ProviderUnavailable"})
             self.assertEqual(len(node.runtimes["printer-1"].cloud.uploads), 1)

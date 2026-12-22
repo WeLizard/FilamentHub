@@ -144,7 +144,7 @@ export const CONNECTION_OPTIONS: ConnectionOptionMeta[] = [
   {
     id: 'creality',
     label: 'Creality',
-    routes: ['orca', 'manual'],
+    routes: ['orca', 'edge', 'manual'],
     defaultRoute: 'orca',
     feeds: ['cfs', 'single'],
     defaultFeed: 'cfs',
@@ -171,7 +171,7 @@ export const CONNECTION_OPTIONS: ConnectionOptionMeta[] = [
   {
     id: 'prusalink',
     label: 'PrusaLink',
-    routes: ['orca', 'manual'],
+    routes: ['orca', 'edge', 'manual'],
     defaultRoute: 'orca',
     feeds: ['single', 'other_mmu', 'multi_tool'],
     defaultFeed: 'single',
@@ -485,10 +485,14 @@ export function formatFeedSummary(
 /** Which feed choice a saved material system stands for. */
 export function feedKindOfSystem(sys: PhysicalPrinter['material_systems'][number] | undefined): OnboardingFeedKind {
   const provider = sys?.provider ?? 'manual';
-  if (provider === 'bambu') return sys?.kind === 'direct_feed' ? 'single' : 'ams';
+  // Several slots mean a feed unit even before the person has said so: the
+  // card starts as a single spool, and the printer then lists what it has.
+  const hasUnit = sys?.kind !== 'direct_feed'
+    || sys.slots.filter((s) => s.active && s.kind === 'slot').length > 1;
+  if (provider === 'bambu') return hasUnit ? 'ams' : 'single';
   if (provider === 'happy_hare') return 'happy_hare';
-  if (provider === 'creality' && sys?.kind !== 'direct_feed') return 'cfs';
-  if (provider === 'anycubic' && sys?.kind !== 'direct_feed') {
+  if (provider === 'creality' && hasUnit) return 'cfs';
+  if (provider === 'anycubic' && hasUnit) {
     const builtIn = (sys?.slots ?? []).some((s) => s.active && s.kind === 'slot'
       && s.provider_index >= ANYCUBIC_BUILT_IN_FIRST_INDEX
       && s.provider_index < ANYCUBIC_BUILT_IN_FIRST_INDEX + ANYCUBIC_BUILT_IN_SLOTS);
@@ -498,24 +502,32 @@ export function feedKindOfSystem(sys: PhysicalPrinter['material_systems'][number
   return sys && sys.slots.length > 1 ? 'other_mmu' : 'single';
 }
 
+/** The protocol of a printer that already exists, and what connects it to the site. */
+export function savedConnection(
+  printer: PhysicalPrinter,
+): Pick<WizardPrinterDraft, 'connection' | 'route'> {
+  const provider = printer.material_systems[0]?.provider ?? 'manual';
+  const connection = CONNECTION_OPTIONS.find((option) => option.id === provider)?.id ?? 'moonraker';
+  const throughEdge = (printer.connectors ?? []).some(
+    (connector) => connector.transport === 'edge_agent' && connector.active,
+  );
+  if (throughEdge) return { connection, route: 'edge' };
+  if (provider === 'manual') return { connection, route: 'manual' };
+  return { connection, route: connection === 'octoprint' ? 'native' : 'orca' };
+}
+
+/** What charges the spools of a printer that already exists. */
+export function savedAccountingMode(printer: PhysicalPrinter): WizardPrinterDraft['accountingMode'] {
+  const provider = printer.material_systems[0]?.provider ?? 'manual';
+  if (provider === 'manual' || provider === 'octoprint') return provider;
+  if (provider === 'happy_hare') return 'moonraker';
+  return savedConnection(printer).route === 'edge' ? 'edge' : 'plugin';
+}
+
 /** The wizard's card for a printer that already exists (changing its connection). */
 export function draftFromPhysicalPrinter(physicalPrinter: PhysicalPrinter): WizardPrinterDraft {
   const sys = physicalPrinter.material_systems[0];
   const provider = sys?.provider ?? 'manual';
-  const conn =
-    provider === 'bambu'
-      ? 'bambu'
-      : provider === 'octoprint'
-        ? 'octoprint'
-        : provider === 'creality'
-          ? 'creality'
-          : provider === 'anycubic'
-            ? 'anycubic'
-            : provider === 'flashforge'
-              ? 'flashforge'
-              : provider === 'prusalink'
-                ? 'prusalink'
-                : 'moonraker';
   const feedKind = feedKindOfSystem(sys);
   const normalSlots = (sys?.slots ?? []).filter(
     (s) => s.active && s.displayed !== false,
@@ -533,8 +545,7 @@ export function draftFromPhysicalPrinter(physicalPrinter: PhysicalPrinter): Wiza
     name: physicalPrinter.name,
     modelName: physicalPrinter.name,
     modelRecognized: true,
-    connection: conn,
-    route: provider === 'manual' ? 'manual' : conn === 'octoprint' ? 'native' : 'orca',
+    ...savedConnection(physicalPrinter),
     endpoint: '',
     profiles: [],
     nozzles: ['0.4'],
@@ -560,14 +571,7 @@ export function draftFromPhysicalPrinter(physicalPrinter: PhysicalPrinter): Wiza
       materialSlotId: s.id,
       expectedRevision: s.assignment_revision,
     })),
-    accountingMode:
-      provider === 'manual'
-        ? 'manual'
-        : provider === 'happy_hare'
-          ? 'moonraker'
-          : provider === 'octoprint'
-            ? 'octoprint'
-            : 'plugin',
+    accountingMode: savedAccountingMode(physicalPrinter),
     accountingVerified: Boolean(physicalPrinter.reports_feed),
     sharedOwner: sharedOwnerOf(physicalPrinter),
   };

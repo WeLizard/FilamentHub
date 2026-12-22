@@ -16,9 +16,17 @@ class StateError(EdgeError):
 class HttpRequestError(EdgeError):
     """An HTTP peer could not satisfy a bounded JSON request."""
 
-    def __init__(self, message: str, *, status_code: int | None = None) -> None:
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: int | None = None,
+        challenges: tuple[str, ...] = (),
+    ) -> None:
         super().__init__(message)
         self.status_code = status_code
+        # The ``WWW-Authenticate`` values of a refusal, each as it was sent.
+        self.challenges = challenges
 
 
 class AuthenticationError(HttpRequestError):
@@ -60,4 +68,8 @@ class PairingRequired(EdgeError):
 
 
 class ProviderUnavailable(EdgeError):
-    """The configured local provider is unavailable or returned invalid data."""
+    """The configured local provider is unavailable or returned invalid data.
+
+    The message is written to the log for the person who runs Edge: a fixed text of ours,
+    never an address, a login or words of the printer.
+    """

@@ -1589,11 +1589,21 @@ async def test_flashforge_edge_reports_station_slots_and_estimated_usage(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("provider", ["sdcp", "elegoo_mqtt"])
-async def test_canvas_printers_report_through_edge(
+@pytest.mark.parametrize(
+    ("provider", "expected"),
+    [
+        ("sdcp", ["presence", "read"]),
+        ("elegoo_mqtt", ["presence", "read"]),
+        ("prusalink", ["presence", "read"]),
+        # The only one of them that measures the filament a job uses.
+        ("creality", ["consumption", "presence", "read"]),
+    ],
+)
+async def test_lan_printers_report_through_edge(
     auth_client: AsyncClient,
     db_session: AsyncSession,
     provider: str,
+    expected: list[str],
 ) -> None:
     created = await auth_client.post(
         "/api/v1/physical-printers",
@@ -1625,7 +1635,7 @@ async def test_canvas_printers_report_through_edge(
             "source_instance_id": source_instance_id,
             "plugin_version": "0.1.0-test",
             "node_instance_id": f"edge-node-{provider}-01",
-            # The printer counts no filament and Edge sends it nothing: trimmed.
+            # Edge sends the printer nothing, and most of them count no filament: trimmed.
             "capabilities": ["read", "presence", "consumption", "write"],
         },
     )
@@ -1637,7 +1647,7 @@ async def test_canvas_printers_report_through_edge(
         )
     )
     assert connector is not None and connector.provider == provider
-    assert sorted(connector.capabilities) == ["presence", "read"]
+    assert sorted(connector.capabilities) == expected
 
     snapshot = await auth_client.post(
         "/api/v1/printer-bridge/snapshot",

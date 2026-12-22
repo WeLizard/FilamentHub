@@ -76,10 +76,10 @@ from ._elegoo_mqtt import (
 from ._lan import (
     MqttLink,
     connect_local,
+    local_http_client,
     mqtt_field,
     mqtt_publish_body,
     mqtt_published,
-    resolve_local,
 )
 from .base import ProviderSnapshot
 
@@ -130,18 +130,9 @@ class ElegooMqttProvider:
 
     def _serial(self) -> str:
         """The serial number the printer reports for this access code."""
-        client = self._http
-        if client is None:
-            _family, sockaddr = resolve_local(
-                self._host, ELEGOO_MQTT_HTTP_PORT, device="Elegoo printer"
-            )
-            address = str(sockaddr[0])
-            authority = f"[{address}]" if ":" in address else address
-            client = JsonHttpClient(
-                f"http://{authority}:{ELEGOO_MQTT_HTTP_PORT}",
-                allow_http=True,
-                timeout=self._timeout,
-            )
+        client = self._http or local_http_client(
+            self._host, ELEGOO_MQTT_HTTP_PORT, device="Elegoo printer", timeout=self._timeout
+        )
         token = urllib.parse.quote(self._access_code, safe="")
         try:
             _status, answer, _headers = client.request(

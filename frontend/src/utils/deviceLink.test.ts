@@ -112,6 +112,7 @@ describe('observationSource', () => {
     expect(observationSource('edge_happy_hare')).toBe('happyHareEdge');
     expect(observationSource('happy_hare_moonraker')).toBe('happyHareMoonraker');
     expect(observationSource('bambu_lan_mqtt')).toBe('bambuLan');
+    expect(observationSource('creality_edge')).toBe('edge');
     expect(observationSource('internal_new_adapter_v9')).toBe('adapter');
   });
 });

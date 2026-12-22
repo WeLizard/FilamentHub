@@ -30,6 +30,7 @@ export type ObservationSource =
   | 'happyHareEdge'
   | 'happyHareMoonraker'
   | 'bambuLan'
+  | 'edge'
   | 'orca'
   | 'octoprint'
   | 'manual'
@@ -158,6 +159,7 @@ export function observationSource(source: string | null | undefined): Observatio
     if (value.includes('moonraker') || value === 'hh_snapshot') return 'happyHareMoonraker';
   }
   if (value === 'bambu_lan_mqtt') return 'bambuLan';
+  if (value.endsWith('_edge')) return 'edge';
   if (value.includes('orca')) return 'orca';
   if (value.includes('octoprint')) return 'octoprint';
   if (value === 'manual' || value === 'web_manual') return 'manual';

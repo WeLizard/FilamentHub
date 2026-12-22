@@ -30,6 +30,7 @@ import {
   PrinterSettingsWorkspace,
   type PrinterSettingsTab,
 } from './printerSetup/PrinterSettingsWorkspace';
+import { feedKindOfSystem, type OnboardingFeedKind } from './printerSetup/onboardingTypes';
 import type { SlotSpoolRequest } from './presetSlots/PresetSlotsPanel';
 import { GuidedEmptyState } from './GuidedEmptyState';
 import { PrinterRecoveryModal } from './PrinterRecoveryModal';
@@ -53,6 +54,9 @@ import {
 } from '../utils/physicalPrinterQueries';
 
 const COLLAPSED_CONFIGURATION_LIMIT = 4;
+
+/** Feed units people know by the maker's own name. */
+const FEED_UNIT_NAMES: Partial<Record<OnboardingFeedKind, string>> = { ams: 'AMS', cfs: 'CFS', ace: 'ACE' };
 
 function primaryNozzle(profile: PrinterProfile): number | null {
   const nozzle = profile.nozzle_diameters?.[0];
@@ -382,19 +386,15 @@ export function MyPrintersList({
       const outer = system.slots.some(
         (slot) => slot.active && (slot.kind === 'bypass' || slot.kind === 'external'),
       );
-      if (
-        system.kind === 'single_extruder' ||
-        system.kind === 'direct_feed' ||
-        system.kind === 'single' ||
-        (regular.length <= 1 && !outer)
-      ) {
+      const oneSpoolKind = ['single_extruder', 'direct_feed', 'single'].includes(system.kind);
+      const unit = system.provider === 'bambu_ams' || system.name.toUpperCase().includes('AMS')
+        ? 'AMS'
+        : FEED_UNIT_NAMES[feedKindOfSystem(system)];
+      // A card added as a single spool lists several slots once the printer has named them.
+      if (regular.length <= 1 && (oneSpoolKind || !outer)) {
         feed = t('myPrinters.cards.feed.single');
-      } else if (
-        system.provider === 'bambu' ||
-        system.provider === 'bambu_ams' ||
-        system.name.toUpperCase().includes('AMS')
-      ) {
-        feed = `AMS · ${t('myPrinters.cards.feed.slots', { count: regular.length })}`;
+      } else if (unit) {
+        feed = `${unit} · ${t('myPrinters.cards.feed.slots', { count: regular.length })}`;
       } else if (system.kind === 'toolchanger') {
         feed = t('myPrinters.cards.feed.tools', { count: regular.length });
       } else {

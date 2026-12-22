@@ -10,6 +10,10 @@
 - Printers on the open SDCP protocol (Elegoo Centauri Carbon) and the Elegoo Centauri
   Carbon 2 over Elegoo's MQTT interface: print state and CANVAS slots, read only. These
   printers count no filament, so nothing is charged. Not yet confirmed on a printer.
+- Creality printers on stock firmware: print state, CFS slots and usage by the length
+  the printer counts. Prusa printers over PrusaLink: print state and, on a single-nozzle
+  printer without an MMU, the material; no usage. Not yet confirmed on a printer.
+- The log says why a printer is not read, for example that it rejected the password.
 - Transparent FilamentHub icon and logo, with app introduction, instructions and configuration
   labels in Russian, English and Chinese.
 - Private Supervisor options, unprivileged runtime and graceful shutdown.

@@ -81,9 +81,11 @@ describe('CANVAS printers through OrcaSlicer', () => {
   });
 
   it.each([
-    ['sdcp', 'AddToNodeSdcp', false],
-    ['elegoo_mqtt', 'AddToNodeElegooMqtt', true],
-  ] as const)('gives FH Edge a %s entry without any address or code of the printer', async (provider, text, code) => {
+    ['sdcp', 'AddToNodeSdcp', {}],
+    ['elegoo_mqtt', 'AddToNodeElegooMqtt', { access_code: 'ACCESS-CODE-FROM-PRINTER' }],
+    ['creality', 'AddToNodeCreality', {}],
+    ['prusalink', 'AddToNodePrusalink', { password: 'PASSWORD-FROM-PRINTER' }],
+  ] as const)('gives FH Edge a %s entry without any address or code of the printer', async (provider, text, login) => {
     expect(supportsEdgeSetup(provider, 'mmu')).toBe(true);
     expect(supportsEdgeSetup(provider, 'direct_feed')).toBe(true);
     const system = { id: 9, name: 'CANVAS', kind: 'mmu', provider, capabilities: [], active: true,
@@ -99,7 +101,7 @@ describe('CANVAS printers through OrcaSlicer', () => {
     const entry = JSON.parse((await screen.findByText(/"adapter"/)).textContent ?? '{}');
     expect(entry).toEqual({
       id: 'printer-7', name: 'Carbon', adapter: provider, printer_url: 'PRINTER-LAN-IP',
-      ...(code ? { access_code: 'ACCESS-CODE-FROM-PRINTER' } : {}),
+      ...login,
       pairing_code: 'FH-ABCDE-12345',
     });
     expect(screen.getByText(`presetSlots.edge.${text[0].toLowerCase()}${text.slice(1)}`)).toBeInTheDocument();

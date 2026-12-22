@@ -28,6 +28,7 @@ import { toast } from '../../Toast';
 import type { AdapterViewContext, FeedAdapter } from './types';
 import { isPairingAccessDenied, retryPairingStatusQuery } from '../pairingPolling';
 import { apiErrorDetail } from '../../../utils/apiErrorDetail';
+import { useConnectionObserved } from '../useConnectionObserved';
 
 export function bambuPairingRefetchInterval(
   error: unknown,
@@ -194,9 +195,7 @@ function BambuSetup({
     queryClient,
   ]);
 
-  useEffect(() => {
-    if (hasReceivedData) onConnectionObserved?.();
-  }, [hasReceivedData, onConnectionObserved]);
+  useConnectionObserved(lastObservationAt, onConnectionObserved);
 
   useEffect(() => {
     if (!pairingStarted) return undefined;

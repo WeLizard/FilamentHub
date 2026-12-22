@@ -64,9 +64,38 @@ describe('a printer opened again', () => {
     expect(reopened('flashforge', 'mmu', 'slot').slots.map((slot) => slot.label)).toEqual(['1', '2', '3', '4']);
   });
 
+  it('is shown with its own protocol, and through FH Edge when Edge reads it', () => {
+    expect(reopened('sdcp', 'mmu', 'slot')).toMatchObject({ connection: 'sdcp', route: 'orca' });
+    expect(draftFromPhysicalPrinter({
+      id: 4, name: 'K1C', printer_profile_ids: [], reports_feed: true,
+      material_systems: [{ provider: 'creality', kind: 'mmu', slots: [] }],
+      connectors: [{ transport: 'edge_agent', active: true }],
+    } as unknown as PhysicalPrinter)).toMatchObject({ connection: 'creality', route: 'edge' });
+  });
+
+  it('is known by its feed unit once the printer has listed the slots', () => {
+    // The card was added as a single spool; the printer then listed a CFS.
+    expect(reopened('creality', 'direct_feed', 'slot')).toMatchObject({ feedKind: 'cfs', slotCount: 4 });
+    expect(reopened('bambu', 'direct_feed', 'slot').feedKind).toBe('ams');
+    expect(reopened('creality', 'direct_feed', 'external').feedKind).not.toBe('cfs');
+  });
+
   it('counts gates and tool heads as slots', () => {
     expect(reopened('happy_hare', 'mmu', 'gate').slotCount).toBe(4);
     expect(reopened('manual', 'multi_tool', 'tool').slotCount).toBe(4);
+  });
+});
+
+describe('what charges the spools of a saved printer', () => {
+  const saved = (provider: string, transport: string) => ({
+    id: 5, name: 'Printer', printer_profile_ids: [], reports_feed: true,
+    material_systems: [{ provider, kind: 'direct_feed', slots: [] }],
+    connectors: [{ transport, active: true }],
+  } as unknown as PhysicalPrinter);
+
+  it('is named by the program that reads the printer', () => {
+    expect(draftFromPhysicalPrinter(saved('creality', 'edge_agent')).accountingMode).toBe('edge');
+    expect(draftFromPhysicalPrinter(saved('creality', 'orca_plugin_lan')).accountingMode).toBe('plugin');
   });
 });
 

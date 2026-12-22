@@ -35,14 +35,20 @@ export function materialSlotOwnLabel(slot: SlotIdentity, provider: string | unde
   return label && !/^(?:(?:Slot|Gate) )?\d+$/.test(label) ? label : materialSlotNumber(slot, provider);
 }
 
-/** What a slot's cell shows; printers report the outer paths in English. */
+// A slot of a feed unit, as the readers name it: "CFS 1 slot 2".
+const UNIT_SLOT = /^(CFS|ACE|CANVAS|Box) (\d+) slot (\d+)$/;
+const BUILT_IN_SLOT = /^Built-in slot (\d+)$/;
+
+/** What a slot's cell shows; readers name units and outer paths in English. */
 export function materialSlotLabel(
   slot: SlotIdentity,
   provider: string | undefined,
   t: Translate,
 ): string {
   if (slot.kind === 'bypass') return t('presetSlots.route.bypass');
-  const builtIn = slot.label ? /^Built-in slot (\d+)$/.exec(slot.label) : null;
+  const unit = slot.label ? UNIT_SLOT.exec(slot.label) : null;
+  if (unit) return `${unit[1]} ${unit[2]} · ${unit[3]}`;
+  const builtIn = slot.label ? BUILT_IN_SLOT.exec(slot.label) : null;
   if (builtIn) return t('presetSlots.route.builtInSlot', { n: Number(builtIn[1]) });
   if (slot.kind === 'external' && (!slot.label || /^(?:External spool(?: \d+)?|Spool)$/.test(slot.label))) {
     return t('presetSlots.route.external');
@@ -81,8 +87,8 @@ export function printerSlotName(
 type LabelledSlot = Pick<MaterialSlot, 'id' | 'kind' | 'label' | 'provider_index'>;
 
 /**
- * The label for a tight place. Bambu names every slot "AMS 1 - 2"; among the
- * slots of one feed system its running number says the same in one character.
+ * The label for a tight place. Slots of a unit are named "AMS 1 · 2"; among the
+ * slots of one feed system the running number says the same in one character.
  */
 export function materialSlotShortLabel(
   slot: LabelledSlot,
@@ -94,15 +100,17 @@ export function materialSlotShortLabel(
   // A cell is too narrow for "Built-in · N": like an AMS slot it shows the
   // number, and the full name stays in the slot dialog.
   const builtIn = provider === 'anycubic' && slot.kind === 'slot'
-    ? /^Built-in slot (\d+)$/.exec(slot.label ?? '')
+    ? BUILT_IN_SLOT.exec(slot.label ?? '')
     : null;
   if (builtIn) return builtIn[1];
-  if (provider !== 'bambu' || slot.kind !== 'slot' || !/^AMS\s+\d+\s*[·-]\s*\d+$/.test(label)) {
+  if (slot.kind !== 'slot' || !/^(?:AMS|CFS|ACE|CANVAS|Box)\s+\d+\s*[·-]\s*\d+$/.test(label)) {
     return label;
   }
   const regular = systemSlots
     .filter((item) => item.kind === 'slot')
     .sort((left, right) => left.provider_index - right.provider_index || left.id - right.id);
+  // A Kobra X with an ACE has two slots number 1: there the unit is named too.
+  if (regular.some((item) => BUILT_IN_SLOT.test(item.label ?? ''))) return label;
   return String(regular.findIndex((item) => item.id === slot.id) + 1);
 }
 

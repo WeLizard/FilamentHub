@@ -573,6 +573,7 @@
     "connectionReady": "Connection checked. No feed observations received yet.",
     "nativeHint": "After saving, we will show how to connect directly — no OrcaSlicer or FH Edge required.",
     "manualTracking": "Manual tracking",
+    "usageNotCounted": "Usage is not deducted automatically",
     "connections": {
       "moonraker": "Klipper / Moonraker",
       "moonrakerHint": "Klipper connection through Moonraker.",
@@ -584,9 +585,9 @@
       "flashforge": "Flashforge (5M, AD5X, Creator 5)",
       "flashforgeHint": "Adventurer 5M / 5M Pro, AD5X and Creator 5 / 5 Pro in LAN mode through the OrcaSlicer plugin or FH Edge. Shows the material set on the printer and, for a material station, which slots have filament; usage is counted from the slicer's estimate while OrcaSlicer is open or FH Edge is running.",
       "creality": "Creality (K1, K2, Ender-3 V3)",
-      "crealityHint": "Creality printers on stock firmware through the OrcaSlicer plugin. Shows the print state and the CFS slots: material, colour and what is left, as the printer sees them. Usage is deducted by the length the printer itself counts while OrcaSlicer is open.",
+      "crealityHint": "Creality printers on stock firmware, through the OrcaSlicer plugin or FH Edge. Shows the print and the CFS slots: material, colour and what is left. Usage is deducted by the length the printer itself counts, while OrcaSlicer is open or Edge is running.",
       "prusalink": "Prusa (PrusaLink)",
-      "prusalinkHint": "Prusa MK4/MK4S, MK3.5/3.9, XL, CORE One and MINI, and the MK3S with Prusa-Link, through the OrcaSlicer plugin. Shows the print state and, on a single-nozzle printer without an MMU, the material loaded. The printer does not report MMU3 slots or XL tools. On a single-spool printer, a print is deducted by the slicer's estimate if it was sliced in this OrcaSlicer and saved as plain, not binary, G-code.",
+      "prusalinkHint": "Prusa MK4/MK4S, MK3.5/3.9, XL, CORE One, MINI and the MK3S with Prusa-Link, through the OrcaSlicer plugin or FH Edge. Shows the print and, on a single-nozzle printer without an MMU, the material. The printer does not report MMU3 slots or XL tools. Only the plugin deducts usage, and only with a single spool: slice the print in this OrcaSlicer and save it as plain, not binary, G-code.",
       "anycubic": "Anycubic (Kobra 3, S1, X)",
       "anycubicHint": "Anycubic Kobra 3, S1 and X on stock firmware in LAN mode, through the OrcaSlicer plugin or FH Edge. Shows the print state and the ACE slots: material, colour and what is left, as the printer sees them. Through the plugin, filament use is deducted by the slicer's estimate for prints sliced in this OrcaSlicer.",
       "sdcp": "SDCP (Elegoo Centauri Carbon)",
@@ -10434,6 +10435,7 @@
     "topologyAuthorityWithAge": "Topology source: {{source}} · {{age}}",
     "observationSource": {
       "happyHareEdge": "Happy Hare via FH Edge",
+      "edge": "FH Edge",
       "happyHareMoonraker": "Happy Hare via Moonraker",
       "bambuLan": "Bambu LAN",
       "orca": "OrcaSlicer",
@@ -10606,11 +10608,14 @@
       "addToNodeBambu": "Add this entry to your Edge connections. Replace PRINTER-LAN-IP with the printer's address, and enter the serial number and the access code: both are shown on the printer's screen, in the network settings. Home Assistant: app options → connections; Docker/Linux: options.json. Then restart Edge.",
       "securityBambu": "The printer address, serial number and access code stay on the Edge device and are never sent to FilamentHub.",
       "addToNodeSdcp": "Add this entry to your Edge connections and replace PRINTER-LAN-IP with the printer's address; an SDCP printer needs no password. Home Assistant: app options → connections; Docker/Linux: options.json. Then restart Edge.",
-      "securitySdcp": "The printer address stays on the Edge device and is never sent to FilamentHub. Edge only reads the printer and sends it no commands.",
+      "securityAddressOnly": "The printer address stays on the Edge device and is never sent to FilamentHub. Edge only reads the printer and sends it no commands.",
       "addToNodeElegooMqtt": "Add this entry to your Edge connections. Replace PRINTER-LAN-IP with the printer's address and enter the access code shown on the printer; remove the access_code line if the code was never changed. Home Assistant: app options → connections; Docker/Linux: options.json. Then restart Edge.",
       "securityElegooMqtt": "The printer address and access code stay on the Edge device and are never sent to FilamentHub. Edge only reads the printer and sends it no commands.",
       "addToNodeAnycubic": "Add this entry to your Edge connections. Replace PRINTER-LAN-IP with the printer's address and turn on LAN mode on the printer's screen; nothing else is needed. In LAN mode the printer leaves your Anycubic cloud account. Home Assistant: app options → connections; Docker/Linux: options.json. Then restart Edge.",
-      "securityAnycubic": "The printer address stays on the Edge device and is never sent to FilamentHub. Edge asks the printer for its LAN login on every read and never stores it."
+      "securityAnycubic": "The printer address stays on the Edge device and is never sent to FilamentHub. Edge asks the printer for its LAN login on every read and never stores it.",
+      "addToNodeCreality": "Add this entry to your Edge connections and replace PRINTER-LAN-IP with the printer's address; no password is needed. Home Assistant: app options → connections; Docker/Linux: options.json. Then restart Edge.",
+      "addToNodePrusalink": "Add this entry to your Edge connections. Replace PRINTER-LAN-IP with the printer's address and enter the password from the printer's screen: Settings → Network → PrusaLink. For an MK3S, enter the API key from the Prusa-Link settings. Home Assistant: app options → connections; Docker/Linux: options.json. Then restart Edge.",
+      "securityPrusalink": "The printer address and password stay on the Edge device and are never sent to FilamentHub. Edge only reads the printer and sends it no commands."
     },
     "happyHare": {
       "inventoryError": "Moonraker must use this FH printer's keyed [spoolman] URL. Check the setting and restart Moonraker while idle. Gates were read, but spool IDs cannot be safely matched.",

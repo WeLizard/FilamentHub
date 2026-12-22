@@ -14,6 +14,7 @@ import { formatLastSeen, getDeviceLinkState, latestDeviceContact, useNow } from 
 import { toast } from '../../Toast';
 import type { AdapterViewContext } from './types';
 import { retryPairingStatusQuery } from '../pairingPolling';
+import { useConnectionObserved } from '../useConnectionObserved';
 
 // Outcomes that leave the one-time code unused, so a retry may send it again.
 const KEEPS_PAIRING_CODE = new Set(['choose', 'permission', 'check_code']);
@@ -111,9 +112,7 @@ export function LanBridgeSetup({
     return unsubscribe;
   }, [pluginEmbed, route.capability]);
 
-  useEffect(() => {
-    if (lastObservationAt) onConnectionObserved?.();
-  }, [lastObservationAt, onConnectionObserved]);
+  useConnectionObserved(lastObservationAt, onConnectionObserved);
 
   const settle = async (result: LanBridgeResult) => {
     setOutcome(result.ok && result.code === 'ok' ? null : result.code);

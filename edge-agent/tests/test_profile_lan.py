@@ -8,9 +8,7 @@ are fakes on a socket pair that speak the protocol as those sources describe.
 
 from __future__ import annotations
 
-import base64
 import copy
-import hashlib
 import json
 import socket
 import struct
@@ -20,6 +18,8 @@ import unittest
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
+
+from fake_websocket import accept, receive_exactly, receive_text, send_message
 
 from filamenthub_edge.config import NodeConfig
 from filamenthub_edge.errors import ConfigurationError, HttpRequestError, ProviderUnavailable
@@ -35,16 +35,6 @@ SERIAL = "CC2A1B2C3D4E5F"
 
 def fixture(name: str) -> dict[str, Any]:
     return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
-
-
-def _exactly(sock: socket.socket, length: int) -> bytes:
-    data = b""
-    while len(data) < length:
-        chunk = sock.recv(length - len(data))
-        if not chunk:
-            raise ConnectionError("closed")
-        data += chunk
-    return data
 
 
 # --------------------------------------------------------------------------- #
@@ -71,58 +61,24 @@ class FakeSdcpPrinter:
         threading.Thread(target=self.serve, args=(server,), daemon=True).start()
         return client, ("192.168.1.139", port)
 
-    def _send(self, sock: socket.socket, message: dict[str, Any]) -> None:
-        payload = json.dumps(message).encode("utf-8")
-        length = len(payload)
-        if length < 126:
-            header = bytes([0x81, length])
-        elif length < 65536:
-            header = bytes([0x81, 126]) + struct.pack("!H", length)
-        else:
-            header = bytes([0x81, 127]) + struct.pack("!Q", length)
-        sock.sendall(header + payload)
-
     def serve(self, sock: socket.socket) -> None:
         try:
-            head = b""
-            while b"\r\n\r\n" not in head:
-                head += sock.recv(1)
-            lines = head.decode("latin-1").split("\r\n")
-            self.path = lines[0].split(" ")[1]
-            key = next(
-                line.split(":", 1)[1].strip()
-                for line in lines
-                if line.lower().startswith("sec-websocket-key")
-            )
-            digest = hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()
-            accept = base64.b64encode(digest).decode()
-            sock.sendall(
-                (
-                    "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n"
-                    f"Connection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n"
-                ).encode()
-            )
+            self.path = accept(sock)
             while True:
-                first, second = _exactly(sock, 2)
-                length = second & 0x7F
-                if length == 126:
-                    length = struct.unpack("!H", _exactly(sock, 2))[0]
-                assert second & 0x80, "a client frame is masked"
-                mask = _exactly(sock, 4)
-                payload = bytes(b ^ mask[i % 4] for i, b in enumerate(_exactly(sock, length)))
-                if first & 0x0F == 0x8:
+                text = receive_text(sock)
+                if text is None:
                     return
-                request = json.loads(payload)
+                request = json.loads(text)
                 self.requests.append(request)
                 command = request["Data"]["Cmd"]
                 if command == 1:
-                    self._send(sock, self.attributes)
+                    send_message(sock, self.attributes)
                 elif command == 0:
-                    self._send(sock, self.status)
+                    send_message(sock, self.status)
                 elif command == 324:
                     answer = copy.deepcopy(self.canvas)
                     answer["Data"]["RequestID"] = request["Data"]["RequestID"]
-                    self._send(sock, answer)
+                    send_message(sock, answer)
         except (ConnectionError, OSError):
             pass
         finally:
@@ -280,15 +236,15 @@ class FakeElegooBroker:
         client = ""
         try:
             while True:
-                header = _exactly(sock, 1)[0]
+                header = receive_exactly(sock, 1)[0]
                 length, multiplier = 0, 1
                 while True:
-                    digit = _exactly(sock, 1)[0]
+                    digit = receive_exactly(sock, 1)[0]
                     length += (digit & 0x7F) * multiplier
                     multiplier *= 128
                     if not digit & 0x80:
                         break
-                body = _exactly(sock, length) if length else b""
+                body = receive_exactly(sock, length) if length else b""
                 kind = header >> 4
                 if kind == 1:
                     offset = 10

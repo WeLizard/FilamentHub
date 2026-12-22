@@ -18,6 +18,7 @@ import time
 from typing import Any
 
 from ..errors import ProviderUnavailable
+from ..http import JsonHttpClient
 
 _WS_GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 WS_TEXT = 0x1
@@ -47,6 +48,14 @@ def resolve_local(host: str, port: int, *, device: str) -> tuple[socket.AddressF
         if local and not (address.is_multicast or address.is_unspecified):
             return family, sockaddr
     raise ProviderUnavailable(f"{device} address must be inside the local network")
+
+
+def local_http_client(host: str, port: int, *, device: str, timeout: float) -> JsonHttpClient:
+    """A client of the printer's plain HTTP server, at an address resolved once."""
+    _family, sockaddr = resolve_local(host, port, device=device)
+    address = str(sockaddr[0])
+    authority = f"[{address}]" if ":" in address else address
+    return JsonHttpClient(f"http://{authority}:{port}", allow_http=True, timeout=timeout)
 
 
 def connect_local(

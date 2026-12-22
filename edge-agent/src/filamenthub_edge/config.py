@@ -13,6 +13,8 @@ from urllib.parse import urlsplit
 from .errors import ConfigurationError
 from .http import normalize_origin
 from .providers._elegoo_mqtt import elegoo_mqtt_access_code
+from .providers._prusalink import prusalink_endpoint
+from .providers.prusalink import prusalink_logins
 
 MAX_OPTIONS_BYTES = 64 * 1024
 MAX_CONNECTIONS = 32
@@ -72,7 +74,10 @@ _SOCKET_ADAPTERS = {
     "bambu": ("mqtts", 8883, "Bambu"),
     "sdcp": ("ws", 3030, "SDCP"),
     "elegoo_mqtt": ("mqtt", 1883, "Elegoo"),
+    "creality": ("ws", 9999, "Creality"),
 }
+# Printers that tell Edge their own identity: no serial number is configured.
+_SELF_IDENTIFIED = {"sdcp", "elegoo_mqtt", "creality", "prusalink"}
 
 
 def _socket_endpoint(value: str, adapter: str) -> str:
@@ -124,6 +129,17 @@ def _anycubic_endpoint(value: str) -> str:
     return f"http://{host}:{ANYCUBIC_INFO_PORT}"
 
 
+def _prusalink_endpoint(value: str) -> str:
+    """A Prusa printer is named by its address; it serves plain HTTP."""
+    endpoint = prusalink_endpoint(value)
+    if endpoint is None:
+        raise ConfigurationError(
+            "a PrusaLink printer address is its IP address or host name, for example 192.168.1.70"
+        )
+    host, port = endpoint
+    return f"http://[{host}]:{port}" if ":" in host else f"http://{host}:{port}"
+
+
 def _text(value: Any, name: str, *, maximum: int = 256) -> str:
     if not isinstance(value, str) or len(value) > maximum or any(ord(c) < 32 for c in value):
         raise ConfigurationError(f"invalid {name}")
@@ -153,6 +169,8 @@ class EdgeConfig:
     serial_number: str | None = None
     check_code: str | None = field(default=None, repr=False)
     access_code: str | None = field(default=None, repr=False)
+    username: str | None = None
+    password: str | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -222,6 +240,8 @@ class NodeConfig:
                 "serial_number",
                 "check_code",
                 "access_code",
+                "username",
+                "password",
             }:
                 raise ConfigurationError("Unknown Edge connection options")
             identifier = _text(entry.get("id"), "connection id", maximum=64)
@@ -232,12 +252,11 @@ class NodeConfig:
             flashforge = adapter == "flashforge"
             bambu = adapter == "bambu"
             anycubic = adapter == "anycubic"
-            # SDCP and Elegoo MQTT printers need no serial number: they report it.
-            profile_lan = adapter in {"sdcp", "elegoo_mqtt"}
+            self_identified = adapter in _SELF_IDENTIFIED
             provider = _text(
                 entry.get(
                     "material_provider",
-                    adapter if flashforge or bambu or profile_lan or anycubic else "happy_hare",
+                    adapter if flashforge or bambu or self_identified or anycubic else "happy_hare",
                 ),
                 "material provider",
                 maximum=50,
@@ -252,11 +271,25 @@ class NodeConfig:
                 if adapter in _SOCKET_ADAPTERS
                 else _anycubic_endpoint(address)
                 if anycubic
+                else _prusalink_endpoint(address)
+                if adapter == "prusalink"
                 else normalize_origin(address, allow_http=True)
             )
             serial_number = _text(entry.get("serial_number", ""), "serial number", maximum=64)
             check_code = _text(entry.get("check_code", ""), "check code", maximum=64)
             access_code = _text(entry.get("access_code", ""), "access code", maximum=64)
+            username = _text(entry.get("username", ""), "user name", maximum=256)
+            password = _text(entry.get("password", ""), "password", maximum=256)
+            if adapter == "prusalink":
+                if not password:
+                    raise ConfigurationError("a PrusaLink connection requires its password")
+                try:
+                    prusalink_logins(username, password)
+                except ValueError as exc:
+                    # It travels in HTTP headers.
+                    raise ConfigurationError("invalid PrusaLink user name or password") from exc
+            elif username or password:
+                raise ConfigurationError("username and password apply only to PrusaLink")
             if bambu:
                 if (
                     provider != "bambu"
@@ -275,7 +308,7 @@ class NodeConfig:
                     raise ConfigurationError(
                         "Moonraker and Flashforge options do not apply to Bambu"
                     )
-            elif profile_lan:
+            elif self_identified:
                 if provider != adapter:
                     raise ConfigurationError(f"the material provider of {adapter} is {adapter}")
                 if (
@@ -286,11 +319,11 @@ class NodeConfig:
                     or _as_bool(entry.get("auto_refresh"))
                 ):
                     raise ConfigurationError(
-                        "an SDCP or Elegoo MQTT printer reports its own identity; serial_number, "
+                        f"a printer behind {adapter} reports its own identity; serial_number, "
                         "check_code and Moonraker options do not apply"
                     )
                 if access_code and adapter != "elegoo_mqtt":
-                    raise ConfigurationError("an SDCP printer has no access code")
+                    raise ConfigurationError(f"a printer behind {adapter} has no access code")
                 if adapter == "elegoo_mqtt" and not elegoo_mqtt_access_code(access_code):
                     # It travels in an HTTP header and the MQTT login.
                     raise ConfigurationError("invalid Elegoo access code")
@@ -314,7 +347,7 @@ class NodeConfig:
                     raise ConfigurationError("Moonraker options do not apply to Flashforge")
                 if urlsplit(endpoint).port is None:
                     endpoint = f"{endpoint}:8898"
-            elif check_code or (serial_number and not bambu and not profile_lan):
+            elif check_code or (serial_number and not bambu and not self_identified):
                 raise ConfigurationError(
                     "serial_number applies only to Flashforge and Bambu, check_code only to "
                     "Flashforge"
@@ -350,6 +383,8 @@ class NodeConfig:
                     serial_number=serial_number or None,
                     check_code=check_code or None,
                     access_code=access_code or None,
+                    username=username or None,
+                    password=password or None,
                     state_path=directory / "connections" / f"{identifier}.json",
                     sync_interval=_as_int(
                         entry.get("sync_interval"), default=interval, minimum=15, maximum=3600

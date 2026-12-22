@@ -72,8 +72,9 @@ ADAPTER_CAPABILITY_MANIFESTS: dict[tuple[str, str], frozenset[str]] = {
         {"read", "presence", "consumption", "write"}
     ),
     # Creality's stock firmware reports its CFS slots and the length of filament
-    # a job has used, and takes no spool identity. The plugin only reads it.
+    # a job has used, and takes no spool identity. The plugin and Edge only read it.
     ("creality", "orca_plugin_lan"): frozenset({"read", "presence", "consumption"}),
+    ("creality", "edge_agent"): frozenset({"read", "presence", "consumption"}),
     # The printers below count no filament a job uses. While OrcaSlicer is open
     # the plugin charges a job the slicer's estimate, taken from its own copy of
     # the job's G-code; a job sliced elsewhere is reported as not counted.
@@ -82,6 +83,7 @@ ADAPTER_CAPABILITY_MANIFESTS: dict[tuple[str, str], frozenset[str]] = {
     # loaded. It names no MMU slot or XL tool; such a printer reports neither
     # presence nor consumption.
     ("prusalink", "orca_plugin_lan"): frozenset({"read", "presence", "consumption"}),
+    ("prusalink", "edge_agent"): frozenset({"read", "presence"}),
     # SDCP (Chitu's open protocol; the Elegoo Centauri Carbon speaks it) and
     # Elegoo's MQTT API (the Centauri Carbon 2) report the print and the CANVAS
     # slots. Edge only reads them.
@@ -209,6 +211,34 @@ _ANYCUBIC_EDGE_GAPS = {
         "has no copy of the job's G-code for the slicer's estimate the plugin charges.",
     ),
 }
+# Creality's stock firmware lacks the same needs whether the plugin or Edge reads it.
+_CREALITY_GAPS: dict[str, tuple[GapKind, str]] = {
+    "write": (
+        "planned",
+        "The printer accepts a slot's material over its LAN channel; the plugin and Edge do "
+        "not send it yet.",
+    ),
+    "spool_identity": (
+        "device",
+        "The printer knows the material in a slot, never which spool is loaded.",
+    ),
+    "tag_read": (
+        "planned",
+        "A CFS reads the tag of a Creality spool and reports only what it found on it; "
+        "FilamentHub does not match that to a spool yet.",
+    ),
+}
+_PRUSALINK_GAPS: dict[str, tuple[GapKind, str]] = {
+    "write": (
+        "device",
+        "PrusaLink has no request that sets the material of a slot or a tool.",
+    ),
+    "spool_identity": (
+        "device",
+        "The printer knows at most the material type loaded, never which spool.",
+    ),
+    "tag_read": ("device", "The local API reports no spool tag."),
+}
 ADAPTER_CAPABILITY_GAPS: dict[tuple[str, str], dict[str, tuple[GapKind, str]]] = {
     ("bambu", "orca_plugin_lan"): {"spool_identity": _NO_SPOOL_ON_BAMBU},
     ("bambu", "edge_agent"): {
@@ -242,33 +272,10 @@ ADAPTER_CAPABILITY_GAPS: dict[tuple[str, str], dict[str, tuple[GapKind, str]]] =
         "spool_identity": _FLASHFORGE_NO_SPOOL,
         "tag_read": _FLASHFORGE_NO_READER,
     },
-    ("creality", "orca_plugin_lan"): {
-        "write": (
-            "planned",
-            "The printer accepts a slot's material over its LAN channel; the plugin does not "
-            "send it yet.",
-        ),
-        "spool_identity": (
-            "device",
-            "The printer knows the material in a slot, never which spool is loaded.",
-        ),
-        "tag_read": (
-            "planned",
-            "A CFS reads the tag of a Creality spool and reports only what it found on it; "
-            "FilamentHub does not match that to a spool yet.",
-        ),
-    },
-    ("prusalink", "orca_plugin_lan"): {
-        "write": (
-            "device",
-            "PrusaLink has no request that sets the material of a slot or a tool.",
-        ),
-        "spool_identity": (
-            "device",
-            "The printer knows at most the material type loaded, never which spool.",
-        ),
-        "tag_read": ("device", "The local API reports no spool tag."),
-    },
+    ("creality", "orca_plugin_lan"): _CREALITY_GAPS,
+    ("creality", "edge_agent"): _CREALITY_GAPS,
+    ("prusalink", "orca_plugin_lan"): _PRUSALINK_GAPS,
+    ("prusalink", "edge_agent"): {**_PRUSALINK_GAPS, "consumption": _EDGE_NO_ESTIMATE},
     ("sdcp", "orca_plugin_lan"): _CANVAS_GAPS,
     ("sdcp", "edge_agent"): _CANVAS_EDGE_GAPS,
     ("elegoo_mqtt", "orca_plugin_lan"): _CANVAS_GAPS,

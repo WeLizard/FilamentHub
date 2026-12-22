@@ -454,6 +454,32 @@ describe('MyPrintersList Orca bundle action', () => {
     expect(screen.getAllByRole('button', { name: 'myPrinters.fleet.connect' })).toHaveLength(2);
   });
 
+  it('names the feed unit the printer has listed, though the card was added as a single spool', async () => {
+    mocks.isPluginEmbed.mockReturnValue(false);
+    const machine = (id: number, slotCount: number) => ({
+      id,
+      name: `Machine ${id}`,
+      printer_profile_ids: [],
+      material_systems: [{
+        id: id * 10, name: 'Feed', kind: 'direct_feed', provider: 'creality', active: true,
+        slots: Array.from({ length: slotCount }, (_, index) => ({
+          id: id * 100 + index, provider_index: index, kind: 'slot', label: null, active: true,
+          assignment: null, observation: null, legacy_projection: null,
+        })),
+      }],
+      connectors: [],
+      contact_channels: [],
+      reports_feed: true,
+    });
+    mocks.listPrinters.mockResolvedValue({
+      items: [machine(1, 4), machine(2, 1)], next_cursor: null, has_more: false, total: 2,
+    });
+    renderList();
+
+    expect(await screen.findByText(/^CFS · /)).toBeInTheDocument();
+    expect(screen.getByText('myPrinters.cards.feed.single')).toBeInTheDocument();
+  });
+
   it('keeps the model, configuration and merge settings reachable from a printer', async () => {
     mocks.isPluginEmbed.mockReturnValue(false);
     renderList();
