@@ -10453,6 +10453,7 @@
       "reason": {
         "no_spool_assigned": "Катушка не выбрана. Выберите её в слоте принтера.",
         "slot_without_spool": "{{slot}}: катушка не выбрана.",
+        "spool_deleted": "{{slot}}: этой катушки больше нет в ваших запасах.",
         "print_file_unavailable": "Не удалось прочитать файл печати с принтера.",
         "print_not_sliced_here": "Этот принтер сам не считает расход. Нарезайте и печатайте из OrcaSlicer с плагином FilamentHub. В OrcaSlicer до 2.5 ещё выберите FilamentHub в настройках печати, поле «Slicing Pipeline Plugin».",
         "print_file_access_denied": "Нет доступа к файлу печати. Разрешите плагину доступ к принтеру в OrcaSlicer.",

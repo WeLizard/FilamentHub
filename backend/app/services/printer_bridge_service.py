@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
+from fastapi import HTTPException
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -896,6 +897,7 @@ async def record_printer_bridge_usage_batch(
     role = await usage_role(db, connector)
     applies = role == "counts"
     kept_event_ids: set[str] = set()
+    refusing: str | None = None
     clock_offset = _clock_offset(payload.sent_at, received_at)
     try:
         suppressed = await _legacy_edge_suppressed_events(db, connector.id, payload)
@@ -916,6 +918,7 @@ async def record_printer_bridge_usage_batch(
                 )
             }
         for event in payload.events:
+            refusing = event.event_id
             # A helper updated in the middle of a print also sends what it had
             # written down before, and that says nothing about the place.
             positioned = payload.sent_at is not None and all(
@@ -995,10 +998,13 @@ async def record_printer_bridge_usage_batch(
                     consumed_weight_g=result.consumed_weight_g,
                 )
             )
-    except Exception:
+    except Exception as exc:
         # A batch ACK is all-or-nothing. In particular, a valid first event
         # must not leak a spool mutation when a later event is rejected.
         await db.rollback()
+        if refusing is not None and isinstance(exc, HTTPException) and isinstance(exc.detail, dict):
+            # Named, so the helper can set this one aside and send the rest.
+            exc.detail["params"] = {**(exc.detail.get("params") or {}), "event_id": refusing}
         raise
 
     response = PrinterBridgeUsageBatchResponse(

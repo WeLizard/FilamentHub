@@ -10183,6 +10183,7 @@
       "reason": {
         "no_spool_assigned": "未选择料卷。请在打印机槽位中选择。",
         "slot_without_spool": "{{slot}}：未选择料卷。",
+        "spool_deleted": "{{slot}}：此料卷已不在您的库存中。",
         "print_file_unavailable": "无法从打印机读取打印文件。",
         "print_not_sliced_here": "此打印机不会自行统计用量。请在装有 FilamentHub 插件的 OrcaSlicer 中切片并打印。OrcaSlicer 2.5 之前的版本还需在打印设置的“Slicing Pipeline Plugin”字段中选择 FilamentHub。",
         "print_file_access_denied": "无法访问打印文件。请在 OrcaSlicer 中允许插件访问打印机。",

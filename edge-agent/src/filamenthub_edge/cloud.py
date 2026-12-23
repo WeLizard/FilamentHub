@@ -13,6 +13,7 @@ from .errors import (
     UsageEventConflict,
 )
 from .http import JsonHttpClient
+from .providers._usage_books import refused_usage_event
 from .state import MAX_SNAPSHOT_SEQUENCE
 
 
@@ -211,10 +212,10 @@ class FilamentHubCloud:
             "/api/v1/printer-bridge/usage-batches",
             token=token,
             payload=payload,
-            expected_statuses={200, 409},
+            expected_statuses={200, 404, 409, 422},
         )
-        if status == 409:
-            self._raise_usage_conflict(decoded, payload)
+        if status != 200:
+            self._raise_usage_conflict(status, decoded, payload)
         if (
             not isinstance(decoded, dict)
             or decoded.get("accepted") is not True
@@ -230,7 +231,13 @@ class FilamentHubCloud:
             raise HttpRequestError("FilamentHub usage batch response is invalid")
 
     @staticmethod
-    def _raise_usage_conflict(decoded: Any, payload: dict[str, Any]) -> None:
+    def _raise_usage_conflict(status: int, decoded: Any, payload: dict[str, Any]) -> None:
+        refused = refused_usage_event(decoded, payload["events"])
+        if refused is not None:
+            index, reason = refused
+            raise UsageEventConflict(
+                reason, payload["events"][index]["event_id"], retry_with_new_event_id=False
+            )
         detail = decoded.get("detail") if isinstance(decoded, dict) else None
         code = detail.get("code") if isinstance(detail, dict) else None
         params = detail.get("params") if isinstance(detail, dict) else None
@@ -269,7 +276,7 @@ class FilamentHubCloud:
                         ),
                         expected_job_sequence=expected_job_sequence,
                     )
-        raise HttpRequestError("FilamentHub rejected the usage batch", status_code=409)
+        raise HttpRequestError("FilamentHub rejected the usage batch", status_code=status)
 
     def heartbeat(self, *, token: str, payload: dict[str, Any]) -> None:
         _, decoded, _ = self._authorized_request(

@@ -39,6 +39,41 @@ plugin file, where every name below becomes a plugin global.
 
 import uuid
 
+# Refusals that judge what is already written down. Asking again cannot change
+# them, and every later report would wait behind the refused one for ever.
+FINAL_USAGE_REFUSALS = frozenset({
+    "ERR_ACCESS_DENIED",
+    "ERR_MATERIAL_ASSIGNMENT_CONFLICT",
+    "ERR_MATERIAL_SLOT_NOT_FOUND",
+    "invalid",
+})
+
+
+def refused_usage_event(answer, events):
+    """The one event of a batch FilamentHub will never take: ``(index, reason)``.
+
+    None when the answer does not name an event, or when a later try may pass.
+    """
+    detail = answer.get("detail") if isinstance(answer, dict) else None
+    if isinstance(detail, dict) and detail.get("code") in FINAL_USAGE_REFUSALS:
+        params = detail.get("params")
+        event_id = params.get("event_id") if isinstance(params, dict) else None
+        for index, event in enumerate(events):
+            if event_id and event.get("event_id") == event_id:
+                return index, detail["code"]
+    for problem in detail if isinstance(detail, list) else ():
+        place = problem.get("loc") if isinstance(problem, dict) else None
+        if (
+            isinstance(place, list)
+            and len(place) > 2
+            and place[:2] == ["body", "events"]
+            and type(place[2]) is int
+            and 0 <= place[2] < len(events)
+        ):
+            return place[2], "invalid"
+    return None
+
+
 _COUNTER_USAGE_OUTCOMES = {
     "complete": "completed",
     "cancelled": "cancelled",

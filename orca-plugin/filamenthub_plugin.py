@@ -11555,8 +11555,10 @@ def _bambu_usage_counters(report, routes, estimate, issues=None):
                 curve = layer_weights.get(str(logical), layer_weights.get(logical))
                 layer_point = None
                 if isinstance(curve, list) and curve and (current_layer or finished):
-                    layer_point = float(weight) if finished else _finite_positive(
-                        curve[min(max(current_layer, 1), len(curve)) - 1]
+                    # Zero is an answer: this colour has not been printed yet.
+                    layer_point = float(
+                        weight if finished
+                        else curve[min(max(current_layer, 1), len(curve)) - 1]
                     )
                 elif isinstance(curve, list) and curve and before_first_layer:
                     layer_point = 0.0
@@ -11874,6 +11876,10 @@ def _buffer_bambu_usage_report(stream, report, observed_at):
     pending.append(observation)
 
 
+# How many refused reports the books keep for a problem report.
+USAGE_REFUSED_LIMIT = 32
+
+
 def _usage_batch_now(batch):
     """A batch as it is sent: with this computer's time, which the site checks.
 
@@ -11901,6 +11907,28 @@ def _bridge_expected_sequence(status, body):
     params = detail.get("params")
     expected = params.get("expected_sequence") if isinstance(params, dict) else None
     return expected if type(expected) is int and expected > 0 else None
+
+
+def _set_aside_refused_usage(books, body):
+    """The books without the one event the site will never take, or None.
+
+    What was refused stays in the books for a problem report. Only what waited
+    behind it goes on.
+    """
+    pending = books["outbox"]
+    refused = refused_usage_event(_decode_json_object(body), pending["events"])
+    if refused is None:
+        return None
+    index, reason = refused
+    events = pending["events"]
+    left = events[:index] + events[index + 1:]
+    fh_log("usage report set aside: %s" % reason)
+    return dict(
+        books,
+        outbox=dict(pending, events=left) if left else None,
+        refused=(books.get("refused") or [])[1 - USAGE_REFUSED_LIMIT:]
+        + [{"reason": reason, "event": events[index]}],
+    )
 
 
 class BambuBridgeRuntime:
@@ -12229,6 +12257,11 @@ class BambuBridgeRuntime:
                 config.get("physical_printer_id"), config.get("bridge_token")
             )
             return False
+        kept = _set_aside_refused_usage(state, body) if status in {404, 409, 422} else None
+        if kept is not None:
+            if self._write_usage_journal(log_binding, path, kept, stage="journal refusal"):
+                self._usage_states[binding] = kept
+            return observation_accepted
         expected = _bridge_expected_sequence(status, body)
         if expected is not None and expected > pending["sequence"]:
             renumbered = dict(state)
@@ -13989,12 +14022,14 @@ def refresh_flashforge_bindings_after_sync():
 # fh-bundle: filamenthub_usage_books
 from filamenthub_usage_books import (
     COUNTER_USAGE_CHECKPOINT_S,
+    FINAL_USAGE_REFUSALS,
     capture_counter_usage,
     counter_usage_counted_elsewhere,
     counter_usage_held,
     counter_usage_marked_route,
     counter_usage_route,
     flush_counter_usage,
+    refused_usage_event,
     slot_route_proof,
     usage_on_standby,
 )
@@ -14282,6 +14317,10 @@ class _UsageWatchRuntime(_BoundedDaemonRuntime):
         if status == 401:
             self._forget(binding)
             return False
+        kept = _set_aside_refused_usage(books, body) if status in {404, 409, 422} else None
+        if kept is not None:
+            self._write(path, kept)
+            return True
         expected = _bridge_expected_sequence(status, body)
         if expected is not None and expected > pending["sequence"]:
             self._write(path, dict(

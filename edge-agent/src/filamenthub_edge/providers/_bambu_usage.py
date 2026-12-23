@@ -295,8 +295,10 @@ def _bambu_usage_counters(report, routes, estimate, issues=None):
                 curve = layer_weights.get(str(logical), layer_weights.get(logical))
                 layer_point = None
                 if isinstance(curve, list) and curve and (current_layer or finished):
-                    layer_point = float(weight) if finished else _finite_positive(
-                        curve[min(max(current_layer, 1), len(curve)) - 1]
+                    # Zero is an answer: this colour has not been printed yet.
+                    layer_point = float(
+                        weight if finished
+                        else curve[min(max(current_layer, 1), len(curve)) - 1]
                     )
                 elif isinstance(curve, list) and curve and before_first_layer:
                     layer_point = 0.0

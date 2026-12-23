@@ -10221,6 +10221,7 @@
       "reason": {
         "no_spool_assigned": "No spool is selected. Choose one in a printer slot.",
         "slot_without_spool": "{{slot}}: no spool selected.",
+        "spool_deleted": "{{slot}}: this spool is no longer in your inventory.",
         "print_file_unavailable": "Could not read the print file from the printer.",
         "print_not_sliced_here": "This printer does not count filament itself. Slice and print from OrcaSlicer with the FilamentHub plugin. In OrcaSlicer before 2.5, also choose FilamentHub in the print settings, field “Slicing Pipeline Plugin”.",
         "print_file_access_denied": "No access to the print file. Allow the plugin to access the printer in OrcaSlicer.",

@@ -720,7 +720,49 @@ async def test_route_is_stable_without_revision_churn_and_freezes_material_prope
     assert rows[1].delta_weight_g == pytest.approx(rows[0].delta_weight_g * 2)
 
 
-async def test_bad_foreign_rebound_and_deleted_spool_proofs_never_fall_back(
+async def test_usage_of_a_deleted_spool_is_noted_and_the_queue_goes_on(
+    route_bridge,
+    auth_client,
+    db_session,
+):
+    """The helper repeats a refused report for ever, and every later print waits
+    behind it: deleting one spool used to stop the accounting of the printer."""
+    bridge = route_bridge
+
+    def segment(number, spool_id, proof, **changes):
+        event = _event(spool_id, proof, f"part-{number}", segment_sequence=number, tool_index=0)
+        return {**event, **changes}
+
+    first = await _send(auth_client, bridge, segment(1, bridge.spool_a_id, bridge.proof), 1)
+    assert first.status_code == 200, first.text
+    assert first.json()
+
+    assert (await auth_client.delete(f"/api/v1/spools/{bridge.spool_a_id}")).status_code == 204
+    orphan = segment(2, bridge.spool_a_id, bridge.proof)
+    accepted = await _send(auth_client, bridge, orphan, 2)
+    assert accepted.status_code == 200, accepted.text
+    replayed = await _send(auth_client, bridge, orphan, 2)
+    assert replayed.status_code == 200
+    assert replayed.json()["deduplicated"] is True
+
+    await _assign(auth_client, bridge.printer_id, bridge.slot, bridge.spool_b_id, bridge.preset_id)
+    proof_b = (await _snapshot(auth_client, bridge)).json()["slots"][0]["usage_route_proof"]
+    ending = segment(
+        3, bridge.spool_b_id, proof_b, event_type="terminal", outcome="completed"
+    )
+    ended = await _send(auth_client, bridge, ending, 3)
+    assert ended.status_code == 200, ended.text
+
+    await db_session.refresh(bridge.spool_b)
+    expected = math.pi * (1.75 / 2) ** 2 * 1.24
+    assert bridge.spool_b.used_weight_g == pytest.approx(expected)
+    job = (await auth_client.get("/api/v1/print-jobs")).json()["items"][0]
+    assert job["status"] == "completed"
+    assert job["confirmed_consumption_g"] == pytest.approx(expected * 2, abs=1e-3)
+    assert job["usage_issues"] == [{"reason": "spool_deleted", "slot_index": 0}]
+
+
+async def test_bad_foreign_and_rebound_spool_proofs_never_fall_back(
     route_bridge,
     auth_client,
     db_session,
@@ -734,12 +776,6 @@ async def test_bad_foreign_rebound_and_deleted_spool_proofs_never_fall_back(
     bridge.headers = await _pair(auth_client, bridge)
     rejected = await _send(auth_client, bridge, original)
     assert rejected.status_code == 409
-    bridge.source = "usage-route-source-0001"
-    bridge.headers = await _pair(auth_client, bridge)
-    deleted = await auth_client.delete(f"/api/v1/spools/{bridge.spool_a_id}")
-    assert deleted.status_code == 204
-    rejected = await _send(auth_client, bridge, original)
-    assert rejected.status_code == 404
     assert list(await db_session.scalars(select(PresetUsageEvent))) == []
     await db_session.refresh(bridge.spool_b)
     assert bridge.spool_b.used_weight_g == 0

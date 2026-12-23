@@ -122,6 +122,29 @@ def klipper(plugin_module, monkeypatch, tmp_path):
     )
 
 
+def test_a_report_the_site_never_takes_does_not_hold_the_next_print(klipper, monkeypatch):
+    plugin, accept, refused = klipper.plugin, klipper.plugin.http_post_bridge_json, []
+
+    def post(path, token, payload):
+        if path.endswith("usage-batches") and not refused:
+            refused.append(payload["events"][0]["event_id"])
+            return 409, json.dumps({"detail": {
+                "code": "ERR_MATERIAL_ASSIGNMENT_CONFLICT", "params": {"event_id": refused[0]},
+            }}).encode("utf-8"), None
+        return accept(path, token, payload)
+
+    monkeypatch.setattr(plugin, "http_post_bridge_json", post)
+    assert klipper.link() == 1
+    for used in (1000.0, 2000.0):
+        _print_job(klipper, [
+            ("printing", 0.0, 0.0), ("printing", used, 60.0), ("complete", used, 90.0),
+            ("standby", 0.0, 0.0), ("standby", 0.0, 0.0),
+        ])
+
+    assert len(refused) == 1
+    assert [item["used_length_mm"] for item in klipper.items()] == [2000.0]
+
+
 def _print_job(klipper, readings):
     for state, used, printed in readings:
         klipper.at(state, used, printed)

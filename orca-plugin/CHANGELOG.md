@@ -23,6 +23,8 @@ Newest first. The numbered entry matching the plugin version is used for release
 - A print that could not be counted in full now tells FilamentHub why: the printer did not answer for a while, the spool assignments could not be read from the site, the printer did not report the job's length (a Flashforge Creator 5 never does), or no filament was counted at all. A print counted only in part no longer looks counted in full.
 - Flashforge: a reading without the job's length in the middle of a print no longer loses the filament used around it.
 - The plugin also sends FilamentHub the name the printer itself gives a slot's filament, such as PLA Matte or PETG HF, where the printer reports one: Bambu Lab, Creality, Elegoo CANVAS, QIDI Box and Snapmaker U1 (type and sub type, such as PLA SnapSpeed). Spools are still matched by material type.
+- Bambu Lab: when a multicolour print is cancelled, a colour that had not been printed yet is no longer charged. Its spool used to lose a share of its planned filament by the progress of the whole print.
+- Bambu Lab, Klipper and other printers counted by this plugin: one usage report the site cannot accept no longer holds back every report after it. The plugin sets that report aside and goes on counting. A spool deleted in the middle of a print is noted on the print, and the other spools are still charged. Requires the matching website update.
 
 ## 0.3.6
 - Far fewer OrcaSlicer permission questions. Opening a link, signing in with Google or Yandex, or a spool alert no longer asks each time: OrcaSlicer used to treat every new link as a new program. Links now open through Windows Explorer, which is named once in the question shown when the plugin loads.

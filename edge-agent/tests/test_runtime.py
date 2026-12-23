@@ -819,6 +819,64 @@ class EdgeRuntimeTest(unittest.TestCase):
                 restarted.reset_connection()
             self.assertEqual(cloud.revoked_tokens, [])
 
+    def test_a_report_the_site_never_takes_does_not_hold_the_next_ones(self) -> None:
+        orphan = {"event_id": "deleted-spool", "job_id": "old-job"}
+        later = {"event_id": "next-print", "job_id": "new-job"}
+        answers = {
+            "named": (404, {"detail": {
+                "code": "ERR_ACCESS_DENIED", "params": {"event_id": "deleted-spool"},
+            }}),
+            "invalid": (422, {"detail": [{"loc": ["body", "events", 0, "items"]}]}),
+        }
+        for name, (status, body) in answers.items():
+            with self.subTest(answer=name), tempfile.TemporaryDirectory() as directory:
+                delivered = []
+
+                def request(
+                    _method, _path, *, payload, refusal=(status, body, {}),
+                    taken=delivered, **_kwargs,
+                ):
+                    if orphan in payload["events"]:
+                        return refusal
+                    taken.append(payload["events"])
+                    return 200, {
+                        "accepted": True, "ack_sequence": payload["sequence"],
+                        "events": payload["events"],
+                    }, {}
+
+                client = FilamentHubCloud(
+                    "https://filamenthub.test", timeout=2, allow_insecure_http=False
+                )
+                client.http.request = Mock(side_effect=request)
+                cloud = FakeCloud()
+                cloud.fail_upload = False
+                cloud.upload_usage_batch = client.upload_usage_batch
+                state_path = Path(directory) / "edge-state.json"
+                store = StateStore(state_path)
+                state = store.load()
+                state.bridge_token = "fhpb_fixture"
+                state.physical_printer_id = 10
+                state.material_system_id = 20
+                state.last_usage_batch_sequence = 4
+                state.usage_outbox = [
+                    {"sequence": 3, "events": [orphan]}, {"sequence": 4, "events": [later]},
+                ]
+                store.save(state)
+                runtime = EdgeRuntime(
+                    config=replace(self._config(state_path), pairing_code=""),
+                    cloud=cloud, provider=FakeProvider(), store=store, state=store.load(),
+                )
+                runtime.run_cycle()
+
+                persisted = store.load()
+                self.assertEqual(delivered, [[later]])
+                self.assertEqual(persisted.usage_outbox, [])
+                self.assertEqual(
+                    [item["event"] for item in persisted.disputed_usage_events], [orphan]
+                )
+                # Nothing is left to decide, so the printer can still be linked anew.
+                self.assertNotIn("disputed usage evidence", runtime.connection_reset_blockers())
+
     def test_job_gap_waits_unless_its_missing_segment_is_already_preserved(self) -> None:
         predecessor = {"event_id": "first", "job_id": "same-job", "segment_sequence": 1}
         successor = {"event_id": "second", "job_id": "same-job", "segment_sequence": 2}

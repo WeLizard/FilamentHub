@@ -26,6 +26,7 @@ from .errors import (
     UsageBatchSequenceConflict,
     UsageEventConflict,
 )
+from .providers._usage_books import FINAL_USAGE_REFUSALS
 from .providers.base import EdgeProvider, ProviderSnapshot
 from .refresh import baseline_matches, refresh_happy_hare
 from .state import (
@@ -220,6 +221,7 @@ class EdgeRuntime:
         self.state.last_acked_usage_batch_sequence = None
         self.state.retry_usage_batch_sequence = None
         self.state.usage_tracker = None
+        self.state.disputed_usage_events = []
         self.store.save(self.state)
 
     def connection_reset_blockers(self) -> list[str]:
@@ -228,7 +230,10 @@ class EdgeRuntime:
             blockers.append("pending observation")
         if self.state.usage_outbox:
             blockers.append("usage outbox")
-        if self.state.disputed_usage_events:
+        if any(
+            dispute["reason"] not in FINAL_USAGE_REFUSALS
+            for dispute in self.state.disputed_usage_events
+        ):
             blockers.append("disputed usage evidence")
         tracker = self.state.usage_tracker
         if isinstance(tracker, dict) and tracker.get("terminal_emitted") is not True:

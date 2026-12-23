@@ -57,6 +57,8 @@ from app.services.workshop_scope import held_spool_filter
 
 DEFAULT_DIAMETER_MM = 1.75
 USAGE_RECEIPT_KIND = "usage_event"
+# Both the mark on an uncharged entry and the reason shown for the print.
+SPOOL_DELETED = "spool_deleted"
 LEGACY_EDGE_BATCH_PAGE_SIZE = 64
 
 
@@ -196,6 +198,29 @@ async def _unexplained_empty_job_issues(
         .limit(1)
     )
     return [{"reason": "no_spool_assigned" if assigned is None else "unknown"}]
+
+
+async def _missing_spool_issues(
+    db: AsyncSession,
+    *,
+    connector: PhysicalPrinterConnector,
+    print_job_source: str,
+    print_job_source_ref: str,
+    slots: set[int],
+) -> list[dict]:
+    """The slots of a finished job whose spool was gone when its usage arrived."""
+    earlier = await db.scalars(
+        select(PresetUsageEvent.meta)
+        .join(PrintJob, PrintJob.id == PresetUsageEvent.print_job_id)
+        .where(
+            PrintJob.user_id == connector.user_id,
+            PrintJob.source == print_job_source,
+            PrintJob.source_ref == print_job_source_ref,
+            PresetUsageEvent.spool_id.is_(None),
+        )
+    )
+    slots = slots | {meta["slot_index"] for meta in earlier if (meta or {}).get(SPOOL_DELETED)}
+    return [{"reason": SPOOL_DELETED, "slot_index": index} for index in sorted(slots)]
 
 
 async def replay_edge_usage_receipt(
@@ -561,19 +586,34 @@ async def process_printer_usage_event(
         ).scalars()
     )
     spools_by_id = {spool.id: spool for spool in spools}
-    if set(spools_by_id) != spool_ids:
+    unproved_ids = {
+        item.spool_id
+        for item in payload.items
+        if item.spool_id not in spools_by_id and item.slot_index not in routes
+    }
+    if unproved_ids and await db.scalar(
+        select(UserSpool.id).where(UserSpool.id.in_(unproved_ids)).limit(1)
+    ):
         raise_error(404, ERR_ACCESS_DENIED)
+    # What is still missing was deleted or given away after the filament had
+    # run. There is nothing to deduct it from, and a refusal would hold every
+    # later report of the helper behind this one: it is written down uncharged.
     for item in payload.items:
         route = routes.get(item.slot_index)
-        if route is not None and route["spool_created_at"] != identity_timestamp(
-            spools_by_id[item.spool_id].created_at
+        spool = spools_by_id.get(item.spool_id)
+        if (
+            route is not None
+            and spool is not None
+            and route["spool_created_at"] != identity_timestamp(spool.created_at)
         ):
             raise_error(409, ERR_MATERIAL_ASSIGNMENT_CONFLICT)
 
     legacy_items = [
         item
         for item in payload.items
-        if item.usage_route_proof is None and item.spool_id not in spools_in_slot
+        if item.usage_route_proof is None
+        and item.spool_id in spools_by_id
+        and item.spool_id not in spools_in_slot
     ]
     if legacy_items:
         slot_rows = (
@@ -702,6 +742,15 @@ async def process_printer_usage_event(
                 print_job_source=print_job_source,
                 print_job_source_ref=print_job_source_ref,
             )
+        usage_issues += await _missing_spool_issues(
+            db,
+            connector=connector,
+            print_job_source=print_job_source,
+            print_job_source_ref=print_job_source_ref,
+            slots={
+                item.slot_index for item in payload.items if item.spool_id not in spools_by_id
+            },
+        )
         if usage_issues:
             details["usage_issues"] = usage_issues
 
@@ -711,7 +760,9 @@ async def process_printer_usage_event(
         ):
             shared_job.started_at = started_at
     materials = [
-        (spools_by_id[item.spool_id], f"slot:{item.slot_index}", None) for item in payload.items
+        (spools_by_id[item.spool_id], f"slot:{item.slot_index}", None)
+        for item in payload.items
+        if item.spool_id in spools_by_id
     ]
     try:
         if shared_job is not None and shared_job.status in TERMINAL_STATUSES:
@@ -761,9 +812,9 @@ async def process_printer_usage_event(
     total_consumed = 0.0
     reference = await load_material_reference(db)
     for item in payload.items:
-        spool = spools_by_id[item.spool_id]
+        spool = spools_by_id.get(item.spool_id)
         route = routes.get(item.slot_index)
-        filament = spool.filament
+        filament = spool.filament if spool is not None else None
         density = (
             filament.density
             if filament is not None and filament.density and filament.density > 0
@@ -782,8 +833,9 @@ async def process_printer_usage_event(
             if item.used_weight_g is not None
             else _weight_from_length(item.used_length_mm or 0.0, density, diameter)
         )
-        before = spool.used_weight_g
-        balance_observed_at = await latest_spool_balance_observation(db, spool.id)
+        balance_observed_at = (
+            await latest_spool_balance_observation(db, spool.id) if spool is not None else None
+        )
         balance_accounting = None
         prorated_fraction = 1.0
         item_ended_at = (
@@ -815,15 +867,68 @@ async def process_printer_usage_event(
                 else:
                     # A guessed start would skew the fraction either way.
                     balance_accounting = "needs_reconciliation"
+        meta = {
+            "adapter": adapter,
+            "contract_version": payload.contract_version,
+            "event_id": payload.event_id,
+            "job_id": payload.job_id,
+            "segment_sequence": payload.segment_sequence,
+            "outcome": payload.outcome,
+            "event_type": payload.event_type,
+            "reasons": payload.reasons,
+            "observed_at": occurred_at.isoformat(),
+            "source_time_known": payload.observed_at is not None,
+            "slot_index": item.slot_index,
+            "tool_index": item.tool_index,
+            "spool_id": item.spool_id,
+            "evidence": "route_proof" if route is not None else "current_assignment",
+            "file_name": payload.file_name,
+            "duration_s": payload.duration_s,
+            "used_length_mm": item.used_length_mm,
+            "consumption_kind": item.consumption_kind,
+            "estimate_source": item.estimate_source,
+            "usage_started_at": item_started_at.isoformat() if item_started_at else None,
+            **({
+                "usage_ended_at": item_ended_at.isoformat(),
+            } if item.usage_ended_at is not None else {}),
+            **({
+                "position_axis": item.position_axis,
+                "position_from": item.position_from,
+                "position_to": item.position_to,
+            } if item.position_axis is not None else {}),
+            "source_instance_id": source_instance_id,
+            **({
+                "balance_accounting": balance_accounting,
+                "balance_observed_at": balance_observed_at.isoformat(),
+                **(
+                    {"prorated_fraction": round(prorated_fraction, 6)}
+                    if balance_accounting == "prorated_after_balance"
+                    else {}
+                ),
+            } if balance_accounting is not None else {}),
+            **({"usage_route": route} if route is not None else {}),
+        }
+        job_ref = f"printer_bridge:{connector.id}:{payload.event_id}:{item.spool_id}"
+        if spool is None:
+            db.add(
+                PresetUsageEvent(
+                    user_id=connector.user_id,
+                    device_id=connector.physical_printer_id,
+                    print_job_id=print_job.id,
+                    event_type=PresetUsageEventType.printer_report,
+                    delta_weight_g=0.0,
+                    job_ref=job_ref,
+                    meta={**meta, "reported_weight_g": reported_weight, SPOOL_DELETED: True},
+                )
+            )
+            continue
         consumed = 0.0
-        if balance_accounting is None:
-            available = max(0.0, spool.initial_weight_g - before)
-            consumed = min(reported_weight, available)
-            spool.used_weight_g = before + consumed
-        elif balance_accounting == "prorated_after_balance":
-            available = max(0.0, spool.initial_weight_g - before)
+        if balance_accounting != "already_in_balance" and (
+            balance_accounting != "needs_reconciliation"
+        ):
+            available = max(0.0, spool.initial_weight_g - spool.used_weight_g)
             consumed = min(reported_weight * prorated_fraction, available)
-            spool.used_weight_g = before + consumed
+            spool.used_weight_g += consumed
         total_consumed += consumed
         spool.last_used_at = received_at
         if spool.first_used_at is None:
@@ -850,49 +955,9 @@ async def process_printer_usage_event(
             device_id=connector.physical_printer_id,
             preset_id=preset_id,
             print_job_id=print_job.id,
-            job_ref=f"printer_bridge:{connector.id}:{payload.event_id}:{spool.id}",
+            job_ref=job_ref,
             reported_weight_g=reported_weight,
-            meta={
-                "adapter": adapter,
-                "contract_version": payload.contract_version,
-                "event_id": payload.event_id,
-                "job_id": payload.job_id,
-                "segment_sequence": payload.segment_sequence,
-                "outcome": payload.outcome,
-                "event_type": payload.event_type,
-                "reasons": payload.reasons,
-                "observed_at": occurred_at.isoformat(),
-                "source_time_known": payload.observed_at is not None,
-                "slot_index": item.slot_index,
-                "tool_index": item.tool_index,
-                "spool_id": item.spool_id,
-                "evidence": "route_proof" if route is not None else "current_assignment",
-                "file_name": payload.file_name,
-                "duration_s": payload.duration_s,
-                "used_length_mm": item.used_length_mm,
-                "consumption_kind": item.consumption_kind,
-                "estimate_source": item.estimate_source,
-                "usage_started_at": item_started_at.isoformat() if item_started_at else None,
-                **({
-                    "usage_ended_at": item_ended_at.isoformat(),
-                } if item.usage_ended_at is not None else {}),
-                **({
-                    "position_axis": item.position_axis,
-                    "position_from": item.position_from,
-                    "position_to": item.position_to,
-                } if item.position_axis is not None else {}),
-                "source_instance_id": source_instance_id,
-                **({
-                    "balance_accounting": balance_accounting,
-                    "balance_observed_at": balance_observed_at.isoformat(),
-                    **(
-                        {"prorated_fraction": round(prorated_fraction, 6)}
-                        if balance_accounting == "prorated_after_balance"
-                        else {}
-                    ),
-                } if balance_accounting is not None else {}),
-                **({"usage_route": route} if route is not None else {}),
-            },
+            meta=meta,
         )
         if consumed > 0 and spool.remaining_weight_g <= 0:
             await announce_spool_out_by_estimate(db, spool)

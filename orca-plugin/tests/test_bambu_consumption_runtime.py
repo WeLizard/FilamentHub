@@ -604,6 +604,81 @@ def test_usage_auth_rejection_preserves_pending_outbox_and_stops_cloud_calls(
     assert calls == []
 
 
+def test_a_colour_that_was_not_printed_yet_is_not_deducted(plugin_module):
+    """The second colour starts at layer 100; a print cancelled at layer 40 used none of it."""
+    first = [50.0 * (layer + 1) / 100 for layer in range(100)] + [50.0] * 100
+    second = [0.0] * 100 + [50.0 * (layer + 1) / 100 for layer in range(100)]
+    estimate = {
+        "weights": {"0": 50.0, "1": 50.0},
+        "layer_weights": {"0": first, "1": second},
+        "sha256": "two-colours",
+    }
+    desired = {"slots": _desired()["slots"] + _desired(8, "proof-b", index=1)["slots"]}
+    state, events = {}, []
+    for minute, (status, layer) in enumerate(
+        [("PREPARE", 0), ("RUNNING", 1), ("RUNNING", 20), ("RUNNING", 40), ("FAILED", 40)]
+    ):
+        report = _report(status, mc_percent=layer // 2)
+        report.update(ams_mapping=[0, 1], layer_num=layer, total_layer_num=200)
+        events += _events(
+            plugin_module, state, report, desired, f"2026-12-23T10:0{minute}:00+00:00", estimate
+        )
+
+    charged = {}
+    for item in _items(events):
+        charged[item["spool_id"]] = charged.get(item["spool_id"], 0) + item["used_weight_g"]
+    assert charged == {7: pytest.approx(20)}
+
+
+@pytest.mark.parametrize("answer", [
+    (404, {"detail": {"code": "ERR_ACCESS_DENIED", "params": {"event_id": "%s"}}}),
+    (422, {"detail": [{"loc": ["body", "events", 0, "items", 0, "used_weight_g"]}]}),
+])
+def test_a_report_the_site_never_takes_does_not_hold_the_next_ones(
+    plugin_module, tmp_path, monkeypatch, answer
+):
+    plugin = plugin_module
+    monkeypatch.setattr(plugin, "BAMBU_CONFIG_FILE", str(tmp_path / "bambu.json"))
+    local = plugin.configure_bambu_bridge(3, 5, "printer.local", "secret", "SERIAL-2", "fhpb_old")
+    config, source = local["printers"][0], local["source_instance_id"]
+    monkeypatch.setattr(plugin, "read_bambu_consumption_file", lambda *_args: None)
+    monkeypatch.setattr(
+        plugin, "http_get_bridge_json", lambda *_args: (200, json.dumps(_desired()).encode())
+    )
+    delivered = []
+
+    def post(path, _token, payload):
+        if not path.endswith("usage-batches"):
+            return 200, b"{}", None
+        event = payload["events"][0]
+        if not refused:
+            refused.append(event["event_id"])
+            status, body = answer
+            return status, json.dumps(body).replace("%s", event["event_id"]).encode(), None
+        delivered.append(event["event_id"])
+        return 200, json.dumps(
+            {"accepted": True, "ack_sequence": payload["sequence"]}
+        ).encode(), None
+
+    refused = []
+    monkeypatch.setattr(plugin, "http_post_bridge_json", post)
+    runtime = plugin.BambuBridgeRuntime()
+    minute = 0
+    for job in ("first", "second"):
+        for status, remaining in (("RUNNING", 1000), ("FINISH", 990), ("FINISH", 990)):
+            runtime._record_usage(
+                config, source, _report(status, remaining=remaining, job=job),
+                f"2026-12-23T10:{minute:02d}:00+00:00",
+            )
+            minute += 1
+
+    assert len(refused) == 1
+    assert len(delivered) == 1 and delivered != refused
+    books = json.loads(next((tmp_path / "bambu_usage").glob("*.json")).read_text())
+    assert books["outbox"] is None
+    assert [item["event"]["event_id"] for item in books["refused"]] == refused
+
+
 def test_remaining_rebound_does_not_charge_the_same_material_twice(plugin_module):
     state = {}
     for minute, remaining in enumerate([1000, 990, 995, 990]):
