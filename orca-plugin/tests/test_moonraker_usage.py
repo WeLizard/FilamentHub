@@ -13,6 +13,19 @@ TOKEN = "fhpb_" + "k" * 40
 CONNECTION = {"connection_ref": "ref-voron", "print_host": "voron.lan", "api_key": "moonraker-key"}
 
 
+def klipper_answer(printer, objects):
+    """What Klipper answers to ``objects/query`` (klippy/webhooks.py, _do_query).
+
+    An object the printer lacks is not left out: every field asked for comes
+    back as None, exactly like a field the object does not have.
+    """
+    return {
+        name: dict(printer.get(name, {})) if fields is None
+        else {field: printer.get(name, {}).get(field) for field in fields}
+        for name, fields in objects.items()
+    }
+
+
 def _inventory(provider="legacy", printer_id=7, system_id=9):
     return {
         "source_instance_id": SOURCE,
@@ -71,10 +84,10 @@ def klipper(plugin_module, monkeypatch, tmp_path):
                 return 404, {}, ""
             return 200, {"result": {"spoolman_connected": calls.spoolman_link}}, ""
         calls.queries.append(payload)
-        status = {"print_stats": dict(calls.stats), **calls.extra}
+        printer = {"print_stats": dict(calls.stats), **calls.extra}
         if calls.mmu is not None:
-            status["mmu"] = dict(calls.mmu)
-        return 200, {"result": {"status": status}}, ""
+            printer["mmu"] = dict(calls.mmu)
+        return 200, {"result": {"status": klipper_answer(printer, payload["objects"])}}, ""
 
     def desired(path, token):
         calls.desired_reads += 1

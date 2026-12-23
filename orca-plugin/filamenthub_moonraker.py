@@ -545,9 +545,14 @@ def snapmaker_switch_mark(status_map):
 
 
 def is_snapmaker_status(status_map):
-    """Whether a Moonraker answer comes from a Snapmaker U1."""
+    """Whether a Moonraker answer comes from a Snapmaker U1.
+
+    Klipper answers about an object the printer lacks as well, with None in
+    every field asked for, so the object being there proves nothing: only its
+    list of heads does.
+    """
     config = status_map.get("print_task_config") if isinstance(status_map, dict) else None
-    return isinstance(config, dict) and bool(config)
+    return isinstance(config, dict) and isinstance(config.get("filament_exist"), list)
 
 
 def parse_snapmaker_slots(status_map):
@@ -611,7 +616,8 @@ _MOONRAKER_MAX_JOB_LENGTH_MM = 10_000_000.0
 # Klipper 7558e8c2: print_stats.py:113 (state, filename, info layers),
 # display_status.py:22 (progress 0..1), heaters.py:153 and heater_bed.py:12
 # (temperature, target), kinematics/extruder.py:192 (an extruder reports its
-# heater). An object the printer lacks comes back empty (webhooks.py:506).
+# heater). An object the printer lacks comes back with None in every field asked
+# for (webhooks.py, _do_query), never without the fields.
 MOONRAKER_STATUS_OBJECTS = {
     "print_stats": ["state", "filename", "info"],
     "display_status": ["progress"],
@@ -640,7 +646,7 @@ def moonraker_usage_query(provider):
         # Where a QIDI Box says which of its slots is loaded; absent elsewhere.
         objects["save_variables"] = ["variables"]
         # Which head a Snapmaker U1 prints with and how often heads changed;
-        # a printer without them answers these objects empty.
+        # a printer without them answers None in these fields.
         objects["print_task_config"] = ["filament_exist"]
         objects["toolhead"] = ["extruder"]
         objects["extruder"] = objects["extruder"] + ["switch_count"]

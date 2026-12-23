@@ -17,6 +17,17 @@ class FakeHttp:
     def request(self, method: str, path: str, **kwargs):  # noqa: ANN003, ANN201
         if path == "/server/config":
             return 200, {"result": {"config": {}}}, {}
+        if path == "/printer/objects/query":
+            # As klippy/webhooks.py answers: an object the printer lacks comes
+            # back too, with None in every field asked for.
+            printer = self.response["result"]["status"]
+            status = {
+                name: dict(printer.get(name, {}))
+                if fields is None
+                else {field: printer.get(name, {}).get(field) for field in fields}
+                for name, fields in kwargs["payload"]["objects"].items()
+            }
+            return 200, {"result": {"status": status}}, {}
         return 200, self.response, {}
 
 
@@ -309,14 +320,19 @@ class HappyHareUsageTest(unittest.TestCase):
             }
         }
 
-    def _run(self, readings: list[dict[str, Any]], desired: dict[str, Any]) -> list[dict]:
+    def _run(
+        self,
+        readings: list[dict[str, Any]],
+        desired: dict[str, Any],
+        material_provider: str = "happy_hare",
+    ) -> list[dict]:
         state = EdgeState(desired_snapshot=desired)
         events: list[dict] = []
         for index, response in enumerate(readings):
             snapshot = MoonrakerProvider(
                 "http://printer:7125",
                 api_key=None,
-                material_provider="happy_hare",
+                material_provider=material_provider,
                 timeout=2,
                 http_client=FakeHttp(response),
             ).observe()
@@ -341,6 +357,20 @@ class HappyHareUsageTest(unittest.TestCase):
         self.assertEqual(charged, [100, 50])
         self.assertTrue(all(item["evidence"] == "route_proof"
                             for event in events for item in event["items"]))
+
+    def test_an_ordinary_klipper_printer_is_charged_to_its_only_spool(self) -> None:
+        readings = [
+            self._reading(0),
+            self._reading(100),
+            self._reading(150, state="complete"),
+        ]
+        for reading in readings:
+            del reading["result"]["status"]["mmu"]
+        events = self._run(readings, {"slots": self.DESIRED["slots"][:1]}, "legacy")
+        self.assertEqual(
+            [(item["spool_id"], item["used_length_mm"]) for e in events for item in e["items"]],
+            [(11, 150)],
+        )
 
     def test_several_gates_without_a_change_count_charge_nothing(self) -> None:
         events = self._run(
