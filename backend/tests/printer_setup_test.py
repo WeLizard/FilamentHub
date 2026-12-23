@@ -5,9 +5,9 @@ from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
-from app.models.material_system import MaterialSystem
+from app.models.material_system import MaterialSystem, PhysicalPrinterConnector
 from app.models.printer_connection_binding import PrinterConnectionBinding
 from app.models.user_printer_device import UserPrinterDevice
 from app.models.user_spool import UserSpool
@@ -167,6 +167,52 @@ async def test_existing_manual_printer_adopts_native_connection_without_recreati
     renamed = await auth_client.post(f"{PATH}/{created['id']}/connection-setup", json=payload)
     assert renamed.status_code == 200, renamed.text
     assert renamed.json()["material_systems"][0]["name"] == "Named Octo feed"
+
+
+@pytest.mark.parametrize("seen", ["never", "code_issued", "reported", "linked_before"])
+async def test_wrong_protocol_can_be_changed_only_until_the_printer_connects(
+    auth_client, db_session, auth_user, seen,
+):
+    created = (await auth_client.post(PATH, json={"name": "Wrong make", "material_system": {
+        "name": "Feed", "provider": "creality", "slots": [{"provider_index": 0, "kind": "external"}],
+    }})).json()
+    system = created["material_systems"][0]
+    if seen == "reported":
+        await db_session.execute(update(UserPrinterDevice).where(
+            UserPrinterDevice.id == created["id"]).values(reports_feed=True))
+    elif seen == "linked_before":
+        db_session.add(PhysicalPrinterConnector(
+            user_id=auth_user.id, physical_printer_id=created["id"], material_system_id=system["id"],
+            provider="creality", transport="orca_plugin_lan", active=False,
+            source_instance_id="orca-installation-1",
+        ))
+    await db_session.commit()
+    if seen == "code_issued":
+        code = (await auth_client.post(
+            f"/api/v1/printer-bridge/connections/{created['id']}/{system['id']}/pairing-code"
+        )).json()["pairing_code"]
+    response = await auth_client.post(f"{PATH}/{created['id']}/connection-setup", json={
+        "material_system_id": system["id"], "material_system_update": {
+            "name": "AMS", "provider": "bambu", "kind": "ams",
+            "slots": [{"provider_index": index, "kind": "slot"} for index in range(4)],
+            "expected_slots": [{"material_slot_id": system["slots"][0]["id"],
+                                "expected_revision": 0, "expected_spool_id": None}],
+        },
+    })
+    if seen in {"never", "code_issued"}:
+        assert response.status_code == 200, response.text
+        changed = response.json()["material_systems"][0]
+        assert (changed["provider"], changed["name"]) == ("bambu", "AMS")
+        assert not any(item["active"] for item in response.json()["connectors"])
+        if seen == "code_issued":
+            # The code of the abandoned attempt must not connect the old make.
+            late = await auth_client.post("/api/v1/printer-bridge/pair", json={
+                "pairing_code": code, "source_instance_id": "orca-installation-1", "plugin_version": "0.3.7",
+                "provider": "creality", "transport": "orca_plugin_lan", "capabilities": ["read"],
+            })
+            assert late.status_code == 401
+    else:
+        assert response.status_code == 409 and "ERR_MATERIAL_SYSTEM_EXISTS" in response.text
 
 
 @pytest.mark.parametrize(("path", "route_kind"), [

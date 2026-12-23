@@ -6,7 +6,7 @@ import {
 } from '../../../utils/pluginBridge';
 import type { FeedAdapter } from './types';
 import { LanBridgeSetup } from './LanBridgeSetup';
-import type { LanBridgeRoute } from './LanBridgeSetup';
+import type { LanBridgeRoute } from './useLanBridgeLink';
 
 const STATION_SLOTS = 4;
 // The plugin takes the printer's address and check code from its connection
@@ -82,5 +82,6 @@ export const flashforgeAdapter: FeedAdapter = {
     // The slot was set; only the report of it did not reach the site.
     return { status: 'saved_only', code: result.code, physicallyApplied: result.code === 'snapshot_failed' };
   },
+  lanBridge: ROUTE,
   renderSetup: (context) => <LanBridgeSetup route={ROUTE} {...context} />,
 };

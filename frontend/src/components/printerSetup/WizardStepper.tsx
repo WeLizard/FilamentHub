@@ -6,6 +6,8 @@ export type WizardVisualStep = 'choose' | 'connection' | 'feed' | 'review' | 'ba
 interface WizardStepperProps {
   currentStep: WizardVisualStep;
   onSelectStep?: (step: 'choose' | 'connection' | 'feed' | 'review') => void;
+  /** Some printer is still not connected: that step is passed, but not done. */
+  connectionPending?: boolean;
 }
 
 const STEPS: Array<{ id: 'choose' | 'connection' | 'feed' | 'review'; number: number; labelKey: string }> = [
@@ -26,7 +28,9 @@ function stepOrder(step: WizardVisualStep): number {
   }
 }
 
-export function WizardStepper({ currentStep, onSelectStep }: WizardStepperProps) {
+export function WizardStepper({
+  currentStep, onSelectStep, connectionPending = false,
+}: WizardStepperProps) {
   const { t } = useTranslation();
   const activeOrder = stepOrder(currentStep);
 
@@ -34,9 +38,10 @@ export function WizardStepper({ currentStep, onSelectStep }: WizardStepperProps)
     <nav aria-label={t('printerSetup.stepper.ariaLabel')} className="border-b border-white/10 bg-white/[0.02] px-6 py-4 sm:px-8">
       <ol className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 text-xs sm:flex-nowrap">
         {STEPS.map((item, idx) => {
-          const isCompleted = activeOrder > item.number;
+          const isPassed = activeOrder > item.number;
+          const isCompleted = isPassed && !(connectionPending && item.id === 'connection');
           const isCurrent = activeOrder === item.number;
-          const clickable = Boolean(onSelectStep && isCompleted && currentStep !== 'done' && currentStep !== 'batch-review');
+          const clickable = Boolean(onSelectStep && isPassed && currentStep !== 'done' && currentStep !== 'batch-review');
           const content = (
             <>
               <span

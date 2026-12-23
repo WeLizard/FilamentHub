@@ -1,218 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Activity, Check, Clock, Loader2, LockKeyhole, RefreshCw, Settings2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import {
-  isPluginEmbed,
-  pluginTakesTypedAddress,
-  requestPluginCapabilities,
-  subscribeToPluginCapabilities,
-} from '../../../utils/pluginBridge';
-import type { LanBridgeResult, LanBridgeTarget } from '../../../utils/pluginBridge';
-import { printerBridgeAPI } from '../../../api/client';
-import { translateApiError } from '../../../utils/translateApiError';
-import { formatLastSeen, getDeviceLinkState, latestDeviceContact, useNow } from '../../../utils/deviceLink';
-import { toast } from '../../Toast';
+import { formatLastSeen } from '../../../utils/deviceLink';
 import type { AdapterViewContext } from './types';
-import { retryPairingStatusQuery } from '../pairingPolling';
-import { useConnectionObserved } from '../useConnectionObserved';
+import { useLanBridgeLink } from './useLanBridgeLink';
+import type { LanBridgeRoute } from './useLanBridgeLink';
 
-// Outcomes that leave the one-time code unused, so a retry may send it again.
-const KEEPS_PAIRING_CODE = new Set(['choose', 'permission', 'check_code']);
-
-export interface LanBridgeRoute {
-  /** Stored on the connector as its provider. */
-  provider: string;
-  /** The plugin capability without which this card can only inform. */
-  capability: string;
-  /** Section of `presetSlots` holding this printer family's wording. */
-  textKey: string;
-  configure: (
-    physicalPrinterId: number, materialSystemId: number, pairingCode: string, target: LanBridgeTarget,
-  ) => Promise<LanBridgeResult>;
-  refresh: (physicalPrinterId: number, materialSystemId: number) => Promise<LanBridgeResult>;
-  /**
-   * A code only the person knows, asked on this card when the plugin cannot
-   * find it and says so with one of `outcomes`. It goes to the plugin only.
-   */
-  secret?: {
-    outcomes: ReadonlySet<string>;
-    maxLength: number;
-  };
-}
-
-/**
- * The OrcaSlicer route of a printer the plugin reads over the local network.
- * The plugin takes what it needs from the printer's connection settings in
- * OrcaSlicer, from the printer itself and, for a printer no profile knows, from
- * the address typed in the wizard, so this card asks for nothing but a
- * code only the person knows, and only when the plugin found none: it issues a
- * pairing code and reports what the plugin answered. The card asks for a reading on connect and
- * when it opens. While OrcaSlicer is open the plugin also follows the printer on
- * its own to count a job's filament.
- */
-export function LanBridgeSetup({
-  route,
-  printer,
-  system,
-  autoConnect = false,
-  connectionRef,
-  address,
-  onAddressLinked,
-  onConnectionObserved,
-  recovery,
-  onRecoveryConsumed,
-}: AdapterViewContext & { route: LanBridgeRoute }) {
+/** The connection of a saved printer in its settings: its state in a line, and what to press. */
+export function LanBridgeSetup({ route, ...context }: AdapterViewContext & { route: LanBridgeRoute }) {
   const { t, i18n } = useTranslation();
-  const queryClient = useQueryClient();
-  const pluginEmbed = isPluginEmbed();
-  const inWizard = Boolean(onConnectionObserved);
-  const [supported, setSupported] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [outcome, setOutcome] = useState<string | null>(null);
-  const [choices, setChoices] = useState<NonNullable<LanBridgeResult['candidates']>>([]);
-  const [secret, setSecret] = useState('');
-  const pairing = useRef<{ code: string; expiresAt: number } | null>(null);
-  // The printer last tried, so a code typed after a choice goes to the same one.
-  const lastTarget = useRef<LanBridgeTarget | null>(null);
-  const autoConnectAttempted = useRef(false);
-  const refreshedOnOpen = useRef(false);
-  const recoveryAttempted = useRef<string | null>(null);
-  const now = useNow();
+  const { printer, system } = context;
   const text = `presetSlots.${route.textKey}`;
-  const connector = (printer.connectors ?? []).find(
-    (item) => item.provider === route.provider
-      && item.transport === 'orca_plugin_lan'
-      && item.material_system_id === system.id,
-  ) ?? null;
-  const canAct = pluginEmbed && supported;
-  // Outside OrcaSlicer a printer linked only through FH Edge has nothing to show here.
-  const relevant = inWizard || canAct || connector != null;
-
-  const statusQuery = useQuery({
-    queryKey: ['printer-bridge-status', printer.id, system.id],
-    queryFn: () => printerBridgeAPI.status(printer.id, system.id),
-    enabled: relevant,
-    staleTime: 10_000,
-    refetchOnWindowFocus: true,
-    retry: retryPairingStatusQuery,
-  });
-  const paired = Boolean(statusQuery.data?.paired);
-  const lastObservationAt = latestDeviceContact(
-    statusQuery.data?.last_observation_at, connector?.status_observation?.received_at,
-  );
-  const freshData = getDeviceLinkState(lastObservationAt, now) === 'active';
-
-  useEffect(() => {
-    if (!pluginEmbed) return undefined;
-    const unsubscribe = subscribeToPluginCapabilities((capabilities) => {
-      setSupported(capabilities.has(route.capability));
-    });
-    requestPluginCapabilities();
-    return unsubscribe;
-  }, [pluginEmbed, route.capability]);
-
-  useConnectionObserved(lastObservationAt, onConnectionObserved);
-
-  const settle = async (result: LanBridgeResult) => {
-    setOutcome(result.ok && result.code === 'ok' ? null : result.code);
-    setChoices(result.code === 'choose' ? result.candidates ?? [] : []);
-    if (result.ok) setSecret('');
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['printer-bridge-status', printer.id, system.id] }),
-      queryClient.invalidateQueries({ queryKey: ['physical-printers'] }),
-    ]);
-  };
-
-  const run = async (request: () => Promise<LanBridgeResult>) => {
-    setBusy(true);
-    setOutcome(null);
-    try {
-      await settle(await request());
-    } catch (err: unknown) {
-      const response = (err as { response?: { data?: { detail?: unknown } } } | null)?.response;
-      if (response) {
-        toast.error(translateApiError(t, response.data?.detail, t('common.error')));
-      } else {
-        setOutcome('unavailable');
-      }
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const connect = (chosenRef?: string, typed?: string) => run(async () => {
-    const selectedRecovery = recovery
-      && recovery.connector.provider === route.provider
-      && recovery.connector.transport === 'orca_plugin_lan'
-      && recovery.connector.material_system_id === system.id
-      && recovery.connector.active
-      && (printer.connectors ?? []).some((item) => item.id === recovery.connector.id
-        && item.provider === route.provider && item.transport === 'orca_plugin_lan'
-        && item.material_system_id === system.id && item.active) ? recovery : null;
-    let current = pairing.current;
-    if (selectedRecovery && Date.parse(selectedRecovery.expiresAt) <= Date.now()) {
-      onRecoveryConsumed?.(selectedRecovery.connector.id, selectedRecovery.code);
-      throw new Error('recovery code expired');
-    }
-    if (selectedRecovery) {
-      current = { code: selectedRecovery.code, expiresAt: Date.parse(selectedRecovery.expiresAt) };
-    } else if (!current || current.expiresAt - Date.now() < 15_000) {
-      const issued = await printerBridgeAPI.issuePairingCode(printer.id, system.id);
-      current = { code: issued.pairing_code, expiresAt: Date.parse(issued.expires_at) };
-    }
-    const target: LanBridgeTarget = chosenRef ? { connectionRef: chosenRef }
-      : (typed ? lastTarget.current : null)
-        ?? (address && pluginTakesTypedAddress() ? { host: address }
-          : connectionRef ? { connectionRef } : {});
-    lastTarget.current = target;
-    let result: LanBridgeResult;
-    try {
-      result = await route.configure(printer.id, system.id, current.code,
-        typed ? { ...target, checkCode: typed } : target);
-    } catch (err) {
-      if (selectedRecovery) {
-        pairing.current = null;
-        onRecoveryConsumed?.(selectedRecovery.connector.id, selectedRecovery.code);
-      }
-      throw err;
-    }
-    if (result.ok && target.host) onAddressLinked?.(target.host);
-    pairing.current = KEEPS_PAIRING_CODE.has(result.code) ? current : null;
-    if (selectedRecovery && !KEEPS_PAIRING_CODE.has(result.code)) {
-      onRecoveryConsumed?.(selectedRecovery.connector.id, selectedRecovery.code);
-    }
-    return result;
-  });
-
-  useEffect(() => {
-    if (!canAct || !recovery || recovery.connector.provider !== route.provider
-      || recovery.connector.transport !== 'orca_plugin_lan'
-      || recovery.connector.material_system_id !== system.id
-      || !recovery.connector.active
-      || !(printer.connectors ?? []).some((item) => item.id === recovery.connector.id
-        && item.provider === route.provider && item.transport === 'orca_plugin_lan'
-        && item.material_system_id === system.id && item.active)) return;
-    const key = `${recovery.connector.id}:${recovery.code}`;
-    if (recoveryAttempted.current === key) return;
-    recoveryAttempted.current = key;
-    void connect();
-  }, [canAct, onRecoveryConsumed, printer.connectors, recovery, route.provider, system.id]);
-
-  const refresh = () => run(() => route.refresh(printer.id, system.id));
-
-  useEffect(() => {
-    if (!canAct || statusQuery.isLoading || busy) return;
-    // A new address is a new connection even for a printer already linked.
-    if (autoConnect && (!paired || address) && !autoConnectAttempted.current) {
-      autoConnectAttempted.current = true;
-      void connect();
-    } else if (paired && !refreshedOnOpen.current) {
-      // One read when the card opens; the page itself never polls the printer.
-      refreshedOnOpen.current = true;
-      void refresh();
-    }
-  }, [address, autoConnect, busy, canAct, paired, statusQuery.isLoading]);
+  const {
+    pluginEmbed, canAct, relevant, now, checking, paired, lastObservationAt, freshData,
+    busy, outcome, choices, secret, setSecret, connect, refresh,
+  } = useLanBridgeLink({ route, ...context });
 
   if (!relevant) return null;
 
@@ -230,7 +31,7 @@ export function LanBridgeSetup({
               time: formatLastSeen(lastObservationAt, t, i18n.language, now),
             })}
           </span>
-        ) : statusQuery.isLoading ? (
+        ) : checking ? (
           <span className="inline-flex items-center gap-1 text-[11px] text-gray-400">
             <Loader2 className="h-3 w-3 animate-spin" />{t('presetSlots.bambu.checking')}
           </span>

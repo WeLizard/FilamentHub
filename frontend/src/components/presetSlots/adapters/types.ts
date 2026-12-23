@@ -9,6 +9,7 @@ import type {
 } from '../../../api/client';
 import type { DeviceContactFreshness, DeviceContactMode } from '../../../utils/deviceLink';
 import type { Printer as CatalogPrinter } from '../../../types/api';
+import type { LanBridgeRoute } from './useLanBridgeLink';
 
 export type PrinterConnectionMethod = 'orca' | 'edge' | 'native';
 export interface FeedTopologyChoice {
@@ -109,6 +110,8 @@ export interface FeedAdapter {
   supportsEdge?: boolean;
   /** Through OrcaSlicer this provider links by a pairing code right after the card is saved. */
   orcaBridge?: boolean;
+  /** How the plugin links this provider over the local network, for the wizard's own guide. */
+  lanBridge?: LanBridgeRoute;
   edgeKinds?: string[];
   /** Whether silence between provider requests is expected. */
   contactMode?: DeviceContactMode;

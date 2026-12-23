@@ -9,6 +9,7 @@ import type {
 import type { Preset, PrinterProfile } from '../../types/api';
 import type { PrinterSetupCandidate } from '../../utils/pluginBridge';
 import type { CheckedConnection } from './connectionLink';
+import { hasEverConnected } from '../../utils/deviceLink';
 import { materialSlotOwnLabel } from '../../utils/materialSlotComparison';
 import { adapterForConnection, feedAdapterFor } from '../presetSlots/adapters';
 
@@ -41,6 +42,8 @@ export type CandidateConnectionStatus =
   | 'checking'
   /** The printer answered: a probe through OrcaSlicer, or its own data arriving. */
   | 'ready'
+  /** It answered, but the plugin could not take it over: nothing reports to its card. */
+  | 'link_failed'
   /** Nothing has asked the printer yet, and this step has no way to ask. */
   | 'unchecked'
   /** OrcaSlicer no longer has this printer in the list it read a while ago. */
@@ -79,6 +82,8 @@ export interface WizardPrinterDraft {
   connection: OnboardingConnectionId;
   route: OnboardingRouteId;
   endpoint: string;
+  /** OrcaSlicer holds this printer's address, so the person need not type it. */
+  addressKnown?: boolean;
   profiles: string[];
   nozzles: string[];
   printerProfileIds: number[];
@@ -238,6 +243,8 @@ export const FEED_KIND_META: Record<
   {
     /** Translation keys: the module has no access to the active language. */
     titleKey: string;
+    /** What the unit is called in a sentence, when its title is longer than that. */
+    shortName?: string;
     subtitleKey: string;
     defaultSlots: number;
     supportsCount: boolean;
@@ -257,6 +264,7 @@ export const FEED_KIND_META: Record<
   },
   ams: {
     titleKey: 'printerWizard.feedKinds.ams.title',
+    shortName: 'AMS',
     subtitleKey: 'printerWizard.feedKinds.ams.subtitle',
     defaultSlots: 4,
     supportsCount: true,
@@ -275,6 +283,7 @@ export const FEED_KIND_META: Record<
   },
   cfs: {
     titleKey: 'printerWizard.feedKinds.cfs.title',
+    shortName: 'CFS',
     subtitleKey: 'printerWizard.feedKinds.cfs.subtitle',
     defaultSlots: 4,
     supportsCount: true,
@@ -284,6 +293,7 @@ export const FEED_KIND_META: Record<
   },
   ace: {
     titleKey: 'printerWizard.feedKinds.ace.title',
+    shortName: 'ACE',
     subtitleKey: 'printerWizard.feedKinds.ace.subtitle',
     defaultSlots: 4,
     supportsCount: true,
@@ -367,6 +377,77 @@ export function draftNeedsAddress(
   draft: Pick<WizardPrinterDraft, 'route' | 'endpoint' | 'connectionRef' | 'connection'>,
 ): boolean {
   return connectionCheckPlan(draft, true) === 'address';
+}
+
+/** What charges the spools of a printer connected this way. */
+export function accountingModeFor(
+  connection: OnboardingConnectionId, route: OnboardingRouteId,
+): WizardPrinterDraft['accountingMode'] {
+  if (route === 'manual' || route === 'edge') return route;
+  if (connection === 'octoprint') return 'octoprint';
+  return connection === 'moonraker' ? 'moonraker' : 'plugin';
+}
+
+/** What a printer of this kind usually feeds from; only the printer itself knows for sure. */
+export function usualFeed(
+  connection: OnboardingConnectionId, route: OnboardingRouteId, modelName: string,
+): Pick<
+  WizardPrinterDraft,
+  'feedConfigured' | 'feedSource' | 'feedKind' | 'slotCount' | 'hasExternalSlot' | 'slots'
+> {
+  const preset = KNOWN_MODELS.find(
+    (model) => model.name === modelName && model.connection === connection,
+  );
+  const isBambu = connection === 'bambu';
+  const assumed = isBambu && route !== 'manual';
+  return {
+    feedConfigured: assumed,
+    feedSource: 'none',
+    feedKind: preset?.defaultFeed ?? connectionMetaFor(connection).defaultFeed,
+    slotCount: preset?.defaultSlots ?? (isBambu ? 4 : 1),
+    hasExternalSlot: preset?.hasExternal ?? isBambu,
+    slots: assumed ? buildSlotsForFeed('ams', 4, true) : [],
+  };
+}
+
+// Feed units that exist only with one make's protocol.
+const BRAND_FEEDS: ReadonlySet<OnboardingFeedKind> = new Set([
+  'ams', 'happy_hare', 'cfs', 'ace', 'anycubic_built_in',
+]);
+
+/**
+ * The card connected another way. What OrcaSlicer knew about the old protocol
+ * does not lead to the new one, and neither does its feed unit; spools already
+ * in the slots stay where they are. The same way again changes nothing.
+ */
+export function withConnection(
+  draft: WizardPrinterDraft, connection: OnboardingConnectionId, route: OnboardingRouteId,
+): WizardPrinterDraft {
+  if (connection === draft.connection && route === draft.route) return draft;
+  const next: WizardPrinterDraft = {
+    ...draft,
+    connection,
+    route,
+    connectionStatus: route === 'manual' ? 'manual' : 'idle',
+    accountingMode: accountingModeFor(connection, route),
+  };
+  if (connection === draft.connection) return next;
+  // OrcaSlicer lists Klipper and OctoPrint under one connection type.
+  const sameEntry = [connection, draft.connection]
+    .every((id) => id === 'moonraker' || id === 'octoprint');
+  const moved: WizardPrinterDraft = {
+    ...next,
+    checked: undefined,
+    linkedAddress: undefined,
+    ...(sameEntry ? {} : { connectionRef: undefined, addressKnown: undefined }),
+  };
+  const ownUnit = BRAND_FEEDS.has(draft.feedKind);
+  if (draft.slots.some((slot) => slot.spoolId != null || slot.presetId != null)) {
+    return ownUnit ? { ...moved, feedKind: 'other_mmu' } : moved;
+  }
+  // A feed the person described themselves fits any protocol.
+  if (draft.feedSource !== 'none' && !ownUnit) return moved;
+  return { ...moved, ...usualFeed(connection, route, draft.modelName) };
 }
 
 /** Translation key for the name of a connection route. */
@@ -459,6 +540,15 @@ export function buildSlotsForFeed(
   return result;
 }
 
+function feedUnits(
+  t: TFunction,
+  { feedKind, slotCount: count }: Pick<WizardPrinterDraft, 'feedKind' | 'slotCount'>,
+): string {
+  if (feedKind === 'happy_hare') return t('printerWizard.feedSummary.gates', { count });
+  if (feedKind === 'multi_tool') return t('printerWizard.feedSummary.heads', { count });
+  return t('printerWizard.feedSummary.slots', { count });
+}
+
 export function formatFeedSummary(
   t: TFunction,
   draft: Pick<WizardPrinterDraft, 'feedConfigured' | 'feedKind' | 'slotCount' | 'hasExternalSlot'>,
@@ -466,19 +556,30 @@ export function formatFeedSummary(
   if (!draft.feedConfigured) return t('printerWizard.feedSummary.notDefined');
   if (draft.feedKind === 'single') return t(FEED_KIND_META.single.titleKey);
   const meta = FEED_KIND_META[draft.feedKind];
-  const count = draft.slotCount;
-  const unit =
-    draft.feedKind === 'happy_hare'
-      ? t('printerWizard.feedSummary.gates', { count })
-      : draft.feedKind === 'multi_tool'
-        ? t('printerWizard.feedSummary.heads', { count })
-        : t('printerWizard.feedSummary.slots', { count });
+  const unit = feedUnits(t, draft);
   const ext = draft.hasExternalSlot
     ? draft.feedKind === 'happy_hare'
       ? ` + ${t('printerWizard.feedSummary.bypass')}`
       : ` + ${t('printerWizard.feedSummary.external')}`
     : '';
   return `${t(meta.titleKey)} · ${unit}${ext}`;
+}
+
+/** The same said in a sentence: "AMS, 4 slots and an external spool". */
+export function describeFeed(
+  t: TFunction,
+  draft: Pick<WizardPrinterDraft, 'feedKind' | 'slotCount' | 'hasExternalSlot'>,
+): string {
+  const meta = FEED_KIND_META[draft.feedKind];
+  if (draft.feedKind === 'single') return t('printerWizard.feedSummary.oneSpool');
+  const outside = !draft.hasExternalSlot ? ''
+    : t(draft.feedKind === 'happy_hare'
+      ? 'printerWizard.feedSummary.andBypass'
+      : 'printerWizard.feedSummary.andExternal');
+  const slots = `${feedUnits(t, draft)}${outside}`;
+  // A unit nobody has named is told by its slots alone.
+  if (draft.feedKind === 'other_mmu') return slots;
+  return `${meta.shortName ?? t(meta.titleKey)}, ${slots}`;
 }
 
 /** Whether the feed system on the card is a fact rather than what the brand usually has. */
@@ -522,7 +623,8 @@ export function feedOfPrinter(
   };
 }
 
-function hasReportedSlots(printer: PhysicalPrinter): boolean {
+/** The printer itself has said what its slots hold. */
+export function hasReportedSlots(printer: PhysicalPrinter): boolean {
   return Boolean(printer.material_systems[0]?.slots.some((s) => s.active && s.observation));
 }
 
@@ -556,6 +658,20 @@ export function savedConnection(
   return { connection, route: connection === 'octoprint' ? 'native' : 'orca' };
 }
 
+/**
+ * Whether the printer has already answered as its make, so another make can no
+ * longer be put on the same card. The server refuses such a change as well.
+ */
+export function makeIsSettled(printer: PhysicalPrinter): boolean {
+  const system = printer.material_systems[0];
+  if (!system) return false;
+  const links = (printer.connectors ?? []).filter(
+    (connector) => connector.material_system_id === system.id && hasEverConnected(connector),
+  );
+  return links.some((connector) => connector.active)
+    || (system.provider !== 'manual' && (links.length > 0 || Boolean(printer.reports_feed)));
+}
+
 /** What charges the spools of a printer that already exists. */
 export function savedAccountingMode(printer: PhysicalPrinter): WizardPrinterDraft['accountingMode'] {
   const provider = printer.material_systems[0]?.provider ?? 'manual';
@@ -568,6 +684,11 @@ export function savedAccountingMode(printer: PhysicalPrinter): WizardPrinterDraf
 export function draftFromPhysicalPrinter(physicalPrinter: PhysicalPrinter): WizardPrinterDraft {
   const sys = physicalPrinter.material_systems[0];
   const provider = sys?.provider ?? 'manual';
+  const saved = savedConnection(physicalPrinter);
+  // A Klipper printer without a feed unit stays "manual" even when the plugin reads it.
+  const readByPlugin = provider === 'manual' && (physicalPrinter.connectors ?? []).some(
+    (connector) => connector.transport === 'orca_plugin_lan' && connector.active,
+  );
   const normalSlots = (sys?.slots ?? []).filter(
     (s) => s.active && s.displayed !== false,
   );
@@ -580,14 +701,15 @@ export function draftFromPhysicalPrinter(physicalPrinter: PhysicalPrinter): Wiza
     name: physicalPrinter.name,
     modelName: physicalPrinter.name,
     modelRecognized: true,
-    ...savedConnection(physicalPrinter),
+    connection: saved.connection,
+    route: readByPlugin ? 'orca' : saved.route,
     endpoint: '',
     profiles: [],
     nozzles: ['0.4'],
     printerProfileIds: physicalPrinter.printer_profile_ids,
-    connectionStatus: physicalPrinter.reports_feed
+    connectionStatus: physicalPrinter.reports_feed || readByPlugin
       ? 'ready'
-      : provider === 'manual'
+      : provider === 'manual' && saved.route === 'manual'
         ? 'manual'
         : 'idle',
     feedConfigured: Boolean(sys),
@@ -635,6 +757,7 @@ export function candidateToDraft(
   );
 
   const isBambu = conn === 'bambu';
+  const route = connectionMetaFor(conn).defaultRoute;
   const feedKind: OnboardingFeedKind = preset?.defaultFeed ?? (isBambu ? 'ams' : 'single');
   const slotCount = preset?.defaultSlots ?? (isBambu ? 4 : 1);
   const hasExternal = preset?.hasExternal ?? isBambu;
@@ -655,8 +778,9 @@ export function candidateToDraft(
     modelName,
     modelRecognized,
     connection: conn,
-    route: 'orca',
+    route,
     endpoint: '',
+    addressKnown: true,
     profiles,
     nozzles,
     printerProfileIds: matchedExisting?.printer_profile_ids ?? [],
@@ -668,9 +792,73 @@ export function candidateToDraft(
     hasExternalSlot: hasExternal,
     activeFeedPath: 'system',
     slots: isBambu ? buildSlotsForFeed('ams', 4, true) : [],
-    accountingMode: isBambu ? 'plugin' : conn === 'moonraker' ? 'moonraker' : 'manual',
+    accountingMode: accountingModeFor(conn, route),
     accountingVerified: false,
     sharedOwner: sharedOwnerOf(matchedExisting),
+  };
+}
+
+/**
+ * A saved printer as OrcaSlicer knows it, so that nothing it already holds is
+ * asked for again. Only one certain match counts: the card the plugin has
+ * linked it to, or the only printer under the same name.
+ */
+export function withKnownConnection(
+  draft: WizardPrinterDraft, candidates: PrinterSetupCandidate[],
+): WizardPrinterDraft {
+  if (draft.route === 'edge' || draft.connectionRef) return draft;
+  const protocolOf = (candidate: PrinterSetupCandidate) => candidate.provider ?? 'moonraker';
+  // A printer kept by hand has no protocol yet; any other keeps the one it has.
+  const fitting = candidates.filter(
+    (candidate) => draft.route === 'manual' || protocolOf(candidate) === draft.connection,
+  );
+  const name = draft.name.trim().toLowerCase();
+  const own = fitting.filter((candidate) => candidate.physicalPrinterId === draft.existingPrinterId);
+  const named = fitting.filter((candidate) => candidate.physicalPrinterId == null
+    && candidate.label.trim().toLowerCase() === name);
+  const found = own[0] ?? (named.length === 1 ? named[0] : undefined);
+  if (!found) {
+    return draft.route === 'orca' && fitting.length > 0 ? { ...draft, addressKnown: true } : draft;
+  }
+  const connection = protocolOf(found);
+  return {
+    ...(draft.route === 'manual'
+      ? withConnection(draft, connection, connectionMetaFor(connection).defaultRoute) : draft),
+    connectionRef: found.connectionRef,
+    addressKnown: true,
+  };
+}
+
+/** A printer the person wants on the network and that has not answered yet. */
+export function awaitsConnection(
+  draft: Pick<WizardPrinterDraft, 'route' | 'connectionStatus'>,
+): boolean {
+  return draft.route !== 'manual' && draft.connectionStatus !== 'ready';
+}
+
+/**
+ * The change that gives a saved feed system what the payload describes. The
+ * server compares the slots with what the page has seen, so a spool put into a
+ * slot meanwhile is never lost.
+ */
+export function materialSystemUpdate(
+  system: PhysicalPrinter['material_systems'][number],
+  next: Pick<MaterialSystemCreate, 'name' | 'provider' | 'kind' | 'slots'>,
+) {
+  return {
+    material_system_id: system.id,
+    material_system_update: {
+      name: next.name,
+      provider: next.provider,
+      kind: next.kind,
+      slots: next.slots,
+      expected_slots: system.slots.map((slot) => ({
+        material_slot_id: slot.id,
+        expected_revision: slot.assignment_revision,
+        expected_spool_id:
+          slot.assignment?.spool_id ?? slot.legacy_projection?.spool_id ?? null,
+      })),
+    },
   };
 }
 

@@ -235,6 +235,9 @@
     },
     "feedSummary": {
       "notDefined": "Feed system not identified yet",
+      "oneSpool": "a single spool",
+      "andBypass": " and a bypass",
+      "andExternal": " and an external spool",
       "gates_one": "{{count}} gate",
       "gates_other": "{{count}} gates",
       "heads_one": "{{count}} head",
@@ -271,47 +274,303 @@
       "toSave_one": "Ready to save: {{count}} connection. Bindings are shown above.",
       "toSave_other": "Ready to save: {{count}} connections. Bindings are shown above.",
       "selectAtLeastOne": "Select at least one printer or add one manually.",
-      "sharedBy": "Shared · {{owner}}"
+      "sharedBy": "Shared · {{owner}}",
+      "connectNext": "We will connect it on the next step"
     },
     "connect": {
       "eyebrow": "DEVICE CONNECTION",
-      "title": "Let’s check the connections",
-      "subtitle": "Addresses come from your settings. Access is checked for each printer separately.",
-      "onlineCount": "{{ready}} of {{total}} online",
-      "permissionDenied": "Permission denied in Orca",
-      "permissionRequested": "Orca is asking for access to the printers",
-      "permissionWaiting_one": "{{count}} connection is waiting for permission. Approve the requests one by one; what you entered is kept.",
-      "permissionWaiting_other": "{{count}} connections are waiting for permission. Approve the requests one by one; what you entered is kept.",
-      "allowInOrca": "Allow in Orca",
-      "status": {
-        "checking": "Checking the connection…",
-        "checkingHint": "Waiting for the device to answer",
-        "ready": "Printer online",
-        "readyHint": "Device data received",
-        "unchecked": "Connection not checked",
-        "uncheckedHint": "The connection is set up in the next step",
-        "manualHint": "You can turn on the network connection later",
-        "address": "Printer address needed",
-        "addressHint": "Enter an IP or local address",
-        "stale": "Printer list is out of date",
-        "staleHint": "Refresh the list and OrcaSlicer will find the printer again",
-        "offline": "Printer not responding",
-        "offlineHint": "Check the power or the network address",
-        "denied": "Access denied",
-        "timeout": "Request timed out",
-        "cancelled": "Request closed",
-        "permission": "Orca permission needed",
-        "permissionHint": "Connection details are saved"
+      "heading": {
+        "connect": "Let’s connect the printer",
+        "connectAll": "Let’s connect the printers",
+        "connectAllHint": "One at a time: start with the open one, the others wait their turn.",
+        "connected": "The printer is connected",
+        "connectedHint": "It has told us what is loaded. Next, assign your spools to the slots.",
+        "connectedSilentHint": "The plugin sees the printer. You will say which spools are loaded on the next step.",
+        "connectedAll": "The printers are connected",
+        "connectedAllHint": "Next, assign your spools to the slots.",
+        "manual": "Manual tracking",
+        "manualHint": "There is nothing to connect. You can choose a connection method at any time."
       },
-      "addressMissing": "No address entered",
-      "feedNeedsConfirm": "Feed system needs confirming",
+      "onlineCount": "{{ready}} of {{total}} online",
+      "badge": {
+        "on": "Online",
+        "off": "Not connected yet"
+      },
+      "via": {
+        "orca": "{{brand}} · through OrcaSlicer",
+        "edge": "{{brand}} · through FH Edge",
+        "native": "{{brand}} · through the FilamentHub Bridge plugin",
+        "manual": "No connection"
+      },
+      "connect": "Connect",
+      "again": "Connect again",
+      "connecting": "Connecting…",
+      "reconnect": "Reconnect",
+      "otherWay": "Another way to connect",
+      "chooseWay": "Choose how to connect",
+      "allowInOrca": "Allow in Orca",
       "refreshList": "Refresh list",
-      "enterAddress": "Enter address",
-      "setupConnection": "Set up connection",
-      "checkPermission": "Check permission",
-      "continueHint": "You can continue with the printers that are available. The rest are saved and marked “Connect later”.",
+      "permissionMayAppear": "OrcaSlicer may ask for permission. Answer “Yes”.",
+      "manualText": "You choose the spools in the slots and deduct usage yourself. A connected printer does both on its own.",
+      "preparing": "Preparing the connection…",
+      "updatePlugin": "Update the FilamentHub plugin",
+      "updatePluginHint": "The version installed in OrcaSlicer cannot connect this printer yet.",
+      "downloadPlugin": "Download the plugin",
+      "reported": "The printer reported: {{feed}}",
+      "notReported": "The printer is online. It does not say what is loaded: you will do that on the next step.",
+      "materialUnknown": "Material not specified",
+      "status": {
+        "ready": "Printer online",
+        "offline": "The printer is not responding",
+        "offlineHint": "Check that it is on, in the same network, and that the address is correct.",
+        "stale": "The printer list is out of date",
+        "staleHint": "Refresh the list and OrcaSlicer will find the printer again.",
+        "linkFailed": "The printer answered but did not connect",
+        "linkFailedHint": "Check that it is still on and connect again.",
+        "permission": "OrcaSlicer needs permission",
+        "denied": "OrcaSlicer was not given permission",
+        "timeout": "The request timed out",
+        "permissionHint": "Press “Allow in Orca” and answer “Yes” in the OrcaSlicer window.",
+        "cancelled": "The window was closed, the printer is not connected yet",
+        "cancelledHint": "The plugin asked for the Moonraker key. Press “Connect again” and enter it."
+      },
       "preparingSlots": "Preparing slots…",
+      "later": "Connect later",
+      "laterRest": "Connect the rest later",
       "next": "Next: feed and spools"
+    },
+    "guide": {
+      "common": {
+        "on": "On",
+        "off": "Off",
+        "placeholder": "e.g. 192.168.1.50",
+        "addressMissing": "Enter the IP address shown on the printer.",
+        "addressKnown": "You can leave this empty: the address of this printer is already known.",
+        "addressInOrca": "Enter it in OrcaSlicer, in the printer’s connection settings, or update the FilamentHub plugin: the new version takes the address here."
+      },
+      "bambu": {
+        "subtitle": "Take two lines from the printer’s screen. It takes a couple of minutes.",
+        "need": "You will need the access code from the printer’s screen.",
+        "note": "Bambu Handy and the cloud keep working. Do not turn on LAN Only mode.",
+        "steps": {
+          "address": {
+            "title": "IP address",
+            "hint": "You can leave this empty: we will look for the printer in the network.",
+            "hintWindow": "You will enter it in the window the button opens."
+          },
+          "code": {
+            "title": "Access code",
+            "hint": "You will enter it in the window the button opens. The code stays on this computer and is not sent to the site. If the printer shows zeros instead of a code, press the refresh icon next to them."
+          }
+        },
+        "connect": "Enter the code and connect",
+        "resume": "Continue connecting",
+        "codeAgain": "Enter the code again",
+        "windowOpen": "The window is open. Enter the access code from the printer’s screen there.",
+        "problem": {
+          "cancelled": {
+            "title": "The window was closed, the printer is not connected yet",
+            "text": "The address is kept. Only the access code from the printer’s screen is left.",
+            "textNoAddress": "Only the access code from the printer’s screen is left."
+          },
+          "codeRejected": {
+            "title": "The printer did not accept the access code",
+            "text": "Compare it with the code on the printer’s screen: it changes when it is refreshed there."
+          }
+        },
+        "screen": {
+          "path": "Settings › Network",
+          "caption": "The printer’s screen. On some models the section is called “WLAN” or “LAN Only”.",
+          "rows": {
+            "lanOnly": "LAN Only",
+            "address": "IP address",
+            "code": "Access code"
+          }
+        }
+      },
+      "anycubic": {
+        "subtitle": "Turn on network access on the printer and enter its address.",
+        "need": "You will need to turn on LAN mode on the printer and enter its address.",
+        "note": "In LAN mode the Anycubic app and cloud do not work, and the printer is unlinked from your account. That is how the printer itself works.",
+        "steps": {
+          "lan": {
+            "title": "Turn on LAN mode on the printer",
+            "hint": "On the printer’s screen: “Settings” › “Network” › “LAN Mode”."
+          },
+          "address": {
+            "title": "Enter the IP address",
+            "hint": "It is shown on the same screen."
+          }
+        },
+        "screen": {
+          "path": "Settings › Network › LAN Mode",
+          "caption": "The printer’s screen",
+          "rows": {
+            "lan": "LAN Mode",
+            "address": "IP address"
+          }
+        }
+      },
+      "creality": {
+        "subtitle": "Only the address from the printer’s screen is needed.",
+        "need": "You will need the IP address from the printer’s screen.",
+        "note": "No password is needed. The plugin only reads the printer and sends it no commands.",
+        "steps": {
+          "address": {
+            "title": "Enter the IP address",
+            "hint": "On the printer’s screen: “Settings” › “Network”. It is shown under the name of your Wi-Fi network."
+          }
+        },
+        "screen": {
+          "path": "Settings › Network",
+          "caption": "The printer’s screen",
+          "rows": {
+            "wifi": "Wi-Fi",
+            "address": "IP address"
+          }
+        }
+      },
+      "sdcp": {
+        "subtitle": "Only the address from the printer’s screen is needed.",
+        "need": "You will need the IP address from the printer’s screen.",
+        "note": "No password is needed. The plugin only reads the printer and sends it no commands.",
+        "steps": {
+          "address": {
+            "title": "Enter the IP address",
+            "hint": "It is shown on the printer’s home screen."
+          }
+        },
+        "screen": {
+          "path": "Home screen",
+          "caption": "The printer’s screen",
+          "rows": {
+            "address": "IP"
+          }
+        }
+      },
+      "elegoo_mqtt": {
+        "subtitle": "Turn on network access on the printer and enter its address.",
+        "need": "You will need to turn on LAN Only on the printer and enter its address.",
+        "note": "While LAN Only is on, the Elegoo Matrix app and cloud do not work. That is how the printer itself works.",
+        "steps": {
+          "lan": {
+            "title": "Turn on LAN Only on the printer",
+            "hint": "On the printer’s screen: “Settings” › “LAN Only”."
+          },
+          "address": {
+            "title": "Enter the IP address",
+            "hint": "It is shown on the same screen."
+          },
+          "code": {
+            "title": "Check the access code",
+            "hint": "If you never changed it, there is nothing to enter. Enter your own code in OrcaSlicer: the printer’s connection settings, host type ElegooLink."
+          }
+        },
+        "screen": {
+          "path": "Settings › LAN Only",
+          "caption": "The printer’s screen. Names depend on its language and firmware.",
+          "rows": {
+            "lan": "LAN Only",
+            "address": "IP",
+            "code": "Access Code"
+          }
+        }
+      },
+      "flashforge": {
+        "subtitle": "Turn on network access on the printer and take two lines from its screen.",
+        "need": "You will need to turn on LAN Only on the printer and enter its address and code.",
+        "note": "While LAN Only is on, the Flash Maker app and the FlashForge cloud do not work. That is how the printer itself works.",
+        "steps": {
+          "lan": {
+            "title": "Turn on LAN Only on the printer",
+            "hint": "On the printer’s screen: “Settings” › “Network”. On the AD5X and Adventurer 5M it is inside “Network Mode”."
+          },
+          "address": {
+            "title": "Enter the IP address",
+            "hint": "Tap the connected Wi-Fi network on the screen: the address is shown there."
+          },
+          "secret": {
+            "title": "Enter the printer’s code",
+            "hint": "The screen calls it “Printer ID”, on the Creator 5 “Device ID”."
+          }
+        },
+        "screen": {
+          "path": "Settings › Network",
+          "caption": "The printer’s screen. Names depend on its language and firmware.",
+          "rows": {
+            "lan": "LAN Only",
+            "address": "IP",
+            "secret": "Printer ID"
+          }
+        }
+      },
+      "prusalink": {
+        "subtitle": "Copy three lines from the printer’s screen into OrcaSlicer.",
+        "need": "You will need the PrusaLink address, user name and password from the printer’s screen.",
+        "note": "The password stays in OrcaSlicer and is not sent to the site. A PrusaConnect connection will not do: it goes through the Prusa cloud.",
+        "steps": {
+          "look": {
+            "title": "Find the address, user name and password",
+            "hint": "On the printer’s screen: “Settings” › “Network”. The address is in “IPv4 Address”, the user name and password are under “PrusaLink”."
+          },
+          "orca": {
+            "title": "Enter them in OrcaSlicer",
+            "hint": "Open the printer’s connection settings, choose the host type “PrusaLink” and fill in the fields. Then come back here."
+          }
+        },
+        "screen": {
+          "path": "Settings › Network",
+          "caption": "The printer’s screen. Names depend on its language and firmware.",
+          "rows": {
+            "address": "IPv4 Address",
+            "user": "User",
+            "password": "Password"
+          }
+        }
+      },
+      "moonraker": {
+        "subtitle": "Only the address of the printer’s own page is needed.",
+        "need": "You will need the address where you open Fluidd or Mainsail.",
+        "note": "If the printer wants a Moonraker key, the plugin opens a window and asks for it. The address and the key stay on this computer.",
+        "placeholder": "e.g. voron.local",
+        "addressMissing": "Enter the address where the printer’s page opens.",
+        "steps": {
+          "address": {
+            "title": "Enter the printer’s address",
+            "hint": "The one you use to open Fluidd or Mainsail in a browser."
+          }
+        },
+        "screen": {
+          "caption": "The printer’s page in a browser"
+        }
+      },
+      "octoprint": {
+        "subtitle": "We will connect it through the FilamentHub Bridge plugin in OctoPrint itself.",
+        "need": "You will need the FilamentHub Bridge plugin in OctoPrint and a one-time code."
+      },
+      "edge": {
+        "subtitle": "We will link the printer to FH Edge with a one-time code.",
+        "need": "You will need a running FH Edge and a one-time code."
+      },
+      "browser": {
+        "subtitle": "The printer is connected in OrcaSlicer: a site in a browser cannot reach it.",
+        "need": "Open FilamentHub in OrcaSlicer: the printer is connected there.",
+        "happyHare": "Happy Hare has another way too: on the next step you can get a key and connect the printer without OrcaSlicer.",
+        "steps": {
+          "install": {
+            "title": "Install the FilamentHub plugin in OrcaSlicer",
+            "hint": "Skip this step if it is already installed."
+          },
+          "open": {
+            "title": "Open the FilamentHub tab in OrcaSlicer",
+            "hint": "The computer must be in the same network as the printer."
+          },
+          "connect": {
+            "title": "Connect this printer there",
+            "hint": "Finish the setup here: the printer is saved and appears in OrcaSlicer under “My printers”."
+          }
+        }
+      }
     },
     "equipment": {
       "eyebrow": "HARDWARE AND FILAMENT",
@@ -325,10 +584,8 @@
       "clarifyFeed": "Specify the feed system",
       "clarifyFeedHint": "The printer does not report its full hardware. Confirm the number of slots or choose a single spool.",
       "setFeed": "Set hardware",
-      "consumption": "Usage tracking",
-      "consumptionManual": "Manual: you can deduct usage in “My Filaments”.",
-      "consumptionPending": "Pairing settings appear as soon as the printer card is ready.",
       "noSpoolHint": "No spool on your shelf? Add one from the catalog straight into a slot.",
+      "notConnected": "The printer is not connected yet: you choose the spools in its slots yourself, and usage is not deducted.",
       "addSpool": "Add spool",
       "nextPrinter": "Next printer",
       "next": "Next: review"
@@ -337,8 +594,20 @@
       "eyebrow": "FINAL CHECK",
       "title": "Save what is ready and your setup progress",
       "subtitle": "Check each printer. Spools and unfinished settings can be added later.",
+      "unconnected": {
+        "eyebrow": "ALMOST DONE",
+        "title": "The printer is saved but not connected",
+        "subtitle": "Without a connection filament usage is not deducted: you will have to track the spools by hand."
+      },
+      "someUnconnected": {
+        "eyebrow": "ALMOST DONE",
+        "title": "Not all printers are connected",
+        "subtitle": "Without a connection filament usage is not deducted: you will have to track the spools of these printers by hand."
+      },
+      "connectNow": "Connect now",
+      "finishUnconnected": "Finish without connecting",
+      "finishRestLater": "Finish, the rest later",
       "manualNoNetwork": "Manual mode, no network",
-      "connectionLater": "Connection: set up later",
       "feedLater": "Feed: needs details",
       "feedAfterConnection": "Feed: known after connecting",
       "spoolsAssigned": "Spools: {{assigned}} of {{total}}",
@@ -372,13 +641,11 @@
       "titleEdit": "Change printer binding",
       "titleMissing": "Let’s fill in only what is missing",
       "confirm": "Confirm printer",
-      "addressMissing": "No connection address",
       "modelHint": "The model could not be identified from the profile name. Choose it or keep “Other / self-built”; this does not affect the connection.",
       "bindLabel": "Which printer card should the profile link to?",
       "bindNew": "Create a new printer card",
       "bindTo": "Link to “{{name}}”",
-      "firmwareLabel": "What runs on the printer?",
-      "addressLabel": "Printer address on the local network"
+      "firmwareLabel": "What runs on the printer?"
     },
     "profiles": {
       "title": "Profiles: {{name}}",
@@ -398,6 +665,7 @@
       "profileHint": "The nozzle profile and the physical printer are saved separately. You can link another profile of the same device later.",
       "connectionLabel": "Connection system",
       "connectionHint": "Depends on the firmware and connection method, not only on the model name.",
+      "connectionSettled": "The printer has already answered as this make, so it cannot be changed. If this is a different printer, add it separately.",
       "routeLabel": "How to connect?",
       "addressLabel": "Printer address"
     },
@@ -739,7 +1007,6 @@
       "modelDetected": "Model detected",
       "modelUnknown": "Model not recognized",
       "specifyModel": "Specify model",
-      "addressRequired": "Address required",
       "profilesMerged": "{{count}} profiles → 1 printer",
       "profileSingle": "1 profile from Orca",
       "nozzlesList": "Nozzles {{list}} mm",
@@ -10718,27 +10985,27 @@
       "refresh": "Refresh data",
       "choose": "OrcaSlicer has several Flashforge printers. Choose this one:",
       "onDemand": "Open the FilamentHub tab in OrcaSlicer: while OrcaSlicer is running, the plugin follows the print and counts usage from the slicer's estimate. With OrcaSlicer closed, FH Edge does.",
-      "localOnly": "The address, serial number and check code stay on this computer and are never sent to FilamentHub.",
+      "localOnly": "The address, serial number and printer's code stay on this computer and are never sent to FilamentHub.",
       "result": {
         "notFound": "OrcaSlicer has no Flashforge printer. Add a Flashforge printer in OrcaSlicer and enter its address in the connection settings.",
         "credentials": "The serial number or check code is missing in the printer's connection settings in OrcaSlicer.",
-        "auth": "The printer rejected the serial number or check code. Compare them with the printer's network screen.",
+        "auth": "The printer did not accept the code. Compare it with the printer's network screen, where it is called “Printer ID” or “Device ID”. If the printer is set up in OrcaSlicer, check its serial number there too.",
         "lan_mode": "LAN mode is off on the printer. Enable it in the printer's network settings.",
         "unreachable": "The printer does not answer at this address. Check that it is on and in the same network.",
         "permission": "OrcaSlicer has not allowed the plugin to reach the printer yet. Approve the request in OrcaSlicer and try again.",
-        "linked": "This printer is already linked to another printer card in FilamentHub.",
+        "linked": "This printer is already linked to another card in FilamentHub. Find it in “My printers”. If you do not need that card, delete it and connect the printer again in a minute.",
         "pairing": "The printer could not be linked to FilamentHub. Try again.",
         "server": "The printer was read, but FilamentHub did not accept the data. Refresh later.",
         "invalid": "The printer answered unexpectedly. Check its firmware and LAN mode.",
         "unpaired": "The link to this card is no longer valid. Connect the printer again.",
         "unavailable": "The plugin did not answer. Reopen FilamentHub in OrcaSlicer and try again.",
         "serial": "The printer did not answer on the network, and OrcaSlicer has no serial number for it. Check that the printer is on, LAN mode is enabled and it is in the same network as this computer.",
-        "check_code": "Enter the check code from the printer's network screen."
+        "check_code": "The printer's code is needed. On the printer's network screen it is called “Printer ID” or “Device ID”."
       },
       "secret": {
-        "label": "Check code",
+        "label": "Printer's code",
         "submit": "Connect",
-        "hint": "The code is shown on the printer's network screen. Enter it once: it is kept on this computer only."
+        "hint": "On the printer's network screen it is called “Printer ID” or “Device ID”. It is entered once and kept on this computer only."
       }
     },
     "creality": {
@@ -10756,7 +11023,7 @@
         "unreachable": "The printer does not answer at this address. Check that it is on and in the same network.",
         "permission": "OrcaSlicer has not allowed the plugin to reach the printer yet. Approve the request in OrcaSlicer and try again.",
         "identity": "The printer did not report its hardware address, so it cannot be told apart from others reliably. Update the printer's firmware and try again.",
-        "linked": "This printer is already linked to another printer card in FilamentHub.",
+        "linked": "This printer is already linked to another card in FilamentHub. Find it in “My printers”. If you do not need that card, delete it and connect the printer again in a minute.",
         "pairing": "The printer could not be linked to FilamentHub. Try again.",
         "server": "The printer was read, but FilamentHub did not accept the data. Refresh later.",
         "invalid": "The printer answered unexpectedly. Check that it runs Creality's stock firmware.",
@@ -10783,7 +11050,7 @@
         "octoprint": "OctoPrint answers at this address. Connect this printer through the FilamentHub plugin for OctoPrint instead.",
         "identity": "The printer did not report its serial number. Update its firmware and try again.",
         "other": "None of the PrusaLink connections in OrcaSlicer is this printer. Check the address in the connection settings and connect the printer again.",
-        "linked": "This printer is already linked to another printer card in FilamentHub.",
+        "linked": "This printer is already linked to another card in FilamentHub. Find it in “My printers”. If you do not need that card, delete it and connect the printer again in a minute.",
         "pairing": "The printer could not be linked to FilamentHub. Try again.",
         "server": "The printer was read, but FilamentHub did not accept the data. Refresh later.",
         "invalid": "The printer answered unexpectedly. Check that the address in OrcaSlicer is the printer's PrusaLink.",
@@ -10808,7 +11075,7 @@
         "lan_mode": "LAN mode is off on the printer. Turn it on in the printer's network settings and try again. In LAN mode the printer leaves your Anycubic cloud account.",
         "refused": "The printer declined the connection. Restart the printer and try again.",
         "unsupported": "The device at this address does not offer LAN mode as the Kobra 3, S1 and X do. Check the address and the printer's firmware.",
-        "linked": "This printer is already linked to another printer card in FilamentHub.",
+        "linked": "This printer is already linked to another card in FilamentHub. Find it in “My printers”. If you do not need that card, delete it and connect the printer again in a minute.",
         "pairing": "The printer could not be linked to FilamentHub. Try again.",
         "server": "The printer was read, but FilamentHub did not accept the data. Refresh later.",
         "invalid": "The printer answered unexpectedly. Check that it runs Anycubic's stock firmware.",
@@ -10831,7 +11098,7 @@
         "unreachable": "The printer does not answer at this address. Check that it is on and in the same network.",
         "permission": "OrcaSlicer has not allowed the plugin to reach the printer yet. Approve the request in OrcaSlicer and try again.",
         "identity": "The printer did not report its mainboard ID, so it cannot be told apart from others reliably. Update the printer's firmware and try again.",
-        "linked": "This printer is already linked to another printer card in FilamentHub.",
+        "linked": "This printer is already linked to another card in FilamentHub. Find it in “My printers”. If you do not need that card, delete it and connect the printer again in a minute.",
         "pairing": "The printer could not be linked to FilamentHub. Try again.",
         "server": "The printer was read, but FilamentHub did not accept the data. Refresh later.",
         "invalid": "The printer answered unexpectedly. Check that it speaks SDCP, as a Centauri Carbon on Elegoo's own firmware does.",
@@ -10841,7 +11108,7 @@
     },
     "elegooMqtt": {
       "title": "Elegoo Centauri Carbon 2 through OrcaSlicer",
-      "description": "The plugin connects to the address you entered or takes it from the printer's settings in OrcaSlicer (ElegooLink host type). The access code comes only from there; leave it empty if the code on the printer was never changed.",
+      "description": "The plugin connects to the address you entered or takes it from the printer's settings in OrcaSlicer (ElegooLink host type). LAN Only must be on in the printer's settings. The access code comes only from OrcaSlicer; leave it empty if the code on the printer was never changed.",
       "connect": "Connect",
       "reconnect": "Connect again",
       "refresh": "Refresh data",
@@ -10854,10 +11121,10 @@
         "access_code": "The access code in the printer's connection settings in OrcaSlicer is not valid. Enter the code shown on the printer, or leave the field empty for the default code.",
         "auth": "The printer rejected the access code. Compare it with the code on the printer's screen and correct it in OrcaSlicer.",
         "busy": "The printer already serves as many apps as it allows. Close another app or slicer connected to it and try again.",
-        "unreachable": "The printer does not answer at this address. Check that it is on and in the same network.",
+        "unreachable": "The printer does not answer at this address. Check that it is on, in the same network and that LAN Only is on.",
         "permission": "OrcaSlicer has not allowed the plugin to reach the printer yet. Approve the request in OrcaSlicer and try again.",
         "identity": "The printer did not report its serial number, so it cannot be told apart from others reliably. Update the printer's firmware and try again.",
-        "linked": "This printer is already linked to another printer card in FilamentHub.",
+        "linked": "This printer is already linked to another card in FilamentHub. Find it in “My printers”. If you do not need that card, delete it and connect the printer again in a minute.",
         "pairing": "The printer could not be linked to FilamentHub. Try again.",
         "server": "The printer was read, but FilamentHub did not accept the data. Refresh later.",
         "invalid": "The printer answered unexpectedly. Check that it is a Centauri Carbon 2 on Elegoo's own firmware.",

@@ -30,6 +30,8 @@ const site = vi.hoisted(() => ({
   create: vi.fn(),
   get: vi.fn(),
   setupConnection: vi.fn(),
+  assignSlot: vi.fn(),
+  update: vi.fn(),
   issuePairingCode: vi.fn(),
   status: vi.fn(),
 }));
@@ -47,12 +49,16 @@ vi.mock('../../utils/pluginBridge', () => ({
   subscribeToBambuPairingCodeRequests: () => () => undefined,
   requestPrinterSetup: (...args: unknown[]) => plugin.setup(...args),
   configureLanBridgeInPlugin: (...args: unknown[]) => plugin.configure(...args),
+  configureBambuBridgeInPlugin: () => Promise.resolve({ ok: false, code: 'unavailable' }),
+  answerBambuPairingCodeRequest: () => undefined,
+  openSitePathInBrowser: () => undefined,
 }));
 
 vi.mock('../../api/client', () => ({
   physicalPrintersAPI: {
     list: vi.fn().mockResolvedValue([]),
     create: site.create, get: site.get, setupConnection: site.setupConnection,
+    assignSlot: site.assignSlot, update: site.update,
   },
   printerBridgeAPI: { issuePairingCode: site.issuePairingCode, status: site.status },
   spoolsAPI: { list: vi.fn().mockResolvedValue([]) },
@@ -61,7 +67,7 @@ vi.mock('../../api/client', () => ({
 }));
 
 // What the plugin's list holds: no address for anything it found, and one
-// printer of a kind it does not probe at this step.
+// printer of a kind it does not ask by itself.
 const FOUND = [
   { connectionRef: 'ref-klipper', label: 'Voron', physicalPrinterId: null, provider: 'moonraker', printerModel: 'Voron 2.4 350' },
   { connectionRef: 'ref-prusa', label: 'Prusa', physicalPrinterId: null, provider: 'prusalink', printerModel: 'Original Prusa MK4S' },
@@ -91,7 +97,7 @@ async function openConnectionStep() {
   // Nothing found by the plugin is shown as missing an address.
   expect(screen.queryByText('Адрес нужно указать')).not.toBeInTheDocument();
   fireEvent.click(next);
-  await screen.findByText('Проверим подключения');
+  await screen.findByText('Подключим принтеры');
 }
 
 const card = (name: string) => screen.getByRole('heading', { name }).closest('article') as HTMLElement;
@@ -106,11 +112,10 @@ describe('the connection step of the printer wizard', () => {
     answer({ ok: true, probeId: 'probe-1', provider: 'manual' });
     await openConnectionStep();
 
-    await within(card('Voron')).findByText('Принтер на связи');
-    // The Prusa printer is connected on the next step; nothing asked it.
-    expect(within(card('Prusa')).getByText('Связь не проверялась')).toBeInTheDocument();
+    await within(card('Voron')).findByText('На связи');
+    // Nothing has asked the Prusa printer: it is its turn now.
+    expect(within(card('Prusa')).getByText('Ещё не подключён')).toBeInTheDocument();
     expect(screen.queryByText('Принтер не отвечает')).not.toBeInTheDocument();
-    expect(screen.queryByText('Нужен адрес принтера')).not.toBeInTheDocument();
     expect(screen.getByText('1 из 2 на связи')).toBeInTheDocument();
 
     const probes = plugin.setup.mock.calls.filter(([operation]) => operation === 'probe');
@@ -180,20 +185,64 @@ describe('a printer added by its address', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: ru.printerWizard.manual.next }));
     fireEvent.change(screen.getByRole('combobox'), { target: { value: connection } });
-    // The last text field of the form is the address.
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: address } });
     fireEvent.click(screen.getByRole('button', { name: ru.printerSetup.save }));
-    await screen.findByText('Проверим подключения');
+    await screen.findByText(ru.printerWizard.connect.heading.connect);
+    if (address) connectAt(address);
+  }
+
+  const connectButton = () => screen.getByRole('button', { name: ru.printerWizard.connect.connect });
+  /** Type the address where the step asks for it, and press the only button. */
+  function connectAt(address: string) {
+    fireEvent.change(screen.getByRole('textbox', { name: /адрес/i }), { target: { value: address } });
+    fireEvent.click(connectButton());
   }
 
   const listed = { ok: true, candidates: [], discoveryComplete: true };
+
+  it('is not sent anywhere while nobody knows where it is', async () => {
+    plugin.setup.mockResolvedValue(listed);
+    await addByAddress('anycubic', '');
+    fireEvent.click(connectButton());
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(ru.printerWizard.guide.common.addressMissing);
+    expect(plugin.configure).not.toHaveBeenCalled();
+    expect(site.create).not.toHaveBeenCalled();
+  });
+
+  // Until 2026-12-23 a make picked by mistake stayed on the saved card, and the
+  // plugin went on asking the printer in the wrong protocol without a word.
+  it('is asked as another make when the first one was picked by mistake', async () => {
+    plugin.setup.mockResolvedValue(listed);
+    plugin.capabilities.add('sdcp-lan-bridge');
+    plugin.configure.mockImplementation((provider: string) => Promise.resolve(
+      provider === 'sdcp' ? { ok: true, code: 'ok' } : { ok: false, code: 'unreachable' },
+    ));
+    site.create.mockResolvedValue(saved('anycubic'));
+    site.get.mockResolvedValue(saved('anycubic'));
+    site.setupConnection.mockResolvedValue(saved('sdcp'));
+    await addByAddress('anycubic', '192.168.1.60');
+    await screen.findByRole('alert');
+
+    fireEvent.click(screen.getByRole('button', { name: ru.printerWizard.connect.otherWay }));
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByRole('combobox'), { target: { value: 'sdcp' } });
+    fireEvent.click(dialog.getByRole('button', { name: ru.common.save }));
+    // The address typed for the first make is still there.
+    fireEvent.click(await screen.findByRole('button', { name: ru.printerWizard.connect.connect }));
+
+    await waitFor(() => expect(plugin.configure).toHaveBeenLastCalledWith(
+      'sdcp', 7, 9, 'FH-ABCDE-12345', { host: '192.168.1.60' },
+    ));
+    expect(site.setupConnection).toHaveBeenCalledWith(7, expect.objectContaining({
+      material_system_id: 9, material_system_update: expect.objectContaining({ provider: 'sdcp' }),
+    }));
+  });
 
   it('is linked by the plugin at that address right after it is saved', async () => {
     plugin.setup.mockResolvedValue(listed);
     plugin.configure.mockResolvedValue({ ok: true, code: 'ok' });
     site.create.mockResolvedValue(saved('anycubic'));
     await addByAddress('anycubic', '192.168.1.60');
-    fireEvent.click(screen.getByRole('button', { name: ru.printerWizard.connect.next }));
 
     await waitFor(() => expect(plugin.configure).toHaveBeenCalledWith(
       'anycubic', 7, 9, 'FH-ABCDE-12345', { host: '192.168.1.60' },
@@ -201,22 +250,25 @@ describe('a printer added by its address', () => {
     // The site is told nothing about the address.
     expect(JSON.stringify(site.create.mock.calls)).not.toContain('192.168');
     // Linked once: the plugin remembers the address from here on.
-    await waitFor(() => expect(site.status.mock.calls.length).toBeGreaterThan(1));
+    await waitFor(() => expect(site.status).toHaveBeenCalled());
     expect(plugin.configure).toHaveBeenCalledTimes(1);
   });
 
   it('claims nothing about a Bambu printer that has not answered yet', async () => {
     plugin.setup.mockResolvedValue(listed);
     site.create.mockResolvedValue(saved('bambu'));
-    await addByAddress('bambu', '192.168.1.70');
-    fireEvent.click(screen.getByRole('button', { name: ru.printerWizard.connect.next }));
+    await addByAddress('bambu', '');
+    fireEvent.click(screen.getByRole('button', { name: ru.printerWizard.connect.later }));
 
     expect(await screen.findByText(ru.printerWizard.equipment.afterConnection)).toBeInTheDocument();
     expect(screen.queryByText(ru.printerWizard.equipment.detected)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: ru.printerWizard.equipment.next }));
-    expect(await screen.findByText(ru.printerWizard.review.feedAfterConnection)).toBeInTheDocument();
-    expect(screen.getByText(ru.printerWizard.review.accountingLater)).toBeInTheDocument();
+    expect(await screen.findByText(ru.printerWizard.review.unconnected.title)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: ru.printerWizard.review.finishUnconnected })).toBeInTheDocument();
     expect(screen.queryByText(ru.printerWizard.review.accountingVerified)).toBeNull();
+    // The way back to the instructions is on the same screen.
+    fireEvent.click(screen.getByRole('button', { name: ru.printerWizard.review.connectNow }));
+    expect(await screen.findByText(ru.printerWizard.connect.heading.connect)).toBeInTheDocument();
   });
 
   it('shows the feed unit the printer has named instead of asking for it', async () => {
@@ -224,7 +276,7 @@ describe('a printer added by its address', () => {
     plugin.configure.mockResolvedValue({ ok: true, code: 'ok' });
     site.create.mockResolvedValue(saved('anycubic'));
     site.status.mockResolvedValue({
-      paired: true, provider: 'anycubic', last_observation_at: '2026-12-23T10:00:00Z',
+      paired: true, provider: 'anycubic', last_observation_at: new Date().toISOString(),
     });
     const reporting = saved('anycubic');
     reporting.material_systems[0].slots = [0, 1, 2, 3].map((index) => ({
@@ -234,7 +286,7 @@ describe('a printer added by its address', () => {
     })) as never[];
     site.get.mockResolvedValue(reporting);
     await addByAddress('anycubic', '192.168.1.60');
-    fireEvent.click(screen.getByRole('button', { name: ru.printerWizard.connect.next }));
+    fireEvent.click(await screen.findByRole('button', { name: ru.printerWizard.connect.next }));
 
     await screen.findByText(ru.printerWizard.equipment.detected);
     expect(screen.queryByText(ru.printerWizard.equipment.clarifyFeed)).not.toBeInTheDocument();
@@ -251,10 +303,8 @@ describe('a printer added by its address', () => {
     site.get.mockResolvedValue(saved('manual'));
     await addByAddress('moonraker', 'voron.local');
 
-    await within(card('Мастерская')).findByText('Принтер на связи');
+    await within(card('Мастерская')).findByText('На связи');
     expect(plugin.setup).toHaveBeenCalledWith('probe', expect.objectContaining({ host: 'voron.local' }));
-
-    fireEvent.click(screen.getByRole('button', { name: ru.printerWizard.connect.next }));
     await waitFor(() => expect(plugin.setup).toHaveBeenCalledWith('activate', {
       probeId: 'probe-1', physicalPrinterId: 7,
     }));
@@ -277,8 +327,6 @@ describe('a printer added by its address', () => {
     site.get.mockResolvedValue(saved('manual'));
     site.setupConnection.mockResolvedValue(saved('manual'));
     await addByAddress('moonraker', '192.168.1.50');
-    await within(card('Мастерская')).findByText('Принтер на связи');
-    fireEvent.click(screen.getByRole('button', { name: ru.printerWizard.connect.next }));
 
     await waitFor(() => expect(plugin.setup).toHaveBeenCalledWith('activate', {
       probeId: 'probe-2', physicalPrinterId: 7,
@@ -288,12 +336,41 @@ describe('a printer added by its address', () => {
     });
   });
 
-  it('is not said to be checked by a plugin that cannot look at an address', async () => {
+  it('is not called connected by a plugin that cannot take an address', async () => {
     plugin.capabilities = new Set(['printer-setup-v1']);
     plugin.setup.mockResolvedValue(listed);
-    await addByAddress('moonraker', '192.168.1.50');
+    await addByAddress('moonraker', '');
 
-    await within(card('Мастерская')).findByText('Связь не проверялась');
+    expect(within(card('Мастерская')).getByText('Ещё не подключён')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.getByText(ru.printerWizard.guide.common.addressInOrca)).toBeInTheDocument();
     expect(plugin.setup.mock.calls.every(([operation]) => operation === 'list')).toBe(true);
+  });
+
+  // The last step used to write back the spools the wizard had read when it
+  // opened, over the ones put in while it was open.
+  it('leaves the spools of a saved printer alone when the setup is finished', async () => {
+    plugin.setup.mockResolvedValue(listed);
+    const printer = saved('manual');
+    printer.material_systems[0].slots = [{
+      id: 100, provider_index: 0, kind: 'external', active: true, displayed: true,
+      assignment: { spool_id: 41, preset_id: null, source: 'manual', source_ts: '2026-12-23T10:00:00Z' },
+      legacy_projection: null, assignment_revision: 3,
+    }] as never[];
+    site.get.mockResolvedValue(printer);
+    const onCompleted = vi.fn();
+    render(
+      <I18nextProvider i18n={i18n}>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <PrinterOnboardingPageWizard onClose={vi.fn()} onCompleted={onCompleted} physicalPrinter={printer as never} />
+        </QueryClientProvider>
+      </I18nextProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: ru.printerWizard.connect.next }));
+    fireEvent.click(await screen.findByRole('button', { name: ru.printerWizard.equipment.next }));
+    fireEvent.click(await screen.findByRole('button', { name: ru.printerWizard.review.finish }));
+
+    await waitFor(() => expect(onCompleted).toHaveBeenCalledWith([7]));
+    expect(site.assignSlot).not.toHaveBeenCalled();
   });
 });

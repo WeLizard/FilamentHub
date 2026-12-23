@@ -4,7 +4,7 @@ import {
 } from '../../../utils/pluginBridge';
 import type { FeedAdapter } from './types';
 import { LanBridgeSetup } from './LanBridgeSetup';
-import type { LanBridgeRoute } from './LanBridgeSetup';
+import type { LanBridgeRoute } from './useLanBridgeLink';
 
 const ACE_SLOTS = 4;
 const MAX_ACE_SLOTS = 16;
@@ -57,5 +57,6 @@ export const anycubicAdapter: FeedAdapter = {
   edgeKinds: ['mmu', 'direct_feed'],
   orcaBridge: true,
   link: null,
+  lanBridge: ROUTE,
   renderSetup: (context) => <LanBridgeSetup route={ROUTE} {...context} />,
 };

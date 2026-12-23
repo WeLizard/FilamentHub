@@ -1706,11 +1706,24 @@ export function requestPrinterSetup(
     return Promise.reject(new Error('printer setup unavailable'));
   }
   const requestId = pluginRequestId('printer-setup');
+  const mayAskForKey = operation === 'manual' || operation === 'probe';
   return new Promise((resolve, reject) => {
     const cleanup = () => {
       window.removeEventListener('message', onMessage);
       window.clearTimeout(timer);
+      stopWatchingKeyWindow();
     };
+    // A key window that is closed ends the check, and the plugin sends no
+    // answer for it: only the window's own state says so.
+    let keyWindowOpen = false;
+    const stopWatchingKeyWindow = mayAskForKey ? subscribeToLocalPrinterSetup((state) => {
+      if (state.provider !== 'moonraker') return;
+      if (keyWindowOpen && !state.open && state.outcome === 'cancelled') {
+        cleanup();
+        resolve({ ok: false, code: 'cancelled' });
+      }
+      keyWindowOpen = state.open;
+    }) : () => undefined;
     const onMessage = (event: MessageEvent) => {
       if (!isTrustedPluginParentEvent(event)) return;
       const data = event.data;
@@ -1723,7 +1736,7 @@ export function requestPrinterSetup(
     const timer = window.setTimeout(() => {
       cleanup();
       reject(new Error('printer setup timeout'));
-    }, operation === 'manual' || operation === 'probe' ? 600_000 : 90_000);
+    }, mayAskForKey ? 600_000 : 90_000);
     window.addEventListener('message', onMessage);
     postToPlugin({ source: PLUGIN_MESSAGE_SOURCE,
       type: operation === 'manual' ? 'printer-setup-manual' : 'printer-setup',

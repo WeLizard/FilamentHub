@@ -19,6 +19,8 @@ import {
 import { ModalOverlay } from '../ModalOverlay';
 import { toast } from '../Toast';
 import {
+  accountingModeFor,
+  awaitsConnection,
   buildSlotsForFeed,
   CONNECTION_OPTIONS,
   connectionMetaFor,
@@ -26,6 +28,8 @@ import {
   FEED_KIND_META,
   KNOWN_MODELS,
   routeTitleKey,
+  usualFeed,
+  withConnection,
   type OnboardingConnectionId,
   type OnboardingFeedKind,
   type OnboardingRouteId,
@@ -38,7 +42,7 @@ const MODAL_SURFACE =
 const INPUT_CLS =
   'w-full rounded-xl border border-white/15 bg-[#12151e] px-3.5 py-2.5 text-sm text-white placeholder-slate-400 focus:border-purple-400 focus:outline-none';
 const SELECT_CLS =
-  'w-full rounded-xl border border-white/15 bg-[#12151e] px-3.5 py-2.5 text-sm text-white focus:border-purple-400 focus:outline-none';
+  'w-full rounded-xl border border-white/15 bg-[#12151e] px-3.5 py-2.5 text-sm text-white focus:border-purple-400 focus:outline-none disabled:opacity-60';
 const BTN_SECONDARY =
   'inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] px-4 py-2.5 text-sm font-medium text-slate-100 transition hover:bg-white/10 disabled:opacity-40';
 const BTN_PRIMARY =
@@ -180,7 +184,6 @@ export function ClarifyCandidateModal({
   const [name, setName] = useState(draft.name);
   const [modelName, setModelName] = useState(draft.modelName || '');
   const [connection, setConnection] = useState<OnboardingConnectionId>(draft.connection);
-  const [endpoint, setEndpoint] = useState(draft.endpoint);
   const [bindTargetId, setBindTargetId] = useState<string>(
     draft.existingPrinterId ? String(draft.existingPrinterId) : 'new',
   );
@@ -198,32 +201,32 @@ export function ClarifyCandidateModal({
       bindTargetId !== 'new'
         ? existingPrinters.find((p) => String(p.id) === bindTargetId) ?? null
         : null;
-    const preset = KNOWN_MODELS.find((m) => m.name === modelName);
-    const nextFeed = preset?.defaultFeed ?? draft.feedKind;
-    const nextSlots = preset?.defaultSlots ?? draft.slotCount;
-    const nextExt = preset?.hasExternal ?? draft.hasExternalSlot;
+    const meta = connectionMetaFor(connection);
+    const moved = withConnection(
+      { ...draft, modelName },
+      connection,
+      meta.routes.includes(draft.route) ? draft.route : meta.defaultRoute,
+    );
+    const preset = KNOWN_MODELS.find((m) => m.name === modelName && m.connection === connection);
     const isBambu = connection === 'bambu';
 
     onSave({
-      ...draft,
+      ...moved,
       selected: true,
       existingPrinterId: chosenExisting?.id ?? null,
       alreadyAdded: false,
       name: chosenExisting ? chosenExisting.name : name.trim() || draft.name,
-      modelName,
       modelRecognized: Boolean(modelName),
-      connection,
-      endpoint: endpoint.trim(),
-      // The connection step decides what can be checked and what is missing.
-      connectionStatus: 'idle',
-      feedKind: nextFeed,
-      slotCount: nextSlots,
-      hasExternalSlot: nextExt,
-      feedConfigured: isBambu || draft.feedConfigured,
+      // The connection step asks the printer again.
+      connectionStatus: awaitsConnection(moved) ? 'idle' : moved.connectionStatus,
+      feedKind: preset?.defaultFeed ?? moved.feedKind,
+      slotCount: preset?.defaultSlots ?? moved.slotCount,
+      hasExternalSlot: preset?.hasExternal ?? moved.hasExternalSlot,
+      feedConfigured: isBambu || moved.feedConfigured,
       slots:
-        isBambu && draft.slots.length === 0
+        isBambu && moved.slots.length === 0
           ? buildSlotsForFeed('ams', 4, true)
-          : draft.slots,
+          : moved.slots,
     });
     onClose();
   };
@@ -257,10 +260,8 @@ export function ClarifyCandidateModal({
             {draft.profiles.join(' · ')}
           </p>
           <p className="truncate text-xs text-slate-400">
-            {draft.endpoint ||
-              (draftNeedsAddress(draft)
-                ? t('printerWizard.clarify.addressMissing')
-                : t('printerWizard.common.addressKnown'))}
+            {draft.endpoint || t(draft.addressKnown
+              ? 'printerWizard.common.addressKnown' : 'printerWizard.choose.connectNext')}
           </p>
         </div>
       </div>
@@ -343,22 +344,6 @@ export function ClarifyCandidateModal({
               ))}
             </select>
           </div>
-
-          {/* A printer the plugin found keeps its address on the computer. */}
-          {draftNeedsAddress({ ...draft, endpoint: '' }) && (
-            <div className="space-y-1.5">
-              <label className="block text-xs font-medium text-slate-300">
-                {t('printerWizard.clarify.addressLabel')}
-              </label>
-              <input
-                type="text"
-                value={endpoint}
-                onChange={(e) => setEndpoint(e.target.value)}
-                placeholder={connectionMetaFor(connection).placeholder}
-                className={INPUT_CLS}
-              />
-            </div>
-          )}
         </>
       )}
     </PrototypeDialogShell>
@@ -420,12 +405,18 @@ export function ManualPrinterModal({
   initialDraft,
   initialStep = 1,
   titleOverride,
+  askAddress = true,
+  makeSettled = false,
   onSubmit,
   onClose,
 }: {
   initialDraft?: WizardPrinterDraft | null;
   initialStep?: 1 | 2;
   titleOverride?: string;
+  /** The wizard asks for the address on its next step, beside where to find it. */
+  askAddress?: boolean;
+  /** The printer has already answered as its make: only the way to it can change. */
+  makeSettled?: boolean;
   onSubmit: (draft: WizardPrinterDraft) => void;
   onClose: () => void;
 }) {
@@ -447,14 +438,14 @@ export function ManualPrinterModal({
   // keeps its own: the address stays on the computer.
   const connectedThisWay = initialDraft?.connectionStatus === 'ready'
     && initialDraft.route === route && initialDraft.connection === connection;
-  const addressRequired = !connectedThisWay && draftNeedsAddress({
+  const addressRequired = askAddress && !connectedThisWay && draftNeedsAddress({
     route, connection, endpoint: '', connectionRef: initialDraft?.connectionRef,
   });
 
   const handleModelChange = (nextModel: string) => {
     setModelName(nextModel);
     const preset = KNOWN_MODELS.find((m) => m.name === nextModel);
-    if (preset) {
+    if (preset && !makeSettled) {
       setConnection(preset.connection);
       const nextMeta = connectionMetaFor(preset.connection);
       if (!nextMeta.routes.includes(route)) {
@@ -485,83 +476,34 @@ export function ManualPrinterModal({
       return;
     }
     setError(null);
-    const preset = KNOWN_MODELS.find((m) => m.name === modelName);
-    const isBambu = connection === 'bambu';
-    const feedKind = preset?.defaultFeed ?? connMeta.defaultFeed;
-    const slotCount = preset?.defaultSlots ?? (isBambu ? 4 : 1);
-    const hasExternal = preset?.hasExternal ?? isBambu;
+    const base: WizardPrinterDraft = initialDraft ?? {
+      id: `manual:${Date.now()}`,
+      existingPrinterId: null,
+      alreadyAdded: false,
+      selected: true,
+      hidden: false,
+      name: '',
+      modelName: '',
+      modelRecognized: false,
+      connection,
+      route,
+      endpoint: '',
+      profiles: [],
+      nozzles: ['0.4'],
+      printerProfileIds: [],
+      connectionStatus: route === 'manual' ? 'manual' : 'idle',
+      ...usualFeed(connection, route, modelName),
+      activeFeedPath: 'system',
+      accountingMode: accountingModeFor(connection, route),
+      accountingVerified: route === 'manual',
+    };
 
-    const result: WizardPrinterDraft = initialDraft
-      ? {
-          ...initialDraft,
-          name: name.trim(),
-          modelName,
-          modelRecognized: Boolean(modelName),
-          connection,
-          route,
-          endpoint: route === 'manual' ? '' : endpoint.trim(),
-          connectionStatus:
-            route === 'manual'
-              ? 'manual'
-              : route === 'native'
-                ? 'unchecked'
-                : 'idle',
-          accountingMode:
-            route === 'manual'
-              ? 'manual'
-              : route === 'edge'
-                ? 'edge'
-                : connection === 'octoprint'
-                  ? 'octoprint'
-                  : connection === 'bambu'
-                    ? 'plugin'
-                    : 'moonraker',
-        }
-      : {
-          id: `manual:${Date.now()}`,
-          existingPrinterId: null,
-          alreadyAdded: false,
-          selected: true,
-          hidden: false,
-          name: name.trim(),
-          modelName,
-          modelRecognized: Boolean(modelName),
-          connection,
-          route,
-          endpoint: route === 'manual' ? '' : endpoint.trim(),
-          profiles: [],
-          nozzles: ['0.4'],
-          printerProfileIds: [],
-          connectionStatus:
-            route === 'manual'
-              ? 'manual'
-              : route === 'native'
-                ? 'unchecked'
-                : 'idle',
-          feedConfigured: isBambu && route !== 'manual',
-          feedSource: 'none',
-          feedKind,
-          slotCount,
-          hasExternalSlot: hasExternal,
-          activeFeedPath: 'system',
-          slots:
-            isBambu && route !== 'manual'
-              ? buildSlotsForFeed('ams', 4, true)
-              : [],
-          accountingMode:
-            route === 'manual'
-              ? 'manual'
-              : route === 'edge'
-                ? 'edge'
-                : connection === 'octoprint'
-                  ? 'octoprint'
-                  : connection === 'bambu'
-                    ? 'plugin'
-                    : 'moonraker',
-          accountingVerified: route === 'manual',
-        };
-
-    onSubmit(result);
+    onSubmit({
+      ...withConnection({ ...base, modelName }, connection, route),
+      name: name.trim(),
+      modelRecognized: Boolean(modelName),
+      endpoint: route === 'manual' ? '' : endpoint.trim(),
+    });
     onClose();
   };
 
@@ -681,6 +623,7 @@ export function ManualPrinterModal({
             </label>
             <select
               value={connection}
+              disabled={makeSettled}
               onChange={(e) =>
                 handleConnectionChange(e.target.value as OnboardingConnectionId)
               }
@@ -693,7 +636,9 @@ export function ManualPrinterModal({
               ))}
             </select>
             <p className="text-xs text-slate-400">
-              {t('printerWizard.manual.connectionHint')}
+              {makeSettled
+                ? t('printerWizard.manual.connectionSettled')
+                : t('printerWizard.manual.connectionHint')}
             </p>
           </div>
 
@@ -738,7 +683,7 @@ export function ManualPrinterModal({
             </div>
           </div>
 
-          {route !== 'manual' && route !== 'native' && (
+          {askAddress && route !== 'manual' && route !== 'native' && (
             <div className="space-y-1.5">
               <label className="block text-xs font-medium text-slate-300">
                 {t('printerWizard.manual.addressLabel')}

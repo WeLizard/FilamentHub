@@ -40,6 +40,8 @@ import { apiErrorDetail } from '../../utils/apiErrorDetail';
 import { translateApiError } from '../../utils/translateApiError';
 import {
   buildCreatePayloadFromDraft,
+  makeIsSettled,
+  materialSystemUpdate,
   buildSlotsForFeed,
   connectionCheckPlan,
   connectionMetaFor,
@@ -352,21 +354,12 @@ export function PrinterSettingsWorkspace({
       }));
       let updated: PhysicalPrinter;
       if (sys) {
-        updated = await physicalPrintersAPI.setupConnection(livePrinter.id, {
-          material_system_id: sys.id,
-          material_system_update: {
-            name: t(FEED_KIND_META[feedKind].titleKey),
-            provider,
-            kind,
-            slots: slotsPayload,
-            expected_slots: sys.slots.map((s) => ({
-              material_slot_id: s.id,
-              expected_revision: s.assignment_revision,
-              expected_spool_id:
-                s.assignment?.spool_id ?? s.legacy_projection?.spool_id ?? null,
-            })),
-          },
-        });
+        updated = await physicalPrintersAPI.setupConnection(livePrinter.id, materialSystemUpdate(sys, {
+          name: t(FEED_KIND_META[feedKind].titleKey),
+          provider,
+          kind,
+          slots: slotsPayload,
+        }));
       } else {
         updated = await physicalPrintersAPI.setupConnection(livePrinter.id, {
           material_system: {
@@ -1030,6 +1023,7 @@ export function PrinterSettingsWorkspace({
           initialDraft={draft}
           initialStep={2}
           titleOverride={t('printerWorkspace.connection.edit')}
+          makeSettled={makeIsSettled(livePrinter)}
           onClose={() => setShowEditConn(false)}
           onSubmit={async (submitted) => {
             try {
@@ -1045,23 +1039,9 @@ export function PrinterSettingsWorkspace({
                 (payload.material_system.provider !== sys.provider ||
                   payload.material_system.kind !== sys.kind)
               ) {
-                await physicalPrintersAPI.setupConnection(livePrinter.id, {
-                  material_system_id: sys.id,
-                  material_system_update: {
-                    name: payload.material_system.name,
-                    provider: payload.material_system.provider,
-                    kind: payload.material_system.kind,
-                    slots: payload.material_system.slots,
-                    expected_slots: sys.slots.map((s) => ({
-                      material_slot_id: s.id,
-                      expected_revision: s.assignment_revision,
-                      expected_spool_id:
-                        s.assignment?.spool_id ??
-                        s.legacy_projection?.spool_id ??
-                        null,
-                    })),
-                  },
-                });
+                await physicalPrintersAPI.setupConnection(
+                  livePrinter.id, materialSystemUpdate(sys, payload.material_system),
+                );
               } else if (!sys) {
                 await physicalPrintersAPI.setupConnection(livePrinter.id, {
                   material_system: payload.material_system,

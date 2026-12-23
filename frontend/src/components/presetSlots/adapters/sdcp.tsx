@@ -5,7 +5,7 @@ import {
 import { CANVAS_TOPOLOGIES, centauriGeneration } from './canvas';
 import type { FeedAdapter } from './types';
 import { LanBridgeSetup } from './LanBridgeSetup';
-import type { LanBridgeRoute } from './LanBridgeSetup';
+import type { LanBridgeRoute } from './useLanBridgeLink';
 
 // The plugin takes the printer's address from its connection settings in
 // OrcaSlicer, or the one the person typed.
@@ -42,5 +42,6 @@ export const sdcpAdapter: FeedAdapter = {
   edgeKinds: ['mmu', 'direct_feed'],
   orcaBridge: true,
   link: null,
+  lanBridge: ROUTE,
   renderSetup: (context) => <LanBridgeSetup route={ROUTE} {...context} />,
 };

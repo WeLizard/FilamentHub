@@ -28,24 +28,24 @@ test('the wizard adds the printers OrcaSlicer knows and says honestly which it r
 
   // Before OrcaSlicer lets the plugin through, nobody is "online".
   await expect(page.getByText('0 из 2 на связи')).toBeVisible();
-  await expect(voron).toContainText('Нужно разрешение Orca');
-  await expect(prusa).toContainText('Связь не проверялась');
+  await expect(voron).toContainText('Нужно разрешение OrcaSlicer');
+  await expect(prusa).toContainText('Ещё не подключён');
 
   await page.getByRole('button', { name: 'Разрешить в Orca' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Разрешить', exact: true }).click();
 
-  // The Klipper printer answered. The Prusa one was never asked: the plugin
-  // cannot ask it, and the wizard must not call that "online" or "not answering".
-  await expect(voron).toContainText('Принтер на связи');
+  // The Klipper printer answered. The Prusa one was never asked, and the wizard
+  // must not call that "online" or "not answering": it opens as the next one.
+  await expect(voron).toContainText('На связи');
   await expect(voron).toContainText('Happy Hare · 4 гейта + обход');
-  await expect(prusa).toContainText('Связь не проверялась');
-  await expect(prusa).not.toContainText('Принтер на связи');
+  await expect(prusa).toContainText('Ещё не подключён');
+  await expect(prusa).toContainText('Другой способ подключения');
   await expect(prusa).not.toContainText('Принтер не отвечает');
   await expect(page.getByText('1 из 2 на связи')).toBeVisible();
   // The two cards side by side: what each printer's connection is called.
   await expect(voron.locator('xpath=..')).toHaveScreenshot('printer-wizard-connections.png');
 
-  await page.getByRole('button', { name: 'Дальше: подача и катушки' }).click();
+  await page.getByRole('button', { name: 'Подключить остальные позже' }).click();
   await expect(page.getByRole('heading', { name: 'Что подключено к принтерам' })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Voron 2.4 350' })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Prusa MK4S' })).toBeVisible();
@@ -53,11 +53,12 @@ test('the wizard adds the printers OrcaSlicer knows and says honestly which it r
 
   // The last step repeats the same truth: one printer checked, the other still to connect.
   await page.getByRole('button', { name: 'Дальше: проверка' }).click();
+  await expect(page.getByRole('heading', { name: 'Подключены не все принтеры' })).toBeVisible();
   await expect(voron).toContainText('Связь проверена');
-  await expect(prusa).toContainText('Связь — настроить позже');
+  await expect(prusa).toContainText('Подключить сейчас');
   await expect(prusa).not.toContainText('Связь проверена');
 
-  await page.getByRole('button', { name: 'Завершить настройку' }).click();
+  await page.getByRole('button', { name: 'Завершить, остальные позже' }).click();
   await expect(page.getByText('Принтеры добавлены')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Все 2' })).toBeVisible();
   await expect(page.locator('main')).toContainText('Voron 2.4 350');

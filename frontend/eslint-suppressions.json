@@ -303,11 +303,8 @@
     }
   },
   "src/components/presetSlots/adapters/bambu.tsx": {
-    "react-hooks/purity": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
-      "count": 3
+      "count": 1
     }
   },
   "src/components/presetSlots/adapters/happyHare.tsx": {

@@ -34,10 +34,12 @@ from app.models.material_system import (
     MaterialSystem,
     PhysicalPrinterConnector,
 )
+from app.models.octoprint_bridge import OctoPrintBridgeConnection
 from app.models.physical_printer_profile import UserPrinterProfileLink
 from app.models.preset_gate_state import PresetGateState
 from app.models.print_job import PrintJob
 from app.models.printer import Printer
+from app.models.printer_bridge_credential import PrinterBridgeCredential
 from app.models.printer_bridge_observation import (
     MaterialSlotObservation,
     PhysicalPrinterStatusObservation,
@@ -608,6 +610,35 @@ async def _guard_route_reinterpretation(
         raise_error(409, ERR_MATERIAL_SLOT_IN_USE, params={"index": busy + 1})
 
 
+async def _unanswered_setups(
+    db: AsyncSession, links: list[PhysicalPrinterConnector]
+) -> dict[int, PrinterBridgeCredential | OctoPrintBridgeConnection]:
+    """Connections that never got past an issued pairing code, with their code.
+
+    Issuing the code already creates an active connector, so its existence alone
+    does not mean that the printer has ever connected.
+    """
+    silent = [
+        link.id
+        for link in links
+        if link.source_instance_id is None
+        and link.last_seen_at is None
+        and link.last_observation_at is None
+    ]
+    if not silent:
+        return {}
+    return {
+        row.connector_id: row
+        for model in (PrinterBridgeCredential, OctoPrintBridgeConnection)
+        for row in await db.scalars(
+            select(model)
+            .where(model.connector_id.in_(silent), model.token_hash.is_(None))
+            # The printer may be redeeming the code this very moment.
+            .with_for_update()
+        )
+    }
+
+
 async def update_material_system(
     db: AsyncSession,
     user_id: int,
@@ -707,16 +738,31 @@ async def update_material_system(
         if busy is not None:
             raise_error(409, ERR_MATERIAL_SLOT_IN_USE, params={"index": busy + 1})
         if payload.provider is not None and payload.provider != system.provider:
-            connected = await db.scalar(
-                select(PhysicalPrinterConnector.id)
-                .where(
-                    PhysicalPrinterConnector.material_system_id == system.id,
-                    PhysicalPrinterConnector.active.is_(True),
+            links = list(
+                await db.scalars(
+                    select(PhysicalPrinterConnector).where(
+                        PhysicalPrinterConnector.material_system_id == system.id
+                    )
                 )
-                .limit(1)
             )
-            if system.provider != "manual" or connected is not None:
+            unanswered = await _unanswered_setups(db, links)
+            connected = [link for link in links if link.id not in unanswered]
+            reported = await db.scalar(
+                select(UserPrinterDevice.reports_feed).where(
+                    UserPrinterDevice.id == physical_printer_id
+                )
+            )
+            # Until the printer has connected, its provider is only what the person
+            # picked, so a wrong pick can still be put right.
+            if any(link.active for link in connected) or (
+                system.provider != "manual" and (connected or reported)
+            ):
                 raise_error(409, ERR_MATERIAL_SYSTEM_EXISTS)
+            for link in links:
+                if link.id in unanswered:
+                    link.active = False
+                    unanswered[link.id].pairing_code_hash = None
+                    unanswered[link.id].pairing_expires_at = None
             system.provider = payload.provider
         for item in requested:
             slot = by_index.get(item.provider_index)

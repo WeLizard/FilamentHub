@@ -1137,6 +1137,35 @@ describe('pluginBridge inbound messages', () => {
       window.history.pushState({}, '', '/');
     }
   });
+  // No plugin version answers the check when its key window is closed: the page
+  // used to say "connecting" for ten minutes.
+  it('ends a Moonraker check when the person closes the key window', async () => {
+    const originalParent = window.parent;
+    const parent = { postMessage: vi.fn() };
+    Object.defineProperty(window, 'parent', { configurable: true, value: parent });
+    window.history.pushState({}, '', '/embed/profile');
+    const keyWindow = (state: Record<string, unknown>) => window.dispatchEvent(new MessageEvent('message', {
+      data: { source: PLUGIN_MESSAGE_SOURCE, type: 'local-printer-setup-state', provider: 'moonraker', ...state },
+      origin: window.location.origin, source: parent as unknown as Window,
+    }));
+
+    try {
+      const pending = requestPrinterSetup('probe', { connectionRef: 'opaque-moonraker-ref' });
+      let settled = false;
+      void pending.then(() => { settled = true; });
+      // The key was saved: the check goes on and answers by itself.
+      keyWindow({ open: true });
+      keyWindow({ open: false, outcome: 'saved' });
+      await Promise.resolve();
+      expect(settled).toBe(false);
+      keyWindow({ open: true });
+      keyWindow({ open: false, outcome: 'cancelled' });
+      await expect(pending).resolves.toEqual({ ok: false, code: 'cancelled' });
+    } finally {
+      Object.defineProperty(window, 'parent', { configurable: true, value: originalParent });
+      window.history.pushState({}, '', '/');
+    }
+  });
   it('opens a site path in the system browser only with the capability and a site-relative path', () => {
     const originalParent = window.parent;
     const postMessage = vi.fn();

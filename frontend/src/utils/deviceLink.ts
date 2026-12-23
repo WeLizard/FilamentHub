@@ -65,6 +65,20 @@ export function latestDeviceContact(
   return latest;
 }
 
+/**
+ * Whether the printer has ever answered through this link. The site records a
+ * link as soon as it issues a pairing code, so its existence proves nothing.
+ */
+export function hasEverConnected(connector: {
+  source_instance_id?: string | null;
+  last_seen_at: string | null;
+  last_observation_at?: string | null;
+}): boolean {
+  return Boolean(
+    connector.source_instance_id || connector.last_seen_at || connector.last_observation_at,
+  );
+}
+
 /** Active links that can report this material system, independent of array order. */
 export function activeMaterialSystemConnectors<T extends MaterialSystemConnectorLike>(
   connectors: readonly T[],

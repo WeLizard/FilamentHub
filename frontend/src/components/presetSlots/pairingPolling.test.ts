@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { edgePairingRefetchInterval } from './EdgeConnectionSetup';
-import { bambuPairingRefetchInterval } from './adapters/bambu';
+import { bambuPairingRefetchInterval } from './adapters/useBambuLink';
 import { octoPrintPairingRefetchInterval } from './adapters/octoprint';
 import { isPairingAccessDenied, retryPairingStatusQuery } from './pairingPolling';
 

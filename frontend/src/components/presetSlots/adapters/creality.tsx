@@ -4,7 +4,7 @@ import {
 } from '../../../utils/pluginBridge';
 import type { FeedAdapter } from './types';
 import { LanBridgeSetup } from './LanBridgeSetup';
-import type { LanBridgeRoute } from './LanBridgeSetup';
+import type { LanBridgeRoute } from './useLanBridgeLink';
 
 const CFS_SLOTS = 4;
 const MAX_CFS_SLOTS = 16;
@@ -48,5 +48,6 @@ export const crealityAdapter: FeedAdapter = {
   supportsEdge: true,
   edgeKinds: ['mmu', 'direct_feed'],
   link: null,
+  lanBridge: ROUTE,
   renderSetup: (context) => <LanBridgeSetup route={ROUTE} {...context} />,
 };

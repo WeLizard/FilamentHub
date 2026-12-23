@@ -22,7 +22,6 @@ import {
   RefreshCw,
   Save,
   Settings2,
-  ShieldAlert,
   ShieldCheck,
   Users,
   Wifi,
@@ -45,10 +44,16 @@ import { LayeredPrinterIcon } from '../icons/LayeredPrinterIcon';
 import { toast } from '../Toast';
 import { apiErrorDetail } from '../../utils/apiErrorDetail';
 import { translateApiError } from '../../utils/translateApiError';
-import { usageIsNotCounted } from '../../utils/printerFleet';
+import { slotSpoolId, usageIsNotCounted } from '../../utils/printerFleet';
 import { WizardStepper } from './WizardStepper';
-import { activateConnection, askPrinter, checkedConnection } from './connectionLink';
 import {
+  activateConnection,
+  askPrinter,
+  checkedConnection,
+  type CheckedConnection,
+} from './connectionLink';
+import {
+  awaitsConnection,
   buildCreatePayloadFromDraft,
   buildSlotsForFeed,
   feedIsKnown,
@@ -56,12 +61,16 @@ import {
   connectionCheckPlan,
   connectionMetaFor,
   draftFromPhysicalPrinter,
-  draftNeedsAddress,
   formatFeedSummary,
-  routeTitleKey,
+  materialSystemUpdate,
+  makeIsSettled,
+  savedConnection,
+  withKnownConnection,
   withReportedFeed,
   type WizardPrinterDraft,
 } from './onboardingTypes';
+import { ConnectionStep, UnconnectedPrinterCard } from './ConnectionStep';
+import { PRIMARY_BUTTON, SECONDARY_BUTTON } from './GuidedConnection';
 import {
   CandidateProfilesModal,
   ClarifyCandidateModal,
@@ -72,6 +81,7 @@ import {
 } from './PrinterOnboardingModals';
 import { ProductionPrinterSlots } from './OnboardingSlotSystem';
 import { PrinterLiveConnectionPanel } from './PrinterLiveConnectionPanel';
+import type { PrinterCard } from '../presetSlots/adapters/printerLink';
 import type { SlotSpoolRequest } from '../presetSlots/PresetSlotsPanel';
 
 export interface PrinterOnboardingPageWizardProps {
@@ -103,9 +113,12 @@ export function PrinterOnboardingPageWizard({
   const [step, setStep] = useState<'choose' | 'connection' | 'feed' | 'review'>(
     physicalPrinter ? 'connection' : 'choose',
   );
-  const [pluginReady, setPluginReady] = useState(false);
+  // The site opened in a browser has no way to a printer; the plugin's page has.
+  const inOrca = isPluginEmbed();
+  const [pluginReady, setPluginReady] = useState<boolean | null>(null);
   const [typedAddressReady, setTypedAddressReady] = useState(false);
   const [scanning, setScanning] = useState(false);
+  const [checkingList, setCheckingList] = useState(false);
   const [savingAll, setSavingAll] = useState(false);
   const [preparingFeed, setPreparingFeed] = useState(false);
   const [persistedPrinters, setPersistedPrinters] = useState<Record<number, PhysicalPrinter>>(
@@ -120,9 +133,19 @@ export function PrinterOnboardingPageWizard({
   const [activeDraftId, setActiveDraftId] = useState<string | null>(() =>
     physicalPrinter ? `existing:${physicalPrinter.id}` : null,
   );
+  // The printer the person asked to connect by name; otherwise the step opens
+  // the first one that waits.
+  const [connectingId, setConnectingId] = useState<string | null>(null);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
-  // Checks already handed over to the plugin: each links a printer once.
-  const linkedChecks = useRef(new Set<string>());
+  // Printers saved in this run, by card. A card is saved when it is first
+  // needed, and several things may need it at once: it must be created once.
+  const createdIds = useRef(new Map<string, number>());
+  const savingCards = useRef(new Map<string, Promise<PhysicalPrinter>>());
+  // What a queue of checks reads when a card's turn comes.
+  const latestDrafts = useRef(drafts);
+  useEffect(() => {
+    latestDrafts.current = drafts;
+  }, [drafts]);
 
   // Modals
   const [showHelp, setShowHelp] = useState(false);
@@ -168,15 +191,29 @@ export function PrinterOnboardingPageWizard({
     return unsub;
   }, []);
 
-  /** Put the plugin's list on screen, keeping what the person has entered. */
-  const applyCandidates = (candidates: PrinterSetupCandidate[]) => {
+  /**
+   * Put the plugin's list on screen, keeping what the person has entered. A
+   * card already being connected is only asked again, and only when the person
+   * has asked for the fresh list.
+   */
+  const applyCandidates = (candidates: PrinterSetupCandidate[], askAgain = false) => {
     setDrafts((prev) => {
-      const manualOnes = prev.filter((d) => d.id.startsWith('manual:'));
       const prevById = new Map(prev.map((d) => [d.id, d]));
+      const savedHere = (d: WizardPrinterDraft) => d.existingPrinterId != null && !d.alreadyAdded;
+      const again = (d: WizardPrinterDraft): WizardPrinterDraft =>
+        askAgain && awaitsConnection(d) ? { ...d, connectionStatus: 'idle' } : d;
       const mapped = candidates.map((cand) => {
         const fresh = candidateToDraft(cand, existingPrinters);
         const old = prevById.get(fresh.id);
-        if (!old) return fresh;
+        if (!old) {
+          // Its address changed, and with it the reference: the same printer.
+          const moved = prev.find((d) => d.id.startsWith('cand:') && savedHere(d)
+            && d.name === fresh.name && d.connection === fresh.connection
+            && !candidates.some((item) => `cand:${item.connectionRef}` === d.id));
+          return moved
+            ? again({ ...moved, id: fresh.id, connectionRef: fresh.connectionRef }) : fresh;
+        }
+        if (old.connectionStatus !== 'idle' || savedHere(old)) return again(old);
         return {
           ...fresh,
           selected: fresh.alreadyAdded ? false : old.selected,
@@ -187,7 +224,10 @@ export function PrinterOnboardingPageWizard({
           endpoint: old.endpoint || fresh.endpoint,
         };
       });
-      return [...mapped, ...manualOnes];
+      const listed = new Set(mapped.flatMap((d) => [d.id, d.existingPrinterId]));
+      const own = prev.filter((d) => !listed.has(d.id)
+        && (d.id.startsWith('manual:') || (savedHere(d) && !listed.has(d.existingPrinterId))));
+      return [...mapped, ...own];
     });
   };
 
@@ -198,7 +238,7 @@ export function PrinterOnboardingPageWizard({
     try {
       const res = await requestPrinterSetup('list');
       if (res.candidates) {
-        applyCandidates(res.candidates);
+        applyCandidates(res.candidates, true);
         if (showToast) {
           toast.info(t('printerWizard.toast.listRefreshed'));
         }
@@ -249,76 +289,6 @@ export function PrinterOnboardingPageWizard({
     0,
   );
 
-  // Probe a single draft via Orca plugin bridge
-  const probeDraft = async (draft: WizardPrinterDraft) => {
-    const plan = connectionCheckPlan(draft, pluginReady, typedAddressReady);
-    // An answer belongs to the address it came from: a new check starts clean.
-    if (plan !== 'probe') {
-      updateDraft(draft.id, (d) => ({ ...d, connectionStatus: plan, checked: undefined }));
-      return;
-    }
-    updateDraft(draft.id, (d) => ({ ...d, connectionStatus: 'checking', checked: undefined }));
-    try {
-      const res = await askPrinter(t, draft);
-      if (res.ok) {
-        updateDraft(draft.id, (d) => ({
-          ...d,
-          connectionStatus: 'ready',
-          checked: checkedConnection(res),
-          printerHostname: res.printerHostname ?? d.printerHostname,
-          ...(res.provider === 'happy_hare' && res.gateCount
-            ? {
-                feedKind: 'happy_hare',
-                slotCount: res.gateCount,
-                feedConfigured: true,
-                feedSource: 'auto',
-                slots: buildSlotsForFeed(
-                  'happy_hare',
-                  res.gateCount,
-                  d.hasExternalSlot,
-                  d.slots,
-                ),
-              }
-            : {}),
-        }));
-      } else if (res.code === 'host_permission') {
-        updateDraft(draft.id, (d) => ({ ...d, connectionStatus: 'permission' }));
-      } else if (res.code === 'cancelled') {
-        updateDraft(draft.id, (d) => ({
-          ...d,
-          connectionStatus: 'permission_cancelled',
-        }));
-      } else if (res.code === 'timeout') {
-        updateDraft(draft.id, (d) => ({
-          ...d,
-          connectionStatus: 'permission_timeout',
-        }));
-      } else if (res.code === 'connection_not_found') {
-        // The plugin keeps what it found for ten minutes. This is not a
-        // printer that is down: the list has to be read again.
-        updateDraft(draft.id, (d) => ({ ...d, connectionStatus: 'stale' }));
-      } else {
-        updateDraft(draft.id, (d) => ({ ...d, connectionStatus: 'offline' }));
-      }
-    } catch {
-      updateDraft(draft.id, (d) => ({ ...d, connectionStatus: 'offline' }));
-    }
-  };
-
-  const advanceToStep2 = async () => {
-    if (selectedDrafts.length === 0) return;
-    if (!activeDraftId || !selectedDrafts.some((d) => d.id === activeDraftId)) {
-      setActiveDraftId(selectedDrafts[0].id);
-    }
-    setStep('connection');
-    for (const d of selectedDrafts) {
-      if (d.connectionStatus === 'idle') {
-        // Sequential check, never cascading permission dialogs
-        await probeDraft(d);
-      }
-    }
-  };
-
   /** The saved printer behind a card, as last read from the site. */
   const savedPrinterOf = (draft: WizardPrinterDraft): PhysicalPrinter | null =>
     draft.existingPrinterId
@@ -327,12 +297,21 @@ export function PrinterOnboardingPageWizard({
         null
       : null;
 
+  const rememberPrinter = (printer: PhysicalPrinter) => {
+    setPersistedPrinters((prev) => ({ ...prev, [printer.id]: printer }));
+  };
+
   const refreshPersistedPrinter = async (printerId: number) => {
     try {
       const fresh = await physicalPrintersAPI.get(printerId);
-      setPersistedPrinters((prev) => ({ ...prev, [fresh.id]: fresh }));
+      rememberPrinter(fresh);
       setDrafts((prev) =>
-        prev.map((d) => (d.existingPrinterId === fresh.id ? withReportedFeed(d, fresh) : d)),
+        prev.map((d) => (d.existingPrinterId === fresh.id
+          ? {
+            ...withReportedFeed(d, fresh),
+            accountingVerified: d.accountingVerified || fresh.reports_feed,
+          }
+          : d)),
       );
       await queryClient.invalidateQueries({ queryKey: ['physical-printers'] });
     } catch {
@@ -340,82 +319,215 @@ export function PrinterOnboardingPageWizard({
     }
   };
 
-  // A card that was created is tied to its draft at once. If a later printer
-  // of the same run fails, the retry then updates this card instead of
-  // creating a second one for the same printer.
-  const rememberCreatedPrinter = (draftId: string, printer: PhysicalPrinter) => {
-    setPersistedPrinters((prev) => ({ ...prev, [printer.id]: printer }));
-    setDrafts((prev) =>
-      prev.map((d) => (d.id === draftId ? { ...d, existingPrinterId: printer.id } : d)),
-    );
+  const savedIdOf = (draft: WizardPrinterDraft): number | undefined =>
+    draft.existingPrinterId ?? createdIds.current.get(draft.id);
+
+  /** The printer behind a card, created when it is not on the site yet. */
+  const saveCard = (draft: WizardPrinterDraft): Promise<PhysicalPrinter> => {
+    const running = savingCards.current.get(draft.id);
+    if (running) return running;
+    const saving = (async () => {
+      const savedId = savedIdOf(draft);
+      if (savedId) {
+        const known = persistedPrinters[savedId]
+          ?? existingPrinters.find((p) => p.id === savedId)
+          ?? await physicalPrintersAPI.get(savedId);
+        rememberPrinter(known);
+        return known;
+      }
+      const created = await physicalPrintersAPI.create(buildCreatePayloadFromDraft(t, draft));
+      // The card is tied to its printer at once: a retry after a failure
+      // further on must not create a second one.
+      createdIds.current.set(draft.id, created.id);
+      rememberPrinter(created);
+      setDrafts((prev) =>
+        prev.map((d) => (d.id === draft.id ? { ...d, existingPrinterId: created.id } : d)),
+      );
+      void queryClient.invalidateQueries({ queryKey: ['physical-printers'] });
+      return created;
+    })().finally(() => savingCards.current.delete(draft.id));
+    savingCards.current.set(draft.id, saving);
+    return saving;
   };
 
   /**
-   * Have the plugin read a printer that has answered. The card stays saved when
-   * this fails, and the person is told; the next save tries again.
+   * Give a saved printer the protocol now chosen on its card. The server
+   * refuses once the printer has been connected by another one.
    */
-  const linkChecked = async (draft: WizardPrinterDraft, printerId: number) => {
-    const { checked } = draft;
-    if (draft.route !== 'orca' || !checked || linkedChecks.current.has(checked.probeId)) return;
-    let linked = false;
-    try {
-      if (draft.existingPrinterId) {
-        await physicalPrintersAPI.setupConnection(printerId, { connection: checked.connection });
-      }
-      linked = await activateConnection(t, printerId, draft, checked);
-    } catch (err) {
-      const detail = apiErrorDetail(err);
-      if (detail) {
-        toast.error(translateApiError(t, detail, t('printerWizard.toast.linkFailed')));
-        return;
-      }
-    }
-    if (!linked) {
-      toast.error(t('printerWizard.toast.linkFailed'));
-      return;
-    }
-    linkedChecks.current.add(checked.probeId);
-    await refreshPersistedPrinter(printerId);
+  const matchProtocol = async (
+    printer: PhysicalPrinter, draft: WizardPrinterDraft,
+  ): Promise<PhysicalPrinter> => {
+    const before = savedConnection(printer);
+    if (printer.material_systems.length > 0 && before.connection === draft.connection
+      && (draft.route !== 'manual' || before.route === 'manual')) return printer;
+    const { material_system: wanted } = buildCreatePayloadFromDraft(t, draft);
+    // The server compares the slots with what the page has seen of them.
+    const [system] = (await physicalPrintersAPI.get(printer.id)).material_systems;
+    const updated = await physicalPrintersAPI.setupConnection(
+      printer.id, system ? materialSystemUpdate(system, wanted) : { material_system: wanted },
+    );
+    rememberPrinter(updated);
+    void queryClient.invalidateQueries({ queryKey: ['physical-printers'] });
+    return updated;
   };
 
-  const ensurePersistedForFeed = async () => {
-    if (selectedDrafts.length === 0) return;
-    setPreparingFeed(true);
-    let createdAny = false;
+  /** The card's printer, ready to be connected; null after telling why it is not. */
+  const prepareCard = async (draft: WizardPrinterDraft): Promise<PrinterCard | null> => {
     try {
-      for (const draft of selectedDrafts) {
-        if (draft.existingPrinterId) {
-          if (!persistedPrinters[draft.existingPrinterId]) {
-            const found =
-              existingPrinters.find((p) => p.id === draft.existingPrinterId) ??
-              (await physicalPrintersAPI.get(draft.existingPrinterId));
-            setPersistedPrinters((prev) => ({ ...prev, [found.id]: found }));
-          }
-          await linkChecked(draft, draft.existingPrinterId);
-          continue;
-        }
-        const payload = buildCreatePayloadFromDraft(t, draft);
-        const created = await physicalPrintersAPI.create(payload);
-        createdAny = true;
-        rememberCreatedPrinter(draft.id, created);
-        await linkChecked(draft, created.id);
-      }
-    } catch {
-      toast.error(t('printerWizard.toast.prepareSlotsFailed'));
-    } finally {
-      if (createdAny) {
-        await queryClient.invalidateQueries({ queryKey: ['physical-printers'] });
-      }
-      setPreparingFeed(false);
+      const printer = await matchProtocol(await saveCard(draft), draft);
+      const [system] = printer.material_systems;
+      if (system) return { printer, system };
+      toast.error(t('printerWizard.toast.saveFailed'));
+    } catch (err) {
+      toast.error(translateApiError(t, apiErrorDetail(err), t('printerWizard.toast.saveFailed')));
     }
+    return null;
+  };
+
+  /** The card on the site as the person leaves it, connected or not. */
+  const keepCard = async (draft: WizardPrinterDraft): Promise<PhysicalPrinter> => {
+    const printer = await saveCard(draft);
+    try {
+      return await matchProtocol(printer, draft);
+    } catch {
+      // It stays connected the way it was; nothing is lost by that.
+      return printer;
+    }
+  };
+
+  /** Have the plugin read a printer that has answered, from now on. */
+  const takeOver = async (
+    draft: WizardPrinterDraft, checked: CheckedConnection,
+  ): Promise<boolean> => {
+    try {
+      const alreadySaved = savedIdOf(draft) != null || savingCards.current.has(draft.id);
+      const printer = await matchProtocol(await saveCard({ ...draft, checked }), draft);
+      if (alreadySaved) {
+        await physicalPrintersAPI.setupConnection(printer.id, { connection: checked.connection });
+      }
+      if (!await activateConnection(t, printer.id, draft, checked)) return false;
+      await refreshPersistedPrinter(printer.id);
+      return true;
+    } catch (err) {
+      const detail = apiErrorDetail(err);
+      if (detail) toast.error(translateApiError(t, detail, t('printerWizard.toast.linkFailed')));
+      return false;
+    }
+  };
+
+  /** Ask a Klipper printer and, when it answers, connect it right away. */
+  const probeDraft = async (draft: WizardPrinterDraft) => {
+    const plan = connectionCheckPlan(draft, pluginReady === true, typedAddressReady);
+    // An answer belongs to the address it came from: a new check starts clean.
+    updateDraft(draft.id, (d) => ({
+      ...d, connectionStatus: plan === 'probe' ? 'checking' : plan, checked: undefined,
+    }));
+    if (plan !== 'probe') return;
+    const finish = (connectionStatus: WizardPrinterDraft['connectionStatus']) => {
+      updateDraft(draft.id, (d) => ({ ...d, connectionStatus }));
+    };
+    try {
+      const res = await askPrinter(t, draft);
+      if (!res.ok) {
+        finish(res.code === 'host_permission' ? 'permission'
+          : res.code === 'cancelled' ? 'permission_cancelled'
+            : res.code === 'timeout' ? 'permission_timeout'
+              // The plugin keeps what it found for ten minutes. This is not a
+              // printer that is down: the list has to be read again.
+              : res.code === 'connection_not_found' ? 'stale' : 'offline');
+        return;
+      }
+      const checked = checkedConnection(res);
+      const answered = (d: WizardPrinterDraft): WizardPrinterDraft => ({
+        ...d,
+        checked,
+        printerHostname: res.printerHostname ?? d.printerHostname,
+        ...(res.provider === 'happy_hare' && res.gateCount
+          ? {
+              feedKind: 'happy_hare' as const,
+              slotCount: res.gateCount,
+              feedConfigured: true,
+              feedSource: 'auto' as const,
+              slots: buildSlotsForFeed('happy_hare', res.gateCount, d.hasExternalSlot, d.slots),
+            }
+          : {}),
+      });
+      updateDraft(draft.id, answered);
+      finish(!checked || await takeOver(answered(draft), checked) ? 'ready' : 'link_failed');
+    } catch {
+      finish('offline');
+    }
+  };
+
+  /**
+   * Find the printer whose connection is being set up among those OrcaSlicer
+   * knows: then its address is not asked for.
+   */
+  const recognizePrinter = async () => {
+    const before = latestDrafts.current[0];
+    let candidates: PrinterSetupCandidate[] | undefined;
+    try {
+      ({ candidates } = await requestPrinterSetup('list'));
+    } catch {
+      return; // The guide asks for the address instead.
+    }
+    const now = latestDrafts.current[0];
+    // The person has chosen another way meanwhile: theirs stands.
+    if (!candidates || now.connection !== before.connection || now.route !== before.route) return;
+    const known = withKnownConnection(now, candidates);
+    if (known === now) return;
+    updateDraft(now.id, () => known);
+    if (known.connectionRef && awaitsConnection(known)
+      && connectionCheckPlan(known, true) === 'probe') await probeDraft(known);
+  };
+
+  useEffect(() => {
+    if (pluginReady && physicalPrinter) void recognizePrinter();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pluginReady, physicalPrinter?.id]);
+
+  /** Ask the printers that can be asked, one at a time: each may need a permission. */
+  const checkWaiting = async (waiting: WizardPrinterDraft[]) => {
+    setCheckingList(true);
+    try {
+      for (const { id, connectionStatus } of waiting) {
+        if (connectionStatus !== 'idle') continue;
+        const draft = latestDrafts.current.find((d) => d.id === id);
+        if (draft?.connectionStatus === 'idle') await probeDraft(draft);
+      }
+    } finally {
+      setCheckingList(false);
+    }
+  };
+
+  /** Open the connection step, on this printer when the person has named one. */
+  const goToConnection = (draftId: string | null = null) => {
+    setConnectingId(draftId);
+    if (draftId) setActiveDraftId(draftId);
+    setStep('connection');
+  };
+
+  const advanceToStep2 = () => {
+    if (selectedDrafts.length === 0) return;
+    goToConnection();
+    void checkWaiting(selectedDrafts);
   };
 
   const advanceToStep3 = async () => {
     if (!activeDraftId || !selectedDrafts.some((d) => d.id === activeDraftId)) {
       setActiveDraftId(selectedDrafts[0]?.id ?? null);
     }
-    await ensurePersistedForFeed();
-    setStep('feed');
+    setPreparingFeed(true);
+    try {
+      for (const draft of selectedDrafts) await keepCard(draft);
+      setStep('feed');
+    } catch (err) {
+      toast.error(translateApiError(
+        t, apiErrorDetail(err), t('printerWizard.toast.prepareSlotsFailed'),
+      ));
+    } finally {
+      setPreparingFeed(false);
+    }
   };
 
   const persistSelectedPrinters = async (isLater: boolean) => {
@@ -427,35 +539,11 @@ export function PrinterOnboardingPageWizard({
     const savedIds: number[] = [];
     try {
       for (const draft of selectedDrafts) {
-        let printer: PhysicalPrinter;
-        if (draft.existingPrinterId) {
-          printer = await physicalPrintersAPI.update(draft.existingPrinterId, {
-            name: draft.name.trim() || draft.name,
-          });
-        } else {
-          const payload = buildCreatePayloadFromDraft(t, draft);
-          printer = await physicalPrintersAPI.create(payload);
-          rememberCreatedPrinter(draft.id, printer);
-        }
+        const printer = await keepCard(draft);
+        const name = draft.name.trim();
+        // The slots are saved on their own step as they are filled.
+        if (name && name !== printer.name) await physicalPrintersAPI.update(printer.id, { name });
         savedIds.push(printer.id);
-
-        // Apply any slot spool/preset assignments configured in Step 3
-        const createdSlots = printer.material_systems[0]?.slots ?? [];
-        for (const sDraft of draft.slots) {
-          if (sDraft.spoolId == null && sDraft.presetId == null) continue;
-          const matchSlot = createdSlots.find(
-            (ms) => ms.provider_index === sDraft.providerIndex,
-          );
-          if (matchSlot) {
-            await physicalPrintersAPI.assignSlot(printer.id, matchSlot.id, {
-              expected_revision: matchSlot.assignment_revision,
-              expected_spool_id: matchSlot.assignment?.spool_id ?? null,
-              spool_id: sDraft.spoolId,
-              preset_id: sDraft.presetId,
-            });
-          }
-        }
-        await linkChecked(draft, printer.id);
       }
       await queryClient.invalidateQueries({ queryKey: ['physical-printers'] });
       await queryClient.invalidateQueries({
@@ -486,23 +574,17 @@ export function PrinterOnboardingPageWizard({
     selectedDrafts[0] ??
     null;
 
-  const permissionNeededDrafts = selectedDrafts.filter((d) =>
-    ['permission', 'permission_denied', 'permission_timeout', 'permission_cancelled'].includes(
-      d.connectionStatus,
-    ),
-  );
-  const readyCount = selectedDrafts.filter(
-    (d) => d.connectionStatus === 'ready',
-  ).length;
-  const anyChecking = selectedDrafts.some(
-    (d) => d.connectionStatus === 'checking',
-  );
+  const unconnected = selectedDrafts.filter(awaitsConnection);
+  const connectedOnReview = selectedDrafts.filter((d) => !awaitsConnection(d));
+  const reviewText = unconnected.length === 0 ? 'printerWizard.review'
+    : `printerWizard.review.${selectedDrafts.length === 1 ? 'unconnected' : 'someUnconnected'}`;
 
   const clarifyTarget = drafts.find((d) => d.id === clarifyDraftId) ?? null;
   const profilesTarget = drafts.find((d) => d.id === profilesDraftId) ?? null;
   const manualTarget = manualModalState.draftId
     ? drafts.find((d) => d.id === manualModalState.draftId) ?? null
     : null;
+  const manualPrinter = manualTarget && savedPrinterOf(manualTarget);
   const topologyTarget = drafts.find((d) => d.id === topologyDraftId) ?? null;
   const currentPermissionDraft = permissionQueue
     ? drafts.find((d) => d.id === permissionQueue.ids[permissionQueue.index]) ?? null
@@ -557,11 +639,16 @@ export function PrinterOnboardingPageWizard({
       <div className="flex w-full flex-col overflow-hidden rounded-2xl border border-white/15 bg-white/[0.04] text-white shadow-2xl backdrop-blur-md">
         <WizardStepper
           currentStep={step}
+          connectionPending={unconnected.length > 0}
           onSelectStep={(target) => {
             if (savingAll || preparingFeed) return;
             if (physicalPrinter && target === 'choose') return;
             if (target === 'feed') {
               void advanceToStep3();
+              return;
+            }
+            if (target === 'connection') {
+              goToConnection();
               return;
             }
             setStep(target);
@@ -678,8 +765,7 @@ export function PrinterOnboardingPageWizard({
                 <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                   {visibleStep1Drafts.map((card) => {
                     const connLabel = connectionMetaFor(card.connection).label;
-                    const needsClarify =
-                      !card.modelRecognized || draftNeedsAddress(card);
+                    const needsClarify = !card.modelRecognized;
 
                     return (
                       <article
@@ -760,10 +846,9 @@ export function PrinterOnboardingPageWizard({
                             <span className="truncate text-purple-200/75">
                               {card.route === 'manual'
                                 ? t('printerWizard.common.noAddress')
-                                : card.endpoint ||
-                                  (draftNeedsAddress(card)
-                                    ? t('printerSetup.pageFlow.addressRequired')
-                                    : t('printerWizard.common.addressKnown'))}
+                                : card.endpoint || t(card.addressKnown
+                                  ? 'printerWizard.common.addressKnown'
+                                  : 'printerWizard.choose.connectNext')}
                             </span>
                           </div>
                         </div>
@@ -923,7 +1008,7 @@ export function PrinterOnboardingPageWizard({
                 <button
                   type="button"
                   disabled={selectedDrafts.length === 0}
-                  onClick={() => void advanceToStep2()}
+                  onClick={advanceToStep2}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-purple-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-purple-600/25 transition hover:bg-purple-500 disabled:opacity-40"
                 >
                   {t('printerSetup.pageFlow.addSelected', { count: selectedDrafts.length })}
@@ -935,325 +1020,51 @@ export function PrinterOnboardingPageWizard({
 
           {/* ================= STEP 2: ПОДКЛЮЧЕНИЕ ================= */}
           {step === 'connection' && (
-            <div className="space-y-5">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-purple-300">
-                    {t('printerWizard.connect.eyebrow')}
-                  </p>
-                  <h3 className="mt-1 text-xl font-bold text-white sm:text-2xl">
-                    {t('printerWizard.connect.title')}
-                  </h3>
-                  <p className="mt-1 text-sm text-purple-100/80">
-                    {t('printerWizard.connect.subtitle')}
-                  </p>
-                </div>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-200">
-                  <Wifi className="h-3.5 w-3.5" />
-                  {t('printerWizard.connect.onlineCount', { ready: readyCount, total: selectedDrafts.length })}
-                </span>
-              </div>
-
-              {/* Amber Orca Permission Banner */}
-              {permissionNeededDrafts.length > 0 && (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/35 bg-amber-500/10 px-5 py-4">
-                  <div className="flex items-start gap-3">
-                    <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" />
-                    <div className="space-y-0.5">
-                      <p className="text-sm font-bold text-white">
-                        {permissionNeededDrafts.some(
-                          (d) => d.connectionStatus === 'permission_denied',
-                        )
-                          ? t('printerWizard.connect.permissionDenied')
-                          : t('printerWizard.connect.permissionRequested')}
-                      </p>
-                      <p className="text-xs text-amber-100/85">
-                        {t('printerWizard.connect.permissionWaiting', { count: permissionNeededDrafts.length })}
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (isDevOrcaMockUrl()) {
-                        setPermissionQueue({
-                          ids: permissionNeededDrafts.map((d) => d.id),
-                          index: 0,
-                        });
-                      } else {
-                        void (async () => {
-                          for (const d of permissionNeededDrafts) {
-                            await probeDraft(d);
-                          }
-                        })();
-                      }
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-purple-600 px-4 py-2 text-xs font-semibold text-white shadow-md hover:bg-purple-500"
-                  >
-                    <ShieldCheck className="h-4 w-4" />
-                    {t('printerWizard.connect.allowInOrca')}
-                  </button>
-                </div>
-              )}
-
-              {/* Connection Cards Grid */}
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-                {selectedDrafts.map((card) => {
-                  const connLabel = connectionMetaFor(card.connection).label;
-                  const st = card.connectionStatus;
-
-                  return (
-                    <article
-                      key={card.id}
-                      className="flex flex-col gap-3.5 rounded-2xl border border-white/15 bg-white/[0.045] p-4"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/[0.07] text-purple-200">
-                          <LayeredPrinterIcon className="h-5 w-5" />
-                        </div>
-                        <div className="min-w-0">
-                          <h4 className="truncate text-sm font-bold text-white">
-                            {card.name}
-                          </h4>
-                          <p className="truncate text-xs text-purple-200/75">
-                            {connLabel}
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Connection Status Row */}
-                      <div className="border-t border-white/10 pt-3">
-                        {st === 'checking' ? (
-                          <div className="flex items-center gap-2.5 text-sm text-purple-100">
-                            <Loader2 className="h-4 w-4 animate-spin text-purple-300" />
-                            <div>
-                              <p className="font-semibold text-white">
-                                {t('printerWizard.connect.status.checking')}
-                              </p>
-                              <p className="text-xs text-purple-200/75">
-                                {t('printerWizard.connect.status.checkingHint')}
-                              </p>
-                            </div>
-                          </div>
-                        ) : st === 'ready' ? (
-                          <div className="flex items-start gap-2.5">
-                            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
-                            <div>
-                              <p className="text-sm font-bold text-white">
-                                {t('printerWizard.connect.status.ready')}
-                              </p>
-                              <p className="text-xs text-purple-200/75">
-                                {t('printerWizard.connect.status.readyHint')}
-                              </p>
-                            </div>
-                          </div>
-                        ) : st === 'unchecked' ? (
-                          <div className="flex items-start gap-2.5">
-                            <Clock className="mt-0.5 h-4 w-4 shrink-0 text-purple-300" />
-                            <div>
-                              <p className="text-sm font-bold text-white">
-                                {t('printerWizard.connect.status.unchecked')}
-                              </p>
-                              <p className="text-xs text-purple-200/75">
-                                {t('printerWizard.connect.status.uncheckedHint')}
-                              </p>
-                            </div>
-                          </div>
-                        ) : st === 'manual' ? (
-                          <div className="flex items-start gap-2.5">
-                            <Clock className="mt-0.5 h-4 w-4 shrink-0 text-purple-300" />
-                            <div>
-                              <p className="text-sm font-bold text-white">
-                                {t('printerSetup.manualTracking')}
-                              </p>
-                              <p className="text-xs text-purple-200/75">
-                                {t('printerWizard.connect.status.manualHint')}
-                              </p>
-                            </div>
-                          </div>
-                        ) : st === 'address' ? (
-                          <div className="flex items-start gap-2.5">
-                            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
-                            <div>
-                              <p className="text-sm font-bold text-white">
-                                {t('printerWizard.connect.status.address')}
-                              </p>
-                              <p className="text-xs text-purple-200/75">
-                                {t('printerWizard.connect.status.addressHint')}
-                              </p>
-                            </div>
-                          </div>
-                        ) : st === 'stale' ? (
-                          <div className="flex items-start gap-2.5">
-                            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
-                            <div>
-                              <p className="text-sm font-bold text-white">
-                                {t('printerWizard.connect.status.stale')}
-                              </p>
-                              <p className="text-xs text-purple-200/75">
-                                {t('printerWizard.connect.status.staleHint')}
-                              </p>
-                            </div>
-                          </div>
-                        ) : st === 'offline' ? (
-                          <div className="flex items-start gap-2.5">
-                            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
-                            <div>
-                              <p className="text-sm font-bold text-white">
-                                {t('printerWizard.connect.status.offline')}
-                              </p>
-                              <p className="text-xs text-purple-200/75">
-                                {t('printerWizard.connect.status.offlineHint')}
-                              </p>
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="flex items-start gap-2.5">
-                            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
-                            <div>
-                              <p className="text-sm font-bold text-white">
-                                {st === 'permission_denied'
-                                  ? t('printerWizard.connect.status.denied')
-                                  : st === 'permission_timeout'
-                                    ? t('printerWizard.connect.status.timeout')
-                                    : st === 'permission_cancelled'
-                                      ? t('printerWizard.connect.status.cancelled')
-                                      : t('printerWizard.connect.status.permission')}
-                              </p>
-                              <p className="text-xs text-purple-200/75">
-                                {t('printerWizard.connect.status.permissionHint')}
-                              </p>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Address Input Box + Inline "Изменить" */}
-                      <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs">
-                        <span className="truncate text-purple-100/85">
-                          {card.route === 'manual'
-                            ? t('printerWizard.common.noAddress')
-                            : card.endpoint ||
-                              (draftNeedsAddress(card)
-                                ? t('printerWizard.connect.addressMissing')
-                                : t('printerWizard.common.addressKnown'))}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setManualModalState({
-                              open: true,
-                              draftId: card.id,
-                              initialStep: 2,
-                            })
-                          }
-                          className="shrink-0 font-semibold text-purple-200 transition hover:text-white"
-                        >
-                          {t('printerSetup.batch.editItem')}
-                        </button>
-                      </div>
-
-                      {/* Feed note or retry action */}
-                      <div className="mt-auto space-y-2 pt-1 text-xs">
-                        {st === 'ready' ? (
-                          <>
-                            <p className="flex items-center gap-1.5 text-emerald-200">
-                              <Check className="h-3.5 w-3.5 shrink-0" />
-                              {card.feedConfigured
-                                ? formatFeedSummary(t, card)
-                                : t('printerWizard.connect.feedNeedsConfirm')}
-                            </p>
-                            <p className="text-purple-200/70">
-                              {t(routeTitleKey(card.route))}
-                            </p>
-                          </>
-                        ) : st === 'unchecked' ? (
-                          <p className="text-purple-200/70">
-                            {t(routeTitleKey(card.route))}
-                          </p>
-                        ) : st === 'stale' ? (
-                          <button
-                            type="button"
-                            disabled={scanning}
-                            onClick={() => {
-                              setStep('choose');
-                              void loadCandidates(true);
-                            }}
-                            className="rounded-xl border border-white/15 bg-white/[0.07] px-3 py-1.5 text-xs font-medium text-white hover:bg-white/10 disabled:opacity-40"
-                          >
-                            {t('printerWizard.connect.refreshList')}
-                          </button>
-                        ) : st === 'address' || st === 'manual' ? (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setManualModalState({
-                                open: true,
-                                draftId: card.id,
-                                initialStep: 2,
-                              })
-                            }
-                            className="rounded-xl border border-white/15 bg-white/[0.07] px-3 py-1.5 text-xs font-medium text-white hover:bg-white/10"
-                          >
-                            {st === 'address' ? t('printerWizard.connect.enterAddress') : t('printerWizard.connect.setupConnection')}
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={st === 'checking'}
-                            onClick={() => {
-                              if (
-                                isDevOrcaMockUrl() &&
-                                st.startsWith('permission')
-                              ) {
-                                setPermissionQueue({ ids: [card.id], index: 0 });
-                              } else {
-                                void probeDraft(card);
-                              }
-                            }}
-                            className="rounded-xl border border-white/15 bg-white/[0.07] px-3 py-1.5 text-xs font-medium text-white hover:bg-white/10 disabled:opacity-40"
-                          >
-                            {st === 'offline' ? t('printerSetup.retry') : t('printerWizard.connect.checkPermission')}
-                          </button>
-                        )}
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-
-              {readyCount < selectedDrafts.length && (
-                <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-xs text-purple-100/80">
-                  <Info className="h-4 w-4 shrink-0 text-purple-300/80" />
-                  <span>
-                    {t('printerWizard.connect.continueHint')}
-                  </span>
-                </div>
-              )}
-
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
-                {!physicalPrinter ? (
-                  <button
-                    type="button"
-                    onClick={() => setStep('choose')}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] px-4 py-2.5 text-sm font-medium text-white hover:bg-white/10"
-                  >
-                    <ArrowLeft className="h-4 w-4" /> {t('printerSetup.back')}
-                  </button>
-                ) : (
-                  <span />
-                )}
-                <button
-                  type="button"
-                  disabled={anyChecking || preparingFeed}
-                  onClick={() => void advanceToStep3()}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-purple-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-purple-600/25 transition hover:bg-purple-500 disabled:opacity-40"
-                >
-                  {preparingFeed ? t('printerWizard.connect.preparingSlots') : t('printerWizard.connect.next')}{' '}
-                  <ArrowRight className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
+            <ConnectionStep
+              drafts={selectedDrafts}
+              printerOf={savedPrinterOf}
+              initialId={connectingId}
+              inOrca={inOrca}
+              pluginReady={pluginReady}
+              typedAddressReady={typedAddressReady}
+              waitForOthers={checkingList}
+              leaving={preparingFeed}
+              onBack={physicalPrinter ? undefined : () => setStep('choose')}
+              onNext={() => void advanceToStep3()}
+              prepareCard={prepareCard}
+              onAddress={(draft, endpoint) => {
+                updateDraft(draft.id, (d) => ({ ...d, endpoint }));
+              }}
+              onAddressLinked={(draft, address) => {
+                updateDraft(draft.id, (d) => ({ ...d, linkedAddress: address }));
+              }}
+              onObserved={(draft) => {
+                updateDraft(draft.id, (d) => ({
+                  ...d, connectionStatus: 'ready', accountingVerified: true,
+                }));
+                const savedId = savedIdOf(draft);
+                if (savedId) void refreshPersistedPrinter(savedId);
+              }}
+              onProbe={(draft) => void probeDraft(draft)}
+              onAllow={(draft) => {
+                if (isDevOrcaMockUrl()) {
+                  setPermissionQueue({ ids: [draft.id], index: 0 });
+                } else {
+                  void probeDraft(draft);
+                }
+              }}
+              onRefreshList={() => {
+                if (physicalPrinter) {
+                  void recognizePrinter();
+                } else {
+                  setStep('choose');
+                  void loadCandidates(true);
+                }
+              }}
+              onOtherWay={(draft) => {
+                setManualModalState({ open: true, draftId: draft.id, initialStep: 2 });
+              }}
+            />
           )}
 
           {/* ================= STEP 3: ПОДАЧА И КАТУШКИ ================= */}
@@ -1306,7 +1117,7 @@ export function PrinterOnboardingPageWizard({
               )}
 
               {/* Equipment Panel */}
-              <div className="space-y-4 rounded-2xl border border-white/15 bg-white/[0.035] p-5">
+              <div className="flex flex-col gap-4 rounded-2xl border border-white/15 bg-white/[0.035] p-5">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
                   <div className="flex items-center gap-3">
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/[0.07] text-purple-200">
@@ -1398,56 +1209,49 @@ export function PrinterOnboardingPageWizard({
                   </div>
                 )}
 
-                {/* Live Connection, Pairing & Consumption Setup (real production adapters) */}
+                {awaitsConnection(activeFeedDraft) && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/35 bg-amber-500/10 px-4 py-3">
+                    <p className="min-w-0 flex-[1_1_260px] text-xs text-amber-100/90">
+                      {t('printerWizard.equipment.notConnected')}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => goToConnection(activeFeedDraft.id)}
+                      className={SECONDARY_BUTTON}
+                    >
+                      {t('printerWizard.connect.connect')}
+                    </button>
+                  </div>
+                )}
+
+                {/* Connecting is done on the step before; here is what belongs to the
+                    slots. Happy Hare is also linked from the printer's own side. */}
                 {(() => {
                   const livePrinter = savedPrinterOf(activeFeedDraft);
-                  if (livePrinter) {
-                    return (
-                      <PrinterLiveConnectionPanel
-                        printer={livePrinter}
-                        route={activeFeedDraft.route}
-                        connectionRef={activeFeedDraft.connectionRef}
-                        address={activeFeedDraft.endpoint !== activeFeedDraft.linkedAddress
-                          ? activeFeedDraft.endpoint : undefined}
-                        // Bambu asks for its access code in a window of its own,
-                        // so only the person opens that one.
-                        autoConnect={activeFeedDraft.route === 'orca'
-                          && activeFeedDraft.connection !== 'bambu'}
-                        spools={spools}
-                        onAddressLinked={(address) => {
-                          updateDraft(activeFeedDraft.id, (d) => ({ ...d, linkedAddress: address }));
-                        }}
-                        onConnectionObserved={() => {
-                          updateDraft(activeFeedDraft.id, (d) => ({
-                            ...d,
-                            connectionStatus: 'ready',
-                            accountingVerified: true,
-                          }));
-                          void refreshPersistedPrinter(livePrinter.id);
-                        }}
-                        onKeyIssued={(apiKey) => {
-                          updateDraft(activeFeedDraft.id, (d) => ({
-                            ...d,
-                            issuedApiKey: apiKey,
-                          }));
-                        }}
-                      />
-                    );
-                  }
+                  if (!livePrinter) return null;
+                  const ownSide = activeFeedDraft.connection === 'moonraker'
+                    && activeFeedDraft.route !== 'edge';
                   return (
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-                      <div className="flex items-start gap-3">
-                        <FileText className="mt-0.5 h-5 w-5 shrink-0 text-purple-300" />
-                        <div>
-                          <p className="text-sm font-bold text-white">{t('printerWizard.equipment.consumption')}</p>
-                          <p className="text-xs text-purple-100/80">
-                            {activeFeedDraft.route === 'manual'
-                              ? t('printerWizard.equipment.consumptionManual')
-                              : t('printerWizard.equipment.consumptionPending')}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
+                    <PrinterLiveConnectionPanel
+                      printer={livePrinter}
+                      route={activeFeedDraft.route}
+                      parts={ownSide ? 'all' : 'extras'}
+                      spools={spools}
+                      onConnectionObserved={ownSide ? () => {
+                        updateDraft(activeFeedDraft.id, (d) => ({
+                          ...d,
+                          connectionStatus: 'ready',
+                          accountingVerified: true,
+                        }));
+                        void refreshPersistedPrinter(livePrinter.id);
+                      } : undefined}
+                      onKeyIssued={(apiKey) => {
+                        updateDraft(activeFeedDraft.id, (d) => ({
+                          ...d,
+                          issuedApiKey: apiKey,
+                        }));
+                      }}
+                    />
                   );
                 })()}
               </div>
@@ -1471,7 +1275,7 @@ export function PrinterOnboardingPageWizard({
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
                 <button
                   type="button"
-                  onClick={() => setStep('connection')}
+                  onClick={() => goToConnection()}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] px-4 py-2.5 text-sm font-medium text-white hover:bg-white/10"
                 >
                   <ArrowLeft className="h-4 w-4" /> {t('printerSetup.back')}
@@ -1513,23 +1317,32 @@ export function PrinterOnboardingPageWizard({
             <div className="space-y-5">
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-wider text-purple-300">
-                  {t('printerWizard.review.eyebrow')}
+                  {t(`${reviewText}.eyebrow`)}
                 </p>
                 <h3 className="mt-1 text-xl font-bold text-white sm:text-2xl">
-                  {t('printerWizard.review.title')}
+                  {t(`${reviewText}.title`)}
                 </h3>
                 <p className="mt-1 text-sm text-purple-100/80">
-                  {t('printerWizard.review.subtitle')}
+                  {t(`${reviewText}.subtitle`)}
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-                {selectedDrafts.map((card) => {
-                  const assignedCount = card.slots.filter(
-                    (s) => s.spoolId != null,
-                  ).length;
+              {unconnected.map((card) => (
+                <UnconnectedPrinterCard
+                  key={card.id}
+                  draft={card}
+                  inOrca={inOrca}
+                  onConnect={() => goToConnection(card.id)}
+                />
+              ))}
+
+              <div className="grid grid-cols-1 gap-4 empty:hidden md:grid-cols-2 lg:grid-cols-3">
+                {connectedOnReview.map((card) => {
                   const connOk = card.connectionStatus === 'ready';
                   const savedPrinter = savedPrinterOf(card);
+                  const shownSlots = (savedPrinter?.material_systems[0]?.slots ?? [])
+                    .filter((slot) => slot.active && slot.displayed !== false);
+                  const assignedCount = shownSlots.filter((slot) => slotSpoolId(slot) != null).length;
                   const usageNotCounted = savedPrinter != null && usageIsNotCounted(savedPrinter);
 
                   return (
@@ -1561,9 +1374,7 @@ export function PrinterOnboardingPageWizard({
                           <span className="text-purple-100/90">
                             {connOk
                               ? t('printerSetup.batch.connectionVerified')
-                              : card.route === 'manual'
-                                ? t('printerWizard.review.manualNoNetwork')
-                                : t('printerWizard.review.connectionLater')}
+                              : t('printerWizard.review.manualNoNetwork')}
                           </span>
                         </li>
                         <li className="flex items-start gap-2">
@@ -1584,7 +1395,7 @@ export function PrinterOnboardingPageWizard({
                           <Box className="mt-0.5 h-4 w-4 shrink-0 text-purple-300" />
                           <span className="text-purple-100/90">
                             {assignedCount > 0
-                              ? t('printerWizard.review.spoolsAssigned', { assigned: assignedCount, total: card.slots.length })
+                              ? t('printerWizard.review.spoolsAssigned', { assigned: assignedCount, total: shownSlots.length })
                               : t('printerWizard.review.spoolsLater')}
                           </span>
                         </li>
@@ -1616,10 +1427,7 @@ export function PrinterOnboardingPageWizard({
 
                       <button
                         type="button"
-                        onClick={() => {
-                          setActiveDraftId(card.id);
-                          setStep('connection');
-                        }}
+                        onClick={() => goToConnection(card.id)}
                         className="mt-auto inline-flex w-fit items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.07] px-3 py-1.5 text-xs font-medium text-white hover:bg-white/10"
                       >
                         <Settings2 className="h-3.5 w-3.5" /> {t('printerSetup.batch.editItem')}
@@ -1643,14 +1451,16 @@ export function PrinterOnboardingPageWizard({
                   type="button"
                   disabled={savingAll || selectedDrafts.length === 0}
                   onClick={() => void persistSelectedPrinters(false)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-purple-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-purple-600/25 transition hover:bg-purple-500 disabled:opacity-40"
+                  className={unconnected.length > 0 ? SECONDARY_BUTTON : PRIMARY_BUTTON}
                 >
                   {savingAll ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
                   ) : (
                     <Check className="h-4 w-4" />
                   )}
-                  {t('printerWizard.review.finish')}
+                  {t(unconnected.length === 0 ? 'printerWizard.review.finish'
+                    : connectedOnReview.length === 0 ? 'printerWizard.review.finishUnconnected'
+                      : 'printerWizard.review.finishRestLater')}
                 </button>
               </div>
             </div>
@@ -1699,20 +1509,19 @@ export function PrinterOnboardingPageWizard({
         <ManualPrinterModal
           initialDraft={manualTarget}
           initialStep={manualModalState.initialStep}
+          askAddress={false}
+          makeSettled={manualPrinter != null && makeIsSettled(manualPrinter)}
           onClose={() =>
             setManualModalState({ open: false, draftId: null, initialStep: 1 })
           }
           onSubmit={(submitted) => {
             if (manualTarget) {
               updateDraft(manualTarget.id, () => submitted);
-              if (step === 'connection') {
-                void probeDraft(submitted);
-              }
+              if (awaitsConnection(submitted)) void probeDraft(submitted);
             } else {
               setDrafts((prev) => [...prev, submitted]);
-              setActiveDraftId(submitted.id);
-              setStep('connection');
-              void probeDraft(submitted);
+              goToConnection(submitted.id);
+              void checkWaiting(selectedDrafts);
             }
           }}
         />
@@ -1744,35 +1553,11 @@ export function PrinterOnboardingPageWizard({
               const payload = buildCreatePayloadFromDraft(t, nextDraft);
               try {
                 const sys = live?.material_systems[0];
-                const updated = sys
-                  ? await physicalPrintersAPI.setupConnection(
-                      topologyTarget.existingPrinterId,
-                      {
-                        material_system_id: sys.id,
-                        material_system_update: {
-                          name: payload.material_system.name,
-                          provider: payload.material_system.provider,
-                          kind: payload.material_system.kind,
-                          slots: payload.material_system.slots,
-                          expected_slots: sys.slots.map((s) => ({
-                            material_slot_id: s.id,
-                            expected_revision: s.assignment_revision,
-                            expected_spool_id:
-                              s.assignment?.spool_id ??
-                              s.legacy_projection?.spool_id ??
-                              null,
-                          })),
-                        },
-                      },
-                    )
-                  : await physicalPrintersAPI.setupConnection(
-                      topologyTarget.existingPrinterId,
-                      { material_system: payload.material_system },
-                    );
-                setPersistedPrinters((prev) => ({
-                  ...prev,
-                  [updated.id]: updated,
-                }));
+                rememberPrinter(await physicalPrintersAPI.setupConnection(
+                  topologyTarget.existingPrinterId,
+                  sys ? materialSystemUpdate(sys, payload.material_system)
+                    : { material_system: payload.material_system },
+                ));
                 await queryClient.invalidateQueries({
                   queryKey: ['physical-printers'],
                 });

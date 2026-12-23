@@ -5,7 +5,7 @@ import {
 import { CANVAS_TOPOLOGIES, centauriGeneration } from './canvas';
 import type { FeedAdapter } from './types';
 import { LanBridgeSetup } from './LanBridgeSetup';
-import type { LanBridgeRoute } from './LanBridgeSetup';
+import type { LanBridgeRoute } from './useLanBridgeLink';
 
 // The plugin takes the printer's address and access code from its connection
 // settings in OrcaSlicer; the address may also be typed by the person.
@@ -40,5 +40,6 @@ export const elegooMqttAdapter: FeedAdapter = {
   edgeKinds: ['mmu', 'direct_feed'],
   orcaBridge: true,
   link: null,
+  lanBridge: ROUTE,
   renderSetup: (context) => <LanBridgeSetup route={ROUTE} {...context} />,
 };

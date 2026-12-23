@@ -33,6 +33,7 @@ import { ordinaryTopologies } from './topology';
 import { isPairingAccessDenied, retryPairingStatusQuery } from '../pairingPolling';
 import { useNow } from '../../../utils/deviceLink';
 import { apiErrorDetail } from '../../../utils/apiErrorDetail';
+import { useConnectionObserved } from '../useConnectionObserved';
 import { materialSlotName } from '../../../utils/materialSlotComparison';
 
 export function octoPrintPairingRefetchInterval(
@@ -408,7 +409,7 @@ function BridgeConnectionStatus({ printer, system }: AdapterViewContext) {
   );
 }
 
-function BridgeSetup({ printer, system }: AdapterViewContext) {
+function BridgeSetup({ printer, system, onConnectionObserved }: AdapterViewContext) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const [pairingCode, setPairingCode] = useState<string | null>(null);
@@ -446,6 +447,11 @@ function BridgeSetup({ printer, system }: AdapterViewContext) {
   });
   const bridgeWheel = downloadsQuery.data?.packages.find(
     (item) => item.plugin === 'octoprint',
+  );
+
+  // OctoPrint has traded the code for its key: the printer is connected.
+  useConnectionObserved(
+    status?.paired ? status.last_seen_at ?? 'paired' : null, onConnectionObserved,
   );
 
   useEffect(() => {

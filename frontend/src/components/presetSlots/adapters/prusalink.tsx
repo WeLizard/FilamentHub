@@ -4,7 +4,7 @@ import {
 } from '../../../utils/pluginBridge';
 import type { FeedAdapter } from './types';
 import { LanBridgeSetup } from './LanBridgeSetup';
-import type { LanBridgeRoute } from './LanBridgeSetup';
+import type { LanBridgeRoute } from './useLanBridgeLink';
 
 const MMU3_SLOTS = 5;
 const XL_TOOLS = 5;
@@ -51,5 +51,6 @@ export const prusaLinkAdapter: FeedAdapter = {
   supportsEdge: true,
   edgeKinds: ['mmu', 'direct_feed', 'multi_tool'],
   link: null,
+  lanBridge: ROUTE,
   renderSetup: (context) => <LanBridgeSetup route={ROUTE} {...context} />,
 };

@@ -63,6 +63,11 @@ export interface PrinterLiveConnectionPanelProps {
    * printer's keys stay with the owner.
    */
   sharedHelper?: boolean;
+  /**
+   * The wizard connects a printer on one step and shows the rest on the next:
+   * `setup` is the connecting itself, `extras` is everything else.
+   */
+  parts?: 'all' | 'setup' | 'extras';
 }
 
 /**
@@ -82,6 +87,7 @@ export function PrinterLiveConnectionPanel({
   onConnectionObserved,
   onKeyIssued,
   sharedHelper = false,
+  parts = 'all',
 }: PrinterLiveConnectionPanelProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -170,14 +176,17 @@ export function PrinterLiveConnectionPanel({
     );
   }
 
-  const renderedSetup = !showEdge ? adapter.renderSetup?.(context) : null;
-  const renderedSettings = adapter.renderSettings?.(context);
-  const renderedActions = adapter.renderActions?.(context);
+  const showSetup = parts !== 'extras';
+  const showExtras = parts !== 'setup';
+  const renderedSetup = showSetup && !showEdge ? adapter.renderSetup?.(context) : null;
+  const renderedSettings = showExtras ? adapter.renderSettings?.(context) : null;
+  const renderedActions = showExtras ? adapter.renderActions?.(context) : null;
 
   return (
-    <div className="space-y-3">
+    // Takes no room when nothing below has anything to show.
+    <div className="space-y-3 [&:not(:has(>:not(:empty)))]:hidden">
       {/* FH Edge route */}
-      {showEdge && (
+      {showSetup && showEdge && (
         <div className="rounded-2xl border border-white/10 bg-black/15 p-4">
           {supportsEdgeSetup(system.provider, system.kind) ? (
             <EdgeConnectionSetup printer={printer} system={system} onConnectionObserved={onConnectionObserved} />
@@ -208,7 +217,7 @@ export function PrinterLiveConnectionPanel({
       )}
 
       {/* Spoolman-compat API key + LinkInstructions (Happy Hare / Moonraker) */}
-      {adapter.link && !showEdge && (
+      {showExtras && adapter.link && !showEdge && (
         <div className="space-y-3 rounded-2xl border border-purple-400/25 bg-purple-500/[0.08] p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-start gap-2.5">

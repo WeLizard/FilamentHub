@@ -7,6 +7,7 @@ import {
   connectionCheckPlan,
   draftFromPhysicalPrinter,
   draftNeedsAddress,
+  makeIsSettled,
 } from './onboardingTypes';
 
 const typed = { connection: 'moonraker', endpoint: '192.168.1.60' } as const;
@@ -105,6 +106,26 @@ describe('what charges the spools of a saved printer', () => {
   it('is named by the program that reads the printer', () => {
     expect(draftFromPhysicalPrinter(saved('creality', 'edge_agent')).accountingMode).toBe('edge');
     expect(draftFromPhysicalPrinter(saved('creality', 'orca_plugin_lan')).accountingMode).toBe('plugin');
+  });
+});
+
+describe('the make of a saved printer', () => {
+  const printer = (provider: string, connectors: object[], reports_feed = false) => ({
+    id: 5, name: 'Printer', reports_feed, material_systems: [{ id: 9, provider, slots: [] }],
+    connectors: connectors.map((connector) => ({
+      material_system_id: 9, active: true, source_instance_id: null, last_seen_at: null, ...connector,
+    })),
+  } as unknown as PhysicalPrinter);
+
+  it('can be put right until the printer has answered, and not after', () => {
+    // The site records the link when it issues the one-time code; a failed
+    // attempt leaves such a link behind.
+    expect(makeIsSettled(printer('creality', [{}]))).toBe(false);
+    expect(makeIsSettled(printer('creality', [{ source_instance_id: 'orca-1' }]))).toBe(true);
+    expect(makeIsSettled(printer('creality', [{ last_seen_at: '2026-12-23T10:00:00Z', active: false }]))).toBe(true);
+    expect(makeIsSettled(printer('creality', [], true))).toBe(true);
+    // A printer kept by hand may become any make once its old link is gone.
+    expect(makeIsSettled(printer('manual', [{ source_instance_id: 'orca-1', active: false }]))).toBe(false);
   });
 });
 
