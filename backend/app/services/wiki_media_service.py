@@ -9,6 +9,7 @@ from pathlib import Path
 from fastapi import status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from app.core.errors import (
     ERR_ACCESS_DENIED,
@@ -89,7 +90,9 @@ async def create_wiki_media_asset(
             {"max_assets": WIKI_MEDIA_MAX_USER_ASSETS, "max_mb": 100},
         )
 
-    normalized, width, height = normalize_wiki_image_upload(content, file_ext)
+    normalized, width, height = await run_in_threadpool(
+        normalize_wiki_image_upload, content, file_ext
+    )
     if int(used_bytes) + len(normalized) > WIKI_MEDIA_MAX_USER_BYTES:
         raise_error(
             status.HTTP_409_CONFLICT,

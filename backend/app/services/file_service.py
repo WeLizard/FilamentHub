@@ -3,15 +3,16 @@
 import base64
 import json
 import logging
+import re
 import shutil
 import uuid
 from datetime import datetime, timedelta
 from io import BytesIO
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from fastapi import HTTPException, UploadFile, status
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, UnidentifiedImageError
 from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
@@ -48,6 +49,64 @@ MAX_WIKI_IMAGE_OUTPUT_BYTES = 2 * 1024 * 1024
 AVATAR_ALLOWED_EXTENSIONS = frozenset(IMAGE_FORMATS_BY_EXTENSION)
 BRAND_LOGO_ALLOWED_EXTENSIONS = frozenset(IMAGE_FORMATS_BY_EXTENSION)
 WIKI_IMAGE_ALLOWED_EXTENSIONS = frozenset({".png", ".jpg", ".jpeg", ".webp"})
+EXIF_MARKER = b"Exif\x00\x00"
+EXIF_ORIENTATION_TAG = 0x0112
+XMP_ORIENTATION = re.compile(rb'tiff:Orientation(?:="|>)([1-8])')
+TRANSPOSE_BY_ORIENTATION = {
+    2: Image.Transpose.FLIP_LEFT_RIGHT,
+    3: Image.Transpose.ROTATE_180,
+    4: Image.Transpose.FLIP_TOP_BOTTOM,
+    5: Image.Transpose.TRANSPOSE,
+    6: Image.Transpose.ROTATE_270,
+    7: Image.Transpose.TRANSVERSE,
+    8: Image.Transpose.ROTATE_90,
+}
+
+
+def _exif_orientation(block: bytes) -> int | None:
+    """Read the orientation tag out of a photo's Exif block and nothing else.
+
+    Pillow parses the whole block: repeated markers cost it quadratic time, and
+    tags that all point at the same bytes make a 400 KB file take 600 MB.
+    """
+    start = len(EXIF_MARKER) if block.startswith(EXIF_MARKER) else 0
+    order: Literal["little", "big"] | None = {b"II*\x00": "little", b"MM\x00*": "big"}.get(
+        block[start : start + 4]
+    )
+    if order is None:
+        return None
+
+    def number(position: int, size: int) -> int:
+        return int.from_bytes(block[position : position + size], order)
+
+    directory = start + number(start + 4, 4)
+    for index in range(number(directory, 2)):
+        entry = directory + 2 + 12 * index
+        if entry + 12 > len(block):
+            return None
+        if number(entry, 2) == EXIF_ORIENTATION_TAG:
+            return number(entry + 8, 2)
+    return None
+
+
+def _upright(image: Image.Image, exif: bytes | None) -> Image.Image:
+    """Return a copy turned the way the camera was held."""
+    if exif is None:
+        embedded = image.info.get("exif")
+        exif = embedded if isinstance(embedded, bytes) else b""
+    orientation = _exif_orientation(exif)
+    if orientation is None and isinstance(
+        profile := image.info.get("Raw profile type exif"), str
+    ):
+        orientation = _exif_orientation(bytes.fromhex("".join(profile.split("\n")[3:])))
+    if orientation is None:
+        xmp = image.info.get("xmp") or image.info.get("XML:com.adobe.xmp") or b""
+        if isinstance(xmp, str):
+            xmp = xmp.encode("utf-8", "ignore")
+        match = XMP_ORIENTATION.search(xmp) if isinstance(xmp, bytes) else None
+        orientation = int(match[1]) if match else 1
+    method = TRANSPOSE_BY_ORIENTATION.get(orientation)
+    return image.copy() if method is None else image.transpose(method)
 
 
 def _load_validated_raster_image(
@@ -64,10 +123,18 @@ def _load_validated_raster_image(
     - content/extension mismatch
     - oversized pixel dimensions
     - malformed or truncated image data
+
+    CPU-bound: call it from a worker thread, never from the event loop.
     """
     expected_format = IMAGE_FORMATS_BY_EXTENSION.get(file_ext)
     if expected_format is None:
         raise_error(status.HTTP_400_BAD_REQUEST, ERR_FILE_CONTENT_MISMATCH, {"ext": file_ext})
+
+    exif: bytes | None = None
+    if expected_format == "JPEG" and (marker := content.find(EXIF_MARKER)) >= 0:
+        # Pillow parses Exif while it opens a JPEG, so blank the markers first.
+        exif = content[marker:]
+        content = content.replace(EXIF_MARKER, bytes(len(EXIF_MARKER)))
 
     try:
         # Restrict decoder selection to the format implied by the allow-listed
@@ -98,8 +165,14 @@ def _load_validated_raster_image(
                 )
 
             image.load()
-            return ImageOps.exif_transpose(image).copy()
-    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError) as exc:
+            return _upright(image, exif)
+    except (
+        UnidentifiedImageError,
+        Image.DecompressionBombError,
+        OSError,
+        SyntaxError,
+        ValueError,
+    ) as exc:
         logger.warning("%s: %s", context, exc)
         raise_error(status.HTTP_400_BAD_REQUEST, ERR_FILE_CONTENT_MISMATCH, {"ext": file_ext})
 

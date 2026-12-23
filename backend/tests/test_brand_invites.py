@@ -402,7 +402,9 @@ async def test_brand_invite_unknown_token(admin_client: AsyncClient):
     assert resp.json()["valid"] is False
 
 
-async def _make_user(db: AsyncSession, email: str, username: str):
+async def _make_user(
+    db: AsyncSession, email: str, username: str, *, email_verified: bool = True
+):
     from app.models.user import User
     from app.services.legal_acceptance_service import (
         CURRENT_PERSONAL_DATA_CONSENT_VERSION,
@@ -414,6 +416,7 @@ async def _make_user(db: AsyncSession, email: str, username: str):
         username=username,
         password_hash="$2b$12$test",
         active=True,
+        email_verified=email_verified,
         terms_version_accepted=CURRENT_TERMS_VERSION,
         personal_data_consent_version=CURRENT_PERSONAL_DATA_CONSENT_VERSION,
     )
@@ -445,6 +448,31 @@ async def test_public_domain_invite_requires_the_exact_address(
 
     assert accepted.status_code == 403
     assert accepted.json()["detail"]["code"] == "ERR_BRAND_INVITE_EMAIL_MISMATCH"
+
+
+@pytest.mark.asyncio
+async def test_an_unproved_company_address_does_not_open_the_brand(
+    admin_client: AsyncClient, db_session: AsyncSession
+):
+    """Anyone can type a company address at sign-up. With a forwarded link that
+    must not be enough to become the brand's representative."""
+    created = await admin_client.post(
+        "/api/v1/admin/brand-invites",
+        json={"email": "sales@corporate.example", "brand_name": "Guarded Brand"},
+    )
+    assert created.status_code == 201
+
+    await _make_user(db_session, "made-up@corporate.example", "madeup", email_verified=False)
+    admin_client.headers["Authorization"] = (
+        f"Bearer {create_access_token({'sub': 'made-up@corporate.example'})}"
+    )
+
+    refused = await admin_client.post(
+        f"/api/v1/brand-invites/{created.json()['token']}/accept", json={}
+    )
+
+    assert refused.status_code == 403
+    assert refused.json()["detail"]["code"] == "ERR_EMAIL_NOT_VERIFIED"
 
 
 @pytest.mark.asyncio

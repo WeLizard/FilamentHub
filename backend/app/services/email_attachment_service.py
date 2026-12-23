@@ -20,6 +20,7 @@ from app.core.errors import (
     ERR_EMAIL_ATTACHMENTS_TOO_LARGE,
     raise_error,
 )
+from app.services.email_image_preview import decode_preview_in_child
 
 MAX_EMAIL_ATTACHMENTS = 10
 MAX_EMAIL_ATTACHMENTS_BYTES = 15 * 1024 * 1024
@@ -146,19 +147,7 @@ def email_image_preview(content: bytes) -> bytes | None:
     """Decode bounded raster input and return a browser-compatible thumbnail."""
     if len(content) > MAX_EMAIL_ATTACHMENTS_BYTES:
         return None
-    try:
-        with Image.open(
-            BytesIO(content),
-            formats=["PNG", "JPEG", "GIF", "WEBP", "BMP", "TIFF", "AVIF", "ICO", "JPEG2000"],
-        ) as image:
-            if image.width * image.height > 40_000_000:
-                return None
-            image.thumbnail((1600, 1600))
-            output = BytesIO()
-            image.convert("RGBA").save(output, format="PNG")
-            return output.getvalue()
-    except (UnidentifiedImageError, OSError, ValueError, SyntaxError, Image.DecompressionBombError):
-        return None
+    return decode_preview_in_child(content)
 
 
 async def prepare_email_attachments(

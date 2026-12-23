@@ -26,6 +26,7 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
 from app.core.dependencies import (
@@ -642,6 +643,22 @@ def _send_verification_letter(
         logger.warning("Verification letter not sent: user_id=%d", user_id, exc_info=True)
 
 
+def _send_password_reset_letter(
+    *,
+    user_id: int,
+    email: str,
+    reset_url: str,
+    language: str,
+) -> None:
+    try:
+        sent = send_password_reset_email(to=email, reset_url=reset_url, language=language)
+    except Exception:
+        logger.warning("Password reset letter not sent: user_id=%d", user_id, exc_info=True)
+        return
+    if not sent:
+        logger.warning("Password reset email delivery failed: user_id=%d", user_id)
+
+
 @router.post("/resend-verification", response_model=EmailChangeResponse)
 @limiter.limit("3/hour")
 async def resend_verification(
@@ -1025,7 +1042,9 @@ async def get_current_user_info(
 
 
 @router.post("/me/avatar", response_model=UserResponse)
+@limiter.limit("20/hour")
 async def upload_avatar(
+    request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
     current_user: Annotated[User, Depends(get_current_active_user)],
     file: UploadFile = File(...),
@@ -1055,15 +1074,11 @@ async def upload_avatar(
         )
 
     old_avatar_url = current_user.avatar_url
-    content = await file.read()
     max_size = 2 * 1024 * 1024
+    content = await file.read(max_size + 1)
     if len(content) > max_size:
-        raise_error(
-            400,
-            ERR_FILE_SIZE_EXCEEDED,
-            {"size_mb": f"{len(content) / (1024 * 1024):.2f}", "max_mb": "2"},
-        )
-    content, stored_ext = normalize_avatar_upload(content, file_ext)
+        raise_error(400, ERR_FILE_SIZE_EXCEEDED, {"size_mb": ">2", "max_mb": "2"})
+    content, stored_ext = await run_in_threadpool(normalize_avatar_upload, content, file_ext)
 
     base_upload_dir = get_upload_root_dir()
     avatar_dir = base_upload_dir / "avatars"
@@ -1570,6 +1585,7 @@ async def delete_account(
 @limiter.limit("5/hour")  # Rate limiting: 5 запросов в час
 async def forgot_password(
     request: Request,
+    background_tasks: BackgroundTasks,
     data: ForgotPasswordRequest,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> ForgotPasswordResponse:
@@ -1605,13 +1621,15 @@ async def forgot_password(
             )
             return ForgotPasswordResponse()
         reset_url = f"{settings.BASE_URL}/reset-password?token={reset_token}"
-        sent = send_password_reset_email(
-            to=user.email,
+        # The answer must not wait for the mail server: it would hold the worker
+        # and tell by its delay that the address has an account.
+        background_tasks.add_task(
+            _send_password_reset_letter,
+            user_id=user.id,
+            email=user.email,
             reset_url=reset_url,
             language=resolve_language(data.language, user.legal_acceptance_language),
         )
-        if not sent:
-            logger.warning("Password reset email delivery failed: user_id=%d", user.id)
 
     # Всегда возвращаем успешный ответ для безопасности (чтобы не раскрывать существование email)
     return ForgotPasswordResponse()
@@ -2444,10 +2462,26 @@ async def oauth_callback(
                     ERR_OAUTH_EMAIL_UNVERIFIED,
                     params={"provider": provider},
                 )
+            locked_user = await lock_user_auth_state(db, user.id)
+            if locked_user is None:
+                raise_error(status.HTTP_401_UNAUTHORIZED, ERR_OAUTH_FAILED, params={"provider": provider})
+            user = locked_user
             user.oauth_provider = provider
             user.oauth_provider_id = oauth_info.provider_id
             if not user.email_verified:
+                # Until now nobody had proved this address, so the password and
+                # the open sessions may belong to someone who only typed it in.
+                # Its owner has just arrived; nothing set before that survives.
                 user.email_verified = True
+                user.password_hash = None
+                await revoke_all_account_auth(db, user=user)
+                await record_audit_event(
+                    db,
+                    action=AuditAction.AUTH_REVOKED,
+                    actor_user_id=user.id,
+                    target_user_id=user.id,
+                    reason=AuditReason.OTHER_SESSIONS_REVOKE,
+                )
             _oauth_logger.info("OAuth linked: provider=%s, user_id=%d", provider, user.id)
         else:
             # 3. New user — create account

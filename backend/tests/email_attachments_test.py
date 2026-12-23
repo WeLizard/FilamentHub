@@ -145,6 +145,20 @@ async def test_valid_images_can_be_sent_and_previewed(extension, format) -> None
         assert image.size == (32, 24)
 
 
+def test_a_mailed_picture_cannot_take_the_memory_of_the_site() -> None:
+    """The sender is a stranger, and a TIFF may point 20 000 tags at one megabyte."""
+    import struct
+
+    from app.services.email_attachment_service import email_image_preview
+
+    tags, size = 20_000, 1_000_000
+    offset = 8 + 2 + 12 * tags + 4
+    entries = b"".join(struct.pack(">HHLL", 1000 + n, 7, size, offset) for n in range(tags))
+    content = b"MM\x00*" + struct.pack(">LH", 8, tags) + entries + bytes(4 + size)
+
+    assert email_image_preview(content) is None
+
+
 def test_preview_rejects_invalid_images_and_bounds_dimensions() -> None:
     from app.services.email_attachment_service import email_image_preview
 

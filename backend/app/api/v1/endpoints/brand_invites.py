@@ -29,6 +29,7 @@ from app.core.errors import (
     ERR_BRAND_INVITE_TARGET_CONFLICT,
     ERR_BRAND_INVITE_TARGET_MISSING,
     ERR_BRAND_NOT_FOUND,
+    ERR_EMAIL_NOT_VERIFIED,
     ERR_ORGANIZATION_NOT_FOUND,
     raise_error,
 )
@@ -569,6 +570,10 @@ async def accept_brand_invite(
     )
     if not email_matches:
         raise_error(403, ERR_BRAND_INVITE_EMAIL_MISMATCH)
+    # The address is the only thing tying this person to the company, and a typed
+    # one proves nothing: a forwarded link must not hand the brand to a made-up box.
+    if not current_user.email_verified:
+        raise_error(403, ERR_EMAIL_NOT_VERIFIED)
 
     # The invite target is authored by the admin and cannot be replaced by a
     # client-controlled value during acceptance.

@@ -81,6 +81,7 @@ async def test_team_invite_is_bound_to_exact_email(
         username="invited-person",
         password_hash="$2b$12$test",
         active=True,
+        email_verified=True,
         **accepted_legal(),
     )
     wrong = User(
@@ -147,6 +148,7 @@ async def test_removed_owner_reinvited_as_editor_does_not_regain_owner_role(
         username="former-owner",
         password_hash="$2b$12$test",
         active=True,
+        email_verified=True,
         **accepted_legal(),
     )
     db_session.add(former_owner)

@@ -1,5 +1,6 @@
 """Tests for authentication endpoints."""
 
+import threading
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -742,6 +743,8 @@ async def test_oauth_only_user_can_set_local_password_via_reset(
     sent: dict[str, str] = {}
 
     def capture_reset_email(*, to: str, reset_url: str, language: str) -> bool:
+        # A slow mail server must never hold the event loop or the answer.
+        assert threading.current_thread() is not threading.main_thread()
         sent["to"] = to
         sent["reset_url"] = reset_url
         sent["language"] = language
@@ -1337,6 +1340,12 @@ async def test_an_unverified_provider_address_never_opens_an_existing_account(
         ),
     )
     assert registered.status_code == 201
+    # Whoever typed the address in also chose the password and is signed in.
+    squatter = await client.post(
+        "/api/v1/auth/login",
+        json={"email": victim_email, "password": "VictimPass123!"},
+    )
+    assert squatter.status_code == 200
 
     def exchange_returning(verified: bool):
         async def fake_exchange(
@@ -1379,6 +1388,31 @@ async def test_an_unverified_provider_address_never_opens_an_existing_account(
     await db_session.refresh(victim)
     assert victim.oauth_provider == "google"
     assert victim.email_verified is True
+
+    # Nothing set before the address was proved opens the account any more.
+    client.cookies.clear()
+    old_password = await client.post(
+        "/api/v1/auth/login",
+        json={"email": victim_email, "password": "VictimPass123!"},
+    )
+    old_access = await client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {squatter.json()['access_token']}"},
+    )
+    old_refresh = await client.post(
+        "/api/v1/auth/refresh",
+        json={"refresh_token": squatter.json()["refresh_token"]},
+    )
+    owner = await client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {accepted.json()['access_token']}"},
+    )
+    assert (old_password.status_code, old_access.status_code, old_refresh.status_code) == (
+        401,
+        401,
+        401,
+    )
+    assert owner.status_code == 200
 
 
 @pytest.mark.asyncio
