@@ -289,7 +289,8 @@
         "connectedAll": "The printers are connected",
         "connectedAllHint": "Next, assign your spools to the slots.",
         "manual": "Manual tracking",
-        "manualHint": "There is nothing to connect. You can choose a connection method at any time."
+        "manualHint": "There is nothing to connect. You can choose a connection method at any time.",
+        "makeHint": "Tell us its make, and we will show what is needed."
       },
       "onlineCount": "{{ready}} of {{total}} online",
       "badge": {
@@ -300,7 +301,8 @@
         "orca": "{{brand}} · through OrcaSlicer",
         "edge": "{{brand}} · through FH Edge",
         "native": "{{brand}} · through the FilamentHub Bridge plugin",
-        "manual": "No connection"
+        "manual": "No connection",
+        "unknown": "Make not set yet"
       },
       "connect": "Connect",
       "again": "Connect again",
@@ -308,6 +310,9 @@
       "reconnect": "Reconnect",
       "otherWay": "Another way to connect",
       "chooseWay": "Choose how to connect",
+      "chooseMake": "Choose the make",
+      "makeText": "Every make connects its own way: what to find on the printer’s screen and what to enter here.",
+      "recognizing": "Checking whether OrcaSlicer knows this printer…",
       "allowInOrca": "Allow in Orca",
       "refreshList": "Refresh list",
       "permissionMayAppear": "OrcaSlicer may ask for permission. Answer “Yes”.",
@@ -657,6 +662,8 @@
       "step": "Step {{step}} of {{total}}",
       "titleEdit": "Connection settings",
       "titleNew": "Add a printer manually",
+      "titleMake": "What make is the printer?",
+      "subtitleMake": "How to connect it depends on this.",
       "subtitleStep1": "Start with the name and model. We will check the rest when connecting.",
       "subtitleStep2": "Choose the protocol and a convenient way to connect to the device.",
       "next": "Next",
@@ -666,6 +673,9 @@
       "connectionLabel": "Connection system",
       "connectionHint": "Depends on the firmware and connection method, not only on the model name.",
       "connectionSettled": "The printer has already answered as this make, so it cannot be changed. If this is a different printer, add it separately.",
+      "makeLabel": "Make or firmware",
+      "makePlaceholder": "Choose from the list",
+      "makeHint": "If the printer runs Klipper, choose Klipper whatever its make.",
       "routeLabel": "How to connect?",
       "addressLabel": "Printer address"
     },

@@ -374,3 +374,68 @@ describe('a printer added by its address', () => {
     expect(site.assignSlot).not.toHaveBeenCalled();
   });
 });
+
+// A printer taken from OrcaSlicer's profiles is a card with a name only. The
+// step used to tell the person who pressed "Connect" that there is nothing to connect.
+describe('a printer whose make nobody has named', () => {
+  const nameless = (name: string) => ({
+    id: 7, name, printer_profile_ids: [], connectors: [], reports_feed: false, material_systems: [],
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    plugin.setup.mockReset();
+    plugin.capabilities = new Set(['printer-setup-v1', 'printer-typed-address-v1', 'bambu-lan-bridge']);
+  });
+
+  function connect(name: string) {
+    const onClose = vi.fn();
+    render(
+      <I18nextProvider i18n={i18n}>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <PrinterOnboardingPageWizard onClose={onClose} physicalPrinter={nameless(name) as never} />
+        </QueryClientProvider>
+      </I18nextProvider>,
+    );
+    return onClose;
+  }
+
+  it('is not asked about when OrcaSlicer knows it, and gets out of an outdated list', async () => {
+    let known = 'ref-old';
+    plugin.setup.mockImplementation((operation: string, options?: { connectionRef?: string }) => (
+      operation === 'list'
+        ? Promise.resolve({ ok: true, candidates: [{ ...FOUND[0], connectionRef: known }] })
+        : Promise.resolve({ ok: false, code: options?.connectionRef === 'ref-new' ? 'offline' : 'connection_not_found' })
+    ));
+    connect('Voron');
+    expect(await screen.findByText(ru.printerWizard.connect.status.stale)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    known = 'ref-new';
+    fireEvent.click(screen.getByRole('button', { name: ru.printerWizard.connect.refreshList }));
+    expect(await screen.findByText(ru.printerWizard.connect.status.offline)).toBeInTheDocument();
+  });
+
+  it('is asked about once, and stays as it was when there is no answer', async () => {
+    plugin.setup.mockResolvedValue({ ok: true, candidates: FOUND });
+    const onClose = connect('Мастерская');
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByRole('button', { name: ru.printerWizard.manual.next })).toBeDisabled();
+    fireEvent.click(dialog.getByRole('button', { name: ru.common.cancel }));
+
+    fireEvent.click(screen.getByRole('button', { name: ru.printerWizard.connect.later }));
+    fireEvent.click(screen.getByRole('button', { name: ru.printerSetup.pageFlow.continueLater }));
+    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(site.setupConnection).not.toHaveBeenCalled();
+  });
+
+  it('is guided by its make as soon as the person names it', async () => {
+    plugin.setup.mockResolvedValue({ ok: true, candidates: FOUND });
+    connect('Мастерская');
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.change(dialog.getByRole('combobox'), { target: { value: 'bambu' } });
+    fireEvent.click(dialog.getByRole('button', { name: ru.printerWizard.manual.next }));
+
+    expect(await screen.findByText(ru.printerWizard.guide.bambu.subtitle)).toBeInTheDocument();
+  });
+});

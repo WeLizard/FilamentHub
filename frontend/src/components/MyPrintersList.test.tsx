@@ -66,7 +66,11 @@ vi.mock('./Toast', () => ({
   toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock('./AddPhysicalPrinterModal', () => ({ AddPhysicalPrinterModal: () => null }));
+vi.mock('./AddPhysicalPrinterModal', () => ({
+  AddPhysicalPrinterModal: ({ physicalPrinter }: { physicalPrinter?: { name: string } }) => (
+    physicalPrinter ? <div>connecting:{physicalPrinter.name}</div> : null
+  ),
+}));
 vi.mock('./PhysicalPrinterSettingsModal', () => ({
   PhysicalPrinterSettingsModal: ({ printer }: { printer: { name: string } }) => (
     <div>settings-modal:{printer.name}</div>
@@ -451,7 +455,11 @@ describe('MyPrintersList Orca bundle action', () => {
     fireEvent.click(unset);
     expect(screen.queryByText('Machine 1')).toBeNull();
     expect(screen.getByText('Machine 2')).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: 'myPrinters.fleet.connect' })).toHaveLength(2);
+    const connect = screen.getAllByRole('button', { name: 'myPrinters.fleet.connect' });
+    expect(connect).toHaveLength(2);
+    // It leads to the step that connects, not to the printer's settings.
+    fireEvent.click(connect[0]);
+    expect(screen.getByText('connecting:Machine 2')).toBeInTheDocument();
   });
 
   it('names the feed unit the printer has listed, though the card was added as a single spool', async () => {

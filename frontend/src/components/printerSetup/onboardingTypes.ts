@@ -81,6 +81,11 @@ export interface WizardPrinterDraft {
   modelRecognized: boolean;
   connection: OnboardingConnectionId;
   route: OnboardingRouteId;
+  /**
+   * Nobody has said yet what this printer connects by: the card came with a name
+   * only. `connection` and `route` mean nothing until the person or OrcaSlicer does.
+   */
+  makeUnknown?: boolean;
   endpoint: string;
   /** OrcaSlicer holds this printer's address, so the person need not type it. */
   addressKnown?: boolean;
@@ -423,11 +428,12 @@ const BRAND_FEEDS: ReadonlySet<OnboardingFeedKind> = new Set([
 export function withConnection(
   draft: WizardPrinterDraft, connection: OnboardingConnectionId, route: OnboardingRouteId,
 ): WizardPrinterDraft {
-  if (connection === draft.connection && route === draft.route) return draft;
+  if (connection === draft.connection && route === draft.route && !draft.makeUnknown) return draft;
   const next: WizardPrinterDraft = {
     ...draft,
     connection,
     route,
+    makeUnknown: undefined,
     connectionStatus: route === 'manual' ? 'manual' : 'idle',
     accountingMode: accountingModeFor(connection, route),
   };
@@ -672,6 +678,12 @@ export function makeIsSettled(printer: PhysicalPrinter): boolean {
     || (system.provider !== 'manual' && (links.length > 0 || Boolean(printer.reports_feed)));
 }
 
+/** The make a known model's name gives away, to start the question from. */
+export function makeOfModel(name: string): OnboardingConnectionId | null {
+  const words = name.toLowerCase();
+  return KNOWN_MODELS.find((model) => words.includes(model.name.toLowerCase()))?.connection ?? null;
+}
+
 /** What charges the spools of a printer that already exists. */
 export function savedAccountingMode(printer: PhysicalPrinter): WizardPrinterDraft['accountingMode'] {
   const provider = printer.material_systems[0]?.provider ?? 'manual';
@@ -703,6 +715,7 @@ export function draftFromPhysicalPrinter(physicalPrinter: PhysicalPrinter): Wiza
     modelRecognized: true,
     connection: saved.connection,
     route: readByPlugin ? 'orca' : saved.route,
+    makeUnknown: (!sys && !readByPlugin && saved.route === 'manual') || undefined,
     endpoint: '',
     profiles: [],
     nozzles: ['0.4'],
@@ -716,7 +729,7 @@ export function draftFromPhysicalPrinter(physicalPrinter: PhysicalPrinter): Wiza
     feedSource: hasReportedSlots(physicalPrinter)
       ? 'auto'
       // Nobody but the person can name what these two feed from.
-      : provider === 'manual' || provider === 'octoprint' ? 'manual' : 'none',
+      : sys && (provider === 'manual' || provider === 'octoprint') ? 'manual' : 'none',
     ...feedOfPrinter(physicalPrinter),
     activeFeedPath: 'system',
     slots: normalSlots.map((s) => ({

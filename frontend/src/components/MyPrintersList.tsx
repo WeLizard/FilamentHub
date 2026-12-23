@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ArchiveRestore, CheckCheck, Download, Import, Loader2, Plus, X } from 'lucide-react';
@@ -116,6 +116,25 @@ export function MyPrintersList({
     printer: PhysicalPrinter;
     tab: PrinterSettingsTab;
   } | null>(null);
+  // These screens take the list's place on the page. Each opens from its own
+  // beginning, and the list comes back where the person has left it.
+  const screen = useRef<HTMLDivElement>(null);
+  const listPosition = useRef<number | null>(null);
+  // The plugin's header stays on top of whatever is scrolled to; the site's scrolls away.
+  const screenClass = pluginEmbed ? 'scroll-mt-28' : 'scroll-mt-4';
+  const screenOpen = Boolean(workspaceState || showAdd || setupPrinter);
+  const openFromList = (open: () => void) => {
+    listPosition.current = window.scrollY;
+    open();
+  };
+  useLayoutEffect(() => {
+    if (screenOpen) {
+      screen.current?.scrollIntoView({ block: 'start' });
+    } else if (listPosition.current != null) {
+      window.scrollTo({ top: listPosition.current });
+      listPosition.current = null;
+    }
+  }, [screenOpen]);
   const [showCompletedBanner, setShowCompletedBanner] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [focus, setFocus] = useState<FleetFocus>('all');
@@ -287,7 +306,7 @@ export function MyPrintersList({
 
   if (workspaceState) {
     return (
-      <>
+      <div ref={screen} className={screenClass}>
       <PrinterSettingsWorkspace
         printer={workspaceState.printer}
         allPrinters={list}
@@ -314,41 +333,45 @@ export function MyPrintersList({
           }}
         />
       )}
-      </>
+      </div>
     );
   }
 
   if (showAdd) {
     return (
-      <AddPhysicalPrinterModal
-        isOpen
-        variant="page"
-        onClose={() => setShowAdd(false)}
-        onCompleted={() => {
-          setShowAdd(false);
-          setShowCompletedBanner(true);
-        }}
-        onOpenPrinterSettings={(pid) => {
-          const found = list.find((item) => item.id === pid);
-          setShowAdd(false);
-          if (found) {
-            setWorkspaceState({ printer: found, tab: 'connection' });
-          }
-        }}
-        onOpenAddSpool={onOpenAddSpool}
-        printerProfiles={printerProfiles}
-      />
+      <div ref={screen} className={screenClass}>
+        <AddPhysicalPrinterModal
+          isOpen
+          variant="page"
+          onClose={() => setShowAdd(false)}
+          onCompleted={() => {
+            setShowAdd(false);
+            setShowCompletedBanner(true);
+          }}
+          onOpenPrinterSettings={(pid) => {
+            const found = list.find((item) => item.id === pid);
+            setShowAdd(false);
+            if (found) {
+              setWorkspaceState({ printer: found, tab: 'connection' });
+            }
+          }}
+          onOpenAddSpool={onOpenAddSpool}
+          printerProfiles={printerProfiles}
+        />
+      </div>
     );
   }
   if (setupPrinter) {
     return (
-      <AddPhysicalPrinterModal
-        isOpen
-        variant="page"
-        physicalPrinter={setupPrinter}
-        onClose={() => setSetupPrinter(null)}
-        onOpenAddSpool={onOpenAddSpool}
-      />
+      <div ref={screen} className={screenClass}>
+        <AddPhysicalPrinterModal
+          isOpen
+          variant="page"
+          physicalPrinter={setupPrinter}
+          onClose={() => setSetupPrinter(null)}
+          onOpenAddSpool={onOpenAddSpool}
+        />
+      </div>
     );
   }
 
@@ -593,7 +616,8 @@ export function MyPrintersList({
           shown={fleetDetails}
           onToggleDetail={toggleFleetDetail}
           now={now}
-          onOpenPrinter={(printer, tab) => setWorkspaceState({ printer, tab })}
+          onOpenPrinter={(printer, tab) => openFromList(() => setWorkspaceState({ printer, tab }))}
+          onConnectPrinter={(printer) => openFromList(() => setSetupPrinter(printer))}
           onOpenHistory={setHistoryPrinter}
           subtitle={subtitleOf}
           configurationCount={(printer) => configurationsOf(printer).length}

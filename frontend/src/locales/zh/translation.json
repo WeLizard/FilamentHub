@@ -283,7 +283,8 @@
         "connectedAll": "所有打印机已连接",
         "connectedAllHint": "接下来为各槽位分配您的料卷。",
         "manual": "手动记录",
-        "manualHint": "无需连接。您可以随时选择连接方式。"
+        "manualHint": "无需连接。您可以随时选择连接方式。",
+        "makeHint": "请告诉我们打印机的品牌，我们会显示所需的内容。"
       },
       "onlineCount": "{{ready}} / {{total}} 台在线",
       "badge": {
@@ -294,7 +295,8 @@
         "orca": "{{brand}} · 通过 OrcaSlicer",
         "edge": "{{brand}} · 通过 FH Edge",
         "native": "{{brand}} · 通过 FilamentHub Bridge 插件",
-        "manual": "不连接"
+        "manual": "不连接",
+        "unknown": "尚未指定品牌"
       },
       "connect": "连接",
       "again": "再次连接",
@@ -302,6 +304,9 @@
       "reconnect": "重新连接",
       "otherWay": "其他连接方式",
       "chooseWay": "选择连接方式",
+      "chooseMake": "选择品牌",
+      "makeText": "每个品牌的连接方式不同：在打印机屏幕上找什么，在这里输入什么。",
+      "recognizing": "正在查看 OrcaSlicer 是否认识这台打印机…",
       "allowInOrca": "在 Orca 中允许",
       "refreshList": "刷新列表",
       "permissionMayAppear": "OrcaSlicer 可能会请求授权，请选择“是”。",
@@ -651,6 +656,8 @@
       "step": "第 {{step}} 步，共 {{total}} 步",
       "titleEdit": "连接参数",
       "titleNew": "手动添加打印机",
+      "titleMake": "打印机是什么品牌？",
+      "subtitleMake": "连接方式取决于品牌。",
       "subtitleStep1": "先填写名称和型号，其余内容将在连接时检查。",
       "subtitleStep2": "请选择协议和合适的设备连接方式。",
       "next": "下一步",
@@ -660,6 +667,9 @@
       "connectionLabel": "连接系统",
       "connectionHint": "取决于固件和连接方式，而不仅仅是型号名称。",
       "connectionSettled": "打印机已按此品牌成功应答，因此不能更改。如果这是另一台打印机，请单独添加。",
+      "makeLabel": "品牌或固件",
+      "makePlaceholder": "请从列表中选择",
+      "makeHint": "如果打印机使用 Klipper，无论什么品牌都请选择 Klipper。",
       "routeLabel": "如何连接？",
       "addressLabel": "打印机地址"
     },

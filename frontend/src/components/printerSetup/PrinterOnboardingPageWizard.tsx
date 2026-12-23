@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -151,11 +151,19 @@ export function PrinterOnboardingPageWizard({
   const [showHelp, setShowHelp] = useState(false);
   const [clarifyDraftId, setClarifyDraftId] = useState<string | null>(null);
   const [profilesDraftId, setProfilesDraftId] = useState<string | null>(null);
+  // In a browser nobody but the person can name the make of a card without one.
   const [manualModalState, setManualModalState] = useState<{
     open: boolean;
     draftId: string | null;
     initialStep: 1 | 2;
-  }>({ open: false, draftId: null, initialStep: 1 });
+  }>(() => (!inOrca && drafts[0]?.makeUnknown
+    ? { open: true, draftId: drafts[0].id, initialStep: 2 }
+    : { open: false, draftId: null, initialStep: 1 }));
+  // The question opens by itself once; after that it is one button away.
+  const makeAsked = useRef(!inOrca);
+  const [recognizing, setRecognizing] = useState(inOrca);
+  // What OrcaSlicer listed when the printer was looked up there.
+  const orcaPrinters = useRef<PrinterSetupCandidate[]>([]);
   const [topologyDraftId, setTopologyDraftId] = useState<string | null>(null);
   const [permissionQueue, setPermissionQueue] = useState<{
     ids: string[];
@@ -180,16 +188,26 @@ export function PrinterOnboardingPageWizard({
   });
   const presets = presetsQuery.data?.items ?? [];
 
+  /** Ask for the make when neither the card nor OrcaSlicer has it. */
+  const askMake = useCallback(() => {
+    const [draft] = latestDrafts.current;
+    if (!draft?.makeUnknown || makeAsked.current) return;
+    makeAsked.current = true;
+    setManualModalState({ open: true, draftId: draft.id, initialStep: 2 });
+  }, []);
+
   // Plugin capability discovery
   useEffect(() => {
     if (!isPluginEmbed()) return;
     const unsub = subscribeToPluginCapabilities((caps) => {
-      setPluginReady(caps.has('printer-setup-v1'));
+      const ready = caps.has('printer-setup-v1');
+      setPluginReady(ready);
+      if (!ready) askMake();
       setTypedAddressReady(caps.has(TYPED_ADDRESS_CAPABILITY));
     });
     requestPluginCapabilities();
     return unsub;
-  }, []);
+  }, [askMake]);
 
   /**
    * Put the plugin's list on screen, keeping what the person has entered. A
@@ -461,28 +479,45 @@ export function PrinterOnboardingPageWizard({
 
   /**
    * Find the printer whose connection is being set up among those OrcaSlicer
-   * knows: then its address is not asked for.
+   * knows: then neither its make nor its address is asked for.
    */
-  const recognizePrinter = async () => {
+  const recognizePrinter = () => {
     const before = latestDrafts.current[0];
-    let candidates: PrinterSetupCandidate[] | undefined;
-    try {
-      ({ candidates } = await requestPrinterSetup('list'));
-    } catch {
-      return; // The guide asks for the address instead.
-    }
+    void requestPrinterSetup('list').then(
+      ({ candidates }) => recognizeAmong(before, candidates),
+      // Without a list the guide asks for the address instead.
+      () => recognizeAmong(before, undefined),
+    );
+  };
+
+  const recognizeAmong = async (
+    before: WizardPrinterDraft, candidates: PrinterSetupCandidate[] | undefined,
+  ) => {
+    setRecognizing(false);
     const now = latestDrafts.current[0];
+    if (!candidates) {
+      askMake();
+      return;
+    }
+    orcaPrinters.current = candidates;
     // The person has chosen another way meanwhile: theirs stands.
-    if (!candidates || now.connection !== before.connection || now.route !== before.route) return;
-    const known = withKnownConnection(now, candidates);
-    if (known === now) return;
+    if (now.connection !== before.connection || now.route !== before.route) return;
+    // An entry OrcaSlicer no longer had is looked for afresh.
+    const known = withKnownConnection(now.connectionStatus === 'stale'
+      ? { ...now, connectionStatus: 'idle', connectionRef: undefined, addressKnown: undefined }
+      : now, candidates);
+    if (known === now) {
+      askMake();
+      return;
+    }
+    if (now.makeUnknown) setManualModalState({ open: false, draftId: null, initialStep: 1 });
     updateDraft(now.id, () => known);
     if (known.connectionRef && awaitsConnection(known)
       && connectionCheckPlan(known, true) === 'probe') await probeDraft(known);
   };
 
   useEffect(() => {
-    if (pluginReady && physicalPrinter) void recognizePrinter();
+    if (pluginReady && physicalPrinter) recognizePrinter();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pluginReady, physicalPrinter?.id]);
 
@@ -514,6 +549,11 @@ export function PrinterOnboardingPageWizard({
   };
 
   const advanceToStep3 = async () => {
+    // Nothing is known about this printer yet, so there is nothing to save or feed.
+    if (selectedDrafts.some((d) => d.makeUnknown)) {
+      onClose();
+      return;
+    }
     if (!activeDraftId || !selectedDrafts.some((d) => d.id === activeDraftId)) {
       setActiveDraftId(selectedDrafts[0]?.id ?? null);
     }
@@ -531,7 +571,9 @@ export function PrinterOnboardingPageWizard({
   };
 
   const persistSelectedPrinters = async (isLater: boolean) => {
-    if (selectedDrafts.length === 0) {
+    // A printer left without an answer about its make stays as it was: saving it
+    // would turn it into one kept by hand, which nobody has asked for.
+    if (selectedDrafts.every((d) => d.makeUnknown)) {
       onClose();
       return;
     }
@@ -1028,6 +1070,7 @@ export function PrinterOnboardingPageWizard({
               pluginReady={pluginReady}
               typedAddressReady={typedAddressReady}
               waitForOthers={checkingList}
+              recognizing={recognizing && pluginReady !== false}
               leaving={preparingFeed}
               onBack={physicalPrinter ? undefined : () => setStep('choose')}
               onNext={() => void advanceToStep3()}
@@ -1055,13 +1098,14 @@ export function PrinterOnboardingPageWizard({
               }}
               onRefreshList={() => {
                 if (physicalPrinter) {
-                  void recognizePrinter();
+                  recognizePrinter();
                 } else {
                   setStep('choose');
                   void loadCandidates(true);
                 }
               }}
               onOtherWay={(draft) => {
+                makeAsked.current = true;
                 setManualModalState({ open: true, draftId: draft.id, initialStep: 2 });
               }}
             />
@@ -1516,8 +1560,11 @@ export function PrinterOnboardingPageWizard({
           }
           onSubmit={(submitted) => {
             if (manualTarget) {
-              updateDraft(manualTarget.id, () => submitted);
-              if (awaitsConnection(submitted)) void probeDraft(submitted);
+              // OrcaSlicer may list several printers under one name; the make tells them apart.
+              const chosen = submitted.route === 'manual'
+                ? submitted : withKnownConnection(submitted, orcaPrinters.current);
+              updateDraft(manualTarget.id, () => chosen);
+              if (awaitsConnection(chosen)) void probeDraft(chosen);
             } else {
               setDrafts((prev) => [...prev, submitted]);
               goToConnection(submitted.id);

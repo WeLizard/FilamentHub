@@ -191,6 +191,8 @@ interface PrinterFleetListProps {
   onToggleDetail: (detail: FleetDetail) => void;
   now: number;
   onOpenPrinter: (printer: PhysicalPrinter, tab: PrinterSettingsTab) => void;
+  /** Connect a printer that has never been connected. */
+  onConnectPrinter: (printer: PhysicalPrinter) => void;
   onOpenHistory: (printer: PhysicalPrinter) => void;
   /** The quiet second line under the name: the model and how the printer is fed. */
   subtitle?: (printer: PhysicalPrinter) => string;
@@ -216,6 +218,7 @@ export function PrinterFleetList({
   onToggleDetail,
   now,
   onOpenPrinter,
+  onConnectPrinter,
   onOpenHistory,
   subtitle,
   configurationCount,
@@ -429,7 +432,7 @@ export function PrinterFleetList({
                       {row.group === 'unset' && printer.is_mine !== false && (
                         <button
                           type="button"
-                          onClick={() => onOpenPrinter(printer, 'connection')}
+                          onClick={() => onConnectPrinter(printer)}
                           className="inline-flex h-7 items-center rounded-lg border border-white/15 px-2.5 text-xs font-medium text-white transition-colors hover:bg-white/10"
                         >
                           {t('myPrinters.fleet.connect')}

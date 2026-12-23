@@ -27,6 +27,7 @@ import {
   draftNeedsAddress,
   FEED_KIND_META,
   KNOWN_MODELS,
+  makeOfModel,
   routeTitleKey,
   usualFeed,
   withConnection,
@@ -47,6 +48,8 @@ const BTN_SECONDARY =
   'inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] px-4 py-2.5 text-sm font-medium text-slate-100 transition hover:bg-white/10 disabled:opacity-40';
 const BTN_PRIMARY =
   'inline-flex items-center justify-center gap-1.5 rounded-xl bg-purple-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-purple-600/20 transition hover:bg-purple-500 disabled:opacity-40';
+
+const NO_CONNECTION: OnboardingRouteId[] = ['manual'];
 
 interface BaseShellProps {
   kicker: string;
@@ -424,12 +427,15 @@ export function ManualPrinterModal({
   const [step, setStep] = useState<1 | 2>(initialStep);
   const [name, setName] = useState(initialDraft?.name ?? '');
   const [modelName, setModelName] = useState(initialDraft?.modelName ?? '');
-  const [connection, setConnection] = useState<OnboardingConnectionId>(
-    initialDraft?.connection ?? 'moonraker',
-  );
-  const [route, setRoute] = useState<OnboardingRouteId>(
-    initialDraft?.route ?? 'orca',
-  );
+  const askMake = Boolean(initialDraft?.makeUnknown);
+  const [picked, setPicked] = useState<OnboardingConnectionId | null>(() => (
+    askMake ? makeOfModel(initialDraft!.name) : initialDraft?.connection ?? 'moonraker'
+  ));
+  const connection = picked ?? 'moonraker';
+  // A printer nobody can name the make of may still be kept without a connection.
+  const [route, setRoute] = useState<OnboardingRouteId | null>(() => (
+    !askMake ? initialDraft?.route ?? 'orca' : picked && connectionMetaFor(picked).defaultRoute
+  ));
   const [endpoint, setEndpoint] = useState(initialDraft?.endpoint ?? '');
   const [error, setError] = useState<string | null>(null);
 
@@ -438,7 +444,7 @@ export function ManualPrinterModal({
   // keeps its own: the address stays on the computer.
   const connectedThisWay = initialDraft?.connectionStatus === 'ready'
     && initialDraft.route === route && initialDraft.connection === connection;
-  const addressRequired = askAddress && !connectedThisWay && draftNeedsAddress({
+  const addressRequired = askAddress && !connectedThisWay && route != null && draftNeedsAddress({
     route, connection, endpoint: '', connectionRef: initialDraft?.connectionRef,
   });
 
@@ -446,11 +452,7 @@ export function ManualPrinterModal({
     setModelName(nextModel);
     const preset = KNOWN_MODELS.find((m) => m.name === nextModel);
     if (preset && !makeSettled) {
-      setConnection(preset.connection);
-      const nextMeta = connectionMetaFor(preset.connection);
-      if (!nextMeta.routes.includes(route)) {
-        setRoute(nextMeta.defaultRoute);
-      }
+      handleConnectionChange(preset.connection);
       if (!name.trim()) {
         setName(preset.name);
       }
@@ -458,14 +460,16 @@ export function ManualPrinterModal({
   };
 
   const handleConnectionChange = (nextConn: OnboardingConnectionId) => {
-    setConnection(nextConn);
+    setPicked(nextConn);
     const nextMeta = connectionMetaFor(nextConn);
-    if (!nextMeta.routes.includes(route)) {
+    // Whoever names the make wants the printer connected.
+    if (!route || route === 'manual' || !nextMeta.routes.includes(route)) {
       setRoute(nextMeta.defaultRoute);
     }
   };
 
   const handleFinish = () => {
+    if (!route) return;
     if (!name.trim()) {
       setError('printerWizard.manual.errorName');
       setStep(1);
@@ -516,13 +520,10 @@ export function ManualPrinterModal({
 
   return (
     <PrototypeDialogShell
-      kicker={t('printerWizard.manual.step', { step, total: 2 })}
-      title={titleOverride ?? (initialDraft ? t('printerWizard.manual.titleEdit') : t('printerWizard.manual.titleNew'))}
-      subtitle={
-        step === 1
-          ? t('printerWizard.manual.subtitleStep1')
-          : t('printerWizard.manual.subtitleStep2')
-      }
+      kicker={initialDraft && initialStep === 2
+        ? initialDraft.name : t('printerWizard.manual.step', { step, total: 2 })}
+      title={titleOverride ?? t(`printerWizard.manual.${askMake ? 'titleMake' : initialDraft ? 'titleEdit' : 'titleNew'}`)}
+      subtitle={t(`printerWizard.manual.${askMake ? 'subtitleMake' : step === 1 ? 'subtitleStep1' : 'subtitleStep2'}`)}
       onClose={onClose}
       footer={
         step === 1 ? (
@@ -556,15 +557,17 @@ export function ManualPrinterModal({
             <button type="button" onClick={onClose} className={BTN_SECONDARY}>
               {t('common.cancel')}
             </button>
-            <button type="button" onClick={handleFinish} className={BTN_PRIMARY}>
+            <button type="button" disabled={!route} onClick={handleFinish} className={BTN_PRIMARY}>
               {/* Only a profile OrcaSlicer knows is checked after this button. */}
               {route === 'manual'
                 ? t('printerWizard.manual.saveWithoutConnection')
                 : route === 'orca' && initialDraft?.connectionRef
                   ? t('printerSetup.checkKnown')
-                  : initialDraft
-                    ? t('common.save')
-                    : t('printerSetup.save')}
+                  : askMake
+                    ? t('printerWizard.manual.next')
+                    : initialDraft
+                      ? t('common.save')
+                      : t('printerSetup.save')}
               <ArrowRight className="h-4 w-4" />
             </button>
           </>
@@ -619,16 +622,19 @@ export function ManualPrinterModal({
         <>
           <div className="space-y-1.5">
             <label className="block text-xs font-medium text-slate-300">
-              {t('printerWizard.manual.connectionLabel')}
+              {t(askMake ? 'printerWizard.manual.makeLabel' : 'printerWizard.manual.connectionLabel')}
             </label>
             <select
-              value={connection}
+              value={picked ?? ''}
               disabled={makeSettled}
               onChange={(e) =>
                 handleConnectionChange(e.target.value as OnboardingConnectionId)
               }
               className={SELECT_CLS}
             >
+              {!picked && (
+                <option value="" disabled>{t('printerWizard.manual.makePlaceholder')}</option>
+              )}
               {CONNECTION_OPTIONS.map((opt) => (
                 <option key={opt.id} value={opt.id}>
                   {opt.label}
@@ -636,16 +642,14 @@ export function ManualPrinterModal({
               ))}
             </select>
             <p className="text-xs text-slate-400">
-              {makeSettled
-                ? t('printerWizard.manual.connectionSettled')
-                : t('printerWizard.manual.connectionHint')}
+              {t(`printerWizard.manual.${makeSettled ? 'connectionSettled' : askMake ? 'makeHint' : 'connectionHint'}`)}
             </p>
           </div>
 
           <div className="space-y-2">
             <p className="text-xs font-medium text-slate-300">{t('printerWizard.manual.routeLabel')}</p>
             <div className="space-y-2">
-              {connMeta.routes.map((r) => {
+              {(picked ? connMeta.routes : NO_CONNECTION).map((r) => {
                 const selected = route === r;
                 return (
                   <button
@@ -683,7 +687,7 @@ export function ManualPrinterModal({
             </div>
           </div>
 
-          {askAddress && route !== 'manual' && route !== 'native' && (
+          {askAddress && route && route !== 'manual' && route !== 'native' && (
             <div className="space-y-1.5">
               <label className="block text-xs font-medium text-slate-300">
                 {t('printerWizard.manual.addressLabel')}

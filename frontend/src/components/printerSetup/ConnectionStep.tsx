@@ -27,6 +27,7 @@ import {
 
 /** "Bambu Lab · through OrcaSlicer"; a connected printer says what it feeds from instead. */
 function cardSubtitle(t: TFunction, draft: WizardPrinterDraft): string {
+  if (draft.makeUnknown) return t('printerWizard.connect.via.unknown');
   const { brand } = CONNECTION_GUIDES[draft.connection];
   if (draft.connectionStatus !== 'ready' || !feedIsKnown(draft)) {
     return t(`printerWizard.connect.via.${draft.route}`, { brand });
@@ -64,7 +65,7 @@ function PrinterCardHead({ draft, children }: { draft: WizardPrinterDraft; child
 function ConnectionBadge({ draft }: { draft: WizardPrinterDraft }) {
   const { t } = useTranslation();
   const shape = 'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium';
-  if (draft.route === 'manual') {
+  if (draft.route === 'manual' && !draft.makeUnknown) {
     return (
       <span className={`${shape} border-white/15 bg-white/[0.06] text-purple-100/85`}>
         <PencilLine className="h-3 w-3" />
@@ -180,6 +181,22 @@ function ManualBody({ onOtherWay }: { onOtherWay: () => void }) {
   );
 }
 
+/** A card that came with a name only: how to connect it depends on its make. */
+function MakeBody({ recognizing, onAsk }: { recognizing: boolean; onAsk: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
+      <p role="status" className="flex min-w-0 max-w-prose flex-[1_1_320px] items-center gap-2 text-sm text-purple-100/90">
+        {recognizing && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-purple-300" />}
+        {t(`printerWizard.connect.${recognizing ? 'recognizing' : 'makeText'}`)}
+      </p>
+      <button type="button" onClick={onAsk} className={recognizing ? SECONDARY_BUTTON : PRIMARY_BUTTON}>
+        {t('printerWizard.connect.chooseMake')}
+      </button>
+    </div>
+  );
+}
+
 export interface ConnectionStepProps
   extends Pick<
     GuidedConnectionProps,
@@ -189,6 +206,8 @@ export interface ConnectionStepProps
   printerOf: (draft: WizardPrinterDraft) => PhysicalPrinter | null;
   /** The printer the person came here for, when they named one. */
   initialId?: string | null;
+  /** The printer is being looked up in OrcaSlicer, which may know its make. */
+  recognizing?: boolean;
   /** The cards are being saved before the next step. */
   leaving: boolean;
   onBack?: () => void;
@@ -208,7 +227,7 @@ export interface ConnectionStepProps
  * until then leaving is called what it is.
  */
 export function ConnectionStep({
-  drafts, printerOf, initialId = null, leaving, onBack, onNext, prepareCard, onAddress,
+  drafts, printerOf, initialId = null, recognizing = false, leaving, onBack, onNext, prepareCard, onAddress,
   onAddressLinked, onObserved, onProbe, onAllow, onOtherWay, ...plugin
 }: ConnectionStepProps) {
   const { t } = useTranslation();
@@ -220,7 +239,7 @@ export function ConnectionStep({
   });
   const [reconnectingId, setReconnectingId] = useState<string | null>(null);
 
-  const wanted = drafts.filter((draft) => draft.route !== 'manual');
+  const wanted = drafts.filter((draft) => draft.route !== 'manual' || draft.makeUnknown);
   const ready = wanted.filter((draft) => draft.connectionStatus === 'ready');
   const allReady = ready.length === wanted.length;
   const several = drafts.length > 1;
@@ -238,7 +257,8 @@ export function ConnectionStep({
       ? several ? t(`${heading}.connectedAllHint`)
         : t(`${heading}.${feedIsKnown(only) && printerReports(printerOf(only)) ? 'connectedHint' : 'connectedSilentHint'}`)
       : several ? t(`${heading}.connectAllHint`)
-        : t(`printerWizard.guide.${guideKey(only, plugin.inOrca)}.subtitle`);
+        : only.makeUnknown ? t(`${heading}.makeHint`)
+          : t(`printerWizard.guide.${guideKey(only, plugin.inOrca)}.subtitle`);
 
   return (
     <div className="space-y-5">
@@ -278,7 +298,9 @@ export function ConnectionStep({
                   </button>
                 )}
               </PrinterCardHead>
-              {!expanded ? null : draft.route === 'manual' ? (
+              {!expanded ? null : draft.makeUnknown ? (
+                <MakeBody recognizing={recognizing} onAsk={() => onOtherWay(draft)} />
+              ) : draft.route === 'manual' ? (
                 <ManualBody onOtherWay={() => onOtherWay(draft)} />
               ) : connected && !reconnecting ? (
                 <ConnectedBody
