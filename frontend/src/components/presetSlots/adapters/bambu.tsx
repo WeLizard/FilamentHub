@@ -56,6 +56,7 @@ function BambuSetup({
   system,
   autoConnect = false,
   connectionRef,
+  address,
   onConnectionObserved,
   recovery,
   onRecoveryConsumed,
@@ -243,6 +244,7 @@ function BambuSetup({
         printer.name,
         pairing.pairing_code,
         connectionRef,
+        address,
       );
     } catch (err) {
       toast.error(translateApiError(t, apiErrorDetail(err), t('common.error')));

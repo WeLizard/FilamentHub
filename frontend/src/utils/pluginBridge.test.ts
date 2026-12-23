@@ -9,6 +9,7 @@ vi.mock('../api/client', () => ({ authAPI: oauthApiMocks }));
 
 import {
   configureBambuBridgeInPlugin,
+  configureLanBridgeInPlugin,
   installPrinterBundleInPlugin,
   removePrinterBundleFromPlugin,
   PLUGIN_MESSAGE_SOURCE,
@@ -774,6 +775,41 @@ describe('pluginBridge inbound messages', () => {
         configurable: true,
         value: originalParent,
       });
+      window.history.pushState({}, '', '/');
+    }
+  });
+
+  it('hands a typed address only to a plugin that looks for printers there', () => {
+    const originalParent = window.parent;
+    const postMessage = vi.fn();
+    const parent = { postMessage };
+    Object.defineProperty(window, 'parent', { configurable: true, value: parent });
+    window.history.pushState({}, '', '/embed/profile');
+    const unsubscribe = subscribeToPluginCapabilities(() => undefined);
+    const plugin = (capabilities: string[]) => window.dispatchEvent(new MessageEvent('message', {
+      data: { source: PLUGIN_MESSAGE_SOURCE, type: 'plugin-capabilities', capabilities },
+      origin: window.location.origin,
+      source: parent as unknown as Window,
+    }));
+    const sent = () => {
+      void configureLanBridgeInPlugin('creality', 12, 34, 'FH-ABCDE-12345', { host: ' 192.168.1.60 ' });
+      return postMessage.mock.calls.at(-1)?.[0];
+    };
+
+    try {
+      plugin(['creality-lan-bridge']);
+      // An older plugin refuses a message with a field it does not know.
+      expect(sent()).not.toHaveProperty('host');
+
+      plugin(['creality-lan-bridge', 'printer-typed-address-v1']);
+      expect(sent()).toMatchObject({ type: 'configure-creality', host: '192.168.1.60' });
+      configureBambuBridgeInPlugin(12, 34, 'P2S', 'FH-ABCDE-12345', undefined, '192.168.1.61');
+      expect(postMessage.mock.calls.at(-1)?.[0]).toMatchObject({
+        type: 'configure-bambu', host: '192.168.1.61',
+      });
+    } finally {
+      unsubscribe();
+      Object.defineProperty(window, 'parent', { configurable: true, value: originalParent });
       window.history.pushState({}, '', '/');
     }
   });

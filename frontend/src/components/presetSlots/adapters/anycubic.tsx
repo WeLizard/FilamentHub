@@ -1,5 +1,5 @@
 import {
-  configureProfileLanBridgeInPlugin,
+  configureLanBridgeInPlugin,
   requestProfileLanObservationRefresh,
 } from '../../../utils/pluginBridge';
 import type { FeedAdapter } from './types';
@@ -11,14 +11,15 @@ const MAX_ACE_SLOTS = 16;
 // The Kobra X reports its built-in feeder apart from ACE units; the plugin
 // numbers its four slots after all ACE slots.
 const BUILT_IN_FIRST_SLOT = MAX_ACE_SLOTS;
-// The plugin reads the printer's address from its connection settings in
-// OrcaSlicer and asks the printer itself for the rest in LAN mode.
+// The plugin takes the printer's address from its connection settings in
+// OrcaSlicer, or the one the person typed, and asks the printer itself for the
+// rest in LAN mode.
 const ROUTE: LanBridgeRoute = {
   provider: 'anycubic',
   capability: 'anycubic-lan-bridge',
   textKey: 'anycubic',
   // Looked up when used, like every other call into the plugin bridge.
-  configure: (...args) => configureProfileLanBridgeInPlugin('anycubic', ...args),
+  configure: (...args) => configureLanBridgeInPlugin('anycubic', ...args),
   refresh: (...args) => requestProfileLanObservationRefresh('anycubic', ...args),
 };
 

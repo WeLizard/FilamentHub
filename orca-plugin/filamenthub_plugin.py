@@ -713,6 +713,7 @@ PLUGIN_CAPABILITIES = (
     "material-observation-refresh-v1",
     "printer-setup-v1",
     "printer-discovery-v1",
+    "printer-typed-address-v1",
     "open-external",
     "open-external-url",
     "signed-out-preset-import-v1",
@@ -1581,6 +1582,7 @@ _STORAGE_FILES = (
     ".fh_workstation_key.json", ".fh_stock_alerts.json", ".fh_printer_connections.json",
     ".fh_bambu.json", ".fh_bambu_revoke.json", ".fh_flashforge.json",
     ".fh_moonraker_usage.json", ".fh_creality.json", ".fh_anycubic.json",
+    ".fh_typed_addresses.json",
     ".fh_prusalink.json", ".fh_sdcp.json", ".fh_elegoo_mqtt.json",
     ".fh_slices.json", ".fh_slice_reports.json", ".fh_sent_prints.json",
 )
@@ -1745,6 +1747,7 @@ def configure_plugin_storage():
     global SYNC_LOG_FILE, AUTH_FILE, BAMBU_CONFIG_FILE, BAMBU_REVOKE_FILE
     global FLASHFORGE_CONFIG_FILE, MOONRAKER_USAGE_CONFIG_FILE, CREALITY_CONFIG_FILE
     global SDCP_CONFIG_FILE, ELEGOO_MQTT_CONFIG_FILE, ANYCUBIC_CONFIG_FILE
+    global TYPED_ADDRESS_FILE
     global IMPORTED_DRAFTS_FILE, SYNC_STATE_FILE
     global PRINTER_BUNDLE_STATE_FILE, WORKSTATION_KEY_FILE, STOCK_ALERT_STATE_FILE
     global _SLICE_INDEX_FILE, _SLICE_REPORT_OUTBOX_FILE, _SLICE_CACHE_DIR
@@ -1805,6 +1808,7 @@ def configure_plugin_storage():
     SDCP_CONFIG_FILE = os.path.join(target_root, ".fh_sdcp.json")
     ELEGOO_MQTT_CONFIG_FILE = os.path.join(target_root, ".fh_elegoo_mqtt.json")
     ANYCUBIC_CONFIG_FILE = os.path.join(target_root, ".fh_anycubic.json")
+    TYPED_ADDRESS_FILE = os.path.join(target_root, ".fh_typed_addresses.json")
     MOONRAKER_USAGE_CONFIG_FILE = os.path.join(target_root, ".fh_moonraker_usage.json")
     IMPORTED_DRAFTS_FILE = os.path.join(target_root, ".fh_imported.json")
     SYNC_STATE_FILE = os.path.join(target_root, ".fh_sync.json")
@@ -2142,6 +2146,7 @@ CREALITY_CONFIG_FILE = os.path.join(PLUGIN_DIR, ".fh_creality.json")
 SDCP_CONFIG_FILE = os.path.join(PLUGIN_DIR, ".fh_sdcp.json")
 ELEGOO_MQTT_CONFIG_FILE = os.path.join(PLUGIN_DIR, ".fh_elegoo_mqtt.json")
 ANYCUBIC_CONFIG_FILE = os.path.join(PLUGIN_DIR, ".fh_anycubic.json")
+TYPED_ADDRESS_FILE = os.path.join(PLUGIN_DIR, ".fh_typed_addresses.json")
 MOONRAKER_USAGE_CONFIG_FILE = os.path.join(PLUGIN_DIR, ".fh_moonraker_usage.json")
 PRINTER_BUNDLE_STATE_FILE = os.path.join(PLUGIN_DIR, ".fh_printer_bundles.json")
 WORKSTATION_KEY_FILE = os.path.join(PLUGIN_DIR, ".fh_workstation_key.json")
@@ -6276,6 +6281,7 @@ MOONRAKER_PRINTER_AGENTS = frozenset({"moonraker", "qidi", "snapmaker"})
 # Only the printer's own answer tells them apart.
 KLIPPER_CANDIDATE_HOST_TYPES = frozenset({"octoprint", "elegoolink"})
 KLIPPER_PROFILE_PROBE_LIMIT = 8
+MOONRAKER_DEFAULT_PORT = 7125
 
 
 def _user_printer_connections():
@@ -6351,6 +6357,47 @@ def _moonraker_answer(connection):
     if status == 401:
         return "moonraker_auth"
     return "status_%s" % status if status else _network_error_kind(error)
+
+
+def _typed_moonraker_connection(typed, local):
+    """The Klipper printer at the address typed on the page (worker thread).
+
+    A connection OrcaSlicer or an earlier setup already has for this address is
+    used as it is: it may hold an API key. ``None`` means the address leads
+    outside the local network, and only the plugin's own window may open that.
+    """
+    base = _moonraker_base_url(typed)
+    parsed = urllib.parse.urlsplit(base)
+    # Without a port the printer answers through its web page; an image without
+    # one, or with another page on port 80, has Moonraker on its own port only.
+    bases = [base]
+    if parsed.port is None and parsed.scheme == "http" and not parsed.path:
+        bases.append("%s:%d" % (base, MOONRAKER_DEFAULT_PORT))
+    for item in local:
+        try:
+            if _moonraker_base_url(item.get("print_host")) in bases:
+                return item
+        except ValueError:
+            continue
+    try:
+        _resolved_lan_address(
+            parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80)
+        )
+    except PermissionError as exc:
+        raise ValueError(HOST_PERMISSION_PENDING) from exc
+    except OSError as exc:
+        raise ValueError("unreachable") from exc
+    except ValueError:
+        return None
+    connection = {
+        "connection_ref": "local-" + uuid.uuid4().hex, "print_host": base,
+        "api_key": "", "label": "Moonraker", "typed": True,
+    }
+    if len(bases) > 1 and _moonraker_answer(connection) not in {"moonraker", "moonraker_auth"}:
+        direct = dict(connection, print_host=bases[1])
+        if _moonraker_answer(direct) in {"moonraker", "moonraker_auth"}:
+            return direct
+    return connection
 
 
 def _resolve_local_moonraker_connections(observations, connections, error):
@@ -9544,7 +9591,7 @@ button:disabled{opacity:.5;cursor:wait}#status{min-height:21px;margin-top:14px;c
 </div></form></main><script>
 'use strict';
 var action=__ACTION__,copy=__COPY__,session=__SESSION__,kind=action.type==='configure-bambu'?'bambu':'moonraker',
-activeSearchRequest='',searchTimer=0,activeConnectRequest='',connectTimer=0,needsRepair=false,autoSearched=false,
+activeSearchRequest='',searchTimer=0,activeConnectRequest='',connectTimer=0,needsRepair=false,autoSearched=false,searchAsked=false,
 requestSequence=0,formEdited=false,materialWriteEdited=false,materialWritePolicy=null,materialWriteTarget='';
 var form=document.getElementById('form'),host=document.getElementById('host'),secret=document.getElementById('secret'),
 serial=document.getElementById('serial'),candidate=document.getElementById('candidate'),statusLine=document.getElementById('status'),
@@ -9588,7 +9635,7 @@ if(kind==='bambu'){
   if(!send({type:'prepare-bambu-local',requestId:requestId,refresh:refresh===true,
    physicalPrinterId:action.physicalPrinterId,materialSystemId:action.materialSystemId,
    connectionRef:action.connectionRef||'',pairingCode:action.pairingCode||''})){clearTimeout(searchTimer);activeSearchRequest=''}}
- search.onclick=function(){prepare(true)};
+ search.onclick=function(){searchAsked=true;prepare(true)};
  remove.onclick=function(){if(send({type:'remove-bambu-local',physicalPrinterId:action.physicalPrinterId}))finish('removed')};
  function invalid(field,text){field.setAttribute('aria-invalid','true');statusLine.textContent=text;field.focus()}
  form.onsubmit=function(event){event.preventDefault();if(activeConnectRequest)return;
@@ -9623,9 +9670,12 @@ if(kind==='bambu'){
     save.textContent=needsRepair?copy.bambuRepair:copy.bambuSave;
     statusLine.textContent=needsRepair?copy.bambuRepairRequired:copy.bambuFound;}
    candidate.onchange=function(){if(candidate.value==='')return;formEdited=true;choose()};
-   if(!formEdited)choose();statusLine.textContent=copy.bambuFound||'';
-  }else{statusLine.textContent=data.discoveryAttempted?(data.discoveryComplete===false?(copy.bambuSearchIncomplete||''):(copy.bambuNotFound||'')):'';
-   if(data.discoveryAttempted)document.getElementById('serial-wrap').open=true}
+   if(!formEdited||(action.host&&selectedIndex>=0&&!serial.value&&!secret.value))choose();statusLine.textContent=copy.bambuFound||'';
+  }else{
+   // A search nobody asked for has nothing to say once the address is there.
+   var told=data.discoveryAttempted&&(searchAsked||!host.value.trim());
+   statusLine.textContent=told?(data.discoveryComplete===false?(copy.bambuSearchIncomplete||''):(copy.bambuNotFound||'')):'';
+   if(told)document.getElementById('serial-wrap').open=true}
   if(!items.length&&!formEdited){needsRepair=false;secret.required=true;host.readOnly=false;serial.readOnly=false;}
   updateMaterialDisplay();
   if(needsRepair&&!secret.value)statusLine.textContent=copy.bambuRepairRequired||'Repairing the saved local connection…';
@@ -9640,7 +9690,8 @@ if(kind==='bambu'){
    clearTimeout(connectTimer);activeConnectRequest='';
    if(data.ok){finish('saved')}else{setBusy(false);statusLine.textContent=copy[data.code]||copy.bambuInvalid||'Connection failed';
     if(data.code==='bambuNoReportSerial'||data.code==='bambuSerialRequired'){document.getElementById('serial-wrap').open=true;serial.focus()}else{secret.focus()}}}});
- prepare(false);host.focus();
+ if(action.host){host.value=action.host;formEdited=true}
+ prepare(false);(action.host?secret:host).focus();
 }else{
  var labels=action.copy||{};document.getElementById('title').textContent=labels.title||'Moonraker';
  document.getElementById('hint').textContent=labels.hint||'';
@@ -9652,7 +9703,7 @@ if(kind==='bambu'){
  form.onsubmit=function(event){event.preventDefault();if(!host.value.trim())return;setBusy(true);
   send({type:'printer-setup-local',operation:'probe',requestId:action.requestId,host:host.value.trim(),
    apiKey:secret.value,connectionRef:action.connectionRef||'',copy:labels});secret.value='';finish('saved')};
- (action.connectionRef?secret:host).focus();
+ (action.host?secret:host).focus();
 }
 </script></body></html>"""
 
@@ -9997,6 +10048,249 @@ def report_printer_bridge_setup_attempt(pairing_code, provider, transport, stage
     )
     fh_log("printer setup attempt reported: stage=%s code=%s HTTP %s" % (stage, code, status))
     return status
+
+
+# Where a local setup stopped, by the code the page shows for it.
+_LAN_SETUP_REPORT_STAGES = {
+    "notFound": "address",
+    "serial": "address",
+    "unreachable": "connect",
+    "permission": "connect",
+    "lan_mode": "connect",
+    "busy": "connect",
+    "auth": "auth",
+    "refused": "auth",
+    "credentials": "auth",
+    "access_code": "auth",
+    "check_code": "auth",
+    "unsupported": "report",
+    "firmware": "report",
+    "octoprint": "report",
+    "identity": "report",
+    "invalid": "report",
+    "linked": "pair",
+    "pairing": "pair",
+    "server": "snapshot",
+    # Several printers fit and the person has not picked one yet.
+    "choose": "dialog",
+}
+
+
+def _report_lan_setup_failure(pairing_code, provider, code):
+    """Tell the site why a local printer was not linked; never worth failing over."""
+    if not isinstance(code, str) or _normalize_bridge_recovery_code(pairing_code) is not None:
+        return
+    try:
+        report_printer_bridge_setup_attempt(
+            pairing_code, provider, "orca_plugin_lan",
+            _LAN_SETUP_REPORT_STAGES.get(code, "unknown"), code,
+        )
+    except (OSError, TypeError, ValueError):
+        fh_log("printer setup attempt report failed")
+
+
+# --------------------------------------------------------------------------- #
+# Printers linked by an address the person typed
+# --------------------------------------------------------------------------- #
+# The local routes take a printer's address from its OrcaSlicer profile, and
+# many profiles have none: people who send prints from another program never
+# fill it in. The page then asks for the address and hands it to the plugin.
+# It is kept in the plugin's private storage while the printer stays linked and
+# is never sent to FilamentHub.
+MAX_TYPED_ADDRESSES = 64
+MAX_TYPED_ADDRESS_LENGTH = 500
+_TYPED_ADDRESS_LOCK = threading.Lock()
+
+
+def _typed_connection(provider, address):
+    """The connection an OrcaSlicer profile with this address would give, or None."""
+    connection = {"label": "", "typed": True}
+    if provider == PRUSALINK_PROVIDER:
+        endpoint = prusalink_endpoint(address)
+        if endpoint is None:
+            return None
+        # A login is typed in OrcaSlicer only; the reading says it is missing.
+        return dict(connection, host=endpoint[0], port=endpoint[1], credentials=None)
+    host = creality_host(address)
+    if not host:
+        return None
+    connection["host"] = host
+    if provider == FLASHFORGE_PROVIDER:
+        connection.update(route=FLASHFORGE_ROUTE_KNOWN, serial="", check_code="")
+    elif provider == CREALITY_PROVIDER:
+        connection["route"] = CREALITY_ROUTE_KNOWN
+    elif provider == SDCP_PROVIDER:
+        connection["route"] = SDCP_ROUTE_KNOWN
+    elif provider == ELEGOO_MQTT_PROVIDER:
+        connection["access_code"] = elegoo_mqtt_access_code("")
+    return connection
+
+
+def _load_typed_addresses():
+    try:
+        with open(TYPED_ADDRESS_FILE, "r", encoding="utf-8") as handle:
+            payload = json.loads(handle.read(256 * 1024))
+    except (OSError, ValueError):
+        return []
+    items = payload.get("printers") if isinstance(payload, dict) else None
+    if not isinstance(items, list) or payload.get("version") != 1:
+        return []
+    return [
+        {key: item[key] for key in ("provider", "physical_printer_id", "address")}
+        for item in items[:MAX_TYPED_ADDRESSES]
+        if isinstance(item, dict)
+        and isinstance(item.get("provider"), str)
+        and type(item.get("physical_printer_id")) is int
+        and isinstance(item.get("address"), str)
+        and 0 < len(item["address"]) <= MAX_TYPED_ADDRESS_LENGTH
+    ]
+
+
+def _typed_address_of(provider, physical_printer_id):
+    return next((
+        item["address"] for item in _load_typed_addresses()
+        if item["provider"] == provider and item["physical_printer_id"] == physical_printer_id
+    ), "")
+
+
+def _lan_bindings(provider):
+    if provider == FLASHFORGE_PROVIDER:
+        return _load_flashforge_bindings()
+    if provider == CREALITY_PROVIDER:
+        return _load_creality_bindings()
+    if provider == ANYCUBIC_PROVIDER:
+        return _load_anycubic_bindings()
+    if provider == PRUSALINK_PROVIDER:
+        return _load_prusalink_bindings()
+    return _load_profile_lan_bindings(provider)
+
+
+def _with_typed_connections(provider, connections):
+    """Profiles first, then linked printers whose address only the person gave."""
+    typed = [item for item in _load_typed_addresses() if item["provider"] == provider]
+    if not typed:
+        return connections
+    linked = {item["physical_printer_id"] for item in _lan_bindings(provider)}
+    known = {item["host"].lower() for item in connections}
+    result = list(connections)
+    for item in typed:
+        connection = _typed_connection(provider, item["address"])
+        if (connection and item["physical_printer_id"] in linked
+                and connection["host"].lower() not in known):
+            known.add(connection["host"].lower())
+            result.append(connection)
+    return result
+
+
+def _profile_connections(connections):
+    """Only what OrcaSlicer's own profiles say: a typed address belongs to one card."""
+    return [item for item in connections or [] if not item.get("typed")]
+
+
+def _lan_setup_target(provider, physical_printer_id, msg, connections):
+    """Which connections one setup may use: ``(connections, typed address)``.
+
+    An address the person typed names the printer by itself. When a profile has
+    the same one, the profile is used: it may hold a login as well. ``None``
+    instead of connections means the address cannot be a printer's.
+    """
+    profiles = _profile_connections(connections)
+    address = msg.get("host") or ""
+    if not address and not msg.get("connectionRef"):
+        address = _typed_address_of(provider, physical_printer_id)
+    if not address:
+        return profiles, ""
+    typed = _typed_connection(provider, address)
+    if typed is None:
+        return None, ""
+    same = [item for item in profiles if item["host"].lower() == typed["host"].lower()]
+    return (same, "") if same else ([typed], address)
+
+
+def _remember_typed_address(provider, physical_printer_id, address):
+    """Keep the typed address of a printer just linked; without one, forget the old."""
+    with _TYPED_ADDRESS_LOCK:
+        items = _load_typed_addresses()
+        linked = {
+            name: {item["physical_printer_id"] for item in _lan_bindings(name)}
+            for name in {item["provider"] for item in items}
+        }
+        kept = [
+            item for item in items
+            if item["physical_printer_id"] in linked[item["provider"]]
+            and (item["provider"], item["physical_printer_id"]) != (provider, physical_printer_id)
+        ]
+        if address:
+            kept.append({
+                "provider": provider, "physical_printer_id": physical_printer_id,
+                "address": address,
+            })
+        if kept == items:
+            return
+        write_json_atomic(
+            TYPED_ADDRESS_FILE, {"version": 1, "printers": kept[-MAX_TYPED_ADDRESSES:]}, mode=0o600
+        )
+    _publish_typed_connections(provider)
+
+
+def _publish_typed_connections(provider):
+    """Give the watcher the address at once; its own list is rebuilt only from time to time."""
+    if provider in PROFILE_LAN_PROVIDERS:
+        lock, store, key = _PROFILE_LAN_CONNECTIONS_LOCK, _PROFILE_LAN_CONNECTIONS["items"], provider
+    else:
+        lock, store = {
+            FLASHFORGE_PROVIDER: (_FLASHFORGE_CONNECTIONS_LOCK, _FLASHFORGE_CONNECTIONS),
+            CREALITY_PROVIDER: (_CREALITY_CONNECTIONS_LOCK, _CREALITY_CONNECTIONS),
+            ANYCUBIC_PROVIDER: (_ANYCUBIC_CONNECTIONS_LOCK, _ANYCUBIC_CONNECTIONS),
+            PRUSALINK_PROVIDER: (_PRUSALINK_CONNECTIONS_LOCK, _PRUSALINK_CONNECTIONS),
+        }[provider]
+        key = "items"
+    if store is None or store.get(key) is None:
+        return
+    items = _with_typed_connections(provider, _profile_connections(store[key]))
+    with lock:
+        store[key] = [dict(item) for item in items]
+
+
+def _run_lan_setup(catalog, provider, request, result_type, runtime, typed_address, configure):
+    """Link one printer, answer the page, then tell the site why if it failed (worker).
+
+    ``request`` is ``(request id, physical printer id, material system id,
+    pairing code)``; ``configure`` does the linking, or is None when the typed
+    address cannot be a printer's.
+    """
+    request_id, physical_printer_id, material_system_id, pairing_code = request
+    try:
+        result = configure() if configure else {"ok": False, "code": "unreachable"}
+    except PluginLifecycleStopped:
+        raise
+    except Exception as exc:
+        fh_log("%s setup failed: %s" % (provider, failure_text(exc)))
+        result = {"ok": False, "code": "invalid"}
+    if result.get("ok"):
+        try:
+            _remember_typed_address(provider, physical_printer_id, typed_address)
+        except (OSError, ValueError) as exc:
+            fh_log("%s typed address not kept: %s" % (provider, failure_text(exc)))
+    else:
+        fh_log("%s setup: %s" % (provider, result.get("code")))
+    catalog._deliver(result_type, requestId=request_id, result=result)
+    if result.get("ok"):
+        _wake_usage_watch(runtime, (physical_printer_id, material_system_id))
+    else:
+        # After the answer: the person must not wait for this.
+        _report_lan_setup_failure(pairing_code, provider, result.get("code"))
+
+
+def _valid_lan_setup_request(msg):
+    """The fields every local setup request shares, checked before anything runs."""
+    connection_ref = msg.get("connectionRef") or ""
+    address = msg.get("host") or ""
+    return (
+        _valid_bridge_setup_code(msg.get("pairingCode"))
+        and isinstance(connection_ref, str) and len(connection_ref) <= 120
+        and isinstance(address, str) and len(address) <= MAX_TYPED_ADDRESS_LENGTH
+    )
 
 
 def _bambu_tls_context(verify, maximum_version=None):
@@ -13262,6 +13556,7 @@ def _snapshot_local_flashforge_connections():
     except Exception as exc:
         fh_log("local Flashforge scan failed: %s" % failure_text(exc))
     else:
+        connections = _with_typed_connections(FLASHFORGE_PROVIDER, connections)
         # Only a completed scan replaces what the watcher works from.
         with _FLASHFORGE_CONNECTIONS_LOCK:
             _FLASHFORGE_CONNECTIONS["items"] = [dict(item) for item in connections]
@@ -13925,29 +14220,24 @@ def handle_flashforge_message(catalog, msg):
     # Host state is copied here, on the UI thread; the worker only does I/O.
     connections = _snapshot_local_flashforge_connections()
     if msg_type == "configure-flashforge":
-        pairing_code = msg.get("pairingCode")
-        connection_ref = msg.get("connectionRef") or ""
         check_code = msg.get("checkCode") or ""
         if not (
-            _valid_bridge_setup_code(pairing_code)
-            and isinstance(connection_ref, str) and len(connection_ref) <= 120
+            _valid_lan_setup_request(msg)
             and isinstance(check_code, str) and len(check_code) <= 64
         ):
             return
+        pairing_code = msg["pairingCode"]
+        connection_ref = msg.get("connectionRef") or ""
+        target, typed_address = _lan_setup_target(FLASHFORGE_PROVIDER, ids[0], msg, connections)
 
         def job():
-            try:
-                result = configure_flashforge_bridge(
-                    ids[0], ids[1], pairing_code, connection_ref, connections, check_code
-                )
-            except PluginLifecycleStopped:
-                raise
-            except Exception as exc:
-                fh_log("Flashforge setup failed: %s" % failure_text(exc))
-                result = {"ok": False, "code": "invalid"}
-            catalog._deliver("flashforge-setup-result", requestId=request_id, result=result)
-            if result.get("ok"):
-                _wake_usage_watch(FLASHFORGE_WATCH_RUNTIME, (ids[0], ids[1]))
+            _run_lan_setup(
+                catalog, FLASHFORGE_PROVIDER, (request_id, *ids, pairing_code),
+                "flashforge-setup-result", FLASHFORGE_WATCH_RUNTIME, typed_address,
+                target is not None and (lambda: configure_flashforge_bridge(
+                    ids[0], ids[1], pairing_code, connection_ref, target, check_code
+                )),
+            )
     elif msg_type == "flashforge-assign":
         commit = msg.get("commit")
         if not _valid_immediate_material_commit(commit):
@@ -15168,6 +15458,7 @@ def _snapshot_local_anycubic_connections():
     except Exception as exc:
         fh_log("local Anycubic scan failed: %s" % failure_text(exc))
     else:
+        connections = _with_typed_connections(ANYCUBIC_PROVIDER, connections)
         # Only a completed scan replaces what the watcher works from.
         with _ANYCUBIC_CONNECTIONS_LOCK:
             _ANYCUBIC_CONNECTIONS["items"] = [dict(item) for item in connections]
@@ -15654,29 +15945,20 @@ def handle_anycubic_message(catalog, msg):
     # Host state is copied here, on the UI thread; the worker only does I/O.
     connections = _snapshot_local_anycubic_connections()
     if msg_type == "configure-anycubic":
-        pairing_code = msg.get("pairingCode")
-        connection_ref = msg.get("connectionRef") or ""
-        if not (
-            _valid_bridge_setup_code(pairing_code)
-            and isinstance(connection_ref, str) and len(connection_ref) <= 120
-        ):
+        if not _valid_lan_setup_request(msg):
             return
+        pairing_code = msg["pairingCode"]
+        connection_ref = msg.get("connectionRef") or ""
+        target, typed_address = _lan_setup_target(ANYCUBIC_PROVIDER, ids[0], msg, connections)
 
         def job():
-            try:
-                result = configure_anycubic_bridge(
-                    ids[0], ids[1], pairing_code, connection_ref, connections
-                )
-            except PluginLifecycleStopped:
-                raise
-            except Exception as exc:
-                fh_log("Anycubic setup failed: %s" % failure_text(exc))
-                result = {"ok": False, "code": "invalid"}
-            if not result.get("ok"):
-                fh_log("Anycubic setup: %s" % result.get("code"))
-            catalog._deliver("anycubic-setup-result", requestId=request_id, result=result)
-            if result.get("ok"):
-                _wake_usage_watch(ANYCUBIC_WATCH_RUNTIME, (ids[0], ids[1]))
+            _run_lan_setup(
+                catalog, ANYCUBIC_PROVIDER, (request_id, *ids, pairing_code), "anycubic-setup-result",
+                ANYCUBIC_WATCH_RUNTIME, typed_address,
+                target is not None and (lambda: configure_anycubic_bridge(
+                    ids[0], ids[1], pairing_code, connection_ref, target
+                )),
+            )
     else:
         def job():
             try:
@@ -15913,6 +16195,7 @@ def _snapshot_local_prusalink_connections():
     except Exception as exc:
         fh_log("local PrusaLink scan failed: %s" % failure_text(exc))
     else:
+        connections = _with_typed_connections(PRUSALINK_PROVIDER, connections)
         # Only a completed scan replaces what the watcher works from.
         with _PRUSALINK_CONNECTIONS_LOCK:
             _PRUSALINK_CONNECTIONS["items"] = [dict(item) for item in connections]
@@ -16369,29 +16652,20 @@ def handle_prusalink_message(catalog, msg):
     # Host state is copied here, on the UI thread; the worker only does I/O.
     connections = _snapshot_local_prusalink_connections()
     if msg_type == "configure-prusalink":
-        pairing_code = msg.get("pairingCode")
-        connection_ref = msg.get("connectionRef") or ""
-        if not (
-            _valid_bridge_setup_code(pairing_code)
-            and isinstance(connection_ref, str) and len(connection_ref) <= 120
-        ):
+        if not _valid_lan_setup_request(msg):
             return
+        pairing_code = msg["pairingCode"]
+        connection_ref = msg.get("connectionRef") or ""
+        target, typed_address = _lan_setup_target(PRUSALINK_PROVIDER, ids[0], msg, connections)
 
         def job():
-            try:
-                result = configure_prusalink_bridge(
-                    ids[0], ids[1], pairing_code, connection_ref, connections
-                )
-            except PluginLifecycleStopped:
-                raise
-            except Exception as exc:
-                fh_log("PrusaLink setup failed: %s" % failure_text(exc))
-                result = {"ok": False, "code": "invalid"}
-            if not result.get("ok"):
-                fh_log("PrusaLink setup: %s" % result.get("code"))
-            catalog._deliver("prusalink-setup-result", requestId=request_id, result=result)
-            if result.get("ok"):
-                _wake_usage_watch(PRUSALINK_WATCH_RUNTIME, (ids[0], ids[1]))
+            _run_lan_setup(
+                catalog, PRUSALINK_PROVIDER, (request_id, *ids, pairing_code), "prusalink-setup-result",
+                PRUSALINK_WATCH_RUNTIME, typed_address,
+                target is not None and (lambda: configure_prusalink_bridge(
+                    ids[0], ids[1], pairing_code, connection_ref, target
+                )),
+            )
     else:
         def job():
             try:
@@ -16589,6 +16863,7 @@ def _snapshot_local_creality_connections():
     except Exception as exc:
         fh_log("local Creality scan failed: %s" % failure_text(exc))
     else:
+        connections = _with_typed_connections(CREALITY_PROVIDER, connections)
         # Only a completed scan replaces what the watcher works from.
         with _CREALITY_CONNECTIONS_LOCK:
             _CREALITY_CONNECTIONS["items"] = [dict(item) for item in connections]
@@ -17099,27 +17374,20 @@ def handle_creality_message(catalog, msg):
     # Host state is copied here, on the UI thread; the worker only does I/O.
     connections = _snapshot_local_creality_connections()
     if msg_type == "configure-creality":
-        pairing_code = msg.get("pairingCode")
-        connection_ref = msg.get("connectionRef") or ""
-        if not (
-            _valid_bridge_setup_code(pairing_code)
-            and isinstance(connection_ref, str) and len(connection_ref) <= 120
-        ):
+        if not _valid_lan_setup_request(msg):
             return
+        pairing_code = msg["pairingCode"]
+        connection_ref = msg.get("connectionRef") or ""
+        target, typed_address = _lan_setup_target(CREALITY_PROVIDER, ids[0], msg, connections)
 
         def job():
-            try:
-                result = configure_creality_bridge(
-                    ids[0], ids[1], pairing_code, connection_ref, connections
-                )
-            except PluginLifecycleStopped:
-                raise
-            except Exception as exc:
-                fh_log("Creality setup failed: %s" % failure_text(exc))
-                result = {"ok": False, "code": "invalid"}
-            catalog._deliver("creality-setup-result", requestId=request_id, result=result)
-            if result.get("ok"):
-                _wake_usage_watch(CREALITY_WATCH_RUNTIME, (ids[0], ids[1]))
+            _run_lan_setup(
+                catalog, CREALITY_PROVIDER, (request_id, *ids, pairing_code), "creality-setup-result",
+                CREALITY_WATCH_RUNTIME, typed_address,
+                target is not None and (lambda: configure_creality_bridge(
+                    ids[0], ids[1], pairing_code, connection_ref, target
+                )),
+            )
     else:
         def job():
             try:
@@ -17448,6 +17716,10 @@ def _snapshot_profile_lan_connections():
     except Exception as exc:
         fh_log("local SDCP and Elegoo MQTT scan failed: %s" % failure_text(exc))
     else:
+        connections = {
+            provider: _with_typed_connections(provider, items)
+            for provider, items in connections.items()
+        }
         # Only a completed scan replaces what the watchers work from.
         with _PROFILE_LAN_CONNECTIONS_LOCK:
             _PROFILE_LAN_CONNECTIONS["items"] = {
@@ -18136,27 +18408,20 @@ def handle_profile_lan_message(catalog, msg):
     # Host state is copied here, on the UI thread; the worker only does I/O.
     connections = _snapshot_profile_lan_connections()[provider]
     if setup:
-        pairing_code = msg.get("pairingCode")
-        connection_ref = msg.get("connectionRef") or ""
-        if not (
-            _valid_bridge_setup_code(pairing_code)
-            and isinstance(connection_ref, str) and len(connection_ref) <= 120
-        ):
+        if not _valid_lan_setup_request(msg):
             return
+        pairing_code = msg["pairingCode"]
+        connection_ref = msg.get("connectionRef") or ""
+        target, typed_address = _lan_setup_target(provider, ids[0], msg, connections)
 
         def job():
-            try:
-                result = configure_profile_lan_bridge(
-                    provider, ids[0], ids[1], pairing_code, connection_ref, connections
-                )
-            except PluginLifecycleStopped:
-                raise
-            except Exception as exc:
-                fh_log("%s setup failed: %s" % (provider, failure_text(exc)))
-                result = {"ok": False, "code": "invalid"}
-            catalog._deliver(result_type, requestId=request_id, result=result)
-            if result.get("ok"):
-                _wake_usage_watch(PROFILE_LAN_WATCH_RUNTIMES[provider], (ids[0], ids[1]))
+            _run_lan_setup(
+                catalog, provider, (request_id, *ids, pairing_code), result_type,
+                PROFILE_LAN_WATCH_RUNTIMES[provider], typed_address,
+                target is not None and (lambda: configure_profile_lan_bridge(
+                    provider, ids[0], ids[1], pairing_code, connection_ref, target
+                )),
+            )
     else:
         def job():
             try:
@@ -19439,6 +19704,8 @@ class FilamentHubCatalog(
                     "printerName",
                     "pairingCode",
                     "connectionRef",
+                    # Typed on the page already: not asked for twice.
+                    "host",
                 )
             }
         else:
@@ -19446,6 +19713,9 @@ class FilamentHubCatalog(
                 key: action.get(key)
                 for key in ("type", "requestId", "host", "connectionRef", "copy")
             }
+        address = action.get("host")
+        if not isinstance(address, str) or len(address) > MAX_TYPED_ADDRESS_LENGTH:
+            action["host"] = ""
         current = self._local_window
         if current is not None:
             try:
@@ -21343,20 +21613,31 @@ class FilamentHubCatalog(
                     }
                     origin = "local_manual"
                 else:
-                    matches = [item for item in local if item["connection_ref"] == msg.get("connectionRef")]
-                    if len(matches) != 1:
-                        raise ValueError("connection_not_found")
-                    connection = matches[0]
+                    typed = msg.get("host") if not msg.get("connectionRef") else None
+                    if typed:
+                        connection = _typed_moonraker_connection(typed, local)
+                        if connection is None:
+                            self._deliver_native_setup("printer-setup-auth-required", requestId=request_id,
+                                connectionRef="", host=_moonraker_base_url(typed), copy=msg.get("copy") or {})
+                            return
+                    else:
+                        matches = [item for item in local if item["connection_ref"] == msg.get("connectionRef")]
+                        if len(matches) != 1:
+                            raise ValueError("connection_not_found")
+                        connection = matches[0]
                     origin = ("local_manual" if connection.get("account_scope") or connection.get("klipper_profile")
-                              else "orca_profile")
+                              or connection.get("typed") else "orca_profile")
                 try:
                     evidence, snapshot = probe_printer_setup(context, connection, origin)
                 except ValueError as exc:
                     if str(exc) == "printer_auth" and msg.get("type") != "printer-setup-local":
                         if discovery:
                             discovery["expires"] = time.monotonic() + 600
+                        # A printer known only by its typed address has no
+                        # reference the window could send back.
                         self._deliver_native_setup("printer-setup-auth-required", requestId=request_id,
-                            connectionRef=connection["connection_ref"], host=connection["print_host"], copy=msg.get("copy") or {})
+                            connectionRef="" if connection.get("typed") else connection["connection_ref"],
+                            host=connection["print_host"], copy=msg.get("copy") or {})
                         return
                     raise
                 if len(pending) >= 16:
@@ -21591,24 +21872,29 @@ class FilamentHubCatalog(
             msg = dict(msg)
             msg["labels"] = {item.get("connection_ref"): item.get("preset_name") for item in observations}
             msg["prusalink"] = (
-                _snapshot_local_prusalink_connections() if msg.get("operation") == "list" else []
+                _profile_connections(_snapshot_local_prusalink_connections())
+                if msg.get("operation") == "list" else []
             )
             msg["flashforge"] = (
-                _snapshot_local_flashforge_connections() if msg.get("operation") == "list" else []
+                _profile_connections(_snapshot_local_flashforge_connections())
+                if msg.get("operation") == "list" else []
             )
             msg["creality"] = (
-                _snapshot_local_creality_connections() if msg.get("operation") == "list" else []
+                _profile_connections(_snapshot_local_creality_connections())
+                if msg.get("operation") == "list" else []
             )
             msg["anycubic"] = (
-                _snapshot_local_anycubic_connections() if msg.get("operation") == "list" else []
+                _profile_connections(_snapshot_local_anycubic_connections())
+                if msg.get("operation") == "list" else []
             )
             msg["klipper_profiles"] = (
                 _snapshot_klipper_profile_hosts()
                 if msg.get("operation") == "list" and msg_type == "printer-setup" else []
             )
-            msg["profile_lan"] = (
-                _snapshot_profile_lan_connections() if msg.get("operation") == "list" else {}
-            )
+            msg["profile_lan"] = {
+                provider: _profile_connections(items)
+                for provider, items in _snapshot_profile_lan_connections().items()
+            } if msg.get("operation") == "list" else {}
             token = (load_saved_auth() or {}).get("accessToken") or ""
             BACKGROUND_WORKER.submit(self._do_printer_setup, msg, token, local, observations)
         elif msg_type in PRUSALINK_MESSAGES and direct_message:

@@ -41,9 +41,10 @@ import { translateApiError } from '../../utils/translateApiError';
 import {
   buildCreatePayloadFromDraft,
   buildSlotsForFeed,
+  connectionCheckPlan,
   connectionMetaFor,
   FEED_KIND_META,
-  feedKindOfSystem,
+  feedOfPrinter,
   formatFeedSummary,
   type OnboardingFeedKind,
   type OnboardingRouteId,
@@ -60,6 +61,8 @@ import {
 } from './PrinterOnboardingModals';
 import { ProductionPrinterSlots } from './OnboardingSlotSystem';
 import { PrinterLiveConnectionPanel } from './PrinterLiveConnectionPanel';
+import { activateConnection, askPrinter, checkedConnection } from './connectionLink';
+import { isPluginEmbed, pluginTakesTypedAddress } from '../../utils/pluginBridge';
 import { feedAdapterFor } from '../presetSlots/adapters';
 import type { SlotSpoolRequest } from '../presetSlots/PresetSlotsPanel';
 
@@ -86,15 +89,9 @@ function printerToDraft(printer: PhysicalPrinter): WizardPrinterDraft {
   const sys = printer.material_systems[0];
   const provider = sys?.provider ?? 'manual';
 
-  const feedKind = feedKindOfSystem(sys);
-
   const activeSlots = (sys?.slots ?? []).filter(
     (s) => s.active && s.displayed !== false,
   );
-  const hasExternal = activeSlots.some(
-    (s) => s.kind === 'external' || s.kind === 'bypass',
-  );
-  const mainCount = activeSlots.filter((s) => s.kind !== 'external' && s.kind !== 'bypass').length || 1;
 
   const mappedSlots: WizardSlotDraft[] = activeSlots.map((s) => ({
     slotKey: `mslot-${s.id}`,
@@ -146,9 +143,7 @@ function printerToDraft(printer: PhysicalPrinter): WizardPrinterDraft {
         : 'idle',
     feedConfigured: Boolean(sys),
     feedSource: sys ? 'auto' : 'none',
-    feedKind,
-    slotCount: mainCount,
-    hasExternalSlot: hasExternal,
+    ...feedOfPrinter(printer),
     activeFeedPath: 'system',
     slots: mappedSlots,
     accountingMode: savedAccountingMode(printer),
@@ -187,6 +182,8 @@ export function PrinterSettingsWorkspace({
   // Local override when the user switches route (e.g. to 'edge') before the first connector appears
   const [selectedRouteOverride, setSelectedRouteOverride] =
     useState<OnboardingRouteId | null>(null);
+  // Address typed in the connection form, for the card below to connect by.
+  const [typedAddress, setTypedAddress] = useState<string>();
 
   // Modals
   const [showEditConn, setShowEditConn] = useState(false);
@@ -216,6 +213,7 @@ export function PrinterSettingsWorkspace({
     setShownIdentity(savedIdentity);
     setNameInput(livePrinter.name);
     setSelectedRouteOverride(null);
+    setTypedAddress(undefined);
   }
 
   const spoolsQuery = useQuery({
@@ -269,6 +267,33 @@ export function PrinterSettingsWorkspace({
     } finally {
       setSavingName(false);
     }
+  };
+
+  /**
+   * Use the address typed in the connection form. It goes to the plugin only:
+   * the site keeps no address of a printer. False when the printer could not
+   * be linked and the person has been told so.
+   */
+  const linkByAddress = async (submitted: WizardPrinterDraft): Promise<boolean> => {
+    const address = submitted.endpoint.trim();
+    if (submitted.route !== 'orca' || !address || address === draft.endpoint) return true;
+    const plan = connectionCheckPlan(submitted, isPluginEmbed(), pluginTakesTypedAddress());
+    if (plan !== 'probe') {
+      setTypedAddress(address);
+      return true;
+    }
+    const answer = await askPrinter(t, submitted);
+    const checked = checkedConnection(answer);
+    if (!checked) {
+      if (answer.code !== 'cancelled') {
+        toast.error(t(`printerSetup.errors.${answer.code}`, { defaultValue: t('printerSetup.failed') }));
+      }
+      return false;
+    }
+    await physicalPrintersAPI.setupConnection(livePrinter.id, { connection: checked.connection });
+    if (await activateConnection(t, livePrinter.id, submitted, checked)) return true;
+    toast.error(t('printerWizard.toast.linkFailed'));
+    return false;
   };
 
   const handleCheckConnection = async () => {
@@ -622,8 +647,13 @@ export function PrinterSettingsWorkspace({
               {/* Live adapter pairing / Edge / LAN bridge / Moonraker key setup */}
               {mine ? (
                 <PrinterLiveConnectionPanel
+                  // A new address starts the connection anew.
+                  key={typedAddress}
                   printer={livePrinter}
                   route={selectedRouteOverride ?? draft.route}
+                  address={typedAddress}
+                  autoConnect={Boolean(typedAddress)}
+                  onAddressLinked={() => setTypedAddress(undefined)}
                   spools={spools}
                   onConnectionObserved={() => void detailQuery.refetch()}
                 />
@@ -1008,12 +1038,6 @@ export function PrinterSettingsWorkspace({
                   name: submitted.name.trim(),
                 });
               }
-              const trimmedEndpoint = submitted.endpoint.trim();
-              if (trimmedEndpoint !== (livePrinter.printer_hostname ?? '')) {
-                await devicesAPI.update(livePrinter.id, {
-                  printer_hostname: trimmedEndpoint || null,
-                });
-              }
               const payload = buildCreatePayloadFromDraft(t, submitted);
               const sys = livePrinter.material_systems[0];
               if (
@@ -1044,11 +1068,12 @@ export function PrinterSettingsWorkspace({
                 });
               }
               setSelectedRouteOverride(submitted.route);
+              const linked = await linkByAddress(submitted);
               await detailQuery.refetch();
               await queryClient.invalidateQueries({
                 queryKey: ['physical-printers'],
               });
-              toast.success(t('printerWorkspace.toast.connectionUpdated'));
+              if (linked) toast.success(t('printerWorkspace.toast.connectionUpdated'));
             } catch {
               toast.error(t('printerWorkspace.toast.connectionFailed'));
             }

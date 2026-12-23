@@ -53,6 +53,10 @@ export interface AdapterViewContext {
   autoConnect?: boolean;
   /** Opaque local-shell selection used to preselect a discovered device. */
   connectionRef?: string;
+  /** Address the person typed for a printer OrcaSlicer does not know; for the plugin only. */
+  address?: string;
+  /** The plugin has linked the printer by `address` and remembers it from now on. */
+  onAddressLinked?: (address: string) => void;
   /** Notify the wizard when the first authenticated printer snapshot exists. */
   onConnectionObserved?: () => void;
   recovery?: {

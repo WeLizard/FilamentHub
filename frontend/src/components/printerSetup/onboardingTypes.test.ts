@@ -33,6 +33,15 @@ describe('what the connection step may say about a printer', () => {
     }
   });
 
+  it('checks Klipper at a typed address when the plugin can look there', () => {
+    expect(connectionCheckPlan({ ...typed, route: 'orca' }, true, true)).toBe('probe');
+    // The other brands are linked after the card is saved, FH Edge is not the plugin.
+    expect(connectionCheckPlan({ connection: 'anycubic', route: 'orca', endpoint: '192.168.1.60' }, true, true))
+      .toBe('unchecked');
+    expect(connectionCheckPlan({ ...typed, route: 'edge' }, true, true)).toBe('unchecked');
+    expect(connectionCheckPlan({ ...typed, route: 'orca' }, false, true)).toBe('unchecked');
+  });
+
   it('asks for an address only where a person types one', () => {
     expect(connectionCheckPlan({ connection: 'moonraker', route: 'orca', endpoint: ' ' }, true)).toBe('address');
     expect(connectionCheckPlan({ connection: 'moonraker', route: 'edge', endpoint: '' }, true)).toBe('address');

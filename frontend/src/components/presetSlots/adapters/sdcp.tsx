@@ -1,5 +1,5 @@
 import {
-  configureProfileLanBridgeInPlugin,
+  configureLanBridgeInPlugin,
   requestProfileLanObservationRefresh,
 } from '../../../utils/pluginBridge';
 import { CANVAS_TOPOLOGIES, centauriGeneration } from './canvas';
@@ -7,13 +7,14 @@ import type { FeedAdapter } from './types';
 import { LanBridgeSetup } from './LanBridgeSetup';
 import type { LanBridgeRoute } from './LanBridgeSetup';
 
-// The plugin reads the printer's address from its connection settings in OrcaSlicer.
+// The plugin takes the printer's address from its connection settings in
+// OrcaSlicer, or the one the person typed.
 const ROUTE: LanBridgeRoute = {
   provider: 'sdcp',
   capability: 'sdcp-lan-bridge',
   textKey: 'sdcp',
   // Looked up when used, like every other call into the plugin bridge.
-  configure: (...args) => configureProfileLanBridgeInPlugin('sdcp', ...args),
+  configure: (...args) => configureLanBridgeInPlugin('sdcp', ...args),
   refresh: (...args) => requestProfileLanObservationRefresh('sdcp', ...args),
 };
 

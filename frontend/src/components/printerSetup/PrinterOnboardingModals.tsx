@@ -220,10 +220,9 @@ export function ClarifyCandidateModal({
       slotCount: nextSlots,
       hasExternalSlot: nextExt,
       feedConfigured: isBambu || draft.feedConfigured,
-      feedSource: isBambu ? 'auto' : draft.feedSource,
       slots:
         isBambu && draft.slots.length === 0
-          ? buildSlotsForFeed('ams', 4, true, [], true)
+          ? buildSlotsForFeed('ams', 4, true)
           : draft.slots,
     });
     onClose();
@@ -444,6 +443,13 @@ export function ManualPrinterModal({
   const [error, setError] = useState<string | null>(null);
 
   const connMeta = connectionMetaFor(connection);
+  // A printer the plugin found needs none, and one already connected this way
+  // keeps its own: the address stays on the computer.
+  const connectedThisWay = initialDraft?.connectionStatus === 'ready'
+    && initialDraft.route === route && initialDraft.connection === connection;
+  const addressRequired = !connectedThisWay && draftNeedsAddress({
+    route, connection, endpoint: '', connectionRef: initialDraft?.connectionRef,
+  });
 
   const handleModelChange = (nextModel: string) => {
     setModelName(nextModel);
@@ -474,7 +480,7 @@ export function ManualPrinterModal({
       setStep(1);
       return;
     }
-    if (route !== 'manual' && route !== 'native' && !endpoint.trim()) {
+    if (addressRequired && !endpoint.trim()) {
       setError('printerWizard.manual.errorAddress');
       return;
     }
@@ -499,9 +505,7 @@ export function ManualPrinterModal({
               ? 'manual'
               : route === 'native'
                 ? 'unchecked'
-                : endpoint.trim()
-                  ? 'idle'
-                  : 'address',
+                : 'idle',
           accountingMode:
             route === 'manual'
               ? 'manual'
@@ -535,14 +539,14 @@ export function ManualPrinterModal({
                 ? 'unchecked'
                 : 'idle',
           feedConfigured: isBambu && route !== 'manual',
-          feedSource: isBambu && route !== 'manual' ? 'auto' : 'none',
+          feedSource: 'none',
           feedKind,
           slotCount,
           hasExternalSlot: hasExternal,
           activeFeedPath: 'system',
           slots:
             isBambu && route !== 'manual'
-              ? buildSlotsForFeed('ams', 4, true, [], false)
+              ? buildSlotsForFeed('ams', 4, true)
               : [],
           accountingMode:
             route === 'manual'
@@ -554,7 +558,7 @@ export function ManualPrinterModal({
                   : connection === 'bambu'
                     ? 'plugin'
                     : 'moonraker',
-          accountingVerified: route === 'manual' || isBambu,
+          accountingVerified: route === 'manual',
         };
 
     onSubmit(result);
@@ -737,7 +741,8 @@ export function ManualPrinterModal({
           {route !== 'manual' && route !== 'native' && (
             <div className="space-y-1.5">
               <label className="block text-xs font-medium text-slate-300">
-                {t('printerWizard.manual.addressLabel')} <span className="text-purple-300">*</span>
+                {t('printerWizard.manual.addressLabel')}
+                {addressRequired && <span className="text-purple-300"> *</span>}
               </label>
               <input
                 type="text"

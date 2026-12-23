@@ -23,7 +23,7 @@ vi.mock('../../../api/client', () => ({
 vi.mock('../../../utils/pluginBridge', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../utils/pluginBridge')>()),
   isPluginEmbed: () => true,
-  configureProfileLanBridgeInPlugin: configure,
+  configureLanBridgeInPlugin: configure,
   requestProfileLanObservationRefresh: refresh,
   requestPluginCapabilities: vi.fn(),
   subscribeToPluginCapabilities: vi.fn((callback) => {
@@ -83,7 +83,7 @@ describe('Anycubic through OrcaSlicer', () => {
     fireEvent.click(await screen.findByText('presetSlots.anycubic.connect'));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('presetSlots.anycubic.result.lan_mode');
-    expect(configure).toHaveBeenCalledWith('anycubic', 7, 9, 'FH-ABCDE-12345', undefined);
+    expect(configure).toHaveBeenCalledWith('anycubic', 7, 9, 'FH-ABCDE-12345', {});
     expect(refresh).not.toHaveBeenCalled();
   });
 

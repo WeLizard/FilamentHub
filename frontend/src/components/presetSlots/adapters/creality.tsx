@@ -1,5 +1,5 @@
 import {
-  configureCrealityBridgeInPlugin,
+  configureLanBridgeInPlugin,
   requestCrealityObservationRefresh,
 } from '../../../utils/pluginBridge';
 import type { FeedAdapter } from './types';
@@ -9,13 +9,14 @@ import type { LanBridgeRoute } from './LanBridgeSetup';
 const CFS_SLOTS = 4;
 const MAX_CFS_SLOTS = 16;
 // The plugin reads the printer's address from its connection settings in
-// OrcaSlicer; the stock firmware asks for nothing else.
+// OrcaSlicer, or takes the one the person typed; the stock firmware asks for
+// nothing else.
 const ROUTE: LanBridgeRoute = {
   provider: 'creality',
   capability: 'creality-lan-bridge',
   textKey: 'creality',
   // Looked up when used, like every other call into the plugin bridge.
-  configure: (...args) => configureCrealityBridgeInPlugin(...args),
+  configure: (...args) => configureLanBridgeInPlugin('creality', ...args),
   refresh: (...args) => requestCrealityObservationRefresh(...args),
 };
 

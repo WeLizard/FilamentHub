@@ -21,7 +21,7 @@ vi.mock('../../../api/client', () => ({
 vi.mock('../../../utils/pluginBridge', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../utils/pluginBridge')>()),
   isPluginEmbed: () => true,
-  configureCrealityBridgeInPlugin: configure,
+  configureLanBridgeInPlugin: configure,
   requestCrealityObservationRefresh: refresh,
   requestPluginCapabilities: vi.fn(),
   subscribeToPluginCapabilities: vi.fn((callback) => {
@@ -70,7 +70,7 @@ describe('Creality through OrcaSlicer', () => {
     fireEvent.click(await screen.findByText('presetSlots.creality.connect'));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('presetSlots.creality.result.identity');
-    expect(configure).toHaveBeenCalledWith(7, 9, 'FH-ABCDE-12345', undefined);
+    expect(configure).toHaveBeenCalledWith('creality', 7, 9, 'FH-ABCDE-12345', {});
     expect(refresh).not.toHaveBeenCalled();
   });
 });

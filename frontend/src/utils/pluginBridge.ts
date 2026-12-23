@@ -136,9 +136,13 @@ function isOrcaDevMockEnabled(): boolean {
 /** Signed out, the plugin imports a published preset straight into OrcaSlicer. */
 export const SIGNED_OUT_PRESET_IMPORT_CAPABILITY = 'signed-out-preset-import-v1';
 
+/** The plugin takes a printer's address the person typed on the page. */
+export const TYPED_ADDRESS_CAPABILITY = 'printer-typed-address-v1';
+
 const DEV_MOCK_CAPABILITIES = new Set([
   'printer-setup-v1',
   'printer-discovery-v1',
+  TYPED_ADDRESS_CAPABILITY,
   SIGNED_OUT_PRESET_IMPORT_CAPABILITY,
 ]);
 // The stand-in answers as the real plugin does, or it hides what people meet:
@@ -147,9 +151,21 @@ const DEV_MOCK_CAPABILITIES = new Set([
 const DEV_MOCK_PROBED_PROVIDERS = new Set(['moonraker']);
 const devMockProbedRefs = new Set<string>();
 
+/** Evidence shaped like the plugin's, so that saving goes the whole way on dev. */
+function devMockConnection(ref: string): PrinterSetupConnection {
+  const token = Array.from(ref, (char) => char.charCodeAt(0).toString(16)).join('');
+  return {
+    source_instance_id: 'dev-mock-orca-instance',
+    connection_ref: ref,
+    origin: ref === 'dev-typed-address' ? 'local_manual' : 'orca_profile',
+    provider: 'moonraker',
+    endpoint_token: token.padEnd(64, '0').slice(0, 64),
+  };
+}
+
 function devMockPrinterSetup(
   operation: 'list' | 'probe' | 'activate' | 'manual',
-  payload: { connectionRef?: string } = {},
+  payload: { connectionRef?: string; host?: string } = {},
 ): Promise<PrinterSetupResult> {
   if (operation === 'list') {
     return Promise.resolve({
@@ -199,7 +215,7 @@ function devMockPrinterSetup(
     });
   }
   if (operation === 'probe') {
-    const ref = payload.connectionRef ?? '';
+    const ref = payload.connectionRef ?? (payload.host ? 'dev-typed-address' : '');
     const provider = ref === 'dev-bambu-p2s' ? 'bambu' : ref === 'dev-prusa-mk4s' ? 'prusalink' : 'moonraker';
     if (!DEV_MOCK_PROBED_PROVIDERS.has(provider)) {
       return Promise.resolve({ ok: false, code: 'connection_not_found', error: 'connection_not_found' });
@@ -214,6 +230,7 @@ function devMockPrinterSetup(
         provider: 'manual',
         printerHostname: 'snapmaker',
         probeId: `dev-probe-${ref}`,
+        connection: devMockConnection(ref),
       });
     }
     return Promise.resolve({
@@ -222,6 +239,7 @@ function devMockPrinterSetup(
       gateCount: 4,
       printerHostname: ref === 'dev-voron-350' ? 'voron' : ref,
       probeId: `dev-probe-${ref}`,
+      connection: devMockConnection(ref),
     });
   }
   return Promise.resolve({ ok: true });
@@ -268,6 +286,17 @@ interface PluginMessage {
   source: typeof PLUGIN_MESSAGE_SOURCE;
   type: string;
   [key: string]: unknown;
+}
+
+/** Whether the plugin looks for a printer at an address typed on the page. */
+export function pluginTakesTypedAddress(): boolean {
+  return isOrcaDevMockEnabled() || activePluginCapabilities.has(TYPED_ADDRESS_CAPABILITY);
+}
+
+/** The typed address as a message field; an older plugin does not know it. */
+function typedAddress(host: string | undefined): { host?: string } {
+  const address = host?.trim();
+  return address && pluginTakesTypedAddress() ? { host: address } : {};
 }
 
 function postToPlugin(message: PluginMessage): void {
@@ -1213,6 +1242,7 @@ export function configureBambuBridgeInPlugin(
   printerName: string,
   pairingCode: string,
   connectionRef?: string,
+  host?: string,
 ): void {
   postToPlugin({
     source: PLUGIN_MESSAGE_SOURCE,
@@ -1222,6 +1252,7 @@ export function configureBambuBridgeInPlugin(
     printerName,
     pairingCode,
     ...(connectionRef ? { connectionRef } : {}),
+    ...typedAddress(host),
   });
 }
 
@@ -1450,7 +1481,7 @@ export interface LanBridgeResult {
 }
 export type FlashforgeBridgeResult = LanBridgeResult;
 
-type LanBridgeProvider = 'flashforge' | 'creality' | 'prusalink' | ProfileLanProvider;
+export type LanBridgeProvider = 'flashforge' | 'creality' | 'prusalink' | ProfileLanProvider;
 
 function requestLanBridge(
   provider: LanBridgeProvider,
@@ -1498,24 +1529,35 @@ function requestLanBridge(
   });
 }
 
+/** Which printer one setup is about; everything here stays on this computer. */
+export interface LanBridgeTarget {
+  /** Opaque reference of a printer the plugin found in OrcaSlicer's profiles. */
+  connectionRef?: string;
+  /** Address the person typed for a printer no profile knows. */
+  host?: string;
+  /** Flashforge only: a check code the profile lacks. */
+  checkCode?: string;
+}
+
 /**
- * Link a Flashforge printer through the plugin. The page sends FilamentHub IDs,
- * the one-time pairing code and an optional opaque local reference. The
- * plugin reads the address from the printer's connection settings in
- * OrcaSlicer and the serial number from the printer on the network; neither
- * reaches the page. A check code the profile lacks is typed by the person and
- * handed straight to the plugin, which keeps it on this computer.
+ * Link a printer the plugin reads over the local network. The page sends
+ * FilamentHub IDs, the one-time pairing code and, when there is one, an opaque
+ * local reference. The address and the login are read by the plugin from the
+ * printer's connection settings in OrcaSlicer and never reach the page. What a
+ * profile lacks and the person typed (the address, a Flashforge check code)
+ * is handed straight to the plugin, which keeps it on this computer.
  */
-export function configureFlashforgeBridgeInPlugin(
+export function configureLanBridgeInPlugin(
+  provider: LanBridgeProvider,
   physicalPrinterId: number,
   materialSystemId: number,
   pairingCode: string,
-  connectionRef?: string,
-  checkCode?: string,
+  { connectionRef, host, checkCode }: LanBridgeTarget = {},
 ): Promise<LanBridgeResult> {
-  return requestLanBridge('flashforge', 'setup', {
+  return requestLanBridge(provider, 'setup', {
     physicalPrinterId, materialSystemId, pairingCode,
     ...(connectionRef ? { connectionRef } : {}),
+    ...typedAddress(host),
     ...(checkCode ? { checkCode } : {}),
   });
 }
@@ -1543,23 +1585,6 @@ export function requestFlashforgeSlotAssignment(
   }, 'flashforge-material-write');
 }
 
-/**
- * Link a Creality printer through the plugin. The page sends FilamentHub IDs,
- * the one-time pairing code and an optional opaque local reference; the
- * printer's address is read by the plugin from its connection settings in
- * OrcaSlicer and never reaches the page.
- */
-export function configureCrealityBridgeInPlugin(
-  physicalPrinterId: number,
-  materialSystemId: number,
-  pairingCode: string,
-  connectionRef?: string,
-): Promise<LanBridgeResult> {
-  return requestLanBridge('creality', 'setup', {
-    physicalPrinterId, materialSystemId, pairingCode, ...(connectionRef ? { connectionRef } : {}),
-  });
-}
-
 /** Ask the plugin to read a linked Creality printer once and report it. */
 export function requestCrealityObservationRefresh(
   physicalPrinterId: number,
@@ -1571,25 +1596,6 @@ export function requestCrealityObservationRefresh(
 /** Printers the plugin finds through the connection settings of an OrcaSlicer printer profile. */
 export type ProfileLanProvider = 'sdcp' | 'elegoo_mqtt' | 'anycubic';
 
-/**
- * Link an SDCP, Elegoo MQTT or Anycubic LAN printer through the plugin. The page
- * sends FilamentHub IDs, the one-time pairing code and an optional opaque local
- * reference; the printer's address, and an access code where the printer has
- * one, are read by the plugin from its connection settings in OrcaSlicer and
- * never reach the page.
- */
-export function configureProfileLanBridgeInPlugin(
-  provider: ProfileLanProvider,
-  physicalPrinterId: number,
-  materialSystemId: number,
-  pairingCode: string,
-  connectionRef?: string,
-): Promise<LanBridgeResult> {
-  return requestLanBridge(provider, 'setup', {
-    physicalPrinterId, materialSystemId, pairingCode, ...(connectionRef ? { connectionRef } : {}),
-  });
-}
-
 /** Ask the plugin to read a linked SDCP, Elegoo MQTT or Anycubic printer once and report it. */
 export function requestProfileLanObservationRefresh(
   provider: ProfileLanProvider,
@@ -1597,23 +1603,6 @@ export function requestProfileLanObservationRefresh(
   materialSystemId: number,
 ): Promise<LanBridgeResult> {
   return requestLanBridge(provider, 'refresh', { physicalPrinterId, materialSystemId });
-}
-
-/**
- * Link a Prusa printer through the plugin's PrusaLink route. The page sends
- * FilamentHub IDs, the one-time pairing code and an optional opaque local
- * reference; the address and login are read by the plugin from the printer's
- * connection settings in OrcaSlicer and never reach the page.
- */
-export function configurePrusaLinkBridgeInPlugin(
-  physicalPrinterId: number,
-  materialSystemId: number,
-  pairingCode: string,
-  connectionRef?: string,
-): Promise<LanBridgeResult> {
-  return requestLanBridge('prusalink', 'setup', {
-    physicalPrinterId, materialSystemId, pairingCode, ...(connectionRef ? { connectionRef } : {}),
-  });
 }
 
 /** Ask the plugin to read a linked Prusa printer once and report it. */
@@ -1694,11 +1683,16 @@ export interface PrinterSetupResult {
  */
 export type { PrinterSetupCandidate as PluginFoundPrinter };
 
-/** The host-owned local dialog owns manual LAN credentials; this request never contains them. */
+/**
+ * The host-owned local dialog owns manual LAN credentials; this request never
+ * contains them. `host` is the address the person typed for a printer no
+ * OrcaSlicer profile knows; it goes to the plugin and nowhere else.
+ */
 export function requestPrinterSetup(
   operation: 'list' | 'probe' | 'activate' | 'manual',
   payload: {
     connectionRef?: string;
+    host?: string;
     probeId?: string;
     physicalPrinterId?: number;
     copy?: Record<string, string>;
@@ -1707,6 +1701,7 @@ export function requestPrinterSetup(
   if (isOrcaDevMockEnabled()) {
     return devMockPrinterSetup(operation, payload);
   }
+  const { host, ...fields } = payload;
   if (!isPluginEmbed() || !activePluginCapabilities.has('printer-setup-v1')) {
     return Promise.reject(new Error('printer setup unavailable'));
   }
@@ -1733,7 +1728,7 @@ export function requestPrinterSetup(
     postToPlugin({ source: PLUGIN_MESSAGE_SOURCE,
       type: operation === 'manual' ? 'printer-setup-manual' : 'printer-setup',
       ...(operation === 'list' && activePluginCapabilities.has('printer-discovery-v1') ? { discovery: true } : {}),
-      requestId, operation, ...payload });
+      requestId, operation, ...fields, ...typedAddress(host) });
   });
 }
 

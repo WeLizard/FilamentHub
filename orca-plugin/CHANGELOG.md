@@ -3,6 +3,9 @@
 Newest first. The numbered entry matching the plugin version is used for release notes.
 
 ## 0.3.7
+- A printer can be linked by its address alone. Type the address on FilamentHub, and Anycubic, Creality, Elegoo, Flashforge, Prusa and Klipper printers are linked at it; the printer no longer has to have an address in its OrcaSlicer profile. For Klipper the port may be left out. The address stays on this computer. Requires the matching website update.
+- Bambu Lab: the setup window opens with the address you typed on FilamentHub and asks only for the access code. It names every menu the code can be in (Network, WLAN or LAN Only, depending on the model) and says what to do when the printer shows zeros instead.
+- When a printer of any brand cannot be linked, FilamentHub is told why, without its address or codes, so support can name the reason. It used to be told for Bambu Lab only.
 - Presets can be imported without an account. In the FilamentHub tab, Import to OrcaSlicer puts a published preset straight into the FilamentHub group, signed in or not. Sign in when you want your presets synced between computers: the presets you imported before are added to your library on the first sync and stay in OrcaSlicer.
 - Snapmaker U1: a head that holds filament but has no spool data no longer shows as a white spool; its colour stays unknown until the printer reports one. A head shows its material the way OrcaSlicer now names it: PLA for a SnapSpeed, Silk or Matte spool instead of the made-up PLA HIGH SPEED, so it matches an assigned PLA spool; carbon and glass fibre still show as PLA-CF and PETG-GF.
 - Snapmaker U1: a spool of two or three colours shows every colour on FilamentHub, not only the first. A colour list the printer did not update after a colour change on its screen is not used.

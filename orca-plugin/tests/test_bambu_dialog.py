@@ -18,7 +18,7 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const payload = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
 
-function createDialog(session = 'session-one', failType = '') {
+function createDialog(session = 'session-one', failType = '', fields = {}) {
   const ids = [...payload.html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
   const elements = {}, sent = [], timers = new Map();
   let receiver, timerId = 0, focused = '', rejectedType = failType;
@@ -58,10 +58,10 @@ function createDialog(session = 'session-one', failType = '') {
     Date: {now: () => 123456789},
   };
   const action = {type: 'configure-bambu', physicalPrinterId: 11,
-    materialSystemId: 21, pairingCode: 'fixture-pair-code'};
+    materialSystemId: 21, pairingCode: 'fixture-pair-code', ...fields};
   const copy = {bambuAddressRequired: 'Address required', bambuCodeRequired: 'Code required',
     bambuMessageFailed: 'Host message failed', bambuInvalid: 'Connection failed',
-    bambuSetupTimeout: 'Connection timed out'};
+    bambuSetupTimeout: 'Connection timed out', bambuNotFound: 'Nothing found'};
   const script = payload.script.replace('__ACTION__', JSON.stringify(action))
     .replace('__COPY__', JSON.stringify(copy)).replace('__SESSION__', JSON.stringify(session));
   vm.createContext(context);
@@ -124,6 +124,48 @@ def run_dialog():
         assert result.returncode == 0, result.stderr
 
     return run
+
+
+def test_an_address_typed_on_the_page_is_not_asked_for_again(run_dialog):
+    run_dialog("""
+      const d = createDialog('s', '', {host: '192.168.1.42'});
+      assert.equal(d.elements.host.value, '192.168.1.42');
+      assert.equal(d.focused(), 'secret');
+      // Another printer found in the network does not take its place.
+      d.candidates(d.last('prepare-bambu-local'));
+      assert.equal(d.elements.host.value, '192.168.1.42');
+      assert.equal(d.elements.serial.value, '');
+      // The same one brings the serial number the person did not type.
+      d.search();
+      d.candidates(d.last('prepare-bambu-local'), {candidates: [
+        {host: '192.168.1.41', serial: 'FIXTURE-A'}, {host: '192.168.1.42', serial: 'FIXTURE-B'}]});
+      assert.equal(d.elements.candidate.value, '1');
+      assert.equal(d.elements.serial.value, 'FIXTURE-B');
+      d.input('secret', 'fixture-access-code');
+      d.submit();
+      const sent = d.last('configure-bambu-local');
+      assert.equal(sent.host, '192.168.1.42');
+      assert.equal(sent.serial, 'FIXTURE-B');
+    """)
+
+
+def test_a_typed_address_is_not_followed_by_a_printer_was_not_found(run_dialog):
+    run_dialog("""
+      const nothing = {candidates: [], discoveryAttempted: true};
+      const d = createDialog('s', '', {host: '192.168.1.42'});
+      d.candidates(d.last('prepare-bambu-local'), {candidates: []});
+      d.candidates(d.last('prepare-bambu-local'), nothing);
+      assert.equal(d.elements.status.textContent, '');
+      assert.ok(!d.elements['serial-wrap'].open);
+      assert.equal(d.elements.save.disabled, false);
+      // Asked for by the person, or with no address at all, the search answers.
+      d.search();
+      d.candidates(d.last('prepare-bambu-local'), nothing);
+      assert.equal(d.elements.status.textContent, 'Nothing found');
+      const empty = createDialog('t');
+      empty.candidates(empty.last('prepare-bambu-local'), nothing);
+      assert.equal(empty.elements.status.textContent, 'Nothing found');
+    """)
 
 
 @pytest.mark.parametrize("refresh", [False, True])

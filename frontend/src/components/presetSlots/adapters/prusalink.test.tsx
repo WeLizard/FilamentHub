@@ -21,7 +21,7 @@ vi.mock('../../../api/client', () => ({
 vi.mock('../../../utils/pluginBridge', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../utils/pluginBridge')>()),
   isPluginEmbed: () => true,
-  configurePrusaLinkBridgeInPlugin: configure,
+  configureLanBridgeInPlugin: configure,
   requestPrusaLinkObservationRefresh: refresh,
   requestPluginCapabilities: vi.fn(),
   subscribeToPluginCapabilities: vi.fn((callback) => {
@@ -82,7 +82,7 @@ describe('Prusa through OrcaSlicer', () => {
     fireEvent.click(await screen.findByText('presetSlots.prusalink.connect'));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('presetSlots.prusalink.result.firmware');
-    expect(configure).toHaveBeenCalledWith(7, 9, 'FH-ABCDE-12345', undefined);
+    expect(configure).toHaveBeenCalledWith('prusalink', 7, 9, 'FH-ABCDE-12345', {});
     expect(refresh).not.toHaveBeenCalled();
   });
 });

@@ -128,6 +128,7 @@ describe('Bambu setup', () => {
       'Bambu Lab P2S',
       'FH-ABCDE-12345',
       'opaque-bambu-ref',
+      undefined,
     ));
   });
 
@@ -153,7 +154,7 @@ describe('Bambu setup', () => {
 
     await waitFor(() => expect(mocks.configure).toHaveBeenCalledTimes(1));
     expect(mocks.configure).toHaveBeenLastCalledWith(
-      11, 21, 'Bambu Lab P2S', `FHR-${'a'.repeat(64)}`, undefined,
+      11, 21, 'Bambu Lab P2S', `FHR-${'a'.repeat(64)}`, undefined, undefined,
     );
     expect(mocks.issuePairingCode).not.toHaveBeenCalled();
 

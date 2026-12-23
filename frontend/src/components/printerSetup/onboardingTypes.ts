@@ -8,6 +8,7 @@ import type {
 } from '../../api/client';
 import type { Preset, PrinterProfile } from '../../types/api';
 import type { PrinterSetupCandidate } from '../../utils/pluginBridge';
+import type { CheckedConnection } from './connectionLink';
 import { materialSlotOwnLabel } from '../../utils/materialSlotComparison';
 import { adapterForConnection, feedAdapterFor } from '../presetSlots/adapters';
 
@@ -82,9 +83,13 @@ export interface WizardPrinterDraft {
   nozzles: string[];
   printerProfileIds: number[];
   connectionStatus: CandidateConnectionStatus;
-  probeId?: string;
+  /** The printer answered this check; saving the card links it. */
+  checked?: CheckedConnection;
+  /** The typed address the plugin has already linked the printer by. */
+  linkedAddress?: string;
   printerHostname?: string;
   feedConfigured: boolean;
+  /** Who named the feed system: the printer, the person, or nobody yet (an assumption). */
   feedSource: 'auto' | 'manual' | 'none';
   feedKind: OnboardingFeedKind;
   slotCount: number;
@@ -331,9 +336,10 @@ export function connectionMetaFor(id: OnboardingConnectionId): ConnectionOptionM
 /**
  * What the connection step can honestly say about a printer before asking it.
  *
- * Only a profile OrcaSlicer knows can be probed, only through the plugin, and
- * only for the connections the plugin probes at this step (Klipper; the
- * adapter says so with `orcaProbe`). Bambu, Prusa, Flashforge and the rest are
+ * A printer can be asked only through the plugin, and only for the connections
+ * the plugin probes at this step (Klipper; the adapter says so with
+ * `orcaProbe`): by its OrcaSlicer profile, or by the address the person typed
+ * when the plugin takes one (`typedAddressReady`). Bambu, Prusa, Flashforge and the rest are
  * found by the plugin but connected on the next step — asking it to probe
  * them is answered "not found", which used to read "printer not responding".
  * Everything unprobed is "unchecked" and never "ready": that word is kept for
@@ -342,15 +348,17 @@ export function connectionMetaFor(id: OnboardingConnectionId): ConnectionOptionM
 export function connectionCheckPlan(
   draft: Pick<WizardPrinterDraft, 'route' | 'endpoint' | 'connectionRef' | 'connection'>,
   pluginReady: boolean,
+  typedAddressReady = false,
 ): 'probe' | 'manual' | 'address' | 'unchecked' {
   if (draft.route === 'manual') return 'manual';
+  const probed = adapterForConnection(draft.connection)?.onboarding?.orcaProbe === true;
   if (draft.connectionRef && draft.route === 'orca') {
     // Found by the plugin, which keeps the address on the computer: the page
     // never needs it and must not ask for it.
-    const probed = adapterForConnection(draft.connection)?.onboarding?.orcaProbe === true;
     return pluginReady && probed ? 'probe' : 'unchecked';
   }
   if (draft.route !== 'native' && !draft.endpoint.trim()) return 'address';
+  if (draft.route === 'orca' && pluginReady && probed && typedAddressReady) return 'probe';
   return 'unchecked';
 }
 
@@ -376,7 +384,6 @@ export function buildSlotsForFeed(
   slotCount: number,
   hasExternal: boolean,
   existingSlots: WizardSlotDraft[] = [],
-  includeDemoObservations = false,
 ): WizardSlotDraft[] {
   const prevByKey = new Map(existingSlots.map((s) => [s.slotKey, s]));
   const result: WizardSlotDraft[] = [];
@@ -422,14 +429,6 @@ export function buildSlotsForFeed(
         : feedKind === 'multi_tool'
           ? `T${i}`
           : String(i + 1);
-    const demoDetected =
-      includeDemoObservations && feedKind === 'ams' && i < 3
-        ? i === 0
-          ? { mat: 'PLA', hex: '#F8FAFC' }
-          : i === 1
-            ? { mat: 'PETG', hex: '#38BDF8' }
-            : { mat: 'PLA', hex: '#A855F7' }
-        : null;
     result.push({
       slotKey: key,
       providerIndex: i,
@@ -437,8 +436,8 @@ export function buildSlotsForFeed(
       label,
       spoolId: prev?.spoolId ?? null,
       presetId: prev?.presetId ?? null,
-      detectedMaterial: prev?.detectedMaterial ?? demoDetected?.mat ?? null,
-      detectedColorHex: prev?.detectedColorHex ?? demoDetected?.hex ?? null,
+      detectedMaterial: prev?.detectedMaterial ?? null,
+      detectedColorHex: prev?.detectedColorHex ?? null,
     });
   }
 
@@ -482,6 +481,13 @@ export function formatFeedSummary(
   return `${t(meta.titleKey)} · ${unit}${ext}`;
 }
 
+/** Whether the feed system on the card is a fact rather than what the brand usually has. */
+export function feedIsKnown(
+  draft: Pick<WizardPrinterDraft, 'feedConfigured' | 'feedSource' | 'connectionStatus'>,
+): boolean {
+  return draft.feedConfigured && (draft.feedSource !== 'none' || draft.connectionStatus === 'ready');
+}
+
 /** Which feed choice a saved material system stands for. */
 export function feedKindOfSystem(sys: PhysicalPrinter['material_systems'][number] | undefined): OnboardingFeedKind {
   const provider = sys?.provider ?? 'manual';
@@ -500,6 +506,40 @@ export function feedKindOfSystem(sys: PhysicalPrinter['material_systems'][number
   }
   if (sys?.kind === 'multi_tool' || sys?.kind === 'toolchanger') return 'multi_tool';
   return sys && sys.slots.length > 1 ? 'other_mmu' : 'single';
+}
+
+/** What a saved printer feeds from, by the slots of its material system. */
+export function feedOfPrinter(
+  printer: PhysicalPrinter,
+): Pick<WizardPrinterDraft, 'feedKind' | 'slotCount' | 'hasExternalSlot'> {
+  const system = printer.material_systems[0];
+  const shown = (system?.slots ?? []).filter((s) => s.active && s.displayed !== false);
+  const outside = shown.filter((s) => s.kind === 'external' || s.kind === 'bypass').length;
+  return {
+    feedKind: feedKindOfSystem(system),
+    slotCount: shown.length - outside || 1,
+    hasExternalSlot: outside > 0,
+  };
+}
+
+function hasReportedSlots(printer: PhysicalPrinter): boolean {
+  return Boolean(printer.material_systems[0]?.slots.some((s) => s.active && s.observation));
+}
+
+/** The card with the feed system the printer itself has named, once it has. */
+export function withReportedFeed(
+  draft: WizardPrinterDraft,
+  printer: PhysicalPrinter,
+): WizardPrinterDraft {
+  if (!hasReportedSlots(printer)) return draft;
+  const feed = feedOfPrinter(printer);
+  return {
+    ...draft,
+    ...feed,
+    feedConfigured: true,
+    feedSource: 'auto',
+    slots: buildSlotsForFeed(feed.feedKind, feed.slotCount, feed.hasExternalSlot, draft.slots),
+  };
 }
 
 /** The protocol of a printer that already exists, and what connects it to the site. */
@@ -528,14 +568,9 @@ export function savedAccountingMode(printer: PhysicalPrinter): WizardPrinterDraf
 export function draftFromPhysicalPrinter(physicalPrinter: PhysicalPrinter): WizardPrinterDraft {
   const sys = physicalPrinter.material_systems[0];
   const provider = sys?.provider ?? 'manual';
-  const feedKind = feedKindOfSystem(sys);
   const normalSlots = (sys?.slots ?? []).filter(
     (s) => s.active && s.displayed !== false,
   );
-  const hasExt = normalSlots.some(
-    (s) => s.kind === 'external' || s.kind === 'bypass',
-  );
-  const mainCount = normalSlots.filter((s) => s.kind !== 'external' && s.kind !== 'bypass').length || 1;
   const singleDraft: WizardPrinterDraft = {
     id: `existing:${physicalPrinter.id}`,
     existingPrinterId: physicalPrinter.id,
@@ -556,10 +591,11 @@ export function draftFromPhysicalPrinter(physicalPrinter: PhysicalPrinter): Wiza
         ? 'manual'
         : 'idle',
     feedConfigured: Boolean(sys),
-    feedSource: 'manual',
-    feedKind,
-    slotCount: mainCount,
-    hasExternalSlot: hasExt,
+    feedSource: hasReportedSlots(physicalPrinter)
+      ? 'auto'
+      // Nobody but the person can name what these two feed from.
+      : provider === 'manual' || provider === 'octoprint' ? 'manual' : 'none',
+    ...feedOfPrinter(physicalPrinter),
     activeFeedPath: 'system',
     slots: normalSlots.map((s) => ({
       slotKey: `slot-${s.id}`,
@@ -626,14 +662,14 @@ export function candidateToDraft(
     printerProfileIds: matchedExisting?.printer_profile_ids ?? [],
     connectionStatus: 'idle',
     feedConfigured: isBambu,
-    feedSource: isBambu ? 'auto' : 'none',
+    feedSource: 'none',
     feedKind,
     slotCount,
     hasExternalSlot: hasExternal,
     activeFeedPath: 'system',
-    slots: isBambu ? buildSlotsForFeed('ams', 4, true, [], true) : [],
+    slots: isBambu ? buildSlotsForFeed('ams', 4, true) : [],
     accountingMode: isBambu ? 'plugin' : conn === 'moonraker' ? 'moonraker' : 'manual',
-    accountingVerified: isBambu,
+    accountingVerified: false,
     sharedOwner: sharedOwnerOf(matchedExisting),
   };
 }
@@ -707,6 +743,9 @@ export function buildCreatePayloadFromDraft(t: TFunction, draft: WizardPrinterDr
     ...(draft.printerProfileIds.length > 0
       ? { printer_profile_ids: draft.printerProfileIds }
       : {}),
+    // Without it the server does not know which of the plugin's connections
+    // this card is, and a printer that answered stays unlinked.
+    ...(draft.route === 'orca' && draft.checked ? { connection: draft.checked.connection } : {}),
     material_system: {
       name: draft.feedConfigured
         ? t(FEED_KIND_META[draft.feedKind].titleKey)

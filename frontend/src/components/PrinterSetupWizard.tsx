@@ -37,6 +37,7 @@ import {
   permissionStateFromError, permissionStateFromResult,
 } from './printerSetup/batchSetup';
 import type { BatchPrinterItem, OrcaPermissionState } from './printerSetup/batchSetup';
+import { setupWindowCopy } from './printerSetup/connectionLink';
 import { PermissionStateCard } from './printerSetup/PermissionStateCard';
 import { BatchPrinterReview } from './printerSetup/BatchPrinterReview';
 import { WizardStepper } from './printerSetup/WizardStepper';
@@ -372,8 +373,7 @@ function ModalPrinterSetupWizard({
       setError(t('printerSetup.otherCard')); return;
     }
     setPermissionState({ status: 'pending', code: null, candidateRef: candidate?.connectionRef });
-    const copy = { title: t('printerSetup.localTitle'), hint: t('printerSetup.localHint'),
-      address: t('printerSetup.address'), apiKey: t('printerSetup.apiKey'), submit: t('printerSetup.check') };
+    const copy = setupWindowCopy(t);
     let result: PrinterSetupResult;
     try {
       result = await requestPrinterSetup(candidate ? 'probe' : 'manual', {
@@ -457,9 +457,7 @@ function ModalPrinterSetupWizard({
       permission: { status: 'pending', code: null, candidateRef: ref },
     }));
     try {
-      const copy = { title: t('printerSetup.localTitle'), hint: t('printerSetup.localHint'),
-        address: t('printerSetup.address'), apiKey: t('printerSetup.apiKey'), submit: t('printerSetup.check') };
-      const result = await requestPrinterSetup('probe', { connectionRef: ref, copy });
+      const result = await requestPrinterSetup('probe', { connectionRef: ref, copy: setupWindowCopy(t) });
       if (!alive.current) return;
       const nextPerm = permissionStateFromResult(result, ref);
       logPermissionTransition(nextPerm);

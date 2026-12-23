@@ -1,5 +1,5 @@
 import {
-  configureFlashforgeBridgeInPlugin,
+  configureLanBridgeInPlugin,
   isPluginEmbed,
   requestFlashforgeObservationRefresh,
   requestFlashforgeSlotAssignment,
@@ -9,21 +9,21 @@ import { LanBridgeSetup } from './LanBridgeSetup';
 import type { LanBridgeRoute } from './LanBridgeSetup';
 
 const STATION_SLOTS = 4;
-// The plugin reads the printer's address and check code from its connection
-// settings in OrcaSlicer and its serial number from the printer on the network.
-// Only a check code the profile lacks, or one the printer refused, is asked for
-// here. FH Edge is the route for watching without OrcaSlicer.
+// The plugin takes the printer's address and check code from its connection
+// settings in OrcaSlicer, or the address the person typed, and its serial
+// number from the printer on the network. Only a check code the profile lacks,
+// or one the printer refused, is asked for here. FH Edge is the route for
+// watching without OrcaSlicer.
 const ROUTE: LanBridgeRoute = {
   provider: 'flashforge',
   capability: 'flashforge-lan-bridge',
   textKey: 'flashforge',
   // Looked up when used, like every other call into the plugin bridge.
-  configure: (...args) => configureFlashforgeBridgeInPlugin(...args),
+  configure: (...args) => configureLanBridgeInPlugin('flashforge', ...args),
   refresh: (...args) => requestFlashforgeObservationRefresh(...args),
   secret: {
     outcomes: new Set(['check_code', 'auth']),
     maxLength: 64,
-    configure: (...args) => configureFlashforgeBridgeInPlugin(...args),
   },
 };
 

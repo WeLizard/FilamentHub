@@ -1,5 +1,5 @@
 import {
-  configurePrusaLinkBridgeInPlugin,
+  configureLanBridgeInPlugin,
   requestPrusaLinkObservationRefresh,
 } from '../../../utils/pluginBridge';
 import type { FeedAdapter } from './types';
@@ -9,14 +9,15 @@ import type { LanBridgeRoute } from './LanBridgeSetup';
 const MMU3_SLOTS = 5;
 const XL_TOOLS = 5;
 const MAX_TOOLS = 16;
-// The plugin reads the printer's address and login (API key or user name and
-// password) from its connection settings in OrcaSlicer.
+// The plugin takes the printer's address and login (API key or user name and
+// password) from its connection settings in OrcaSlicer; the address may also be
+// typed by the person.
 const ROUTE: LanBridgeRoute = {
   provider: 'prusalink',
   capability: 'prusalink-lan-bridge',
   textKey: 'prusalink',
   // Looked up when used, like every other call into the plugin bridge.
-  configure: (...args) => configurePrusaLinkBridgeInPlugin(...args),
+  configure: (...args) => configureLanBridgeInPlugin('prusalink', ...args),
   refresh: (...args) => requestPrusaLinkObservationRefresh(...args),
 };
 

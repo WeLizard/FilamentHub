@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PhysicalPrinter } from '../../api/client';
@@ -7,6 +7,9 @@ import { PrinterSettingsWorkspace, type PrinterSettingsTab } from './PrinterSett
 
 const mocks = vi.hoisted(() => ({
   getPrinter: vi.fn(),
+  updateDevice: vi.fn(),
+  setupConnection: vi.fn(),
+  setup: vi.fn(),
 }));
 
 vi.mock('react-i18next', () => ({
@@ -18,17 +21,27 @@ vi.mock('react-i18next', () => ({
 }));
 
 vi.mock('../../api/client', () => ({
-  devicesAPI: {},
-  physicalPrintersAPI: { get: (...args: unknown[]) => mocks.getPrinter(...args) },
+  devicesAPI: { update: mocks.updateDevice },
+  physicalPrintersAPI: {
+    get: (...args: unknown[]) => mocks.getPrinter(...args),
+    setupConnection: mocks.setupConnection,
+  },
   presetsAPI: { list: vi.fn().mockResolvedValue({ items: [], total: 0 }) },
   spoolsAPI: { list: vi.fn().mockResolvedValue([]) },
   workshopAPI: { heldSpools: vi.fn().mockResolvedValue([]) },
 }));
 
+vi.mock('../../utils/pluginBridge', async (original) => ({
+  ...await original<typeof import('../../utils/pluginBridge')>(),
+  isPluginEmbed: () => true,
+  pluginTakesTypedAddress: () => true,
+  requestPrinterSetup: (...args: unknown[]) => mocks.setup(...args),
+}));
+
 vi.mock('../Toast', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }));
 vi.mock('./PrinterLiveConnectionPanel', () => ({
-  PrinterLiveConnectionPanel: ({ sharedHelper }: { sharedHelper?: boolean }) => (
-    <div>{sharedHelper ? 'helper-connection-panel' : 'live-connection-panel'}</div>
+  PrinterLiveConnectionPanel: ({ sharedHelper, address }: { sharedHelper?: boolean; address?: string }) => (
+    <div>{sharedHelper ? 'helper-connection-panel' : 'live-connection-panel'}{address && ` at ${address}`}</div>
   ),
 }));
 vi.mock('./OnboardingSlotSystem', () => ({ ProductionPrinterSlots: () => null }));
@@ -89,5 +102,46 @@ describe('PrinterSettingsWorkspace in a workshop', () => {
     expect(screen.queryByText('printerWorkspace.connection.edit')).not.toBeInTheDocument();
     // The name stays editable for every member.
     expect(screen.getByDisplayValue('Voron')).toBeInTheDocument();
+  });
+});
+
+describe('a new address typed in the connection form', () => {
+  const evidence = {
+    source_instance_id: 'desktop-1', connection_ref: 'local-1', origin: 'local_manual',
+    provider: 'moonraker', endpoint_token: 'a'.repeat(64),
+  };
+
+  beforeEach(() => vi.clearAllMocks());
+
+  async function saveAddress(connection: string, address: string) {
+    fireEvent.click(await screen.findByRole('button', { name: 'printerWorkspace.connection.edit' }));
+    fireEvent.click(screen.getByRole('button', { name: /printerWizard\.routes\.orca/ }));
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: connection } });
+    fireEvent.change(screen.getByPlaceholderText(/\d/), { target: { value: address } });
+    fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
+  }
+
+  it('goes to the plugin and is never kept by the site', async () => {
+    renderWorkspace(printer({ printer_hostname: null }), 'connection');
+    await saveAddress('anycubic', '192.168.1.60');
+
+    await screen.findByText('live-connection-panel at 192.168.1.60');
+    expect(mocks.updateDevice).not.toHaveBeenCalled();
+    // The card learns the kind of the material system, never the address.
+    expect(JSON.stringify(mocks.setupConnection.mock.calls)).not.toContain('192.168');
+  });
+
+  it('is checked and handed to the plugin at once for Klipper', async () => {
+    mocks.setup.mockImplementation((operation: string) => Promise.resolve(
+      operation === 'probe' ? { ok: true, probeId: 'probe-1', connection: evidence } : { ok: true },
+    ));
+    renderWorkspace(printer({ printer_hostname: null }), 'connection');
+    await saveAddress('moonraker', '192.168.1.50');
+
+    await waitFor(() => expect(mocks.setup).toHaveBeenCalledWith('activate', {
+      probeId: 'probe-1', physicalPrinterId: 7,
+    }));
+    expect(mocks.setupConnection).toHaveBeenCalledWith(7, { connection: evidence });
+    expect(mocks.updateDevice).not.toHaveBeenCalled();
   });
 });

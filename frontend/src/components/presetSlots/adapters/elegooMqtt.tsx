@@ -1,5 +1,5 @@
 import {
-  configureProfileLanBridgeInPlugin,
+  configureLanBridgeInPlugin,
   requestProfileLanObservationRefresh,
 } from '../../../utils/pluginBridge';
 import { CANVAS_TOPOLOGIES, centauriGeneration } from './canvas';
@@ -7,14 +7,14 @@ import type { FeedAdapter } from './types';
 import { LanBridgeSetup } from './LanBridgeSetup';
 import type { LanBridgeRoute } from './LanBridgeSetup';
 
-// The plugin reads the printer's address and access code from its connection
-// settings in OrcaSlicer.
+// The plugin takes the printer's address and access code from its connection
+// settings in OrcaSlicer; the address may also be typed by the person.
 const ROUTE: LanBridgeRoute = {
   provider: 'elegoo_mqtt',
   capability: 'elegoo_mqtt-lan-bridge',
   textKey: 'elegooMqtt',
   // Looked up when used, like every other call into the plugin bridge.
-  configure: (...args) => configureProfileLanBridgeInPlugin('elegoo_mqtt', ...args),
+  configure: (...args) => configureLanBridgeInPlugin('elegoo_mqtt', ...args),
   refresh: (...args) => requestProfileLanObservationRefresh('elegoo_mqtt', ...args),
 };
 

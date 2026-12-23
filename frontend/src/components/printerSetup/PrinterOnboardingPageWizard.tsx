@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -38,6 +38,7 @@ import {
   requestPluginCapabilities,
   requestPrinterSetup,
   subscribeToPluginCapabilities,
+  TYPED_ADDRESS_CAPABILITY,
   type PrinterSetupCandidate,
 } from '../../utils/pluginBridge';
 import { LayeredPrinterIcon } from '../icons/LayeredPrinterIcon';
@@ -46,9 +47,11 @@ import { apiErrorDetail } from '../../utils/apiErrorDetail';
 import { translateApiError } from '../../utils/translateApiError';
 import { usageIsNotCounted } from '../../utils/printerFleet';
 import { WizardStepper } from './WizardStepper';
+import { activateConnection, askPrinter, checkedConnection } from './connectionLink';
 import {
   buildCreatePayloadFromDraft,
   buildSlotsForFeed,
+  feedIsKnown,
   candidateToDraft,
   connectionCheckPlan,
   connectionMetaFor,
@@ -56,6 +59,7 @@ import {
   draftNeedsAddress,
   formatFeedSummary,
   routeTitleKey,
+  withReportedFeed,
   type WizardPrinterDraft,
 } from './onboardingTypes';
 import {
@@ -100,6 +104,7 @@ export function PrinterOnboardingPageWizard({
     physicalPrinter ? 'connection' : 'choose',
   );
   const [pluginReady, setPluginReady] = useState(false);
+  const [typedAddressReady, setTypedAddressReady] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [savingAll, setSavingAll] = useState(false);
   const [preparingFeed, setPreparingFeed] = useState(false);
@@ -116,6 +121,8 @@ export function PrinterOnboardingPageWizard({
     physicalPrinter ? `existing:${physicalPrinter.id}` : null,
   );
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  // Checks already handed over to the plugin: each links a printer once.
+  const linkedChecks = useRef(new Set<string>());
 
   // Modals
   const [showHelp, setShowHelp] = useState(false);
@@ -155,6 +162,7 @@ export function PrinterOnboardingPageWizard({
     if (!isPluginEmbed()) return;
     const unsub = subscribeToPluginCapabilities((caps) => {
       setPluginReady(caps.has('printer-setup-v1'));
+      setTypedAddressReady(caps.has(TYPED_ADDRESS_CAPABILITY));
     });
     requestPluginCapabilities();
     return unsub;
@@ -243,21 +251,20 @@ export function PrinterOnboardingPageWizard({
 
   // Probe a single draft via Orca plugin bridge
   const probeDraft = async (draft: WizardPrinterDraft) => {
-    const plan = connectionCheckPlan(draft, pluginReady);
+    const plan = connectionCheckPlan(draft, pluginReady, typedAddressReady);
+    // An answer belongs to the address it came from: a new check starts clean.
     if (plan !== 'probe') {
-      updateDraft(draft.id, (d) => ({ ...d, connectionStatus: plan }));
+      updateDraft(draft.id, (d) => ({ ...d, connectionStatus: plan, checked: undefined }));
       return;
     }
-    updateDraft(draft.id, (d) => ({ ...d, connectionStatus: 'checking' }));
+    updateDraft(draft.id, (d) => ({ ...d, connectionStatus: 'checking', checked: undefined }));
     try {
-      const res = await requestPrinterSetup('probe', {
-        connectionRef: draft.connectionRef,
-      });
+      const res = await askPrinter(t, draft);
       if (res.ok) {
         updateDraft(draft.id, (d) => ({
           ...d,
           connectionStatus: 'ready',
-          probeId: res.probeId,
+          checked: checkedConnection(res),
           printerHostname: res.printerHostname ?? d.printerHostname,
           ...(res.provider === 'happy_hare' && res.gateCount
             ? {
@@ -324,6 +331,9 @@ export function PrinterOnboardingPageWizard({
     try {
       const fresh = await physicalPrintersAPI.get(printerId);
       setPersistedPrinters((prev) => ({ ...prev, [fresh.id]: fresh }));
+      setDrafts((prev) =>
+        prev.map((d) => (d.existingPrinterId === fresh.id ? withReportedFeed(d, fresh) : d)),
+      );
       await queryClient.invalidateQueries({ queryKey: ['physical-printers'] });
     } catch {
       // Ignore transient fetch errors during refresh
@@ -340,6 +350,34 @@ export function PrinterOnboardingPageWizard({
     );
   };
 
+  /**
+   * Have the plugin read a printer that has answered. The card stays saved when
+   * this fails, and the person is told; the next save tries again.
+   */
+  const linkChecked = async (draft: WizardPrinterDraft, printerId: number) => {
+    const { checked } = draft;
+    if (draft.route !== 'orca' || !checked || linkedChecks.current.has(checked.probeId)) return;
+    let linked = false;
+    try {
+      if (draft.existingPrinterId) {
+        await physicalPrintersAPI.setupConnection(printerId, { connection: checked.connection });
+      }
+      linked = await activateConnection(t, printerId, draft, checked);
+    } catch (err) {
+      const detail = apiErrorDetail(err);
+      if (detail) {
+        toast.error(translateApiError(t, detail, t('printerWizard.toast.linkFailed')));
+        return;
+      }
+    }
+    if (!linked) {
+      toast.error(t('printerWizard.toast.linkFailed'));
+      return;
+    }
+    linkedChecks.current.add(checked.probeId);
+    await refreshPersistedPrinter(printerId);
+  };
+
   const ensurePersistedForFeed = async () => {
     if (selectedDrafts.length === 0) return;
     setPreparingFeed(true);
@@ -353,12 +391,14 @@ export function PrinterOnboardingPageWizard({
               (await physicalPrintersAPI.get(draft.existingPrinterId));
             setPersistedPrinters((prev) => ({ ...prev, [found.id]: found }));
           }
+          await linkChecked(draft, draft.existingPrinterId);
           continue;
         }
         const payload = buildCreatePayloadFromDraft(t, draft);
         const created = await physicalPrintersAPI.create(payload);
         createdAny = true;
         rememberCreatedPrinter(draft.id, created);
+        await linkChecked(draft, created.id);
       }
     } catch {
       toast.error(t('printerWizard.toast.prepareSlotsFailed'));
@@ -415,6 +455,7 @@ export function PrinterOnboardingPageWizard({
             });
           }
         }
+        await linkChecked(draft, printer.id);
       }
       await queryClient.invalidateQueries({ queryKey: ['physical-printers'] });
       await queryClient.invalidateQueries({
@@ -1253,7 +1294,7 @@ export function PrinterOnboardingPageWizard({
                       >
                         <LayeredPrinterIcon className="h-4 w-4 text-purple-300" />
                         <span>{item.name}</span>
-                        {item.feedConfigured ? (
+                        {feedIsKnown(item) ? (
                           <Check className="h-3.5 w-3.5 text-emerald-300" />
                         ) : (
                           <span className="h-2 w-2 rounded-full bg-amber-300" />
@@ -1283,18 +1324,22 @@ export function PrinterOnboardingPageWizard({
                   <div className="flex items-center gap-2">
                     <span
                       className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium ${
-                        activeFeedDraft.feedConfigured
+                        feedIsKnown(activeFeedDraft)
                           ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200'
                           : 'border-amber-400/35 bg-amber-500/15 text-amber-200'
                       }`}
                     >
-                      {activeFeedDraft.feedConfigured ? (
+                      {feedIsKnown(activeFeedDraft) ? (
                         <>
                           <Check className="h-3 w-3" />
                           {activeFeedDraft.feedSource === 'auto'
                             ? t('printerWizard.equipment.detected')
-                            : t('printerWizard.equipment.confirmedManually')}
+                            : activeFeedDraft.feedSource === 'manual'
+                              ? t('printerWizard.equipment.confirmedManually')
+                              : t('printerWizard.connect.status.ready')}
                         </>
+                      ) : activeFeedDraft.feedConfigured ? (
+                        t('printerWizard.equipment.afterConnection')
                       ) : (
                         t('printerWizard.equipment.needsClarify')
                       )}
@@ -1362,7 +1407,16 @@ export function PrinterOnboardingPageWizard({
                         printer={livePrinter}
                         route={activeFeedDraft.route}
                         connectionRef={activeFeedDraft.connectionRef}
+                        address={activeFeedDraft.endpoint !== activeFeedDraft.linkedAddress
+                          ? activeFeedDraft.endpoint : undefined}
+                        // Bambu asks for its access code in a window of its own,
+                        // so only the person opens that one.
+                        autoConnect={activeFeedDraft.route === 'orca'
+                          && activeFeedDraft.connection !== 'bambu'}
                         spools={spools}
+                        onAddressLinked={(address) => {
+                          updateDraft(activeFeedDraft.id, (d) => ({ ...d, linkedAddress: address }));
+                        }}
                         onConnectionObserved={() => {
                           updateDraft(activeFeedDraft.id, (d) => ({
                             ...d,
@@ -1374,7 +1428,6 @@ export function PrinterOnboardingPageWizard({
                         onKeyIssued={(apiKey) => {
                           updateDraft(activeFeedDraft.id, (d) => ({
                             ...d,
-                            accountingVerified: true,
                             issuedApiKey: apiKey,
                           }));
                         }}
@@ -1514,15 +1567,17 @@ export function PrinterOnboardingPageWizard({
                           </span>
                         </li>
                         <li className="flex items-start gap-2">
-                          {card.feedConfigured ? (
+                          {feedIsKnown(card) ? (
                             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
                           ) : (
                             <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
                           )}
                           <span className="text-purple-100/90">
-                            {card.feedConfigured
+                            {feedIsKnown(card)
                               ? formatFeedSummary(t, card)
-                              : t('printerWizard.review.feedLater')}
+                              : card.feedConfigured
+                                ? t('printerWizard.review.feedAfterConnection')
+                                : t('printerWizard.review.feedLater')}
                           </span>
                         </li>
                         <li className="flex items-start gap-2">

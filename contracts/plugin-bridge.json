@@ -23,6 +23,7 @@
     "material-observation-refresh-v1",
     "printer-setup-v1",
     "printer-discovery-v1",
+    "printer-typed-address-v1",
     "open-external",
     "open-external-url",
     "signed-out-preset-import-v1"
@@ -30,7 +31,7 @@
   "printer_setup": {
     "operations": ["list", "probe", "activate", "manual"],
     "candidate": {
-      "about": "One printer the plugin found. Its address never leaves the computer, so there is no address field and the page must not ask for one.",
+      "about": "One printer the plugin found. Its address never leaves the computer, so there is no address field. The page may ask the person for the address only when it is not here: see typed_address.",
       "required": ["connectionRef", "label", "physicalPrinterId", "provider", "source"],
       "optional": ["printerModel"],
       "providers": ["moonraker", "bambu", "prusalink", "flashforge", "creality", "anycubic", "sdcp", "elegoo_mqtt"],
@@ -41,6 +42,21 @@
       "providers": ["moonraker"],
       "not_found_code": "connection_not_found",
       "permission_code": "host_permission"
+    },
+    "typed_address": {
+      "about": "An address the person typed on the page. The page hands it to the plugin and never sends it to FilamentHub; the plugin keeps it on this computer while the printer stays linked. Send the field only to a plugin with this capability: an older one ignores it and looks in OrcaSlicer's profiles.",
+      "capability": "printer-typed-address-v1",
+      "field": "host",
+      "requests": [
+        "printer-setup",
+        "configure-bambu",
+        "configure-prusalink",
+        "configure-flashforge",
+        "configure-creality",
+        "configure-anycubic",
+        "configure-sdcp",
+        "configure-elegoo_mqtt"
+      ]
     }
   },
   "preset_import": {

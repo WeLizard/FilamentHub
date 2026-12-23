@@ -50,6 +50,9 @@ export interface PrinterLiveConnectionPanelProps {
   printer: PhysicalPrinter;
   route?: OnboardingRouteId;
   connectionRef?: string;
+  /** Address the person typed for a printer OrcaSlicer does not know; for the plugin only. */
+  address?: string;
+  onAddressLinked?: (address: string) => void;
   spools?: UserSpool[];
   autoConnect?: boolean;
   onConnectionObserved?: () => void;
@@ -72,6 +75,8 @@ export function PrinterLiveConnectionPanel({
   printer,
   route,
   connectionRef,
+  address,
+  onAddressLinked,
   spools = [],
   autoConnect = false,
   onConnectionObserved,
@@ -114,6 +119,8 @@ export function PrinterLiveConnectionPanel({
     linkConfirmed: printer.reports_feed,
     autoConnect,
     connectionRef,
+    address,
+    onAddressLinked,
     onConnectionObserved,
   };
 

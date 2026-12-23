@@ -4,10 +4,11 @@ import { Activity, Check, Clock, Loader2, LockKeyhole, RefreshCw, Settings2 } fr
 import { useTranslation } from 'react-i18next';
 import {
   isPluginEmbed,
+  pluginTakesTypedAddress,
   requestPluginCapabilities,
   subscribeToPluginCapabilities,
 } from '../../../utils/pluginBridge';
-import type { LanBridgeResult } from '../../../utils/pluginBridge';
+import type { LanBridgeResult, LanBridgeTarget } from '../../../utils/pluginBridge';
 import { printerBridgeAPI } from '../../../api/client';
 import { translateApiError } from '../../../utils/translateApiError';
 import { formatLastSeen, getDeviceLinkState, latestDeviceContact, useNow } from '../../../utils/deviceLink';
@@ -27,7 +28,7 @@ export interface LanBridgeRoute {
   /** Section of `presetSlots` holding this printer family's wording. */
   textKey: string;
   configure: (
-    physicalPrinterId: number, materialSystemId: number, pairingCode: string, connectionRef?: string,
+    physicalPrinterId: number, materialSystemId: number, pairingCode: string, target: LanBridgeTarget,
   ) => Promise<LanBridgeResult>;
   refresh: (physicalPrinterId: number, materialSystemId: number) => Promise<LanBridgeResult>;
   /**
@@ -37,17 +38,14 @@ export interface LanBridgeRoute {
   secret?: {
     outcomes: ReadonlySet<string>;
     maxLength: number;
-    configure: (
-      physicalPrinterId: number, materialSystemId: number, pairingCode: string,
-      connectionRef: string | undefined, secret: string,
-    ) => Promise<LanBridgeResult>;
   };
 }
 
 /**
  * The OrcaSlicer route of a printer the plugin reads over the local network.
  * The plugin takes what it needs from the printer's connection settings in
- * OrcaSlicer and from the printer itself, so this card asks for nothing but a
+ * OrcaSlicer, from the printer itself and, for a printer no profile knows, from
+ * the address typed in the wizard, so this card asks for nothing but a
  * code only the person knows, and only when the plugin found none: it issues a
  * pairing code and reports what the plugin answered. The card asks for a reading on connect and
  * when it opens. While OrcaSlicer is open the plugin also follows the printer on
@@ -59,6 +57,8 @@ export function LanBridgeSetup({
   system,
   autoConnect = false,
   connectionRef,
+  address,
+  onAddressLinked,
   onConnectionObserved,
   recovery,
   onRecoveryConsumed,
@@ -74,7 +74,7 @@ export function LanBridgeSetup({
   const [secret, setSecret] = useState('');
   const pairing = useRef<{ code: string; expiresAt: number } | null>(null);
   // The printer last tried, so a code typed after a choice goes to the same one.
-  const lastRef = useRef<string | undefined>(undefined);
+  const lastTarget = useRef<LanBridgeTarget | null>(null);
   const autoConnectAttempted = useRef(false);
   const refreshedOnOpen = useRef(false);
   const recoveryAttempted = useRef<string | null>(null);
@@ -161,13 +161,15 @@ export function LanBridgeSetup({
       const issued = await printerBridgeAPI.issuePairingCode(printer.id, system.id);
       current = { code: issued.pairing_code, expiresAt: Date.parse(issued.expires_at) };
     }
-    const target = chosenRef ?? (typed ? lastRef.current : undefined) ?? connectionRef;
-    lastRef.current = target;
+    const target: LanBridgeTarget = chosenRef ? { connectionRef: chosenRef }
+      : (typed ? lastTarget.current : null)
+        ?? (address && pluginTakesTypedAddress() ? { host: address }
+          : connectionRef ? { connectionRef } : {});
+    lastTarget.current = target;
     let result: LanBridgeResult;
     try {
-      result = typed && route.secret
-        ? await route.secret.configure(printer.id, system.id, current.code, target, typed)
-        : await route.configure(printer.id, system.id, current.code, target);
+      result = await route.configure(printer.id, system.id, current.code,
+        typed ? { ...target, checkCode: typed } : target);
     } catch (err) {
       if (selectedRecovery) {
         pairing.current = null;
@@ -175,6 +177,7 @@ export function LanBridgeSetup({
       }
       throw err;
     }
+    if (result.ok && target.host) onAddressLinked?.(target.host);
     pairing.current = KEEPS_PAIRING_CODE.has(result.code) ? current : null;
     if (selectedRecovery && !KEEPS_PAIRING_CODE.has(result.code)) {
       onRecoveryConsumed?.(selectedRecovery.connector.id, selectedRecovery.code);
@@ -200,7 +203,8 @@ export function LanBridgeSetup({
 
   useEffect(() => {
     if (!canAct || statusQuery.isLoading || busy) return;
-    if (autoConnect && !paired && !autoConnectAttempted.current) {
+    // A new address is a new connection even for a printer already linked.
+    if (autoConnect && (!paired || address) && !autoConnectAttempted.current) {
       autoConnectAttempted.current = true;
       void connect();
     } else if (paired && !refreshedOnOpen.current) {
@@ -208,7 +212,7 @@ export function LanBridgeSetup({
       refreshedOnOpen.current = true;
       void refresh();
     }
-  }, [autoConnect, busy, canAct, paired, statusQuery.isLoading]);
+  }, [address, autoConnect, busy, canAct, paired, statusQuery.isLoading]);
 
   if (!relevant) return null;
 

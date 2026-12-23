@@ -17,7 +17,7 @@ vi.mock('../../../api/client', () => ({ printerBridgeAPI: { issuePairingCode, st
 
 vi.mock('../../../utils/pluginBridge', () => ({
   isPluginEmbed: () => bridge.embedded,
-  configureFlashforgeBridgeInPlugin: configure,
+  configureLanBridgeInPlugin: configure,
   requestFlashforgeObservationRefresh: refresh,
   requestFlashforgeSlotAssignment: assign,
   requestPluginCapabilities: vi.fn(),
@@ -74,8 +74,8 @@ describe('Flashforge through OrcaSlicer', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('presetSlots.flashforge.result.auth');
     expect(screen.getByLabelText('presetSlots.flashforge.secret.label')).toBeInTheDocument();
     expect(issuePairingCode).toHaveBeenCalledTimes(1);
-    expect(configure).toHaveBeenNthCalledWith(1, 7, 9, 'FH-ABCDE-12345', undefined);
-    expect(configure).toHaveBeenNthCalledWith(2, 7, 9, 'FH-ABCDE-12345', 'ff_b');
+    expect(configure).toHaveBeenNthCalledWith(1, 'flashforge', 7, 9, 'FH-ABCDE-12345', {});
+    expect(configure).toHaveBeenNthCalledWith(2, 'flashforge', 7, 9, 'FH-ABCDE-12345', { connectionRef: 'ff_b' });
   });
 
   it('uses the explicitly selected second Orca connector recovery code without issuing pairing', async () => {
@@ -90,7 +90,7 @@ describe('Flashforge through OrcaSlicer', () => {
     configure.mockResolvedValue({ ok: true, code: 'ok' });
     show({ ...printer, connectors } as unknown as PhysicalPrinter, recovery as never);
 
-    await waitFor(() => expect(configure).toHaveBeenCalledWith(7, 9, recovery.code, undefined));
+    await waitFor(() => expect(configure).toHaveBeenCalledWith('flashforge', 7, 9, recovery.code, {}));
     expect(issuePairingCode).not.toHaveBeenCalled();
   });
 
@@ -119,7 +119,7 @@ describe('Flashforge through OrcaSlicer', () => {
       })}
     </QueryClientProvider>);
     fireEvent.click(await screen.findByText('presetSlots.flashforge.connect'));
-    await waitFor(() => expect(configure).toHaveBeenLastCalledWith(7, 9, 'FH-ABCDE-12345', undefined));
+    await waitFor(() => expect(configure).toHaveBeenLastCalledWith('flashforge', 7, 9, 'FH-ABCDE-12345', {}));
     expect(issuePairingCode).toHaveBeenCalledTimes(1);
   });
 
@@ -142,7 +142,9 @@ describe('Flashforge through OrcaSlicer', () => {
     fireEvent.click(screen.getByText('presetSlots.flashforge.secret.submit'));
 
     await waitFor(() => expect(configure).toHaveBeenCalledTimes(3));
-    expect(configure).toHaveBeenNthCalledWith(3, 7, 9, 'FH-ABCDE-12345', 'ff_b', '9f8e7d6c');
+    expect(configure).toHaveBeenNthCalledWith(
+      3, 'flashforge', 7, 9, 'FH-ABCDE-12345', { connectionRef: 'ff_b', checkCode: '9f8e7d6c' },
+    );
     // The one-time code was not spent by the missing check code.
     expect(issuePairingCode).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(screen.queryByLabelText('presetSlots.flashforge.secret.label')).toBeNull());
