@@ -24,6 +24,7 @@ from app.core.errors import (
     ERR_NO_PERMISSION_EDIT_FILAMENT,
     raise_error,
 )
+from app.core.numbers import parse_number
 from app.db.session import get_db
 from app.models.brand import Brand
 from app.models.filament import Filament, FilamentAvailability
@@ -72,16 +73,8 @@ _CONFIRMATION_TYPE = "filament_csv_import"
 
 
 def _parse_float(value: str | None) -> float | None:
-    if value is None:
-        return None
-    text = value.strip().replace(",", ".")
-    if not text:
-        return None
-    try:
-        num = float(text)
-    except ValueError:
-        return None
-    return num if num > 0 else None
+    num = parse_number(value)
+    return num if num is not None and num > 0 else None
 
 
 async def _read_csv_upload(file: UploadFile) -> tuple[bytes, list[dict[str, str | None]]]:

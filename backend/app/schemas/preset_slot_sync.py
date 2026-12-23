@@ -6,8 +6,9 @@ import enum
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 
+from app.schemas.base import BaseModel
 from app.schemas.material_contract import PrinterBridgeSlotSnapshot
 
 # ── Device schemas ─────────────────────────────────────────────────────────

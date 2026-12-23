@@ -15,6 +15,7 @@ helper bug that must fail loudly rather than pass unnoticed.
 from __future__ import annotations
 
 import logging
+import math
 from collections.abc import Iterable
 from typing import Any
 
@@ -42,6 +43,19 @@ _DEVICE_SECRET_FIELDS = frozenset({
     "print_host",
     "url",
 })
+
+
+def _usable(value: Any) -> Any:
+    """What a printer sent, without the two things a database cannot keep.
+
+    An infinite duration means the printer does not know it, and a NUL character means
+    nothing. Refusing the report over either would only stop the printer's queue.
+    """
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if isinstance(value, str) and "\x00" in value:
+        return value.replace("\x00", "")
+    return value
 
 
 def note_ignored(where: str, kind: str, name: object) -> None:
@@ -84,6 +98,7 @@ class HelperReport(BaseModel):
                     # The value is not repeated in the error: it is the secret.
                     raise ValueError("a helper report must not carry printer address or secrets")
                 note_ignored(cls.__name__, "field", key)
+            return {key: _usable(value) for key, value in data.items()}
         return data
 
 

@@ -6,8 +6,9 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
+from app.schemas.base import BaseModel
 from app.schemas.filament import FilamentVisualSettings
 from app.schemas.spool_tag import SpoolTagCreateRequest
 

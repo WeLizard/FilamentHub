@@ -15,6 +15,7 @@ from sqlalchemy import delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.numbers import is_storable
 from app.models import (
     Bundle,
     BundleSource,
@@ -1198,12 +1199,10 @@ def _to_float(value: Any) -> float | None:
     try:
         if value is None:
             return None
-        if isinstance(value, (int, float)):
-            return float(value)
-        value_str = str(value).strip()
-        return float(value_str)
-    except (ValueError, TypeError):
+        number = float(value if isinstance(value, (int, float)) else str(value).strip())
+    except (ValueError, TypeError, OverflowError):
         return None
+    return number if is_storable(number) else None
 
 
 def _to_float_list(values: Iterable[Any] | None) -> list[float] | None:

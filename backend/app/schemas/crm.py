@@ -3,7 +3,7 @@
 from datetime import date, datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
+from pydantic import ConfigDict, EmailStr, Field, model_validator
 
 from app.models.crm import (
     CrmOrderStatus,
@@ -11,6 +11,7 @@ from app.models.crm import (
     CrmQuoteStatus,
     CrmReservationStatus,
 )
+from app.schemas.base import BaseModel
 
 
 class CrmCustomerCreate(BaseModel):

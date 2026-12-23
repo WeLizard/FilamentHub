@@ -249,6 +249,8 @@ ERR_INTERNAL_ERROR = "ERR_INTERNAL_ERROR"
 
 # 503 — Temporarily out of capacity
 ERR_SERVER_BUSY = "ERR_SERVER_BUSY"
+# The database cannot hold a value from the request: a number out of range, a NUL character.
+ERR_VALUE_NOT_STORABLE = "ERR_VALUE_NOT_STORABLE"
 
 # --- New constants for hardcoded strings ---
 

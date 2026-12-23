@@ -8,18 +8,22 @@ from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
+from sqlalchemy.exc import DBAPIError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.config import PLUGIN_API_LEVEL, settings
-from app.core.errors import ERR_PROTECTED_DATA_UNREADABLE
+from app.core.errors import ERR_PROTECTED_DATA_UNREADABLE, ERR_VALUE_NOT_STORABLE
 from app.core.field_encryption import FieldDecryptionError
 from app.core.limiter import limiter
+from app.db.value_guard import UnstorableValueError, is_refused_value
 from app.middleware.catalogue_cache import CatalogueCacheMiddleware
 from app.middleware.maintenance import MaintenanceMiddleware
 from app.services.brand_logo_assets import LOCAL_LOGO_PREFIXES, PRIVATE_LOGO_DIR
@@ -98,6 +102,41 @@ async def _field_decryption_error_handler(
         status_code=500,
         content={"detail": {"code": ERR_PROTECTED_DATA_UNREADABLE}},
     )
+
+
+@app.exception_handler(RequestValidationError)
+async def _invalid_request_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    try:
+        return await request_validation_exception_handler(request, exc)
+    except ValueError:
+        # The answer repeats what was sent, and an infinity or a broken character
+        # cannot be written as JSON. The person still gets the reason.
+        errors = [
+            {name: value for name, value in error.items() if name != "input"}
+            for error in exc.errors()
+        ]
+        return await request_validation_exception_handler(request, RequestValidationError(errors))
+
+
+@app.exception_handler(DBAPIError)
+@app.exception_handler(UnstorableValueError)
+async def _refused_value_handler(
+    request: Request, exc: DBAPIError | UnstorableValueError
+) -> JSONResponse:
+    """A value the database cannot hold is the request's fault, not a server failure."""
+    import logging as _logging
+
+    if isinstance(exc, DBAPIError) and not is_refused_value(exc):
+        raise exc
+    # Kept in the log: the value may also have been produced here, and then it is ours.
+    reason = str(exc.orig if isinstance(exc, DBAPIError) else exc)
+    _logging.getLogger(__name__).warning(
+        "The database cannot hold a value of %s %s: %.300s",
+        request.method,
+        request.url.path,
+        reason,
+    )
+    return JSONResponse(status_code=422, content={"detail": {"code": ERR_VALUE_NOT_STORABLE}})
 
 
 async def _start_background_tasks(application: FastAPI) -> None:

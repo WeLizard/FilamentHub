@@ -3,8 +3,9 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import AliasChoices, BaseModel, Field, model_validator
+from pydantic import AliasChoices, Field, model_validator
 
+from app.schemas.base import BaseModel
 from app.schemas.helper_report import HelperReport
 from app.schemas.printer_usage import PrinterUsageEvent, PrinterUsageItem
 

@@ -22,6 +22,7 @@ from app.core.errors import (
     ERR_SPOOL_IMPORT_UNSUPPORTED_COLUMNS,
     raise_error,
 )
+from app.core.numbers import parse_number
 from app.models.filament import Filament
 from app.models.preset import Preset, PresetModerationStatus
 from app.models.preset_usage_event import PresetUsageEventType
@@ -104,13 +105,7 @@ def _optional(value: str | None) -> str | None:
 
 
 def _number(value: str | None) -> float | None:
-    candidate = _optional(value)
-    if candidate is None:
-        return None
-    try:
-        return float(candidate.replace(",", "."))
-    except ValueError:
-        return None
+    return parse_number(_optional(value))
 
 
 def _normalized_number(row: _ParsedRow, key: str) -> float | None:

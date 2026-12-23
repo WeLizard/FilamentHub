@@ -4,6 +4,7 @@ from collections.abc import AsyncGenerator
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+import app.db.value_guard  # noqa: F401 — installs the check on every engine
 from app.core.config import settings
 
 # Create async engine

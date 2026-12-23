@@ -1,6 +1,8 @@
 """Pydantic schemas для валидации пресетов OrcaSlicer."""
 
-from pydantic import BaseModel, Field
+from pydantic import Field
+
+from app.schemas.base import BaseModel
 
 # ── Parent Preset Validation ──────────────────────────────────
 

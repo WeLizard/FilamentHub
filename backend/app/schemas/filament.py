@@ -8,7 +8,6 @@ from typing import Annotated, Literal
 
 from pydantic import (
     AnyHttpUrl,
-    BaseModel,
     ConfigDict,
     Field,
     SerializerFunctionWrapHandler,
@@ -19,6 +18,7 @@ from pydantic import (
     model_validator,
 )
 
+from app.schemas.base import BaseModel
 from app.schemas.country_cell import FilamentCountryCellCreate
 from app.services.catalog_color_groups import ColorGroupSource, FilamentColorGroup
 from app.services.filament_features import canonical_code, known_codes

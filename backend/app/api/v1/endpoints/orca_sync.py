@@ -43,6 +43,7 @@ from app.core.errors import (
     ERR_TOO_MANY_PROFILES,
     raise_error,
 )
+from app.core.numbers import parse_number
 from app.db.session import get_db
 from app.models.brand import Brand
 from app.models.filament import Filament
@@ -872,14 +873,10 @@ async def _upsert_printer_profile(
             profile.printable_height_mm = payload.printable_height_mm
         elif payload.orcaslicer_settings and "printable_height" in payload.orcaslicer_settings:
             printable_height_raw = payload.orcaslicer_settings.get("printable_height")
-            if printable_height_raw:
-                try:
-                    if isinstance(printable_height_raw, str):
-                        profile.printable_height_mm = float(printable_height_raw)
-                    elif isinstance(printable_height_raw, (int, float)):
-                        profile.printable_height_mm = float(printable_height_raw)
-                except (ValueError, TypeError):
-                    pass  # Оставляем старое значение
+            printable_height = parse_number(printable_height_raw)
+            # Нечитаемое значение не затирает прежнее.
+            if printable_height:
+                profile.printable_height_mm = printable_height
         if payload.extra_metadata:
             profile.extra_metadata = payload.extra_metadata
         if payload.orcaslicer_settings:
@@ -960,13 +957,7 @@ async def _upsert_printer_profile(
     if not printable_height_mm:
         printable_height_raw = payload.orcaslicer_settings.get("printable_height") if payload.orcaslicer_settings else None
         if printable_height_raw:
-            try:
-                if isinstance(printable_height_raw, str):
-                    printable_height_mm = float(printable_height_raw)
-                elif isinstance(printable_height_raw, (int, float)):
-                    printable_height_mm = float(printable_height_raw)
-            except (ValueError, TypeError):
-                printable_height_mm = None
+            printable_height_mm = parse_number(printable_height_raw)
 
     start_gcode = payload.start_gcode
     if not start_gcode:

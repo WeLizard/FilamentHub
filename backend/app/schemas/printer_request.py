@@ -3,9 +3,10 @@
 import json
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import ConfigDict, Field, field_validator
 
 from app.models.printer_request import PrinterRequestStatus
+from app.schemas.base import BaseModel
 
 
 class PrinterRequestCreate(BaseModel):

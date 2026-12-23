@@ -23,7 +23,7 @@ from fastapi import (
     status,
 )
 from fastapi.responses import JSONResponse, RedirectResponse
-from pydantic import BaseModel, Field, field_validator
+from pydantic import Field, field_validator
 from sqlalchemy import or_, select, update
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -48,6 +48,7 @@ from app.models.preset_usage_event import PresetUsageEventType
 from app.models.user import User
 from app.models.user_printer_device import UserPrinterDevice
 from app.models.user_spool import UserSpool, UserSpoolState
+from app.schemas.base import BaseModel
 from app.services.contact_status_service import NATIVE_MIRROR_TRANSPORTS, NativeLease
 from app.services.material_contract_service import MAX_GATE_INDEX
 from app.services.material_reference_service import load_material_reference, material_reference

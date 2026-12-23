@@ -3,7 +3,9 @@
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, Field, computed_field
+from pydantic import Field, computed_field
+
+from app.schemas.base import BaseModel
 
 
 class PrinterProfileBase(BaseModel):

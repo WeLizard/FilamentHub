@@ -4,8 +4,9 @@ from datetime import datetime
 from enum import Enum
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import ConfigDict, Field, model_validator
 
+from app.schemas.base import BaseModel
 from app.schemas.printer_economics import EconomicsReadinessContract
 
 

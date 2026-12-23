@@ -3,9 +3,10 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import ConfigDict, Field, field_validator, model_validator
 
 from app.models.filament_country_cell import CountryAvailability
+from app.schemas.base import BaseModel
 
 
 def _upper_country(value: str) -> str:
