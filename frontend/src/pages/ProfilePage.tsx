@@ -4883,6 +4883,7 @@ export const SpoolsTab: React.FC<SpoolsTabProps> = ({
                   <div className="mt-3">
                     <PresetSlotsPanel
                       compact
+                      view={spoolsViewMode}
                       spools={spools}
                       printerProfiles={printerProfiles}
                       onCreateSpoolForSlot={(request) => {

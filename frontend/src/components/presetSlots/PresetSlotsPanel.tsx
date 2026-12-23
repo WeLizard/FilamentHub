@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Cpu, Clock, Eraser, KeyRound, Layers, Trash2, Loader2, Wifi, WifiOff, AlertTriangle, Check, ChevronDown, Plus, Settings2 } from 'lucide-react';
 import {
@@ -44,10 +44,18 @@ import {
 import { configuredNozzleHrc } from '../../utils/nozzleHardness';
 import { useAuth } from '../../contexts/AuthContext';
 import { safeStorage } from '../../utils/storage';
+import { PackedCards } from '../PackedCards';
+import { SearchField } from '../SearchField';
+import type { ViewMode } from '../ViewModeToggle';
+import { Printer3DIcon } from '../icons/Printer3DIcon';
 import { usePrinterContactEvents } from '../../hooks/usePrinterContactEvents';
 import { apiErrorDetail, apiErrorStatus } from '../../utils/apiErrorDetail';
 
 interface MaterialSystemSectionProps {
+  /** A card of its own, or one row of the list; both open to the same content. */
+  view: ViewMode;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   printer: PhysicalPrinter;
   system: MaterialSystem;
   presetsSeedMap: Record<number, Pick<Preset, 'id' | 'name' | 'extruder_temp' | 'bed_temp'>>;
@@ -106,9 +114,8 @@ function materialSlotGateState(slot: MaterialSlot): GateState | null {
 
 
 
-function MaterialSystemSection({ printer, system, presetsSeedMap, spools, spoolCompatBaseUrl, printerProfileName = null, nozzleHrc = null, onGateClick, onLinkSpool }: MaterialSystemSectionProps) {
+function MaterialSystemSection({ view, open, onOpenChange, printer, system, presetsSeedMap, spools, spoolCompatBaseUrl, printerProfileName = null, nozzleHrc = null, onGateClick, onLinkSpool }: MaterialSystemSectionProps) {
   const { t, i18n } = useTranslation();
-  const { user } = useAuth();
   const queryClient = useQueryClient();
   const adapter = feedAdapterFor(system.provider);
   const [clearing, setClearing] = useState(false);
@@ -124,10 +131,8 @@ function MaterialSystemSection({ printer, system, presetsSeedMap, spools, spoolC
   const [recovery, setRecovery] = useState<{
     connector: PhysicalPrinterConnector; code: string; expiresAt: string;
   } | undefined>(undefined);
-  const collapseStorageKey = `filamenthub:material-system:collapsed:${user?.id ?? 'anonymous'}:${system.id}`;
-  const [collapsed, setCollapsed] = useState(
-    () => safeStorage.get(collapseStorageKey) === '1',
-  );
+  const collapsed = !open;
+  const isRow = view === 'list';
   const now = useNow();
   const systemConnectors = useMemo(
     () => activeMaterialSystemConnectors(printer.connectors, system.id),
@@ -183,21 +188,13 @@ function MaterialSystemSection({ printer, system, presetsSeedMap, spools, spoolC
     try {
       const { api_key } = await devicesAPI.regenerateKey(printer.id);
       setIssuedKey(api_key);
-      setCollapsed(false);
+      onOpenChange(true);
       await queryClient.invalidateQueries({ queryKey: ['physical-printers'] });
     } catch (err) {
       toast.error(translateApiError(t, apiErrorDetail(err), t('common.error')));
     } finally {
       setIssuingKey(false);
     }
-  };
-
-  const toggleCollapsed = () => {
-    setCollapsed((current) => {
-      const next = !current;
-      safeStorage.set(collapseStorageKey, next ? '1' : '0');
-      return next;
-    });
   };
 
   const missingPresetIds = useMemo(() => {
@@ -307,9 +304,258 @@ function MaterialSystemSection({ printer, system, presetsSeedMap, spools, spoolC
     }
   };
 
+  const stateBadge = (
+    <span
+      title={t(linkState === 'ready' ? 'deviceLink.onDemandTooltip' : 'deviceLink.tooltip')}
+      className={[
+        'flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium',
+        adapter.topologyFromProvider && visibleSlots.length === 0
+          ? 'bg-amber-500/15 text-amber-300'
+          : linkState === 'active' || linkState === 'ready'
+          ? 'bg-emerald-500/15 text-emerald-300'
+          : linkState === 'delayed' || linkState === 'executor' || linkState === 'action'
+            ? 'bg-amber-500/15 text-amber-300'
+            : linkState === 'inactive'
+              ? 'bg-white/10 text-purple-100/80'
+              : 'bg-white/10 text-purple-100/80',
+      ].join(' ')}
+    >
+      {linkState === 'active' ? (
+        <Wifi className="h-3 w-3" />
+      ) : linkState === 'ready' ? (
+        <Check className="h-3 w-3" />
+      ) : linkState === 'delayed' || linkState === 'executor' || linkState === 'action' ? (
+        <AlertTriangle className="h-3 w-3" />
+      ) : linkState === 'inactive' ? (
+        <WifiOff className="h-3 w-3" />
+      ) : (
+        <Clock className="h-3 w-3" />
+      )}
+      {t(adapter.topologyFromProvider && visibleSlots.length === 0
+        ? 'printerConnections.awaitingTopology'
+        : !lastSeenAt && visibleSlots.length > 0 ? 'printerSetup.manualTracking' : `deviceLink.${linkState}`)}
+      {(connectionsShown || isRow) && lastSeenAt && ` · ${formatLastSeen(lastSeenAt, t, i18n.language, now)}`}
+    </span>
+  );
+  const detailPills = (
+    <>
+      {adapter.onboarding && visibleSlots.length > 0 ? (
+        <button type="button" onClick={() => setSetupOpen(true)} title={t('printerSetup.feed.edit')}
+          className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-purple-100/85 hover:bg-white/15 hover:text-white">
+          {t(adapter.slotCountSummaryKey ?? 'presetSlots.gates', { count: visibleSlots.length })}
+        </button>
+      ) : !adapter.topologyFromProvider && editingSlots ? (
+        <span className="flex items-center gap-1">
+          <input
+            type="number"
+            min={1}
+            max={256}
+            value={slotCountDraft}
+            onChange={(e) => setSlotCountDraft(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') void handleConfirmSlotCount(Number(slotCountDraft)); }}
+            autoFocus
+            className="w-16 rounded border border-white/20 bg-black/30 px-1.5 py-0.5 text-[11px] text-white focus:border-purple-500 focus:outline-none"
+          />
+          <button
+            type="button"
+            onClick={() => handleConfirmSlotCount(Number(slotCountDraft))}
+            disabled={savingSlotCount || !Number.isInteger(Number(slotCountDraft))
+              || Number(slotCountDraft) < 1 || Number(slotCountDraft) > 256}
+            className="text-[11px] text-purple-300 hover:text-purple-200 disabled:opacity-40"
+          >
+            {savingSlotCount ? '…' : t('common.save')}
+          </button>
+        </span>
+      ) : adapter.topologyFromProvider && visibleSlots.length > 0 ? (
+        <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-purple-100/85">
+          {t(adapter.slotCountSummaryKey ?? 'presetSlots.gates', {
+            count: visibleSlots.length,
+          })}
+        </span>
+      ) : !adapter.topologyFromProvider ? (
+        <button
+          type="button"
+          onClick={() => {
+            setSlotCountDraft(String(visibleSlots.length));
+            setEditingSlots(true);
+          }}
+          title={t('presetSlots.slotCount.change')}
+          className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-purple-100/85 transition hover:bg-white/15 hover:text-white"
+        >
+          {t(adapter.slotCountSummaryKey ?? 'presetSlots.gates', {
+            count: visibleSlots.length,
+          })}
+        </button>
+      ) : null}
+      {!connectionsShown && !isRow && lastSeenAt && (
+        <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-purple-100/80">
+          {formatLastSeen(lastSeenAt, t, i18n.language, now)}
+        </span>
+      )}
+      {!connectionsShown && connectionSources.length > 0 && (
+        <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-purple-100/85">
+          {t('presetSlots.connectionSources', { sources: connectionSources.join(' · ') })}
+        </span>
+      )}
+      {!connectionsShown && topology && (
+        <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-purple-100/80" title={topology.title}>
+          {topology.label}
+        </span>
+      )}
+    </>
+  );
+  const linkControls = (
+    <>
+      {!adapter.link ? null : (
+        <div className={`flex flex-wrap items-center gap-1.5 text-[11px] text-purple-100/80 ${isRow ? '' : '@min-[38rem]:justify-center'}`}>
+          <span className="flex items-center gap-1">
+            {!printer.has_api_key ? (
+              <>
+                <AlertTriangle className="h-3 w-3 text-amber-300" />
+                {t('presetSlots.link.notSet')}
+              </>
+            ) : !linkConfirmed ? (
+              <>
+                <Clock className="h-3 w-3 text-purple-200/80" />
+                {t('presetSlots.link.waiting')}
+              </>
+            ) : (
+              <>
+                <Check className="h-3 w-3 text-emerald-300" />
+                {t('presetSlots.link.label')}
+              </>
+            )}
+          </span>
+          {adapter.renderSettings?.({ printer, system, gates, spools, linkConfirmed })}
+          <button
+            type="button"
+            onClick={() => (printer.has_api_key ? setConfirmReissue(true) : void handleIssueKey())}
+            disabled={issuingKey}
+            className="flex items-center gap-1 rounded px-1.5 py-0.5 text-purple-100/85 transition hover:bg-white/10 hover:text-white disabled:opacity-40"
+          >
+            {issuingKey ? <Loader2 className="h-3 w-3 animate-spin" /> : <KeyRound className="h-3 w-3" />}
+            {t(printer.has_api_key ? 'presetSlots.link.reissue' : 'presetSlots.link.issue')}
+          </button>
+        </div>
+      )}
+      {!adapter.link && adapter.renderSettings?.({ printer, system, gates, spools, linkConfirmed })}
+    </>
+  );
+  const actions = (
+    <>
+      <button
+        type="button"
+        onClick={() => onOpenChange(collapsed)}
+        aria-expanded={!collapsed}
+        title={t(collapsed ? 'presetSlots.expandSystem' : 'presetSlots.collapseSystem')}
+        className="rounded-lg border border-white/15 bg-white/5 p-1.5 text-purple-100/80 transition hover:bg-white/10 hover:text-white"
+      >
+        <ChevronDown className={`h-3.5 w-3.5 transition-transform ${collapsed ? '' : 'rotate-180'}`} />
+      </button>
+      {adapter.renderActions?.({ printer, system, gates, spools, linkConfirmed })}
+      <button type="button" onClick={() => setSetupOpen(true)}
+        aria-label={t('printerSetup.connectionSettings')}
+        className="rounded-lg border border-white/15 bg-white/5 p-1.5 text-purple-100/80 hover:bg-white/10 hover:text-white">
+        <Settings2 className="h-3.5 w-3.5" />
+      </button>
+      <button
+        type="button"
+        onClick={handleClearAll}
+        disabled={clearing || gates.every((g) => !g.preset_id && !g.spool_id)}
+        title={t('presetSlots.clearAll')}
+        className="rounded-lg border border-white/15 bg-white/5 p-1.5 text-purple-100/80 transition hover:bg-white/10 hover:text-red-300 disabled:opacity-40"
+      >
+        {clearing ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        ) : (
+          <Eraser className="h-3.5 w-3.5" />
+        )}
+      </button>
+      <button
+        type="button"
+        onClick={() => setConfirmDelete(true)}
+        disabled={deleting}
+        title={t('presetSlots.deleteSystem')}
+        className="rounded-lg border border-white/15 bg-white/5 p-1.5 text-purple-100/80 transition hover:bg-white/10 hover:text-red-300 disabled:opacity-40"
+      >
+        {deleting ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        ) : (
+          <Trash2 className="h-3.5 w-3.5" />
+        )}
+      </button>
+    </>
+  );
+
+  const slotMap = (layout: 'grid' | 'strip') => (
+    <GateMapGrid
+      layout={layout}
+      provider={system.provider}
+      slots={visibleSlots}
+      gates={gates}
+      presets={effectivePresetsMap}
+      spools={spools}
+      nozzleHrc={nozzleHrc}
+      onGateClick={(gate, slot) => onGateClick(gate, slot, printer, system)}
+      onLinkSpool={onLinkSpool}
+    />
+  );
+
+  const mappedPrinter = printerProfileName
+    && !printer.name.includes(printerProfileName)
+    && !printerProfileName.includes(printer.name) && (
+    <p className="text-[11px] text-purple-300 mt-0.5">
+      {t('presetSlots.mappedPrinter', { name: printerProfileName })}
+    </p>
+  );
+
+  const toggleRow = () => onOpenChange(collapsed);
+  // One line where there is room; otherwise the state and the slots go under the name.
+  const rowHeader = (
+    <div className={[
+      collapsed ? '' : 'mb-3',
+      'grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2',
+      '@min-[44rem]:grid-cols-[auto_minmax(13.5rem,1fr)_minmax(0,2fr)_auto] @min-[44rem]:gap-y-0.5',
+      '@min-[68rem]:grid-cols-[auto_minmax(0,19rem)_minmax(0,1fr)_auto]',
+    ].join(' ')}>
+      <span
+        onClick={toggleRow}
+        className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg bg-white/[0.06] text-white/65 @min-[44rem]:row-span-2"
+      >
+        <Printer3DIcon size={18} />
+      </span>
+      <h2
+        onClick={toggleRow}
+        title={printer.name}
+        className="line-clamp-2 min-w-0 cursor-pointer break-words text-sm font-semibold text-white @min-[44rem]:line-clamp-1 @min-[44rem]:self-end"
+      >
+        {printer.name}
+      </h2>
+      <div className="col-span-3 row-start-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 @min-[44rem]:col-span-1 @min-[44rem]:col-start-2 @min-[44rem]:self-start">
+        <span className="text-[11px] text-purple-100/80">{systemLabel}</span>
+        {stateBadge}
+        {collapsed && adapter.link && !printer.has_api_key && (
+          <span className="flex items-center gap-1 text-[11px] text-purple-100/80">
+            <AlertTriangle className="h-3 w-3 text-amber-300" />
+            {t('presetSlots.link.notSet')}
+          </span>
+        )}
+        {!collapsed && mappedPrinter}
+      </div>
+      <div className="col-span-3 row-start-3 flex min-w-0 flex-wrap items-center gap-1.5 empty:hidden @min-[44rem]:col-span-1 @min-[44rem]:col-start-3 @min-[44rem]:row-span-2 @min-[44rem]:row-start-1">
+        {!collapsed ? <>{detailPills}{linkControls}</> : visibleSlots.length > 0 && slotMap('strip')}
+      </div>
+      <div className="col-start-3 row-start-1 flex items-center justify-end gap-2 @min-[44rem]:col-start-4 @min-[44rem]:row-span-2">
+        {actions}
+      </div>
+    </div>
+  );
+
   return (
-    <div className={`@container min-w-0 rounded-2xl border border-white/10 bg-white/3 px-5 pt-5 ${collapsed ? 'pb-5' : 'pb-3'}`}>
-      <div className={`${collapsed ? '' : 'mb-2'} grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 @min-[38rem]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]`}>
+    <div className={isRow
+      ? 'min-w-0 px-4 py-2.5 @container'
+      : `@container min-w-0 rounded-2xl border border-white/10 bg-white/3 px-5 pt-5 ${collapsed ? 'pb-5' : 'pb-3'}`}>
+      {isRow ? rowHeader : <div className={`${collapsed ? '' : 'mb-2'} grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 @min-[38rem]:grid-cols-[minmax(12rem,1fr)_minmax(0,auto)_minmax(max-content,1fr)]`}>
         <div className="min-w-0 flex items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-purple-500/20">
             <Cpu className="h-5 w-5 text-purple-300" />
@@ -319,193 +565,23 @@ function MaterialSystemSection({ printer, system, presetsSeedMap, spools, spoolC
               {printer.name}
             </h2>
             <p className="mt-0.5 text-[11px] text-purple-100/80">{systemLabel}</p>
-            {printerProfileName
-              && !printer.name.includes(printerProfileName)
-              && !printerProfileName.includes(printer.name) && (
-              <p className="text-[11px] text-purple-300 mt-0.5">
-                {t('presetSlots.mappedPrinter', { name: printerProfileName })}
-              </p>
-            )}
+            {mappedPrinter}
           </div>
         </div>
 
         <div className="col-span-2 row-start-2 flex min-w-0 flex-col items-start gap-1.5 @min-[38rem]:col-span-1 @min-[38rem]:col-start-2 @min-[38rem]:row-start-1 @min-[38rem]:items-center @min-[38rem]:justify-self-center">
           <div className="flex flex-wrap items-center gap-1.5 @min-[38rem]:justify-center">
-            <span
-              title={t(linkState === 'ready' ? 'deviceLink.onDemandTooltip' : 'deviceLink.tooltip')}
-              className={[
-                'flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium',
-                adapter.topologyFromProvider && visibleSlots.length === 0
-                  ? 'bg-amber-500/15 text-amber-300'
-                  : linkState === 'active' || linkState === 'ready'
-                  ? 'bg-emerald-500/15 text-emerald-300'
-                  : linkState === 'delayed' || linkState === 'executor' || linkState === 'action'
-                    ? 'bg-amber-500/15 text-amber-300'
-                    : linkState === 'inactive'
-                      ? 'bg-white/10 text-purple-100/80'
-                      : 'bg-white/10 text-purple-100/80',
-              ].join(' ')}
-            >
-              {linkState === 'active' ? (
-                <Wifi className="h-3 w-3" />
-              ) : linkState === 'ready' ? (
-                <Check className="h-3 w-3" />
-              ) : linkState === 'delayed' || linkState === 'executor' || linkState === 'action' ? (
-                <AlertTriangle className="h-3 w-3" />
-              ) : linkState === 'inactive' ? (
-                <WifiOff className="h-3 w-3" />
-              ) : (
-                <Clock className="h-3 w-3" />
-              )}
-              {t(adapter.topologyFromProvider && visibleSlots.length === 0
-                ? 'printerConnections.awaitingTopology'
-                : !lastSeenAt && visibleSlots.length > 0 ? 'printerSetup.manualTracking' : `deviceLink.${linkState}`)}
-              {connectionsShown && lastSeenAt && ` · ${formatLastSeen(lastSeenAt, t, i18n.language, now)}`}
-            </span>
-            {adapter.onboarding && visibleSlots.length > 0 ? (
-              <button type="button" onClick={() => setSetupOpen(true)} title={t('printerSetup.feed.edit')}
-                className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-purple-100/85 hover:bg-white/15 hover:text-white">
-                {t(adapter.slotCountSummaryKey ?? 'presetSlots.gates', { count: visibleSlots.length })}
-              </button>
-            ) : !adapter.topologyFromProvider && editingSlots ? (
-              <span className="flex items-center gap-1">
-                <input
-                  type="number"
-                  min={1}
-                  max={256}
-                  value={slotCountDraft}
-                  onChange={(e) => setSlotCountDraft(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') void handleConfirmSlotCount(Number(slotCountDraft)); }}
-                  autoFocus
-                  className="w-16 rounded border border-white/20 bg-black/30 px-1.5 py-0.5 text-[11px] text-white focus:border-purple-500 focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => handleConfirmSlotCount(Number(slotCountDraft))}
-                  disabled={savingSlotCount || !Number.isInteger(Number(slotCountDraft))
-                    || Number(slotCountDraft) < 1 || Number(slotCountDraft) > 256}
-                  className="text-[11px] text-purple-300 hover:text-purple-200 disabled:opacity-40"
-                >
-                  {savingSlotCount ? '…' : t('common.save')}
-                </button>
-              </span>
-            ) : adapter.topologyFromProvider && visibleSlots.length > 0 ? (
-              <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-purple-100/85">
-                {t(adapter.slotCountSummaryKey ?? 'presetSlots.gates', {
-                  count: visibleSlots.length,
-                })}
-              </span>
-            ) : !adapter.topologyFromProvider ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setSlotCountDraft(String(visibleSlots.length));
-                  setEditingSlots(true);
-                }}
-                title={t('presetSlots.slotCount.change')}
-                className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-purple-100/85 transition hover:bg-white/15 hover:text-white"
-              >
-                {t(adapter.slotCountSummaryKey ?? 'presetSlots.gates', {
-                  count: visibleSlots.length,
-                })}
-              </button>
-            ) : null}
-            {!connectionsShown && lastSeenAt && (
-              <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-purple-100/80">
-                {formatLastSeen(lastSeenAt, t, i18n.language, now)}
-              </span>
-            )}
-            {!connectionsShown && connectionSources.length > 0 && (
-              <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-purple-100/85">
-                {t('presetSlots.connectionSources', { sources: connectionSources.join(' · ') })}
-              </span>
-            )}
-            {!connectionsShown && topology && (
-              <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-purple-100/80" title={topology.title}>
-                {topology.label}
-              </span>
-            )}
+            {stateBadge}
+            {detailPills}
           </div>
 
-          {!adapter.link ? null : (
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-purple-100/80 @min-[38rem]:justify-center">
-              <span className="flex items-center gap-1">
-                {!printer.has_api_key ? (
-                  <>
-                    <AlertTriangle className="h-3 w-3 text-amber-300" />
-                    {t('presetSlots.link.notSet')}
-                  </>
-                ) : !linkConfirmed ? (
-                  <>
-                    <Clock className="h-3 w-3 text-purple-200/80" />
-                    {t('presetSlots.link.waiting')}
-                  </>
-                ) : (
-                  <>
-                    <Check className="h-3 w-3 text-emerald-300" />
-                    {t('presetSlots.link.label')}
-                  </>
-                )}
-              </span>
-              {adapter.renderSettings?.({ printer, system, gates, spools, linkConfirmed })}
-              <button
-                type="button"
-                onClick={() => (printer.has_api_key ? setConfirmReissue(true) : void handleIssueKey())}
-                disabled={issuingKey}
-                className="flex items-center gap-1 rounded px-1.5 py-0.5 text-purple-100/85 transition hover:bg-white/10 hover:text-white disabled:opacity-40"
-              >
-                {issuingKey ? <Loader2 className="h-3 w-3 animate-spin" /> : <KeyRound className="h-3 w-3" />}
-                {t(printer.has_api_key ? 'presetSlots.link.reissue' : 'presetSlots.link.issue')}
-              </button>
-            </div>
-          )}
-          {!adapter.link && adapter.renderSettings?.({ printer, system, gates, spools, linkConfirmed })}
+          {linkControls}
         </div>
 
         <div className="col-start-2 row-start-1 flex flex-wrap items-center justify-end gap-2 justify-self-end @min-[38rem]:col-start-3">
-          <button
-            type="button"
-            onClick={toggleCollapsed}
-            aria-expanded={!collapsed}
-            title={t(collapsed ? 'presetSlots.expandSystem' : 'presetSlots.collapseSystem')}
-            className="rounded-lg border border-white/15 bg-white/5 p-1.5 text-purple-100/80 transition hover:bg-white/10 hover:text-white"
-          >
-            <ChevronDown className={`h-3.5 w-3.5 transition-transform ${collapsed ? '' : 'rotate-180'}`} />
-          </button>
-          {adapter.renderActions?.({ printer, system, gates, spools, linkConfirmed })}
-          <button type="button" onClick={() => setSetupOpen(true)}
-            aria-label={t('printerSetup.connectionSettings')}
-            className="rounded-lg border border-white/15 bg-white/5 p-1.5 text-purple-100/80 hover:bg-white/10 hover:text-white">
-            <Settings2 className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={handleClearAll}
-            disabled={clearing || gates.every((g) => !g.preset_id && !g.spool_id)}
-            title={t('presetSlots.clearAll')}
-            className="rounded-lg border border-white/15 bg-white/5 p-1.5 text-purple-100/80 transition hover:bg-white/10 hover:text-red-300 disabled:opacity-40"
-          >
-            {clearing ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Eraser className="h-3.5 w-3.5" />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setConfirmDelete(true)}
-            disabled={deleting}
-            title={t('presetSlots.deleteSystem')}
-            className="rounded-lg border border-white/15 bg-white/5 p-1.5 text-purple-100/80 transition hover:bg-white/10 hover:text-red-300 disabled:opacity-40"
-          >
-            {deleting ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Trash2 className="h-3.5 w-3.5" />
-            )}
-          </button>
+          {actions}
         </div>
-      </div>
+      </div>}
 
       <ConfirmDeleteModal
         isOpen={confirmReissue}
@@ -590,18 +666,7 @@ function MaterialSystemSection({ printer, system, presetsSeedMap, spools, spoolC
         </div>
       )}
 
-      {!collapsed && (
-        <GateMapGrid
-          provider={system.provider}
-          slots={visibleSlots}
-          gates={gates}
-          presets={effectivePresetsMap}
-          spools={spools}
-          nozzleHrc={nozzleHrc}
-          onGateClick={(gate, slot) => onGateClick(gate, slot, printer, system)}
-          onLinkSpool={onLinkSpool}
-        />
-      )}
+      {!collapsed && slotMap('grid')}
     </div>
   );
 }
@@ -614,8 +679,15 @@ export interface SlotSpoolRequest {
   tag?: SlotTagTarget;
 }
 
+// A list longer than this is searched by name rather than looked through.
+const SEARCH_FROM = 5;
+// Rows shown at once: the spools below the list stay within reach.
+const ROWS_AT_ONCE = 8;
+
 interface PresetSlotsPanelProps {
   compact?: boolean;
+  /** Cards or rows, as chosen for the whole page. */
+  view?: ViewMode;
   spools?: UserSpool[];
   printerProfiles?: Array<{ id: number; name: string }>;
   onCreateSpoolForSlot?: (request: SlotSpoolRequest) => void;
@@ -623,6 +695,7 @@ interface PresetSlotsPanelProps {
 
 export function PresetSlotsPanel({
   compact = false,
+  view = 'grid',
   spools: externalSpools,
   printerProfiles,
   onCreateSpoolForSlot,
@@ -645,6 +718,14 @@ export function PresetSlotsPanel({
     slotLabel: string;
   } | null>(null);
   const [addingSystem, setAddingSystem] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [allRowsShown, setAllRowsShown] = useState(false);
+  const [openRows, setOpenRows] = useState<ReadonlySet<number>>(() => new Set());
+  const [foldedCards, setFoldedCards] = useState<Record<number, boolean>>({});
+  const foldedStorageKey = (systemId: number) =>
+    `filamenthub:material-system:collapsed:${user?.id ?? 'anonymous'}:${systemId}`;
+  const isFolded = (systemId: number) =>
+    foldedCards[systemId] ?? safeStorage.get(foldedStorageKey(systemId)) === '1';
 
   const { data: physicalPrinters = [], isLoading: loadingPrinters } = useQuery({
     queryKey: ['physical-printers'],
@@ -660,6 +741,9 @@ export function PresetSlotsPanel({
     staleTime: 60_000,
     enabled: physicalPrinters.length > 0 && !!user,
   });
+
+  // Everything the cards show for the first time: refreshes of known data do not count.
+  const loadingCards = useIsFetching({ predicate: (query) => query.state.status === 'pending' }) > 0;
 
   // Shown in the slots; the choice lists below stay the person's own shelf.
   const { spools, slotSpools } = usePrinterSlotSpools(physicalPrinters, {
@@ -766,53 +850,112 @@ export function PresetSlotsPanel({
     );
   }
 
+  const query = searchQuery.trim().toLowerCase();
+  const found = query
+    ? materialSections.filter(({ printer, system }) =>
+        [printer.name, system.name].some((name) => name.toLowerCase().includes(query)))
+    : materialSections;
+  const rows = allRowsShown || query ? found : found.slice(0, ROWS_AT_ONCE);
+
+  const renderSystem = (
+    { printer, system }: (typeof materialSections)[number],
+    open: boolean,
+    onOpenChange: (open: boolean) => void,
+  ) => (
+    <MaterialSystemSection
+      key={system.id}
+      view={view}
+      open={open}
+      onOpenChange={onOpenChange}
+      printer={printer}
+      system={system}
+      presetsSeedMap={presetsMap}
+      spools={slotSpools}
+      spoolCompatBaseUrl={spoolCompatBaseUrl}
+      printerProfileName={printer.printer_profile_ids
+        .map((profileId) => printerProfileNameById.get(profileId))
+        .filter((name): name is string => name != null)
+        .join(', ') || null}
+      nozzleHrc={nozzleHrcByPrinterId.get(printer.id) ?? null}
+      onGateClick={handleGateClick}
+      onLinkSpool={(slot, uid, label) => setTagLink({
+        target: { printerId: printer.id, materialSystemId: system.id, slotId: slot.id, uid },
+        slotLabel: `${printer.name} · ${label}`,
+        search: slot.observation?.material ?? '',
+      })}
+    />
+  );
+
   return (
     <>
       <div className={compact ? 'space-y-4' : 'space-y-6'}>
-        <div className="flex justify-end">{addButton}</div>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {materialSections.length >= SEARCH_FROM && (
+            <SearchField
+              value={searchQuery}
+              onChange={setSearchQuery}
+              placeholder={t('myPrinters.fleet.search')}
+              label={t('myPrinters.cards.search')}
+            />
+          )}
+          {addButton}
+        </div>
         {addingSystem && (
           <AddPhysicalPrinterModal isOpen onClose={handleSystemAdded}
             printerProfiles={Array.from(printerProfileNameById, ([id, name]) => ({ id, name }))} />
         )}
-        <div className="flex flex-wrap items-start justify-center gap-4">
-          {materialSections.map(({ printer, system }) => {
-            const activeSlotCount = system.slots.filter((slot) => slot.active && slot.displayed !== false).length;
-            const preferredColumns = Math.min(Math.max(activeSlotCount, 1), 9);
-            const preferredWidthRem = Math.max(
-              20,
-              preferredColumns * 6 + (preferredColumns - 1) * 0.375 + 2.625,
-            );
-            return (
-              <div
-                key={system.id}
-                className="min-w-[min(100%,20rem)]"
-                style={{
-                  flexBasis: `${preferredWidthRem}rem`,
-                  flexGrow: Math.max(preferredColumns, 2),
-                }}
+        {found.length === 0 && query ? (
+          <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-6 text-center">
+            <p className="text-sm font-medium text-white">{t('myPrinters.cards.notFoundTitle')}</p>
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="mt-3 rounded-lg border border-white/15 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-white/10"
+            >
+              {t('myPrinters.fleet.showAll')}
+            </button>
+          </div>
+        ) : view === 'list' ? (
+          <div className="divide-y divide-white/10 overflow-hidden rounded-2xl border border-white/10 bg-white/3">
+            {rows.map((section) => renderSystem(section, openRows.has(section.system.id), (open) => {
+              setOpenRows((current) => {
+                const next = new Set(current);
+                if (open) next.add(section.system.id);
+                else next.delete(section.system.id);
+                return next;
+              });
+            }))}
+            {rows.length < found.length && (
+              <button
+                type="button"
+                onClick={() => setAllRowsShown(true)}
+                className="block w-full px-4 py-2.5 text-center text-sm text-purple-100/80 transition hover:bg-white/5 hover:text-white"
               >
-                <MaterialSystemSection
-                  printer={printer}
-                  system={system}
-                  presetsSeedMap={presetsMap}
-                  spools={slotSpools}
-                  spoolCompatBaseUrl={spoolCompatBaseUrl}
-                  printerProfileName={printer.printer_profile_ids
-                    .map((profileId) => printerProfileNameById.get(profileId))
-                    .filter((name): name is string => name != null)
-                    .join(', ') || null}
-                  nozzleHrc={nozzleHrcByPrinterId.get(printer.id) ?? null}
-                  onGateClick={handleGateClick}
-                  onLinkSpool={(slot, uid, label) => setTagLink({
-                    target: { printerId: printer.id, materialSystemId: system.id, slotId: slot.id, uid },
-                    slotLabel: `${printer.name} · ${label}`,
-                    search: slot.observation?.material ?? '',
-                  })}
-                />
-              </div>
-            );
-          })}
-        </div>
+                {t('myPrinters.fleet.showAll')} · {found.length}
+              </button>
+            )}
+          </div>
+        ) : (
+          <PackedCards
+            loading={loadingCards}
+            cards={found.map((section) => {
+              const { system } = section;
+              const slotCount = system.slots.filter((slot) => slot.active && slot.displayed !== false).length;
+              const slotColumns = Math.min(Math.max(slotCount, 1), 9);
+              const folded = isFolded(system.id);
+              return {
+                id: system.id,
+                // Every slot keeps the width at which its texts are shown.
+                minWidthRem: Math.max(20, slotColumns * 6 + (slotColumns - 1) * 0.375 + 2.625),
+                folded,
+                content: renderSystem(section, !folded, (open) => {
+                  safeStorage.set(foldedStorageKey(system.id), open ? '0' : '1');
+                  setFoldedCards((current) => ({ ...current, [system.id]: !open }));
+                }),
+              };
+            })}
+          />
+        )}
       </div>
 
       {tagLink && (

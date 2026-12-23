@@ -107,6 +107,7 @@ vi.mock('react-i18next', () => ({
 
 vi.mock('@tanstack/react-query', () => ({
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+  useIsFetching: () => 0,
   useQuery: ({ queryKey }: { queryKey: unknown[] }) => {
     if (queryKey[0] === 'physical-printers') {
       return { data: physicalPrintersForQuery, isLoading: false };
@@ -175,7 +176,9 @@ vi.mock('../contexts/AuthContext', () => ({
 }));
 
 vi.mock('../components/presetSlots/GateMapGrid', () => ({
-  GateMapGrid: () => <div data-testid="gate-map" />,
+  GateMapGrid: ({ layout }: { layout: string }) => (
+    <div data-testid={layout === 'strip' ? 'slot-strip' : 'gate-map'} />
+  ),
 }));
 
 vi.mock('../components/presetSlots/PresetAssignModal', () => ({
@@ -644,61 +647,52 @@ describe('PresetSlotsPanel', () => {
     expect(screen.getByTestId('gate-map')).toBeInTheDocument();
   });
 
-  it('sizes printer cards from their slots and keeps card order in the wrapping layout', async () => {
-    const slotsFor = (count: number, idBase: number) => Array.from(
-      { length: count },
-      (_, providerIndex) => ({
-        ...physicalPrinter.material_systems[0].slots[0],
-        id: idBase + providerIndex,
-        provider_index: providerIndex,
-      }),
-    );
-    physicalPrintersForQuery = [{
-      ...physicalPrinter,
-      name: 'Five-slot Voron',
-      material_systems: [{
-        ...physicalPrinter.material_systems[0],
-        slots: slotsFor(5, 100),
-      }],
-    }, {
-      ...physicalPrinter,
-      id: 12,
-      logical_id: 'printer-12',
-      name: 'Three-slot printer',
-      material_systems: [{
-        ...physicalPrinter.material_systems[0],
-        id: 22,
-        slots: slotsFor(3, 200),
-      }],
-    }];
+  it('shows the same printers as rows with their slots, and an open row as the card', async () => {
     const { PresetSlotsPanel } = await import(
       '../components/presetSlots/PresetSlotsPanel'
     );
 
-    render(<PresetSlotsPanel spools={[]} printerProfiles={[]} />);
+    render(
+      <PresetSlotsPanel view="list" spools={[]} printerProfiles={[{ id: 77, name: 'Voron 0.4 nozzle' }]} />,
+    );
 
-    const fiveSlotCard = screen.getByRole('heading', { name: 'Five-slot Voron' })
-      .closest('.rounded-2xl') as HTMLElement;
-    const threeSlotCard = screen.getByRole('heading', { name: 'Three-slot printer' })
-      .closest('.rounded-2xl') as HTMLElement;
-    const fiveSlotWrapper = fiveSlotCard.parentElement as HTMLElement;
-    const threeSlotWrapper = threeSlotCard.parentElement as HTMLElement;
-    const layout = fiveSlotWrapper.parentElement as HTMLElement;
+    expect(screen.getByRole('heading', { name: 'Manual Voron' })).toBeInTheDocument();
+    expect(screen.getByTestId('slot-strip')).toBeInTheDocument();
+    for (const action of ['presetSlots.clearAll', 'presetSlots.deleteSystem']) {
+      expect(screen.getByTitle(action)).toBeInTheDocument();
+    }
+    expect(screen.getByRole('button', { name: 'printerSetup.connectionSettings' })).toBeInTheDocument();
 
-    expect(fiveSlotCard).toHaveClass('@container', 'min-w-0');
-    expect(threeSlotCard).toHaveClass('@container', 'min-w-0');
-    expect(fiveSlotWrapper).toHaveClass('min-w-[min(100%,20rem)]');
-    expect(fiveSlotWrapper.style.flexBasis).toBe('34.125rem');
-    expect(fiveSlotWrapper.style.flexGrow).toBe('5');
-    expect(threeSlotWrapper).toHaveClass('min-w-[min(100%,20rem)]');
-    expect(threeSlotWrapper.style.flexBasis).toBe('21.375rem');
-    expect(threeSlotWrapper.style.flexGrow).toBe('3');
-    expect(layout).toBe(threeSlotWrapper.parentElement);
-    expect(layout).toHaveClass('flex', 'flex-wrap', 'items-start', 'justify-center');
-    expect(Array.from(layout.querySelectorAll('h2'), (heading) => heading.textContent)).toEqual([
-      'Five-slot Voron',
-      'Three-slot printer',
-    ]);
+    fireEvent.click(screen.getByTitle('presetSlots.expandSystem'));
+    expect(screen.queryByTestId('slot-strip')).not.toBeInTheDocument();
+    expect(screen.getByTestId('gate-map')).toBeInTheDocument();
+    expect(screen.getByText('presetSlots.mappedPrinter:Voron 0.4 nozzle')).toBeInTheDocument();
+    // The cards keep their own folding: rows start closed, cards start open.
+    expect(window.localStorage.getItem('filamenthub:material-system:collapsed:1:21')).toBeNull();
+  });
+
+  it('keeps a long list of printers short and finds a printer by name', async () => {
+    physicalPrintersForQuery = Array.from({ length: 12 }, (_, index) => ({
+      ...physicalPrinter,
+      id: 100 + index,
+      logical_id: `printer-${100 + index}`,
+      name: `Farm ${index + 1}`,
+      material_systems: [{ ...physicalPrinter.material_systems[0], id: 200 + index }],
+    }));
+    const { PresetSlotsPanel } = await import(
+      '../components/presetSlots/PresetSlotsPanel'
+    );
+
+    render(<PresetSlotsPanel view="list" spools={[]} printerProfiles={[]} />);
+
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(8);
+    const search = screen.getByRole('textbox', { name: 'myPrinters.cards.search' });
+    fireEvent.change(search, { target: { value: 'farm 12' } });
+    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual(['Farm 12']);
+
+    fireEvent.change(search, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: /myPrinters.fleet.showAll/ }));
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(12);
   });
 
   it('uses the shared slot count and keeps wrapped header actions aligned right', async () => {

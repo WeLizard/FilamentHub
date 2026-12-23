@@ -17,6 +17,8 @@ import { BlenderSpoolVisual } from '../materials/BlenderSpoolVisual';
 import { filamentMulticolor, observedMulticolor } from '../../utils/spoolColors';
 
 interface GateMapGridProps {
+  /** "strip" is one line of small slots for a row of a list; "grid" says everything about each slot. */
+  layout?: 'grid' | 'strip';
   provider?: string;
   slots: MaterialSlot[];
   gates: GateState[];
@@ -40,6 +42,7 @@ function EmptySlotOutline({ size = 52 }: { size?: number }) {
 }
 
 const SLOT_SPOOL_SIZE = 52;
+const STRIP_SPOOL_SIZE = 28;
 const FALLBACK_SPOOL_COLOR = '#9333ea';
 
 function FeedRouteIcon({ kind }: { kind: 'external' | 'bypass' | 'tool' }) {
@@ -105,6 +108,7 @@ function observationTooltip(
 }
 
 export function GateMapGrid({
+  layout = 'grid',
   provider,
   slots,
   gates,
@@ -130,10 +134,10 @@ export function GateMapGrid({
     : 1;
 
   return (
-    <div className="min-w-0 pb-1">
+    <div className={layout === 'strip' ? 'min-w-0' : 'min-w-0 pb-1'}>
       <div
-        className="grid min-w-0 justify-center gap-1.5"
-        style={{
+        className={layout === 'strip' ? 'flex min-w-0 flex-wrap gap-1.5' : 'grid min-w-0 justify-center gap-1.5'}
+        style={layout === 'strip' ? undefined : {
           gridTemplateColumns: `repeat(${columnCount}, minmax(0, 7rem))`,
         }}
       >
@@ -195,6 +199,97 @@ export function GateMapGrid({
 
         const tag = provider === 'bambu' && onLinkSpool ? presentSlotTagObservation(slot, now) : null;
         const linkUid = tag?.tag_match_status === 'unlinked' ? tag.tag_uid : null;
+        const isEmpty = !hasContent && !isUnidentified && comparison.observationState !== 'loaded';
+        const observationTitle = [
+          spool?.filament && printerMaterialName ? `${printerMaterialName}.` : null,
+          observedColors.length > 1 && comparison.observationState !== 'empty'
+            ? t('presetSlots.observation.spoolColors', {
+              colors: observedColors
+                .map((color) => {
+                  const group = classifyFilamentColorGroup(color);
+                  return group ? t(`colorGroups.${group}`).toLocaleLowerCase() : color;
+                })
+                .join(', '),
+            })
+            : null,
+          hasSourceConflict
+            ? t('presetSlots.sourceConflict.slotIndicator')
+            : hasConflict
+              ? t(`presetSlots.observation.conflict.${comparison.conflict}`)
+            : null,
+          observationTooltip(slot, comparison.observationState, provider, t),
+        ].filter(Boolean).join(' ');
+        const slotMarker = routeKind ? <span className="inline-flex min-w-0 max-w-full items-center gap-0.5">
+          <FeedRouteIcon kind={routeKind} />
+          {routeKind === 'external' && externalSlots.length > 1
+            && <span>{externalSlots.findIndex((item) => item.id === slot.id) + 1}</span>}
+        </span> : slot.kind === 'tool' ? <span className="inline-flex min-w-0 max-w-full items-center gap-1">
+          <FeedRouteIcon kind="tool" />
+          <span className="truncate">{displaySlotLabel}</span>
+        </span> : <span className="line-clamp-2 whitespace-normal break-words leading-tight @max-[5rem]:line-clamp-1">
+          {displaySlotLabel}
+        </span>;
+        const spoolVisual = (size: number) => (
+          <BlenderSpoolVisual
+            color={displayColor || FALLBACK_SPOOL_COLOR}
+            multicolor={displayMulticolor}
+            pct={spool?.remaining_pct ?? slot.observation?.remaining_percent ?? 100}
+            remainingWeightG={spool && spool.remaining_weight_g > 0 ? spool.remaining_weight_g : null}
+            fullWeightG={spool?.initial_weight_g ?? null}
+            unknownRemaining={isUnidentified}
+            showMetrics={false}
+            size={size}
+          />
+        );
+
+        if (layout === 'strip') {
+          const grams = spool?.remaining_weight_g ?? slot.observation?.remaining_grams ?? null;
+          const needsLook = hasConflict || hasSourceConflict;
+          return (
+            <button
+              key={slot.id}
+              type="button"
+              onClick={() => onGateClick(gate, slot)}
+              aria-label={slotLabel}
+              title={[
+                slotLabel,
+                isEmpty ? t('presetSlots.assignment.empty') : null,
+                spool?.filament
+                  ? [spool.filament.brand_name, spool.filament.name].filter(Boolean).join(' ')
+                  : printerMaterialName,
+                hasObservation ? observationTitle : null,
+              ].filter(Boolean).join(' · ')}
+              className={[
+                'flex h-11 min-w-0 max-w-full items-center gap-1.5 rounded-lg border px-1.5 text-left transition',
+                'hover:border-purple-500/50 hover:bg-purple-500/8 focus:outline-none focus:ring-2 focus:ring-purple-500/40',
+                needsLook
+                  ? 'border-amber-400/40 bg-amber-500/[0.04]'
+                  : hasContent ? 'border-purple-500/25 bg-purple-500/[0.04]' : 'border-white/10 bg-white/[0.015]',
+              ].join(' ')}
+            >
+              <span className="flex min-w-4 shrink-0 justify-center text-[11px] font-bold text-purple-100/80">
+                {slotMarker}
+              </span>
+              <span className="shrink-0">
+                {isEmpty ? <EmptySlotOutline size={STRIP_SPOOL_SIZE} /> : spoolVisual(STRIP_SPOOL_SIZE)}
+              </span>
+              {!isEmpty && (
+                <span className="min-w-0 max-w-24 text-[10px] leading-tight">
+                  <span className="block truncate font-medium text-gray-200">
+                    {displayMaterial ?? preset?.name ?? t('presetSlots.assignment.unknownSpool')}
+                  </span>
+                  {grams != null && (
+                    <span className="block whitespace-nowrap tabular-nums text-gray-300">
+                      {grams.toFixed(0)}g{spool && <> &middot; {spool.remaining_pct.toFixed(0)}%</>}
+                    </span>
+                  )}
+                </span>
+              )}
+              {needsLook && <AlertTriangle className="h-3 w-3 shrink-0 text-amber-300" />}
+            </button>
+          );
+        }
+
         const startColumn = index === sortedSlots.length - lastRowCount && lastRowCount > 0
           ? { gridColumnStart: centeredLastRowStart }
           : undefined;
@@ -222,41 +317,14 @@ export function GateMapGrid({
                   hasContent ? 'bg-purple-500/20 text-purple-200' : 'bg-white/10 text-purple-100/80',
                 ].join(' ')}
               >
-                {routeKind ? <span className="inline-flex min-w-0 max-w-full items-center gap-0.5">
-                  <FeedRouteIcon kind={routeKind} />
-                  {routeKind === 'external' && externalSlots.length > 1
-                    && <span>{externalSlots.findIndex((item) => item.id === slot.id) + 1}</span>}
-                </span> : slot.kind === 'tool' ? <span className="inline-flex min-w-0 max-w-full items-center gap-1">
-                  <FeedRouteIcon kind="tool" />
-                  <span className="truncate">{displaySlotLabel}</span>
-                </span> : <span className="line-clamp-2 whitespace-normal break-words leading-tight @max-[5rem]:line-clamp-1">
-                  {displaySlotLabel}
-                </span>}
+                {slotMarker}
               </span>
               {hasObservation ? (
                 <span
                   aria-label={hasSourceConflict
                     ? t('presetSlots.sourceConflict.slotIndicator')
                     : undefined}
-                  title={[
-                    spool?.filament && printerMaterialName ? `${printerMaterialName}.` : null,
-                    observedColors.length > 1 && comparison.observationState !== 'empty'
-                      ? t('presetSlots.observation.spoolColors', {
-                        colors: observedColors
-                          .map((color) => {
-                            const group = classifyFilamentColorGroup(color);
-                            return group ? t(`colorGroups.${group}`).toLocaleLowerCase() : color;
-                          })
-                          .join(', '),
-                      })
-                      : null,
-                    hasSourceConflict
-                      ? t('presetSlots.sourceConflict.slotIndicator')
-                      : hasConflict
-                        ? t(`presetSlots.observation.conflict.${comparison.conflict}`)
-                      : null,
-                    observationTooltip(slot, comparison.observationState, provider, t),
-                  ].filter(Boolean).join(' ')}
+                  title={observationTitle}
                   className={[
                     'inline-flex min-h-5 min-w-0 max-w-full items-center justify-center gap-1 rounded-[5px] px-1.5 text-[9px]',
                     hasSourceConflict ? '@max-[5rem]:px-1' : '@max-[5rem]:hidden',
@@ -297,19 +365,10 @@ export function GateMapGrid({
             </div>
 
             <div className="flex max-w-full justify-center overflow-hidden py-0.5">
-              {!hasContent && !isUnidentified && comparison.observationState !== 'loaded' ? (
+              {isEmpty ? (
                 <EmptySlotOutline size={SLOT_SPOOL_SIZE} />
               ) : (
-                <BlenderSpoolVisual
-                  color={displayColor || FALLBACK_SPOOL_COLOR}
-                  multicolor={displayMulticolor}
-                  pct={spool?.remaining_pct ?? slot.observation?.remaining_percent ?? 100}
-                  remainingWeightG={spool && spool.remaining_weight_g > 0 ? spool.remaining_weight_g : null}
-                  fullWeightG={spool?.initial_weight_g ?? null}
-                  unknownRemaining={isUnidentified}
-                  showMetrics={false}
-                  size={SLOT_SPOOL_SIZE}
-                />
+                spoolVisual(SLOT_SPOOL_SIZE)
               )}
             </div>
 

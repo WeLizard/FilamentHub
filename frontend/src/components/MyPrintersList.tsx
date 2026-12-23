@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useInfiniteQuery, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ArchiveRestore, CheckCheck, Download, Import, Loader2, Plus, Search, X } from 'lucide-react';
+import { ArchiveRestore, CheckCheck, Download, Import, Loader2, Plus, X } from 'lucide-react';
 import {
   physicalPrintersAPI,
   printProfilesAPI,
@@ -36,6 +36,7 @@ import { GuidedEmptyState } from './GuidedEmptyState';
 import { PrinterRecoveryModal } from './PrinterRecoveryModal';
 import { PrinterConnectionReview } from './PrinterConnectionReview';
 import { PrinterSuggestions } from './PrinterSuggestions';
+import { SearchField } from './SearchField';
 import { DuplicatePrintersHint } from './DuplicatePrintersHint';
 import { usePrinterContactEvents } from '../hooks/usePrinterContactEvents';
 import { useNow } from '../utils/deviceLink';
@@ -483,17 +484,12 @@ export function MyPrintersList({
         </h3>
         <div className="flex flex-wrap items-center gap-2">
           {list.length > 1 && (
-            <div className="relative w-44 max-w-full">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/45" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
-                placeholder={t('myPrinters.fleet.search')}
-                aria-label={t('myPrinters.cards.search')}
-                className="h-9 w-full rounded-lg border border-white/10 bg-white/[0.04] pl-9 pr-3 text-sm text-white placeholder-white/45 focus:border-white/30 focus:outline-none"
-              />
-            </div>
+            <SearchField
+              value={searchQuery}
+              onChange={setSearchQuery}
+              placeholder={t('myPrinters.fleet.search')}
+              label={t('myPrinters.cards.search')}
+            />
           )}
           {pluginEmbed && list.length > 0 && (
             <button type="button" onClick={() => setShowAdd(true)} className={quietButton}>
