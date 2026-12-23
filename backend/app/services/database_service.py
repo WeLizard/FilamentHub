@@ -692,16 +692,13 @@ async def delete_database_dump(filename: str) -> tuple[bool, str]:
         (success, message)
     """
     try:
-        dumps_dir = Path(settings.DATABASE_DUMP_DIR)
-        dump_file = dumps_dir / filename
-
-        # Check that file exists and is in the correct directory
-        if not dump_file.exists():
-            return False, f"Dump file not found: {filename}"
-
-        # Check that the file is actually in the dumps directory (security)
-        if not str(dump_file).startswith(str(dumps_dir.resolve())):
+        # The configured directory may be relative, so both sides are resolved.
+        dumps_dir = Path(settings.DATABASE_DUMP_DIR).resolve()
+        dump_file = (dumps_dir / filename).resolve()
+        if dump_file.parent != dumps_dir:
             return False, "Invalid file path"
+        if not dump_file.is_file():
+            return False, f"Dump file not found: {filename}"
 
         # Delete the file
         dump_file.unlink()

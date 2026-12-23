@@ -196,6 +196,20 @@ async def test_preset_words_reject_or_wait_for_a_moderator(db_session: AsyncSess
 
 
 @pytest.mark.asyncio
+async def test_renaming_the_account_is_checked_like_signing_up(auth_client: AsyncClient):
+    refused = await auth_client.patch(
+        "/api/v1/auth/me/username", json={"new_username": "fuck_you"}
+    )
+    renamed = await auth_client.patch(
+        "/api/v1/auth/me/username", json={"new_username": "layer_fan"}
+    )
+
+    assert refused.status_code == 400
+    assert refused.json()["detail"]["code"] == "ERR_BAD_WORDS"
+    assert renamed.status_code == 200
+
+
+@pytest.mark.asyncio
 async def test_public_filament_with_a_doubtful_word_stays_visible_and_is_flagged(
     auth_client: AsyncClient, db_session: AsyncSession, admin_user
 ):

@@ -19,6 +19,9 @@ from sqlalchemy.exc import DBAPIError
 # character in text, JSON holding a token that is not JSON.
 _DATA_EXCEPTION_CLASS = "22"
 
+# A row with the same unique value, a deadlock, a transaction overtaken by another.
+_OVERTAKEN_STATES = {"23505", "40P01", "40001"}
+
 
 class UnstorableValueError(ValueError):
     """A statement carried an infinity or a NaN."""
@@ -36,6 +39,11 @@ def _check(parameters: Any) -> None:
 @event.listens_for(Engine, "before_cursor_execute")
 def _refuse_non_finite_numbers(_conn, _cursor, _statement, parameters, *_rest) -> None:
     _check(parameters)
+
+
+def is_overtaken(error: DBAPIError) -> bool:
+    """Whether another request got there first, so this one has nothing left to do."""
+    return str(getattr(error.orig, "sqlstate", None) or "") in _OVERTAKEN_STATES
 
 
 def is_refused_value(error: DBAPIError) -> bool:

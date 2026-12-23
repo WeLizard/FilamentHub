@@ -12,6 +12,7 @@ from pydantic import (
     field_validator,
 )
 
+from app.core.errors import ERR_PASSWORD_NEEDS_DIGIT, ERR_PASSWORD_NEEDS_LETTER
 from app.models.organization import OrganizationMemberRole
 from app.models.user import UserRole
 from app.schemas.account_email_change import AccountEmailChangeProof
@@ -21,9 +22,9 @@ from app.schemas.admin_confirmation import AdminConfirmationProof
 def validate_password_strength(password: str) -> str:
     """Validate password has at least one letter and one digit."""
     if not re.search(r'[a-zA-Zа-яА-ЯёЁ]', password):
-        raise ValueError('Пароль должен содержать хотя бы одну букву')
+        raise ValueError(ERR_PASSWORD_NEEDS_LETTER)
     if not re.search(r'\d', password):
-        raise ValueError('Пароль должен содержать хотя бы одну цифру')
+        raise ValueError(ERR_PASSWORD_NEEDS_DIGIT)
     return password
 
 

@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from uuid import NAMESPACE_URL, uuid5
 
 from sqlalchemy import and_, delete, func, or_, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 from sqlalchemy.sql.elements import ColumnElement
@@ -1525,6 +1526,17 @@ async def ingest_printer_bridge_snapshot(
     )
 
 
+async def _add_unless_overtaken(db: AsyncSession, row: MaterialSystem | MaterialSlot) -> bool:
+    """Store a new row, or learn that a simultaneous request has just stored it."""
+    try:
+        async with db.begin_nested():
+            db.add(row)
+            await db.flush()
+    except IntegrityError:
+        return False
+    return True
+
+
 async def ensure_material_topology(
     db: AsyncSession,
     device: UserPrinterDevice,
@@ -1590,6 +1602,7 @@ async def ensure_material_topology(
         )
         if len(lonely) == 1:
             system = lonely[0]
+    created = False
     if system is None:
         system = MaterialSystem(
             user_id=device.user_id,
@@ -1601,9 +1614,14 @@ async def ensure_material_topology(
         )
         if device.gate_count is not None:
             system.declared_slot_count = device.gate_count
-        db.add(system)
-        await db.flush()
-    elif system.provider not in {*siblings, "manual"}:
+        created = await _add_unless_overtaken(db, system)
+        if not created:
+            system = (
+                await db.scalars(
+                    select(MaterialSystem).where(MaterialSystem.physical_printer_id == device.id)
+                )
+            ).one()
+    if not created and system.provider not in {*siblings, "manual"}:
         # This feed already names its own way of reporting, so nothing here is
         # about it: neither its name, nor its slots, nor how many it declares.
         return
@@ -1646,8 +1664,15 @@ async def ensure_material_topology(
                 label=route.label if route is not None else None,
                 kind=route.kind if route is not None else "slot",
             )
-            db.add(slot)
-            await db.flush()
+            if not await _add_unless_overtaken(db, slot):
+                slot = (
+                    await db.scalars(
+                        select(MaterialSlot).where(
+                            MaterialSlot.material_system_id == system.id,
+                            MaterialSlot.provider_index == provider_index,
+                        )
+                    )
+                ).one()
             slots_by_index[provider_index] = slot
         elif route is not None:
             slot = slots_by_index[provider_index]

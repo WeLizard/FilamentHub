@@ -47,6 +47,25 @@ async def test_deleting_a_missing_dump_answers_not_found(admin_client: AsyncClie
 
 
 @pytest.mark.asyncio
+async def test_admin_deletes_a_dump_and_nothing_outside_the_directory(
+    admin_client: AsyncClient, tmp_path, monkeypatch
+):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(settings, "DATABASE_DUMP_DIR", "dumps")
+    (tmp_path / "dumps").mkdir()
+    dump = tmp_path / "dumps" / "old.dump"
+    outside = tmp_path / "outside.dump"
+    for file in (dump, outside):
+        file.write_text("-- data", encoding="utf-8")
+
+    refused = await admin_client.delete("/api/v1/admin/database/dumps/..%2Foutside.dump")
+    deleted = await admin_client.delete("/api/v1/admin/database/dumps/old.dump")
+
+    assert refused.status_code == 404 and outside.exists()
+    assert deleted.status_code == 200 and not dump.exists()
+
+
+@pytest.mark.asyncio
 async def test_a_dump_stays_put_when_no_key_is_configured(tmp_path, monkeypatch):
     """Losing the backup before a migration is worse than an unencrypted one."""
     monkeypatch.setattr(settings, "BACKUP_PUBLIC_KEY", str(tmp_path / "absent.asc"))

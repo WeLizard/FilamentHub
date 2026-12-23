@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.preset import Preset, PresetModerationStatus
@@ -382,3 +383,25 @@ async def test_orca_sync_keeps_a_version_used_as_a_colour_template(db_session: A
     assert updated is not None and updated.id != snapshot.id
     assert updated.snapshot_orcaslicer_settings == preset.orcaslicer_settings
     assert snapshot.snapshot_orcaslicer_settings == old_settings
+
+
+@pytest.mark.asyncio
+async def test_naming_a_version_answers_with_the_saved_name(
+    auth_client: AsyncClient, auth_user: User, db_session: AsyncSession
+):
+    """The name was stored, but the person saw a server error and typed it again."""
+    _author, preset = await _seed(db_session)
+    preset.user_id = auth_user.id
+    version = await svc.record_version(
+        db_session, preset, PresetVersionSource.WEB_EDIT, auth_user.id
+    )
+    await db_session.commit()
+
+    answer = await auth_client.patch(
+        f"/api/v1/presets/{preset.id}/versions/{version.id}",
+        json={"label": "Stable", "label_description": None},
+    )
+
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["label"] == "Stable"
+    assert answer.json()["created_by"]["id"] == auth_user.id

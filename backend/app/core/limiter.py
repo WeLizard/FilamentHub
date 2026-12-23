@@ -2,15 +2,21 @@
 
 import hashlib
 import logging
+import math
+import time
+from ipaddress import ip_network
 
 from fastapi import Request
+from fastapi.responses import JSONResponse
 from limits import RateLimitItemPerMinute
 from limits.storage import storage_from_string
 from limits.strategies import FixedWindowRateLimiter
 from slowapi import Limiter
+from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 
 from app.core.config import settings
+from app.core.errors import ERR_TOO_MANY_REQUESTS
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +35,13 @@ def client_key(request: Request) -> str:
     from app.services.request_region_service import get_request_client_ip
 
     client_ip = get_request_client_ip(request)
-    return str(client_ip) if client_ip is not None else get_remote_address(request)
+    if client_ip is None:
+        return get_remote_address(request)
+    if client_ip.version == 6 and client_ip.ipv4_mapped is None:
+        # One subscriber holds a whole /64, so a single address of it is not a
+        # person: counting addresses would hand out a fresh budget per request.
+        return str(ip_network((client_ip, 64), strict=False))
+    return str(client_ip)
 
 
 def adapter_token_key(request: Request) -> str:
@@ -55,14 +67,38 @@ limiter = Limiter(
     storage_uri=settings.REDIS_URL,
 )
 
-_service_key_limiter: FixedWindowRateLimiter | None = None
+_shared_limiter: FixedWindowRateLimiter | None = None
 
 
-def _service_limiter() -> FixedWindowRateLimiter:
-    global _service_key_limiter
-    if _service_key_limiter is None:
-        _service_key_limiter = FixedWindowRateLimiter(storage_from_string(settings.REDIS_URL))
-    return _service_key_limiter
+def shared_limiter() -> FixedWindowRateLimiter:
+    """The counter for limits that are not tied to one route and one address."""
+    global _shared_limiter
+    if _shared_limiter is None:
+        _shared_limiter = FixedWindowRateLimiter(storage_from_string(settings.REDIS_URL))
+    return _shared_limiter
+
+
+def _seconds_until_reset(request: Request, exc: RateLimitExceeded) -> int:
+    window = exc.limit.limit.get_expiry()
+    try:
+        item, identifiers = request.state.view_rate_limit
+        reset_time = limiter.limiter.get_window_stats(item, *identifiers).reset_time
+    except Exception:
+        return window
+    return min(window, max(1, math.ceil(reset_time - time.time())))
+
+
+def rate_limit_exceeded_response(request: Request, exc: RateLimitExceeded) -> JSONResponse:
+    """Refuse in the same shape as every other error, so the page can explain it."""
+    return JSONResponse(
+        {
+            "detail": {"code": ERR_TOO_MANY_REQUESTS},
+            # Kept for clients that read the limiter's own wording.
+            "error": f"Rate limit exceeded: {exc.detail}",
+        },
+        status_code=429,
+        headers={"Retry-After": str(_seconds_until_reset(request, exc))},
+    )
 
 
 def hit_service_key_limit(account_id: int, bucket: str, per_minute: int) -> bool:
@@ -75,7 +111,7 @@ def hit_service_key_limit(account_id: int, bucket: str, per_minute: int) -> bool
     if not limiter.enabled:
         return True
     try:
-        return _service_limiter().hit(
+        return shared_limiter().hit(
             RateLimitItemPerMinute(per_minute), "agent-key", bucket, str(account_id)
         )
     except Exception:

@@ -13,17 +13,20 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 from sqlalchemy.exc import DBAPIError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.config import PLUGIN_API_LEVEL, settings
-from app.core.errors import ERR_PROTECTED_DATA_UNREADABLE, ERR_VALUE_NOT_STORABLE
+from app.core.errors import (
+    ERR_CHANGED_AT_THE_SAME_TIME,
+    ERR_PROTECTED_DATA_UNREADABLE,
+    ERR_VALUE_NOT_STORABLE,
+)
 from app.core.field_encryption import FieldDecryptionError
-from app.core.limiter import limiter
-from app.db.value_guard import UnstorableValueError, is_refused_value
+from app.core.limiter import limiter, rate_limit_exceeded_response
+from app.db.value_guard import UnstorableValueError, is_overtaken, is_refused_value
 from app.middleware.catalogue_cache import CatalogueCacheMiddleware
 from app.middleware.maintenance import MaintenanceMiddleware
 from app.services.brand_logo_assets import LOCAL_LOGO_PREFIXES, PRIVATE_LOGO_DIR
@@ -89,7 +92,7 @@ app = FastAPI(
 
 # Rate limiting setup
 app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_response)
 app.add_middleware(SlowAPIMiddleware)
 
 
@@ -120,12 +123,28 @@ async def _invalid_request_handler(request: Request, exc: RequestValidationError
 
 @app.exception_handler(DBAPIError)
 @app.exception_handler(UnstorableValueError)
-async def _refused_value_handler(
+async def _refused_write_handler(
     request: Request, exc: DBAPIError | UnstorableValueError
 ) -> JSONResponse:
-    """A value the database cannot hold is the request's fault, not a server failure."""
+    """Two refusals of the database that are not a server failure.
+
+    It cannot hold the value, or the same thing has just been written by a double
+    click or another window.
+    """
     import logging as _logging
 
+    # Only a browser sends Origin. A printer helper gives a report up for good on a
+    # 409 but repeats it after a server error, so to a program this stays one.
+    if isinstance(exc, DBAPIError) and is_overtaken(exc) and "origin" in request.headers:
+        _logging.getLogger(__name__).warning(
+            "%s %s was overtaken by the same change: %.300s",
+            request.method,
+            request.url.path,
+            exc.orig,
+        )
+        return JSONResponse(
+            status_code=409, content={"detail": {"code": ERR_CHANGED_AT_THE_SAME_TIME}}
+        )
     if isinstance(exc, DBAPIError) and not is_refused_value(exc):
         raise exc
     # Kept in the log: the value may also have been produced here, and then it is ours.

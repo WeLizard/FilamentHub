@@ -33,6 +33,18 @@ def test_the_header_is_ignored_when_it_does_not_come_from_the_proxy(monkeypatch)
     assert forged == "203.0.113.9"
 
 
+def test_one_ipv6_subscriber_is_one_visitor(monkeypatch):
+    monkeypatch.setattr(settings, "AUTH_TRUSTED_PROXY_NETWORKS", "")
+
+    # A home line owns a whole /64, so a new address per request is free.
+    assert client_key(_request("2001:db8:1:2::1", {})) == client_key(
+        _request("2001:db8:1:2:ffff::9", {})
+    )
+    assert client_key(_request("2001:db8:1:2::1", {})) != client_key(
+        _request("2001:db8:1:3::1", {})
+    )
+
+
 def test_a_missing_header_falls_back_to_the_peer(monkeypatch):
     monkeypatch.setattr(settings, "AUTH_TRUSTED_PROXY_NETWORKS", "172.30.0.10/32")
 

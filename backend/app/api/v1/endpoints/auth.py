@@ -166,6 +166,11 @@ from app.services.legal_document_service import (
 )
 from app.services.orcaslicer_exporter import ORCA_FILAMENT_EXPORT_REVISION
 from app.services.organization_access import can_select_active_workspace, list_accessible_brands
+from app.services.password_attempt_guard import (
+    remember_familiar_address,
+    require_password_confirmation_attempt,
+    require_sign_in_attempt,
+)
 from app.services.plugin_oauth_handoff_service import (
     POLL_INTERVAL_SECONDS,
     PluginOAuthHandoffConflict,
@@ -754,6 +759,8 @@ async def login(
                 len(username_matches),
             )
 
+    require_sign_in_attempt(request, login_value, user.id if user else None)
+
     password_matches = bool(user and user.password_hash) and await check_password(
         data.password, user.password_hash
     )
@@ -787,6 +794,7 @@ async def login(
     )
     access_token = create_session_access_token(token_data, refresh_token)
     await db.commit()
+    remember_familiar_address(request, user.id)
 
     if _cookie_auth_enabled():
         _set_auth_cookies(response, access_token, refresh_token)
@@ -799,6 +807,7 @@ async def login(
 
 
 @router.post("/refresh", response_model=RefreshTokenResponse)
+@limiter.limit("120/minute")
 async def refresh_token(
     request: Request,
     response: Response,
@@ -903,6 +912,7 @@ async def refresh_token(
 
     if _cookie_auth_enabled():
         _set_auth_cookies(response, access_token, rotated_refresh_token)
+    remember_familiar_address(request, user.id)
 
     return RefreshTokenResponse(
         access_token=access_token,
@@ -1551,6 +1561,7 @@ async def verify_email(
 
 @router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_account(
+    request: Request,
     data: Annotated[AccountDeleteRequest, Body()],
     current_user: Annotated[User, Depends(get_current_user_for_legal_onboarding)],
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -1564,6 +1575,7 @@ async def delete_account(
 
     # Проверяем пароль (только если у пользователя есть пароль)
     if current_user.password_hash:
+        require_password_confirmation_attempt(current_user.id)
         confirmed = bool(data.password_confirm) and await check_password(
             data.password_confirm, current_user.password_hash
         )
@@ -1675,6 +1687,8 @@ async def reset_password(
     except InvalidPasswordResetError:
         raise_error(status.HTTP_400_BAD_REQUEST, ERR_INVALID_RESET_TOKEN)
     await db.commit()
+    # The mailbox proved who this is; someone else's guessing must not stop them now.
+    remember_familiar_address(request, user.id)
     _clear_auth_cookies(response)
 
     logger.info("Password reset successful: user_id=%d", user.id)
@@ -1763,6 +1777,7 @@ async def update_user_password(
         # Обычный пользователь — требуем текущий пароль
         if not data.current_password:
             raise_error(status.HTTP_401_UNAUTHORIZED, ERR_WRONG_PASSWORD)
+        require_password_confirmation_attempt(current_user.id)
         if not await check_password(data.current_password, expected_password_hash):
             raise_error(status.HTTP_401_UNAUTHORIZED, ERR_WRONG_PASSWORD)
     # OAuth-пользователь без пароля — current_password не нужен, просто устанавливаем
@@ -1827,9 +1842,13 @@ async def update_user_username(
     if existing_user and existing_user.id != current_user.id:
         raise_error(status.HTTP_400_BAD_REQUEST, ERR_USERNAME_EXISTS)
 
+    text_guard = PublicTextGuard(db, current_user)
+    await text_guard.check(data.new_username, "username")
+
     # Обновляем username
     current_user.username = data.new_username
     try:
+        await text_guard.flag("user", current_user.id)
         await db.commit()
     except IntegrityError:
         await db.rollback()

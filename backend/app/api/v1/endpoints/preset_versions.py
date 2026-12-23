@@ -305,6 +305,8 @@ async def update_preset_version_label(
     await preset_version_service.set_label(db, version, payload.label, payload.label_description)
     await text_guard.flag("preset_version", version.id)
     await db.commit()
+    # The database stamps updated_at itself, so the row is read back as a whole.
+    await db.refresh(version)
     await db.refresh(version, attribute_names=["created_by"])
     return _to_list_item(version)
 
