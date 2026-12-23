@@ -122,6 +122,11 @@ async def _start_background_tasks(application: FastAPI) -> None:
         _logging.getLogger(__name__).warning("Failed to warm app-settings cache", exc_info=True)
 
     from app.services.crm_customer_search_service import seal_open_customers
+    from app.services.subscription_service import run_settings_refresher
+
+    application.state.settings_refresh_task = asyncio.create_task(
+        run_settings_refresher(AsyncSessionLocal), name="app-settings-refresher"
+    )
 
     try:
         async with AsyncSessionLocal() as db:
@@ -250,6 +255,7 @@ async def _repair_verified_qr_codes(session_factory) -> None:
 
 async def _stop_background_tasks(application: FastAPI) -> None:
     for name in (
+        "settings_refresh_task",
         "brand_logo_task",
         "provisional_account_sweeper_task",
         "auth_state_sweeper_task",

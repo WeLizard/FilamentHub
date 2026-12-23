@@ -6,15 +6,17 @@ trials created before the opt-in flow.
 
 Global settings are cached in-process so synchronous serialization
 (``UserResponse.model_validate``) can read them without an async DB call. The
-cache is refreshed on startup and whenever an admin changes a setting.
+cache is refreshed on startup, whenever an admin changes a setting, and every few
+seconds: the server runs several processes, and only one of them handles the change.
 """
 
+import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import Select, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.inspection import inspect as sa_inspect
 
 from app.models.app_setting import AppSetting
@@ -37,6 +39,8 @@ PRINTER_LIMIT_MODES = ("off", "observe")
 DEFAULT_PRINTER_LIMIT_MODE = "off"
 DEFAULT_FREE_LIVE_PRINTERS = 4
 MAX_FREE_LIVE_PRINTERS = 1000
+# How long another process may keep acting on a setting that has just been changed.
+SETTINGS_REFRESH_SECONDS = 10.0
 
 # In-process cache of global settings (see module docstring).
 _settings_cache: dict[str, object] = {
@@ -68,11 +72,6 @@ def _as_utc(value: datetime) -> datetime:
 # --------------------------------------------------------------------------- #
 # Global settings (app_settings table + in-process cache)
 # --------------------------------------------------------------------------- #
-async def _read_setting(db: AsyncSession, key: str) -> tuple[bool, str | None]:
-    row = (await db.execute(select(AppSetting).where(AppSetting.key == key))).scalar_one_or_none()
-    return (row is not None, row.value if row else None)
-
-
 async def _write_setting(db: AsyncSession, key: str, value: str | None) -> None:
     row = (await db.execute(select(AppSetting).where(AppSetting.key == key))).scalar_one_or_none()
     if row is None:
@@ -84,27 +83,52 @@ async def _write_setting(db: AsyncSession, key: str, value: str | None) -> None:
 
 async def refresh_settings_cache(db: AsyncSession) -> None:
     """Load global settings from the DB into the in-process cache."""
-    enforced_exists, enforced = await _read_setting(db, SETTING_PAYWALL_ENFORCED)
-    trial_exists, trial = await _read_setting(db, SETTING_TRIAL_DAYS)
-    _settings_cache["paywall_enforced"] = (
-        enforced == "true" if enforced_exists else DEFAULT_PAYWALL_ENFORCED
+    keys = (
+        SETTING_PAYWALL_ENFORCED,
+        SETTING_TRIAL_DAYS,
+        SETTING_PRINTER_LIMIT_MODE,
+        SETTING_FREE_LIVE_PRINTERS,
     )
+    rows = await db.execute(
+        select(AppSetting.key, AppSetting.value).where(AppSetting.key.in_(keys))
+    )
+    stored = dict(rows.tuples().all())
+    _settings_cache["paywall_enforced"] = (
+        stored[SETTING_PAYWALL_ENFORCED] == "true"
+        if SETTING_PAYWALL_ENFORCED in stored
+        else DEFAULT_PAYWALL_ENFORCED
+    )
+    trial = stored.get(SETTING_TRIAL_DAYS)
     _settings_cache["trial_days"] = (
         int(trial)
-        if trial_exists and trial not in (None, "")
-        else None if trial_exists
+        if trial not in (None, "")
+        else None if SETTING_TRIAL_DAYS in stored
         else DEFAULT_TRIAL_DAYS
     )
-    _mode_exists, mode = await _read_setting(db, SETTING_PRINTER_LIMIT_MODE)
+    mode = stored.get(SETTING_PRINTER_LIMIT_MODE)
     _settings_cache["printer_limit_mode"] = (
         mode if mode in PRINTER_LIMIT_MODES else DEFAULT_PRINTER_LIMIT_MODE
     )
-    _free_exists, free = await _read_setting(db, SETTING_FREE_LIVE_PRINTERS)
+    free = stored.get(SETTING_FREE_LIVE_PRINTERS)
     _settings_cache["free_live_printers"] = (
         int(free)
         if free is not None and free.isdigit() and 1 <= int(free) <= MAX_FREE_LIVE_PRINTERS
         else DEFAULT_FREE_LIVE_PRINTERS
     )
+
+
+async def run_settings_refresher(
+    session_factory: async_sessionmaker[AsyncSession],
+    interval_seconds: float = SETTINGS_REFRESH_SECONDS,
+) -> None:
+    """Pick up settings an administrator changed through another process."""
+    while True:
+        await asyncio.sleep(interval_seconds)
+        try:
+            async with session_factory() as db:
+                await refresh_settings_cache(db)
+        except Exception:
+            logger.warning("Failed to refresh app settings", exc_info=True)
 
 
 def paywall_enforced() -> bool:

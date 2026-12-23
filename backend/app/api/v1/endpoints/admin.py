@@ -194,6 +194,7 @@ from app.services.subscription_service import (
     get_or_create_subscription,
     paywall_enforced,
     printer_limit_mode,
+    refresh_settings_cache,
     set_paywall_enforced,
     set_printer_limit,
     set_trial_days,
@@ -2282,6 +2283,8 @@ async def get_calculator_settings(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
     """Настройки калькулятора: платный доступ, длина триала (дней; null = бессрочно) + счётчики подписок."""
+    # The change may have been saved through another process a moment ago.
+    await refresh_settings_cache(db)
     trialing = await db.scalar(
         select(func.count(Subscription.id)).where(
             Subscription.status == SubscriptionStatus.TRIALING
@@ -2301,8 +2304,10 @@ async def get_calculator_settings(
 @router.get("/printer-limit", response_model=PrinterLimitSettings)
 async def get_printer_limit_settings(
     _admin: Annotated[User, Depends(get_current_admin_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ) -> PrinterLimitSettings:
     """The free tier's printer boundary: its mode and its number."""
+    await refresh_settings_cache(db)
     return PrinterLimitSettings(mode=printer_limit_mode(), free_printers=free_live_printers())
 
 

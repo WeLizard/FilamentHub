@@ -1,5 +1,7 @@
 """The free tier's printer boundary in observation mode: it informs and restricts nothing."""
 
+import asyncio
+
 import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,6 +24,45 @@ def _own_settings(monkeypatch):
     monkeypatch.setattr(
         subscription_service, "_settings_cache", dict(subscription_service._settings_cache)
     )
+
+
+async def test_a_change_saved_by_another_process_is_picked_up(
+    client: AsyncClient, db_session: AsyncSession, admin_user: User,
+):
+    """The server runs several processes, and an administrator's save reaches one of them."""
+    from contextlib import asynccontextmanager
+
+    rounds = 0
+
+    @asynccontextmanager
+    async def sessions():
+        nonlocal rounds
+        rounds += 1
+        if rounds > 1:
+            # One round is enough: stopping mid-query would break the shared session.
+            await asyncio.Future()
+        yield db_session
+
+    async def saved_elsewhere(value: str) -> None:
+        await subscription_service._write_setting(
+            db_session, subscription_service.SETTING_FREE_LIVE_PRINTERS, value
+        )
+
+    await saved_elsewhere("7")
+    assert subscription_service.free_live_printers() != 7
+    shown = await client.get("/api/v1/admin/printer-limit", headers=_as(admin_user))
+    assert shown.json()["free_printers"] == 7
+
+    await saved_elsewhere("9")
+    refresher = asyncio.create_task(
+        subscription_service.run_settings_refresher(sessions, interval_seconds=0)
+    )
+    try:
+        async with asyncio.timeout(5):
+            while subscription_service.free_live_printers() != 9:
+                await asyncio.sleep(0.01)
+    finally:
+        refresher.cancel()
 
 
 async def test_the_boundary_tells_the_person_once_and_never_refuses_a_printer(
