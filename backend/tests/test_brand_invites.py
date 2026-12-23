@@ -476,6 +476,43 @@ async def test_an_unproved_company_address_does_not_open_the_brand(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("letter_sent", "expected"),
+    [(True, 200), (False, 403)],
+    ids=["link-came-by-letter", "link-passed-by-hand"],
+)
+async def test_a_newcomer_with_the_invited_address_needs_no_second_letter(
+    admin_client: AsyncClient, db_session: AsyncSession, monkeypatch, letter_sent, expected
+):
+    """The invite reached this mailbox, so a brand that signs up from it gets in at
+    once. A link copied by hand has proved nothing about the address."""
+    from app.api.v1.endpoints import brand_invites as invite_endpoints
+
+    monkeypatch.setattr(qr_service, "save_qr_code_image", lambda *args, **kwargs: [])
+    monkeypatch.setattr(
+        invite_endpoints,
+        "send_brand_invite_email",
+        lambda **_: EmailSendResult(sent=letter_sent, provider_message_id=None),
+    )
+    created = await admin_client.post(
+        "/api/v1/admin/brand-invites",
+        json={"email": "sales@newcomer.example", "brand_name": "Newcomer Brand"},
+    )
+    assert created.status_code == 201
+
+    await _make_user(db_session, "sales@newcomer.example", "newcomer", email_verified=False)
+    admin_client.headers["Authorization"] = (
+        f"Bearer {create_access_token({'sub': 'sales@newcomer.example'})}"
+    )
+
+    accepted = await admin_client.post(
+        f"/api/v1/brand-invites/{created.json()['token']}/accept", json={}
+    )
+
+    assert accepted.status_code == expected
+
+
+@pytest.mark.asyncio
 async def test_corporate_domain_invite_still_accepts_a_colleague(
     admin_client: AsyncClient, db_session: AsyncSession, monkeypatch
 ):

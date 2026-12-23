@@ -570,9 +570,13 @@ async def accept_brand_invite(
     )
     if not email_matches:
         raise_error(403, ERR_BRAND_INVITE_EMAIL_MISMATCH)
-    # The address is the only thing tying this person to the company, and a typed
-    # one proves nothing: a forwarded link must not hand the brand to a made-up box.
-    if not current_user.email_verified:
+    # The link was mailed to this very address, so holding it already proves the box:
+    # a newcomer must not confirm the same address by a second letter. Any other
+    # address on the domain, or a link passed by hand, proves nothing by itself.
+    proved_by_letter = invite.send_status == "sent" and secrets.compare_digest(
+        current_user.email.strip().casefold(), invite.email
+    )
+    if not (current_user.email_verified or proved_by_letter):
         raise_error(403, ERR_EMAIL_NOT_VERIFIED)
 
     # The invite target is authored by the admin and cannot be replaced by a
