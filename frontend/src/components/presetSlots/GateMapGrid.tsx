@@ -14,6 +14,7 @@ import { formatLastSeen, useNow } from '../../utils/deviceLink';
 import { NozzleRequirementBadge } from '../NozzleRequirementBadge';
 import { ShownName } from '../ShownName';
 import { BlenderSpoolVisual } from '../materials/BlenderSpoolVisual';
+import { filamentMulticolor, observedMulticolor } from '../../utils/spoolColors';
 
 interface GateMapGridProps {
   provider?: string;
@@ -167,6 +168,8 @@ export function GateMapGrid({
         const displayColor = spoolColor
           ?? (comparison.observationState === 'loaded' ? observedColor : null)
           ?? (isUnidentified ? '#F59E0B' : null);
+        const displayMulticolor = filamentMulticolor(spool?.filament?.visual_settings)
+          ?? (!spoolColor && comparison.observationState === 'loaded' ? observedMulticolor(observedColors) : null);
         const displayMaterial = spool?.filament?.material_type
           ?? (comparison.observationState === 'loaded' ? comparison.observedMaterial : null);
         const hasContent = comparison.desiredPresetId != null || comparison.desiredSpoolId != null;
@@ -299,6 +302,7 @@ export function GateMapGrid({
               ) : (
                 <BlenderSpoolVisual
                   color={displayColor || FALLBACK_SPOOL_COLOR}
+                  multicolor={displayMulticolor}
                   pct={spool?.remaining_pct ?? slot.observation?.remaining_percent ?? 100}
                   remainingWeightG={spool && spool.remaining_weight_g > 0 ? spool.remaining_weight_g : null}
                   fullWeightG={spool?.initial_weight_g ?? null}

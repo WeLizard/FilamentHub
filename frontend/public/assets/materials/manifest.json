@@ -7,6 +7,15 @@
     "height": 512,
     "finish": "matte",
     "stepPercent": 5,
+    "geometry": {
+      "camera": [-6.35, -5.3, 0],
+      "lens": 104,
+      "sensor": 36,
+      "core": 0.375,
+      "full": 0.875,
+      "width": 0.7,
+      "pitch": 0.05
+    },
     "frames": [
       {
         "fill": 0.0,

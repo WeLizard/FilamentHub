@@ -8,6 +8,11 @@
   const ALIASES={carbon_fiber:'carbon',glass_fiber:'glass',glass_beads:'microspheres',hollow_spheres:'microspheres',aramid_fiber:'fibers',basalt_fiber:'fibers',natural_fiber:'fibers',bamboo:'wood',cork:'wood',metal_powder:'metallic',mineral:'stone',ceramic:'stone',carbon_nanotubes:'carbonaceous',carbon_black:'carbonaceous',graphene:'carbonaceous',ptfe:'particles'};
   const LINEAR=new Float32Array(256);
   for(let i=0;i<256;i++){const s=i/255;LINEAR[i]=s<=.04045?s/12.92:Math.pow((s+.055)/1.055,2.4);}
+  /** Turns of the strand around itself per turn of the spool: neighbouring turns show the colours slightly shifted. */
+  const SPOOL_TWIST=.13;
+  const SPOOL_SAMPLES=[[.2,.35],[.45,.8],[.6,.2],[.85,.65]];
+  /** The plastic body differs between the two frames only by the light the winding throws on it. */
+  const SPOOL_BODY_BOUNCE=6;
   const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
   const lerp=(a,b,t)=>a+(b-a)*t;
   const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
@@ -122,5 +127,63 @@
     }
     const result={width:w,height:h,data:out};applyHalo(result,data.white,n,fx);return result;
   }
-  global.FHMaterialEngine={EFFECTS,ALIASES,LINEAR,normalize,materialKey,compose,normalizeColor:hex,metadata:{effects:EFFECTS,finishes:['matte','satin','glossy','silk'],colorTypes:['single','two','three','four','gradient','transition','thermochromic'],additives:global.FHMaterialProfiles?.metadata.additiveCodes||[],decorativeEffects:global.FHMaterialProfiles?.decorative||[]}};
+  // Where each picture point sits on the winding, from the camera and the sizes of the
+  // Blender model (manifest.spool.geometry): the frames carry no coordinate maps.
+  function windingSampler(geometry,fill,w,h){
+    const {camera,lens,sensor,core,full,width,pitch}=geometry,tube=pitch/2,half=width/2;
+    const radius=Math.sqrt(core*core+fill*(full*full-core*core)),centre=radius-tube,turns=width/pitch-1;
+    const distance=Math.hypot(camera[0],camera[1]),fx=-camera[0]/distance,fy=-camera[1]/distance,tan=sensor/2/lens;
+    const rings=Math.max(1,Math.round((radius-core)/pitch));
+    return (px,py)=>{
+      const sx=(px/w*2-1)*tan,dz=(1-py/h*2)*tan,dx=fx+fy*sx,dy=fy-fx*sx;
+      const face=(-half-camera[1])/dy,ex=camera[0]+dx*face,ez=dz*face,er=Math.hypot(ex,ez);
+      if(er<=radius){
+        if(er<core-pitch)return null;
+        const depth=Math.max(0,radius-er)/pitch,ring=Math.min(rings-1,Math.floor(depth));
+        return {end:true,ring,rings,turns,across:clamp((depth-ring)*2-1,-1,1),angle:Math.atan2(ez,ex)/(2*Math.PI)};
+      }
+      const a=dx*dx+dz*dz,b=camera[0]*dx,c=camera[0]*camera[0],root=b*b-a*(c-radius*radius);
+      if(root<0)return null;
+      let hit=null;
+      // The turns are round: step under the outer radius until the ray meets one.
+      const near=(-b-Math.sqrt(root))/a,step=tube*.3/Math.hypot(dx,dz);
+      for(let i=0;i<9;i++){
+        const t=near+i*step,x=camera[0]+dx*t,z=dz*t,y=camera[1]+dy*t,angle=Math.atan2(z,x)/(2*Math.PI);
+        if(y<-half||y>half){if(hit)break;continue;}
+        const place=(y+half-tube)/pitch-angle,turn=Math.round(place),across=clamp((place-turn)*2,-1,1);
+        hit={end:false,turn,turns,across,angle};
+        if(Math.hypot(x,z)<=centre+tube*Math.sqrt(1-across*across))break;
+      }
+      return hit;
+    };
+  }
+  /** The spool in several colours: strands coloured in section, a gradient, or a colour change. */
+  function composeSpool(data,options,geometry,fill){
+    const n=normalize(options),strands={two:2,three:3,four:4}[n.colorType]||0,blended=n.colorType==='gradient'||n.colorType==='transition';
+    const limit=strands||(n.colorType==='transition'?2:5),palette=(strands||blended?n.colors.slice(0,limit):[n.color]).map(rgb);
+    if(palette.length<2||fill<=0||!geometry)return compose(data,{colorHex:n.color,exposure:options.exposure});
+    const w=data.width,h=data.height,{black,white}=data,out=new Uint8ClampedArray(white.length),sample=windingSampler(geometry,fill,w,h);
+    const mean=[0,1,2].map(k=>palette.reduce((sum,c)=>sum+c[k],0)/palette.length);
+    const blend=t=>{const scaled=clamp(t)*(palette.length-1),i=Math.min(palette.length-2,Math.floor(scaled)),f=scaled-i;return [0,1,2].map(k=>lerp(palette[i][k],palette[i+1][k],f));};
+    // A strand thinner than a few pixels shows its main colour: stripes finer than that would mix into a colour the filament does not have.
+    const detail=smooth(96,384,w);
+    const colourAt=point=>{
+      if(!point)return mean;
+      if(strands){
+        // On the side only the last turn of each layer is seen: its twist wanders around the spool, without a seam.
+        const twist=point.end?point.ring*.06+.05*Math.sin(2*Math.PI*(point.angle+point.ring*.37)):(point.turn+point.angle)*SPOOL_TWIST;
+        return palette[Math.floor(fract(Math.acos(point.across*detail)/(2*Math.PI)+twist)*palette.length)];
+      }
+      if(n.colorType==='transition')return blend(point.end?smooth(.15,.85,(point.ring+.5)/point.rings):0);
+      return blend(point.end?1-(point.ring+.5)/point.rings:1-(point.turn+point.angle)/point.turns);
+    };
+    for(let i=0;i<out.length;i+=4){
+      out[i+3]=white[i+3];if(!white[i+3])continue;
+      const px=i/4%w,py=(i/4-px)/w;let colour=mean;
+      if(white[i+1]-black[i+1]>SPOOL_BODY_BOUNCE){colour=[0,0,0];for(const [ox,oy] of SPOOL_SAMPLES){const c=colourAt(sample(px+ox,py+oy));for(let k=0;k<3;k++)colour[k]+=c[k]/SPOOL_SAMPLES.length;}}
+      for(let k=0;k<3;k++){const b=LINEAR[black[i+k]],d=Math.max(0,LINEAR[white[i+k]]-b);out[i+k]=encode(b+colour[k]*d*n.exposure);}
+    }
+    return {width:w,height:h,data:out};
+  }
+  global.FHMaterialEngine={EFFECTS,ALIASES,LINEAR,normalize,materialKey,compose,composeSpool,normalizeColor:hex,metadata:{effects:EFFECTS,finishes:['matte','satin','glossy','silk'],colorTypes:['single','two','three','four','gradient','transition','thermochromic'],additives:global.FHMaterialProfiles?.metadata.additiveCodes||[],decorativeEffects:global.FHMaterialProfiles?.decorative||[]}};
 })(window);

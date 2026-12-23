@@ -8,6 +8,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.schemas.filament import FilamentVisualSettings
 from app.schemas.spool_tag import SpoolTagCreateRequest
 
 SpoolState = Literal["active", "shelf", "archived", "empty"]
@@ -67,6 +68,8 @@ class SpoolFilamentInfo(BaseModel):
     currency: str | None = None  # валюта бренда (для price_per_kg)
     required_nozzle_hrc: int | None = None
     qr_code: str | None = None
+    # Every colour of the filament, so a spool is drawn like the catalog draws it.
+    visual_settings: FilamentVisualSettings | None = None
 
     model_config = {"from_attributes": True}
 

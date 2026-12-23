@@ -34,7 +34,11 @@ declare global {
   }
 }
 
+/** Hash of the scripts and the manifest, set by vite.config.ts; tests run without it. */
+declare const __MATERIAL_ASSETS_VERSION__: string | undefined;
+
 const BASE_PATH = '/assets/materials/';
+const VERSION = typeof __MATERIAL_ASSETS_VERSION__ === 'string' ? `?v=${__MATERIAL_ASSETS_VERSION__}` : '';
 let loaderPromise: Promise<FHBlenderAssetsAPI | null> | null = null;
 
 export function canUseBlenderAssets(): boolean {
@@ -84,10 +88,10 @@ export function loadBlenderAssets(): Promise<FHBlenderAssetsAPI | null> {
 
   loaderPromise = (async () => {
     try {
-      await loadScript(`${BASE_PATH}material-profiles.js`);
-      await loadScript(`${BASE_PATH}material-engine.js`);
-      await loadScript(`${BASE_PATH}renderer.js`);
-      const response = await fetch(`${BASE_PATH}manifest.json`, { cache: 'force-cache' });
+      await loadScript(`${BASE_PATH}material-profiles.js${VERSION}`);
+      await loadScript(`${BASE_PATH}material-engine.js${VERSION}`);
+      await loadScript(`${BASE_PATH}renderer.js${VERSION}`);
+      const response = await fetch(`${BASE_PATH}manifest.json${VERSION}`, { cache: 'force-cache' });
       if (!response.ok) throw new Error(`manifest HTTP ${response.status}`);
       const manifest = await response.json();
       if (!window.FHBlenderAssets) throw new Error('FHBlenderAssets missing');

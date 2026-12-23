@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { canUseBlenderAssets, loadBlenderAssets } from '../../utils/blenderAssetsLoader';
+import type { SpoolMulticolor } from '../../utils/spoolColors';
 import { SpoolIcon } from '../icons/SpoolIcon';
 
 export interface BlenderSpoolVisualProps {
   color: string;
+  /** Every colour of a spool that has several; `color` alone otherwise. */
+  multicolor?: SpoolMulticolor | null;
   pct: number | null;
   remainingWeightG?: number | null;
   fullWeightG?: number | null;
@@ -32,19 +35,19 @@ const SPOOL_EXPOSURE = 1.7;
 const RETRY_DELAYS_MS = [2000, 6000];
 const RETRYABLE_REASONS = new Set(['asset_unavailable', 'canvas_unavailable', 'render_failed']);
 
-/** Absolute box of the whole baked frame, placed so that the spool fills a `size`-wide art box. */
-function frameStyle(size: number) {
-  const frame = size / ART.w;
-  return {
-    position: 'absolute',
-    width: frame,
-    height: frame,
-    left: -ART.x * frame,
-    top: -ART.y * frame,
-    maxWidth: 'none',
-    pointerEvents: 'none',
-  } as const;
-}
+/**
+ * Absolute box of the whole baked frame, placed so that the spool fills the art box.
+ * In fractions of that box, so a slot narrower than the spool shrinks it instead of cutting it.
+ */
+const FRAME_STYLE = {
+  position: 'absolute',
+  width: `${100 / ART.w}%`,
+  height: `${100 / ART.h}%`,
+  left: `${(-100 * ART.x) / ART.w}%`,
+  top: `${(-100 * ART.y) / ART.h}%`,
+  maxWidth: 'none',
+  pointerEvents: 'none',
+} as const;
 
 function renderScaleFor(size: number) {
   const dpr = typeof window === 'undefined' ? 1 : Math.min(window.devicePixelRatio || 1, 2);
@@ -58,6 +61,7 @@ function renderScaleFor(size: number) {
  */
 export function BlenderSpoolVisual({
   color,
+  multicolor = null,
   pct,
   remainingWeightG,
   fullWeightG,
@@ -77,7 +81,8 @@ export function BlenderSpoolVisual({
 
   const isUnknown = unknownRemaining || (remainingWeightG == null && pct == null);
   const safePct = pct != null && Number.isFinite(pct) ? Math.max(0, Math.min(100, pct)) : 0;
-  const artHeight = Math.round((size * ART.h) / ART.w);
+  const artBox = { width: '100%', aspectRatio: `${ART.w} / ${ART.h}` };
+  const multicolorKey = multicolor ? JSON.stringify(multicolor) : null;
 
   useEffect(() => {
     const el = hostRef.current;
@@ -121,6 +126,7 @@ export function BlenderSpoolVisual({
       const result = await api.render(hostRef.current, {
         kind: 'spool',
         colorHex: color,
+        visualSettings: multicolorKey ? JSON.parse(multicolorKey) as SpoolMulticolor : undefined,
         remainingWeightG: remainingWeightG ?? undefined,
         fullWeightG: fullWeightG ?? undefined,
         pct: remainingWeightG == null ? safePct : undefined,
@@ -131,15 +137,7 @@ export function BlenderSpoolVisual({
         const canvas = hostRef.current?.querySelector<HTMLCanvasElement>('canvas[data-baked-canvas]');
         if (canvas) {
           canvas.style.inset = 'auto';
-          Object.assign(canvas.style, {
-            position: 'absolute',
-            width: `${size / ART.w}px`,
-            height: `${size / ART.w}px`,
-            left: `${(-ART.x * size) / ART.w}px`,
-            top: `${(-ART.y * size) / ART.w}px`,
-            maxWidth: 'none',
-            pointerEvents: 'none',
-          });
+          Object.assign(canvas.style, FRAME_STYLE);
         }
         if (result.state === 'ready') setRenderPhase('ready');
         else if (result.state !== 'superseded') fallBack(RETRYABLE_REASONS.has(result.reason ?? ''));
@@ -149,22 +147,22 @@ export function BlenderSpoolVisual({
       cancelled = true;
       clearTimeout(retryTimer);
     };
-  }, [visible, isUnknown, color, remainingWeightG, fullWeightG, safePct, size, attempt]);
+  }, [visible, isUnknown, color, multicolorKey, remainingWeightG, fullWeightG, safePct, size, attempt]);
 
   if (isUnknown) {
     return (
       <div
         className={`relative flex flex-col items-center select-none ${className}`}
-        style={{ width: size }}
+        style={{ width: size, maxWidth: '100%' }}
         data-render-state="unknown_remaining"
       >
-        <div className="relative" style={{ width: size, height: artHeight }}>
+        <div className="relative" style={artBox}>
           {!unknownImgFailed && (
             <img
               src="/assets/materials/assets/spool/f100-white.webp"
               alt=""
               aria-hidden="true"
-              style={{ ...frameStyle(size), opacity: 0.18, filter: 'grayscale(1) brightness(1.4)' }}
+              style={{ ...FRAME_STYLE, opacity: 0.18, filter: 'grayscale(1) brightness(1.4)' }}
               onError={() => setUnknownImgFailed(true)}
             />
           )}
@@ -189,11 +187,11 @@ export function BlenderSpoolVisual({
   const hasMass = remainingWeightG != null && Number.isFinite(remainingWeightG);
 
   return (
-    <div className={`relative flex flex-col items-center select-none ${className}`} style={{ width: size }}>
+    <div className={`relative flex flex-col items-center select-none ${className}`} style={{ width: size, maxWidth: '100%' }}>
       <div
         ref={hostRef}
         className="fh-blender-art relative flex items-center justify-center"
-        style={{ width: size, height: artHeight }}
+        style={artBox}
       >
         {renderPhase === 'loading' && (
           <div

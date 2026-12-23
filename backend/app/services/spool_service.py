@@ -430,6 +430,7 @@ def _build_response(spool: UserSpool, filament: Filament | None) -> SpoolRespons
             currency=filament.brand.currency if filament.brand is not None else None,
             required_nozzle_hrc=filament.required_nozzle_hrc,
             qr_code=filament.qr_code,
+            visual_settings=filament.visual_settings,
         )
     extra = dict(spool.extra or {})
     ref = spool.compat_filament_ref

@@ -77,6 +77,7 @@ import type {
 import type { Filament, Preset } from '../types/api';
 import { SpoolIcon } from '../components/icons/SpoolIcon';
 import { BlenderSpoolVisual } from '../components/materials/BlenderSpoolVisual';
+import { filamentMulticolor } from '../utils/spoolColors';
 import { NozzleRequirementBadge } from '../components/NozzleRequirementBadge';
 import { translateApiError } from '../utils/translateApiError';
 import {
@@ -2202,6 +2203,7 @@ export const SpoolCard: React.FC<SpoolCardProps> = ({
   const iconColor = spool.filament?.color_hex
     ? `#${spool.filament.color_hex.replace('#', '')}`
     : spool.extra?.color_hex || '#9333ea';
+  const multicolor = filamentMulticolor(spool.filament?.visual_settings);
   const displayName = spool.filament?.name || spool.extra?.display_name || t('profilePage.spoolNoFilament');
   const importedDetails = [spool.extra?.vendor, spool.extra?.material]
     .filter(Boolean)
@@ -2253,6 +2255,7 @@ export const SpoolCard: React.FC<SpoolCardProps> = ({
           <BlenderSpoolVisual
             pct={isUnknownRemaining ? null : pct}
             color={iconColor}
+            multicolor={multicolor}
             remainingWeightG={isUnknownRemaining ? null : spool.remaining_weight_g}
             fullWeightG={spool.initial_weight_g}
             unknownRemaining={isUnknownRemaining}
@@ -2409,6 +2412,7 @@ export const SpoolCard: React.FC<SpoolCardProps> = ({
         <BlenderSpoolVisual
           pct={isUnknownRemaining ? null : pct}
           color={iconColor}
+          multicolor={multicolor}
           remainingWeightG={isUnknownRemaining ? null : spool.remaining_weight_g}
           fullWeightG={spool.initial_weight_g}
           unknownRemaining={isUnknownRemaining}

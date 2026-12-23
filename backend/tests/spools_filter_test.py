@@ -28,6 +28,7 @@ async def test_spool_list_filters_exact_variant_without_leaking_another_owner(
         slug="exact-pla",
         qr_code="FH-INVENTORY-EXACT",
         material_type="PLA",
+        visual_settings={"color_type": "two", "colors": ["#D9A521", "#C9CED6"]},
         active=True,
     )
     other = Filament(
@@ -110,6 +111,10 @@ async def test_spool_list_filters_exact_variant_without_leaking_another_owner(
     assert {item["id"] for item in filtered_data} == {spool.id for spool in own_exact}
     assert {item["filament_id"] for item in filtered_data} == {exact.id}
     assert {item["filament"]["qr_code"] for item in filtered_data} == {"FH-INVENTORY-EXACT"}
+    # A spool is drawn in every colour of its filament.
+    assert {tuple(item["filament"]["visual_settings"]["colors"]) for item in filtered_data} == {
+        ("#D9A521", "#C9CED6")
+    }
     assert {item["state"] for item in filtered_data} == {
         "active",
         "shelf",

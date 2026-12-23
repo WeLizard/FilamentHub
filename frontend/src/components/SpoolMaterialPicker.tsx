@@ -7,6 +7,7 @@ import { useDebounce } from '../hooks/useDebounce';
 import type { Filament, Preset } from '../types/api';
 import { rankSpoolMaterials } from '../utils/spoolMaterialSearch';
 import { BlenderSpoolVisual } from './materials/BlenderSpoolVisual';
+import { filamentMulticolor } from '../utils/spoolColors';
 import { ShownName } from './ShownName';
 
 interface SpoolMaterialPickerProps {
@@ -161,6 +162,7 @@ export function SpoolMaterialPicker({
           <div className="shrink-0">
             <BlenderSpoolVisual
               color={colorHex}
+              multicolor={filamentMulticolor(selected.visual_settings)}
               pct={previewRemainingPct}
               size={56}
               showMetrics={false}

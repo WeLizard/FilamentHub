@@ -43,10 +43,12 @@
     try{return await pending;}catch(error){pixelsCache.delete(key);throw error;}
   }
   async function composite(selection){
-    const materialOptions=selection.kind==='rod'?selection.options:{colorHex:selection.visual.color,visualSettings:{color_type:'single',finish:'matte'},exposure:selection.options.exposure};
+    const spool=selection.kind==='spool',visual=selection.visual;
+    // The spool is a matte illustration: of the material it shows only the colours.
+    const materialOptions=spool?{colorHex:visual.color,visualSettings:{color_type:visual.colorType,colors:visual.colors,finish:'matte'},exposure:selection.options.exposure}:selection.options;
     const key=JSON.stringify([selection.kind,selection.frame,selection.options.resolutionScale||1,engine().materialKey(materialOptions),selection.pair,selection.maps]);
     if(renderCache.has(key))return renderCache.get(key);
-    const pending=(async()=>{const data=await pixelsFor(selection),result=engine().compose(data,materialOptions),canvas=document.createElement('canvas');canvas.width=result.width;canvas.height=result.height;const ctx=canvas.getContext('2d');if(!ctx)throw new Error('canvas_unavailable');const output=ctx.createImageData(result.width,result.height);output.data.set(result.data);ctx.putImageData(output,0,0);return canvas;})();
+    const pending=(async()=>{const data=await pixelsFor(selection),result=spool?engine().composeSpool(data,materialOptions,manifest.spool.geometry,selection.frame):engine().compose(data,materialOptions),canvas=document.createElement('canvas');canvas.width=result.width;canvas.height=result.height;const ctx=canvas.getContext('2d');if(!ctx)throw new Error('canvas_unavailable');const output=ctx.createImageData(result.width,result.height);output.data.set(result.data);ctx.putImageData(output,0,0);return canvas;})();
     renderCache.set(key,pending);if(renderCache.size>42)renderCache.delete(renderCache.keys().next().value);
     try{return await pending;}catch(error){renderCache.delete(key);throw error;}
   }

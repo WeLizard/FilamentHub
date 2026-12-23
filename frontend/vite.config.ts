@@ -1,6 +1,8 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -13,7 +15,17 @@ const unreferencedPublicSourceMedia = [
   'step-download-orca.JPG',
 ];
 
+// public/assets/ is served as immutable for a year, so the scripts that draw
+// spools and rods get a new address whenever their contents change.
+const materialAssetsVersion = ['material-profiles.js', 'material-engine.js', 'renderer.js', 'manifest.json']
+  .reduce((hash, fileName) => hash.update(
+    readFileSync(fileURLToPath(new URL(`./public/assets/materials/${fileName}`, import.meta.url))),
+  ), createHash('sha256'))
+  .digest('hex')
+  .slice(0, 12);
+
 export default defineConfig({
+  define: { __MATERIAL_ASSETS_VERSION__: JSON.stringify(materialAssetsVersion) },
   plugins: [
     react(),
     tailwindcss(),

@@ -12,6 +12,18 @@ function Providers({ children }: { children: ReactNode }) {
 }
 const render = (ui: ReactElement) => renderBase(ui, { wrapper: Providers });
 
+// What the slot asks the 3D spool to draw; the spool itself is drawn as usual.
+const spoolArt = vi.hoisted(() => vi.fn());
+vi.mock('../materials/BlenderSpoolVisual', async (importOriginal) => {
+  const { BlenderSpoolVisual } = await importOriginal<typeof import('../materials/BlenderSpoolVisual')>();
+  return {
+    BlenderSpoolVisual: (props: Parameters<typeof BlenderSpoolVisual>[0]) => {
+      spoolArt(props.multicolor ?? null);
+      return BlenderSpoolVisual(props);
+    },
+  };
+});
+
 const FRESH_SOURCE_TS = new Date().toISOString();
 
 vi.mock('react-i18next', () => ({
@@ -579,6 +591,35 @@ describe('GateMapGrid material slots', () => {
     );
   });
 
+  it('draws an assigned spool in the colours of its filament, not in those the printer lists', () => {
+    const catalog = { color_type: 'gradient' as const, colors: ['#FF0000', '#00FF00', '#0000FF'] };
+    render(
+      <GateMapGrid
+        slots={[{
+          ...observedSlot(null, 1, null, null),
+          legacy_projection: null,
+          assignment: {
+            id: 20, preset_id: null, spool_id: 40, source: 'web_manual', source_ts: FRESH_SOURCE_TS, active: true,
+          },
+          observation: {
+            source: 'moonraker', observed_at: FRESH_SOURCE_TS, received_at: FRESH_SOURCE_TS, present: true,
+            active_feed: false, material: 'PLA', color_hex: 'FFD54F', color_hexes: ['FFD54F', '1E88E5'],
+            remaining_percent: null, remaining_grams: null,
+          },
+        }]}
+        gates={[]}
+        presets={{}}
+        spools={[{
+          ...assignedSpool,
+          filament: { ...assignedSpool.filament!, visual_settings: { ...catalog, finish: 'silk' } },
+        }]}
+        onGateClick={vi.fn()}
+      />,
+    );
+
+    expect(spoolArt).toHaveBeenLastCalledWith(catalog);
+  });
+
   it('shows every colour of a spool of several colours in the badge', () => {
     const slot = (colorHex: string, colorHexes: string[] | null, index = 1): MaterialSlot => ({
       ...observedSlot(null, index, null, null),
@@ -612,6 +653,10 @@ describe('GateMapGrid material slots', () => {
         onGateClick={vi.fn()}
       />,
     );
+    expect(spoolArt.mock.calls.slice(-2).map(([multicolor]) => multicolor)).toEqual([
+      { color_type: 'two', colors: ['#FFD54F', '#1E88E5'] },
+      null,
+    ]);
 
     const dots = [...container.querySelectorAll('[data-slot-colour]')].map(
       (dot) => (dot as HTMLElement).dataset.slotColour,

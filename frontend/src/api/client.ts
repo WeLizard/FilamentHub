@@ -4211,6 +4211,7 @@ export interface SpoolFilamentInfo {
   currency: string | null; // валюта бренда (для price_per_kg)
   required_nozzle_hrc: number | null;
   qr_code?: string | null;
+  visual_settings?: FilamentVisualSettings | null;
 }
 
 export interface UserSpool {
