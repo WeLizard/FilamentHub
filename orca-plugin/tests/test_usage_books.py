@@ -63,6 +63,11 @@ def run(steps, file_name="part.gcode", books=None, minute=0):
     return events
 
 
+def uncharged(issue, length_mm):
+    """What a job's end says of filament no spool was charged for."""
+    return dict(issue, used_length_mm=length_mm)
+
+
 def charged(events):
     return sum(item["used_length_mm"] for event in events for item in event["items"])
 
@@ -71,7 +76,7 @@ CASES = [
     pytest.param(
         [told("printing", 0, None, NO_SPOOL), told("printing", 100, None, NO_SPOOL),
          told("complete", 200, None, NO_SPOOL)],
-        0, [NO_SPOOL], id="no spool in the feeding slot",
+        0, [uncharged(NO_SPOOL, 200)], id="no spool in the feeding slot",
     ),
     pytest.param(
         # SDCP cancelled before the first layer: the estimate never moved.
@@ -94,7 +99,7 @@ CASES = [
     pytest.param(
         [told("printing", 0), told("printing", 100), lost(UNREACHABLE),
          told("printing", 300), told("complete", 400)],
-        200, [UNREACHABLE], id="the printer printed while it did not answer",
+        200, [uncharged(UNREACHABLE, 200)], id="the printer printed while it did not answer",
     ),
     pytest.param(
         [told("printing", 0), told("printing", 100), lost(UNREACHABLE),
@@ -104,22 +109,34 @@ CASES = [
     pytest.param(
         [told("printing", 0), told("printing", 100), lost(NO_ASSIGNMENTS),
          told("printing", 300), told("complete", 400)],
-        200, [NO_ASSIGNMENTS], id="the site's assignments could not be read",
+        200, [uncharged(NO_ASSIGNMENTS, 200)], id="the site's assignments could not be read",
     ),
     pytest.param(
         [told("printing", 0), told("printing", 100), lost(QUEUE_FULL),
          told("printing", 300), told("complete", 400)],
-        200, [QUEUE_FULL], id="the queue of unsent usage was full",
+        200, [uncharged(QUEUE_FULL, 200)], id="the queue of unsent usage was full",
     ),
     pytest.param(
         [told("printing", 0), told("printing", 100), told("printing", 200, None, EMPTY_SLOT),
          told("complete", 300, None, EMPTY_SLOT)],
-        100, [EMPTY_SLOT], id="the feed moved to a slot without a spool",
+        100, [uncharged(EMPTY_SLOT, 200)], id="the feed moved to a slot without a spool",
     ),
     pytest.param(
         [lost(UNREACHABLE), told("printing", 0), lost(NO_ASSIGNMENTS), told("printing", 50),
          told("error", 50)],
-        0, [NO_ASSIGNMENTS], id="everything printed was held back",
+        0, [uncharged(NO_ASSIGNMENTS, 50)], id="everything printed was held back",
+    ),
+    pytest.param(
+        [told("printing", 0, None, NO_SPOOL), told("printing", 100, None, NO_SPOOL),
+         told("printing", 150), told("complete", 400)],
+        250, [uncharged(NO_SPOOL, 150)], id="the spool was chosen in the middle of the print",
+    ),
+    pytest.param(
+        [told("printing", 0, None, EMPTY_SLOT), told("printing", 100, None, EMPTY_SLOT),
+         told("printing", 150, None, {"reason": "active_slot_unknown"}),
+         told("printing", 200, None, EMPTY_SLOT), told("complete", 240, None, EMPTY_SLOT)],
+        0, [uncharged(EMPTY_SLOT, 190), uncharged({"reason": "active_slot_unknown"}, 50)],
+        id="each reason has its own length",
     ),
 ]
 
@@ -166,6 +183,52 @@ def test_a_counter_started_again_inside_a_job_does_not_split_the_print():
     assert len({event["job_id"] for event in events}) == 1
     # The site reads a stretch as one run of the counter, so it is cut there.
     assert places(events) == [("print_mm", 0, 900), ("print_mm", 87, 287)]
+
+
+@pytest.mark.parametrize(
+    ("used", "extra", "expected_mm"),
+    [
+        # A Flashforge estimates its progress, and the figure wavers.
+        ([0, 700, 690, 705, 1400, 1380, 2000], {"estimate_source": "slicer_progress"}, 2000),
+        # An estimate that falls by half is still the same print's.
+        ([0, 700, 300, 900, 2000], {"estimate_source": "slicer_progress"}, 2000),
+        # Klipper takes filament pulled back at a pause off its counter.
+        ([0, 2500, 2420, 2480, 5000], {}, 5000),
+    ],
+)
+def test_a_counter_that_steps_back_does_not_cut_the_print_in_two(used, extra, expected_mm):
+    """One print of five hours used to become eight, seven of them never ending."""
+    states = ["printing"] * (len(used) - 1) + ["complete"]
+    books, events = {}, []
+    for minute, (state, length) in enumerate(zip(states, used)):
+        usage = {"state": state, "filament_used_mm": length, "file_name": "a",
+                 "duration_s": 400.0 * (minute + 1), **extra}
+        at = "2026-12-23T10:%02d:00+00:00" % minute
+        events += books_module.capture_counter_usage(books, usage, A, at, None, "test")
+    assert len({event["job_id"] for event in events}) == 1
+    assert [event["event_type"] for event in events].count("terminal") == 1
+    assert charged(events) == pytest.approx(expected_mm)
+
+
+@pytest.mark.parametrize(("route", "issue"), [(A, None), (None, EMPTY_SLOT)])
+def test_the_last_stretch_belongs_to_the_slot_that_fed_until_the_end(route, issue):
+    """A Flashforge names no slot once the job is over; its end used to be lost."""
+    events = run([
+        told("printing", 0, route, issue), told("printing", 900, route, issue),
+        told("complete", 1000, None, {"reason": "active_slot_unknown"}),
+    ])
+    assert charged(events) == (1000 if route else 0)
+    assert events[-1].get("skipped") == (None if route else [uncharged(EMPTY_SLOT, 1000)])
+
+
+def test_the_same_file_started_over_is_another_job_by_its_clock():
+    books, events = {}, []
+    for minute, (used, duration) in enumerate([(0, 1), (900, 1800), (5, 60), (105, 900)]):
+        usage = {"state": "printing", "filament_used_mm": used, "file_name": "a",
+                 "duration_s": float(duration)}
+        at = "2026-12-23T10:%02d:00+00:00" % minute
+        events += books_module.capture_counter_usage(books, usage, A, at, None, "test")
+    assert len({event["job_id"] for event in events}) == 2
 
 
 def test_the_same_file_printed_again_is_another_job():
@@ -303,7 +366,10 @@ def test_no_job_ends_in_silence_whatever_the_printer_does():
         # Usage may have gone out in a checkpoint before the end did.
         assert any(event["items"] for event in events) or terminal.get("skipped"), (job, steps)
         assert all(SERVER_REASON.match(entry["reason"]) for entry in terminal.get("skipped", []))
-        assert charged(events) <= used + 0.001, (job, steps)
+        told_uncharged = sum(
+            entry.get("used_length_mm", 0.0) for entry in terminal.get("skipped", [])
+        )
+        assert charged(events) + told_uncharged <= used + 0.001, (job, steps)
         # Each stretch is as long as what it charges and begins, in the print
         # and in time, no earlier than the one before it ended.
         reached, clock = 0.0, ""

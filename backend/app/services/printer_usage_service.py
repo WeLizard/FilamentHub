@@ -48,6 +48,7 @@ from app.services.printer_usage_coverage_service import (
 )
 from app.services.printer_usage_route_service import identity_timestamp, resolve_usage_routes
 from app.services.spool_usage_service import (
+    SPOOL_SHORTAGE,
     latest_spool_balance_observation,
     record_spool_usage,
     resolve_assigned_preset_id,
@@ -87,8 +88,9 @@ def usage_payload_data(payload: PrinterUsageEvent) -> dict:
         # Reports sent before reasons existed keep the hash they were stored with.
         payload_data.pop("skipped", None)
     for skip in payload_data.get("skipped", []):
-        if skip.get("slot_index") is None:
-            skip.pop("slot_index", None)
+        for field in ("slot_index", "used_length_mm", "used_weight_g"):
+            if skip.get(field) is None:
+                skip.pop(field, None)
     for item in payload_data["items"]:
         if item.get("usage_route_proof") is None:
             item.pop("usage_route_proof", None)
@@ -927,8 +929,13 @@ async def process_printer_usage_event(
             balance_accounting != "needs_reconciliation"
         ):
             available = max(0.0, spool.initial_weight_g - spool.used_weight_g)
-            consumed = min(reported_weight * prorated_fraction, available)
+            due = reported_weight * prorated_fraction
+            consumed = min(due, available)
             spool.used_weight_g += consumed
+            if due > consumed:
+                # The spool held more than its balance says: a spool is never
+                # charged below zero, so the print keeps what did not fit.
+                meta[SPOOL_SHORTAGE] = due - consumed
         total_consumed += consumed
         spool.last_used_at = received_at
         if spool.first_used_at is None:

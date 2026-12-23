@@ -96,6 +96,9 @@ class PrintJobUsageIssueResponse(BaseModel):
 
     reason: str
     slot_index: int | None = None
+    # The filament that went uncharged for this reason, when it is known.
+    used_length_mm: float | None = None
+    used_weight_g: float | None = None
 
 
 class PrintJobResponse(BaseModel):
@@ -127,6 +130,9 @@ class PrintJobResponse(BaseModel):
     # The printer's reports stopped while the job was still running: its
     # status and consumption are whatever was last heard, not the outcome.
     tracking_interrupted: bool = False
+    # Nobody will report how it ended any more: the printer has gone on to
+    # other prints, or has been silent for too long. Its owner can still say.
+    outcome_unknown: bool = False
 
 
 class PrintJobListResponse(BaseModel):

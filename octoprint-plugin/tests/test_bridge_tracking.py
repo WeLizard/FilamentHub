@@ -352,8 +352,8 @@ def test_a_print_that_lost_part_of_its_usage_says_why_at_its_end():
     charged = [(item["slot_index"], item["used_length_mm"]) for event in outbox for item in event["items"]]
     assert charged == [(0, 10.0)]
     assert outbox[-1]["skipped"] == [
-        {"reason": "slot_without_spool", "slot_index": 1},
-        {"reason": "active_slot_unknown"},
+        {"reason": "slot_without_spool", "slot_index": 1, "used_length_mm": 5.0},
+        {"reason": "active_slot_unknown", "used_length_mm": 3.0},
     ]
 
     # The next print starts with a clean record.
@@ -1114,6 +1114,20 @@ def test_unpair_revokes_remote_connection_before_clearing_local_credentials():
     assert plugin._settings.get(["map_tools_to_slots"]) is False
     assert plugin._settings.get(["tool_slot_map"]) == {}
     assert plugin._settings.get(["routing_revision"]) == 0
+
+
+@pytest.mark.parametrize("status_code", [401, 404])
+def test_a_connection_the_site_forgot_can_still_be_unpaired(status_code):
+    plugin = FilamentHubBridgePlugin()
+    plugin._settings = FakeSettings()
+    plugin._logger = logging.getLogger("filamenthub-bridge-test")
+    plugin._request = lambda *args, **kwargs: (_ for _ in ()).throw(
+        BridgeRequestError("unknown bridge token", status_code=status_code)
+    )
+
+    plugin._unpair()
+
+    assert plugin._settings.get(["bridge_token"]) is None
 
 
 def test_failed_remote_revocation_preserves_local_connection():

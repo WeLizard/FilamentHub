@@ -1131,10 +1131,12 @@ def test_slicer_estimate_resumes_across_a_gap_but_sensor_reading_does_not(plugin
 
 
 @pytest.mark.parametrize("desired, estimate, denied, expected", [
+    ({"slots": []}, None, False, [{"reason": "no_spool_assigned"}]),
+    # The slicer's figure goes along, so the spool can be named afterwards.
     ({"slots": []}, {"weights": {"0": 20}, "sha256": "s"}, False,
-     [{"reason": "no_spool_assigned"}]),
+     [{"reason": "slot_without_spool", "slot_index": 0, "used_weight_g": 20.0}]),
     (_desired(index=1), {"weights": {"0": 20}, "sha256": "s"}, False,
-     [{"reason": "slot_without_spool", "slot_index": 0}]),
+     [{"reason": "slot_without_spool", "slot_index": 0, "used_weight_g": 20.0}]),
     (_desired(index=1), None, False, [{"reason": "print_file_unavailable"}]),
     (_desired(index=1), None, True, [{"reason": "print_file_access_denied"}]),
 ])
@@ -1146,6 +1148,27 @@ def test_job_that_charged_nothing_says_why(plugin_module, desired, estimate, den
                      "2026-09-19T10:30:00+00:00", estimate)
     assert events[0]["items"] == []
     assert events[0]["skipped"] == expected
+
+
+def test_a_spool_chosen_and_taken_away_in_mid_print_loses_no_gram(plugin_module):
+    """What was charged and what was not add up to the job, whoever chose what when."""
+    estimate = {"weights": {"0": 100}, "sha256": "slice"}
+    state, events = {}, []
+    empty = {"slots": []}
+    for minute, (percent, desired) in enumerate([
+        (10, empty), (20, empty), (30, _desired()), (50, _desired()), (60, empty), (70, empty),
+        (80, _desired()),
+    ]):
+        events += _events(plugin_module, state, _report(mc_percent=percent), desired,
+                          "2026-09-19T10:%02d:00+00:00" % minute, estimate)
+    events += _events(plugin_module, state, _report("FINISH", mc_percent=100), _desired(),
+                      "2026-09-19T10:30:00+00:00", estimate)
+
+    charged = sum(item["used_weight_g"] for event in events for item in event["items"])
+    assert charged == pytest.approx(20 + 20)
+    assert events[-1]["skipped"] == [
+        {"reason": "slot_without_spool", "slot_index": 0, "used_weight_g": 60.0}
+    ]
 
 
 def _kept_slice(plugin_module, tmp_path, monkeypatch, layers=3):

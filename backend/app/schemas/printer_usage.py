@@ -71,6 +71,9 @@ class PrinterUsageSkip(HelperReport):
     # the reason is shown generically then, and the report is still accepted.
     reason: str = Field(pattern=r"^[a-z][a-z0-9_]{0,47}$")
     slot_index: int | None = Field(default=None, ge=0, le=1023)
+    # What it used all the same: the owner can charge it to a spool later.
+    used_length_mm: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    used_weight_g: float | None = Field(default=None, gt=0, allow_inf_nan=False)
 
 
 class PrinterUsageEvent(HelperReport):

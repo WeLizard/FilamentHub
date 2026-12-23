@@ -405,10 +405,10 @@ class UncountedJobTest(unittest.TestCase):
         assigned = {"slots": [{"index": 0, "spool": {"id": 99}, "usage_route_proof": "a"}]}
         self.assertEqual(
             self._finish(EdgeState(desired_snapshot={"slots": []}), 0)["skipped"],
-            [{"reason": "no_spool_assigned"}],
+            [{"reason": "slot_without_spool", "slot_index": 0, "used_length_mm": 90}],
         )
         self.assertEqual(
             self._finish(EdgeState(desired_snapshot=assigned), 1)["skipped"],
-            [{"reason": "slot_without_spool", "slot_index": 1}],
+            [{"reason": "slot_without_spool", "slot_index": 1, "used_length_mm": 90}],
         )
         self.assertNotIn("skipped", self._finish(EdgeState(desired_snapshot=assigned), 0))

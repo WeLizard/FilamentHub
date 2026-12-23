@@ -6,6 +6,8 @@ Newest first. The top entry is used for GitHub release notes.
 - Recover access to a selected printer connection with a FilamentHub recovery code. The existing tool-to-slot routing and queued usage stay with that connection.
 - A print started from the printer's own memory card is no longer reported as a print that used no filament: FilamentHub shows that its usage could not be counted and why.
 - A print counted only in part, or not at all, says why: a tool that feeds no FilamentHub slot, a slot without a spool, or no filament passing through OctoPrint. Such a print no longer looks counted in full.
+- Filament printed from a slot without a spool is reported with its length, so the spool can be named on FilamentHub afterwards. Requires the matching website update.
+- A connection FilamentHub no longer knows can be unpaired in OctoPrint; the button used to fail and keep the old key.
 
 ## 0.1.5
 - Finds Bridge updates inside OctoPrint and installs the exact owner-tested

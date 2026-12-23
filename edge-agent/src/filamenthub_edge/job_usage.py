@@ -56,6 +56,9 @@ RUNNING_STATES = frozenset({"preparing", "printing", "paused", "attention"})
 ENDED_STATES = frozenset({"finished", "failed"})
 # A stretch nothing is known about; its place says why.
 GAP = "gap"
+# Filament was fed and only its spool is not known: its amount is told, so the
+# person can name the spool afterwards.
+UNNAMED_FEED = frozenset({"no_spool_assigned", "slot_without_spool", "active_slot_unknown"})
 # A log this long has seen a change at nearly every reading for days.
 MAX_POINTS = 10_000
 MAX_WAITING_JOBS = 16
@@ -356,10 +359,11 @@ def _next_attempt(log: dict[str, Any], now: float) -> None:
 
 
 def _needs_file(log: dict[str, Any]) -> bool:
-    """Whether the file can change what is charged: some spool fed a job that moved."""
+    """Whether the file can tell how much some spool, or a slot without one, fed."""
     finished = log["runs"][-1][0] == "finished"
     return (finished or _last_position(log) > 0) and any(
-        log["places"][run[1]]["route"] is not None for run in log["runs"]
+        place["route"] is not None or (place["issue"] or {}).get("reason") in UNNAMED_FEED
+        for place in (log["places"][run[1]] for run in log["runs"])
     )
 
 

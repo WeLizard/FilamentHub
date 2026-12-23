@@ -251,6 +251,8 @@ def _bambu_usage_counters(report, routes, estimate, issues=None):
 
     ``issues`` collects why a part of the job cannot be counted, so a print
     that charged nothing can say so instead of looking like a silent success.
+    Where the slicer's figure is known, the issue carries what the job has used
+    so far under ``counter``.
     """
     if issues is None:
         issues = []
@@ -269,9 +271,8 @@ def _bambu_usage_counters(report, routes, estimate, issues=None):
     )
     mapping = report.get("ams_mapping")
     totals = {}
-    if not routes:
-        issues.append({"reason": "no_spool_assigned"})
-    elif not weights:
+    unclaimed = {}
+    if routes and not weights:
         issues.append({"reason": "print_file_unavailable"})
     if weights and (progress is not None or current_layer is not None):
         for logical, weight in weights.items():
@@ -286,22 +287,31 @@ def _bambu_usage_counters(report, routes, estimate, issues=None):
                         index = feed["active_index"]
             elif len(weights) == 1:
                 index = feed.get("active_index")
-            if routes and _finite_positive(weight) is not None:
-                if not isinstance(index, int) or index < 0:
-                    issues.append({"reason": "slot_mapping_missing"})
-                elif index not in routes:
-                    issues.append({"reason": "slot_without_spool", "slot_index": index})
-            if index in routes:
-                curve = layer_weights.get(str(logical), layer_weights.get(logical))
-                layer_point = None
-                if isinstance(curve, list) and curve and (current_layer or finished):
-                    # Zero is an answer: this colour has not been printed yet.
-                    layer_point = float(
-                        weight if finished
-                        else curve[min(max(current_layer, 1), len(curve)) - 1]
-                    )
-                elif isinstance(curve, list) and curve and before_first_layer:
-                    layer_point = 0.0
+            if _finite_positive(weight) is None:
+                continue
+            curve = layer_weights.get(str(logical), layer_weights.get(logical))
+            layer_point = None
+            if isinstance(curve, list) and curve and (current_layer or finished):
+                # Zero is an answer: this colour has not been printed yet.
+                layer_point = float(
+                    weight if finished
+                    else curve[min(max(current_layer, 1), len(curve)) - 1]
+                )
+            elif isinstance(curve, list) and curve and before_first_layer:
+                layer_point = 0.0
+            if index not in routes:
+                known = isinstance(index, int) and index >= 0
+                reason = "slot_mapping_missing" if routes else "no_spool_assigned"
+                issue = unclaimed.setdefault(index if known else None, {
+                    "reason": "slot_without_spool" if known else reason,
+                    **({"slot_index": index} if known else {}),
+                    "counter": 0.0,
+                })
+                if layer_point is not None:
+                    issue["counter"] += layer_point
+                elif progress is not None:
+                    issue["counter"] += float(weight) * progress
+            else:
                 entry = totals.setdefault(index, {
                     "counter": 0.0,
                     "total": 0.0,
@@ -316,6 +326,9 @@ def _bambu_usage_counters(report, routes, estimate, issues=None):
                     totals.pop(index, None)
                     continue
                 entry["total"] += float(weight)
+    issues.extend(unclaimed.values())
+    if not routes and not unclaimed:
+        issues.append({"reason": "no_spool_assigned"})
     result = {}
     for index, route in routes.items():
         slot = slots.get(index) or {}
@@ -380,15 +393,66 @@ def _bambu_keep_gap_safe_baselines(tracker):
     }
 
 
+def _bambu_unclaimed(tracker, issues, counters):
+    """Add up what each slot fed while no spool could be charged for it.
+
+    A slot's figure is what the whole job has used of it. The part a spool was
+    charged for before is left out: the count goes on from its last reading.
+    """
+    unclaimed = tracker.setdefault("unclaimed", {})
+    points = {
+        index: float(point["counter"]) for index, point in counters.items()
+        if point["source"] != "ams_remaining"
+    }
+    named = set()
+    for issue in issues:
+        counter = issue.pop("counter", None)
+        if counter is None:
+            continue
+        index = issue.get("slot_index")
+        key = str(index)
+        named.add(key)
+        if index is None:
+            # Not a slot: the same filament is told under its slot once known.
+            unclaimed[key] = {"issue": dict(issue), "used_weight_g": counter}
+            continue
+        entry = unclaimed.setdefault(key, {"issue": dict(issue), "used_weight_g": 0.0})
+        base = entry.get("counter")
+        if base is None:
+            before = tracker["previous"].get(key)
+            if before is not None and before.get("source") != "ams_remaining":
+                base = float(before.get("shown", before["counter"]))
+            else:
+                base = counter if index in (tracker.get("charged") or []) else 0.0
+        entry["used_weight_g"] += max(counter - base, 0.0)
+        entry["counter"] = max(counter, base)
+    for key in [key for key in unclaimed if key not in named]:
+        if key == "None":
+            del unclaimed[key]
+            continue
+        # A spool was chosen: it is charged from this reading on, so what the
+        # slot fed since the last one still belongs here.
+        entry = unclaimed[key]
+        base, entry["counter"] = entry.get("counter"), None
+        if base is not None and int(key) in points:
+            entry["used_weight_g"] += max(points[int(key)] - base, 0.0)
+
+
 def _bambu_skipped_usage(tracker):
     """Why this job, or some of its slots, went uncounted; empty when all was counted."""
     charged = set(tracker.get("charged") or [])
-    result = []
+    result = [
+        {**entry["issue"], "used_weight_g": round(entry["used_weight_g"], 3)}
+        for entry in (tracker.get("unclaimed") or {}).values()
+        if entry["used_weight_g"] >= 0.001
+    ]
+    named = {(entry["reason"], entry.get("slot_index")) for entry in result}
     for issue in tracker.get("issues") or []:
         slot = issue.get("slot_index")
         if slot in charged or (slot is None and charged):
             continue
-        if issue not in result:
+        if (issue["reason"], slot) not in named:
+            named.add((issue["reason"], slot))
             result.append(issue)
     return result[:16]
 
@@ -478,7 +542,11 @@ def capture_bambu_usage(state, report, desired, estimate, observed_at):
             if bound != identity:
                 # A replacement physical tag cannot inherit the old desired
                 # spool merely because it occupies the same printer slot.
-                issues.append({"reason": "tag_mismatch", "slot_index": index})
+                issues.append({
+                    "reason": "tag_mismatch", "slot_index": index,
+                    **({"counter": counter["counter"]}
+                       if counter["source"] != "ams_remaining" else {}),
+                })
                 continue
         point = {
             **counter, "shown": counter["counter"], "route": route, "observed_at": observed_at,
@@ -569,6 +637,7 @@ def capture_bambu_usage(state, report, desired, estimate, observed_at):
         pending["usage_ended_at"], pending["position_to"] = observed_at, end
         if index not in tracker.setdefault("charged", []):
             tracker["charged"].append(index)
+    _bambu_unclaimed(tracker, issues, counters)
     tracker["issues"] = issues
     tracker["previous"] = current
     tracker["progress"] = progress

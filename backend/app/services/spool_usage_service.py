@@ -32,6 +32,8 @@ _MOONRAKER_REPEAT_WINDOW = timedelta(seconds=30)
 _MOONRAKER_SYNC_INTERVAL = timedelta(seconds=5)
 _SPOOLMAN_CHECKPOINT_WINDOW = timedelta(minutes=5)
 _SPOOLMAN_CHECKPOINT_AGGREGATION = "spoolman_delta_window"
+# Grams a print used beyond what its spool still held by calculation.
+SPOOL_SHORTAGE = "spool_shortage_g"
 
 
 async def latest_spool_balance_observation(
@@ -344,16 +346,20 @@ async def record_spool_usage(
         pending = await db.scalars(
             select(PresetUsageEvent).where(
                 PresetUsageEvent.spool_id == spool.id,
-                PresetUsageEvent.meta["balance_accounting"].as_string()
-                == "needs_reconciliation",
+                or_(
+                    PresetUsageEvent.meta["balance_accounting"].as_string()
+                    == "needs_reconciliation",
+                    PresetUsageEvent.meta[SPOOL_SHORTAGE].as_string().is_not(None),
+                ),
             ).with_for_update().execution_options(populate_existing=True)
         )
         for previous in pending:
-            previous.meta = {
-                **(previous.meta or {}),
-                "balance_accounting": "reconciled_by_measurement",
-                "reconciled_balance_observed_at": balance_observed_at,
-            }
+            settled = dict(previous.meta or {})
+            settled.pop(SPOOL_SHORTAGE, None)
+            if settled.get("balance_accounting") == "needs_reconciliation":
+                settled["balance_accounting"] = "reconciled_by_measurement"
+            settled["reconciled_balance_observed_at"] = balance_observed_at
+            previous.meta = settled
     if reported_weight_g is not None:
         notes["reported_weight_g"] = reported_weight_g
     if "price_per_g" not in notes and spool.price is not None and spool.initial_weight_g > 0:

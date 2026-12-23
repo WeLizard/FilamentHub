@@ -82,6 +82,12 @@ _COUNTER_USAGE_OUTCOMES = {
 # A long print is charged in parts, so a lost end does not lose all of it.
 COUNTER_USAGE_CHECKPOINT_S = 300.0
 _COUNTER_USAGE_EPSILON_MM = 0.001
+# The most filament a printer pulls back in the middle of a job to change it.
+_COUNTER_USAGE_PULLED_BACK_MM = 2000.0
+# How many slots and reasons the end of a job can tell uncharged filament for.
+_COUNTER_USAGE_UNCLAIMED_LIMIT = 16
+# The slot is known to have fed and only its spool is not.
+_COUNTER_USAGE_NO_SPOOL = ("no_spool_assigned", "slot_without_spool")
 
 
 def slot_route_proof(slot):
@@ -116,12 +122,12 @@ def counter_usage_route(slots, desired):
     feeding = [
         slot["provider_index"] for slot in slots or [] if slot.get("active_feed") is True
     ]
-    if not assignments:
-        return None, {"reason": "no_spool_assigned"}
     if len(feeding) == 1:
         if feeding[0] in assignments:
             return assignments[feeding[0]], None
         return None, {"reason": "slot_without_spool", "slot_index": feeding[0]}
+    if not assignments:
+        return None, {"reason": "no_spool_assigned"}
     # A printer whose feed could not be read still has one unambiguous spool
     # when the site knows of exactly one.
     if not slots and len(assignments) == 1:
@@ -209,6 +215,27 @@ def _counter_usage_spool(route):
     return None if route is None else (route["slot_index"], route["spool_id"])
 
 
+def _counter_usage_unclaimed(tracker, issue, length_mm):
+    """Remember filament the printer counted and no spool was charged for.
+
+    The job's end tells how much it was, so the person can name the spool
+    afterwards instead of the filament being lost.
+    """
+    if issue is None or length_mm <= _COUNTER_USAGE_EPSILON_MM:
+        return
+    entries = tracker.setdefault("unclaimed", [])
+    for entry in entries:
+        if _counter_usage_same_issue(entry, issue):
+            entry["used_length_mm"] += length_mm
+            return
+    if len(entries) < _COUNTER_USAGE_UNCLAIMED_LIMIT:
+        entries.append(dict(issue, used_length_mm=length_mm))
+
+
+def _counter_usage_same_issue(one, other):
+    return all(one.get(key) == other.get(key) for key in ("reason", "slot_index"))
+
+
 def _counter_usage_place(tracker, length_mm):
     """Which stretch of the job the pending length is, and when it was printed.
 
@@ -290,12 +317,25 @@ def flush_counter_usage(state, observed_at, reason):
     return [event]
 
 
-def _counter_usage_restarted(tracker, usage):
-    """Whether a counter lower than before still belongs to the job in the books.
+def _counter_usage_goes_on(value, before):
+    return (
+        type(value) in (int, float) and type(before) in (int, float) and value >= before > 0
+    )
 
-    A printer may clear its counter together with the job it reports as over,
-    and one that resumes a job after an interruption may count from zero again.
-    The same file printed anew starts at its first layer instead.
+
+def _counter_usage_fell(tracker, usage):
+    """What a counter lower than before says of the job in the books.
+
+    None: it is another job. The same file printed anew starts at its first
+    layer and its first second, so a job whose layer or time goes on is the
+    same one.
+
+    ``"held"``: the counter stepped back, and nothing is charged until it is
+    past the place it had reached. Filament pulled back is taken off a
+    counter, a printer's estimate of its own progress wavers, and a printer may
+    clear its counter together with the job it reports as over.
+
+    ``"restarted"``: a printer that resumed the job counts from zero again.
     """
     if (
         tracker.get("terminal")
@@ -303,27 +343,38 @@ def _counter_usage_restarted(tracker, usage):
         or tracker["file_name"] != usage.get("file_name")
         or usage["filament_used_mm"] + _COUNTER_USAGE_EPSILON_MM >= tracker["counter_mm"]
     ):
-        return False
-    layer, before = usage.get("layer"), tracker.get("layer")
-    return usage["state"] in _COUNTER_USAGE_OUTCOMES or (
-        type(layer) is int and type(before) is int and layer >= before > 0
-    )
+        return None
+    if usage["state"] in _COUNTER_USAGE_OUTCOMES:
+        return "held"
+    if not (
+        _counter_usage_goes_on(usage.get("layer"), tracker.get("layer"))
+        or _counter_usage_goes_on(usage.get("duration_s"), tracker.get("duration_s"))
+    ):
+        return None
+    if usage.get("estimate_source"):
+        return "held"
+    fell = tracker["counter_mm"] - usage["filament_used_mm"]
+    return "held" if (
+        fell <= _COUNTER_USAGE_PULLED_BACK_MM and fell < tracker["counter_mm"] / 2
+    ) else "restarted"
 
 
 def capture_counter_usage(state, usage, route, observed_at, issue=None, job_prefix="job"):
     """Advance the books in ``state`` by one reading; return the usage that is certain.
 
-    ``issue`` says why ``route`` is missing; a job that ends having charged
-    nothing reports it instead of looking like a print that used no filament.
+    ``issue`` says why ``route`` is missing; a job that ends reports it with the
+    length that went uncharged, instead of looking like a print that used less.
     ``job_prefix`` names the kind of printer in the identifier of a new job.
 
     A stretch of the job is charged only when the same spool was feeding at both
     ends of it and the feed was not switched in between (``feed_mark`` of the
-    route). The stretch in which the feed changed, and any stretch without a
+    route); a printer that names no slot once the job is over keeps the last
+    one. The stretch in which the feed changed, and any stretch without a
     reading, is charged to nobody. The books start at the first
     reading, so the part of a job printed before that is not charged either.
     A job that is gone at the next reading, its end unseen, still hands over
-    what was counted for it. A counter that starts again inside the job costs
+    what was counted for it. A counter that steps back inside the job stays
+    where it was until it is past that place, and one that starts again costs
     the stretch in which it did, never what was counted before. A reading that
     tells no length (``uncounted``) leaves the counter where it was, so the next
     one that tells it charges the stretch when the same spool fed throughout. An
@@ -354,10 +405,11 @@ def capture_counter_usage(state, usage, route, observed_at, issue=None, job_pref
         # Nothing is known to have grown since the last reading that told it.
         live = isinstance(tracker, dict) and not tracker.get("terminal")
         counter = tracker["counter_mm"] if live else 0.0
-    elif isinstance(tracker, dict) and _counter_usage_restarted(tracker, usage):
-        if status in _COUNTER_USAGE_OUTCOMES:
+    elif isinstance(tracker, dict):
+        fell = _counter_usage_fell(tracker, usage)
+        if fell == "held":
             counter = tracker["counter_mm"]
-        else:
+        elif fell == "restarted":
             # What was counted before is another stretch than what comes now.
             restarted = flush_counter_usage(state, observed_at, "disconnect")
             tracker["counter_mm"] = counter
@@ -387,9 +439,9 @@ def capture_counter_usage(state, usage, route, observed_at, issue=None, job_pref
                 # that tells it starts the books afresh.
                 tracker["rebase"] = True
                 tracker.setdefault("missed", held or {"reason": uncounted})
-            elif held is not None and counter > tracker["counter_mm"] + _COUNTER_USAGE_EPSILON_MM:
+            else:
                 # The printer counted filament nobody charged: the job's end says why.
-                tracker.setdefault("missed", held)
+                _counter_usage_unclaimed(tracker, held, counter - tracker["counter_mm"])
             tracker.pop("suspended")
             tracker["counter_mm"] = counter
             tracker["read_at"] = observed_at
@@ -397,6 +449,7 @@ def capture_counter_usage(state, usage, route, observed_at, issue=None, job_pref
             tracker["duration_s"] = usage.get("duration_s")
             tracker["layer"] = usage.get("layer")
             tracker["route"] = route
+            tracker["issue"] = issue
         else:
             state["tracker"] = None
         return events + capture_counter_usage(
@@ -421,6 +474,7 @@ def capture_counter_usage(state, usage, route, observed_at, issue=None, job_pref
             "duration_s": usage.get("duration_s"),
             "layer": usage.get("layer"),
             "route": route,
+            "issue": issue,
             "estimate_source": usage.get("estimate_source"),
             "total_mm": usage.get("total_mm"),
             "segment_sequence": 1,
@@ -434,6 +488,10 @@ def capture_counter_usage(state, usage, route, observed_at, issue=None, job_pref
         return events
 
     previous = tracker.get("route")
+    if outcome is not None and issue is not None and issue["reason"] == "active_slot_unknown":
+        # A printer that is done feeds from nowhere: its last stretch came from
+        # the slot that fed until then.
+        route, issue = previous, tracker.get("issue")
     pending = tracker["pending_mm"]
     changed = _counter_usage_feed(previous) != _counter_usage_feed(route)
     tracker["duration_s"] = usage.get("duration_s")
@@ -455,6 +513,12 @@ def capture_counter_usage(state, usage, route, observed_at, issue=None, job_pref
             ))
         pending = 0.0
         tracker["emitted_at_s"] = printed_s
+        for missing in (issue if route is None else None,
+                        tracker.get("issue") if previous is None else None):
+            # A spool chosen or taken away in the middle of the job: the
+            # stretch around it came from the same slot and is told as well.
+            if missing is not None and missing["reason"] in _COUNTER_USAGE_NO_SPOOL:
+                _counter_usage_unclaimed(tracker, missing, grown)
         if uncounted and not tracker.get("rebase"):
             # The feed changed where the counter is unknown: what the next
             # reading tells cannot be split at the change.
@@ -467,9 +531,9 @@ def capture_counter_usage(state, usage, route, observed_at, issue=None, job_pref
                 tracker["pending_since"] = tracker.get("read_at")
             tracker["pending_until"] = observed_at
         pending += grown
-    elif issue is not None and grown > _COUNTER_USAGE_EPSILON_MM:
+    else:
         # Filament the printer counted with no spool to charge it to.
-        tracker.setdefault("missed", issue)
+        _counter_usage_unclaimed(tracker, issue, grown)
 
     def checkpoint(reason):
         nonlocal pending
@@ -489,12 +553,19 @@ def capture_counter_usage(state, usage, route, observed_at, issue=None, job_pref
             "terminal",
             outcome,
         ))
-        skipped = []
-        if issue is not None and not tracker.get("charged"):
-            skipped.append(issue)
-        for lost in ({"reason": uncounted} if uncounted else None, tracker.get("missed")):
-            # The end told no length, or a stretch before it went uncharged.
-            if lost is not None and lost not in skipped:
+        skipped = [
+            dict(entry, used_length_mm=round(entry["used_length_mm"], 3))
+            for entry in tracker.get("unclaimed") or []
+        ]
+        for lost in (
+            None if tracker.get("charged") else issue,
+            # The end told no length, or a stretch before it did not.
+            {"reason": uncounted} if uncounted else None,
+            tracker.get("missed"),
+        ):
+            if lost is not None and not any(
+                _counter_usage_same_issue(entry, lost) for entry in skipped
+            ):
                 skipped.append(lost)
         if not skipped and not tracker.get("charged"):
             skipped.append({"reason": "nothing_counted"})
@@ -515,5 +586,6 @@ def capture_counter_usage(state, usage, route, observed_at, issue=None, job_pref
     tracker["layer"] = usage.get("layer")
     tracker["printed_s"] = printed_s
     tracker["route"] = route
+    tracker["issue"] = issue
     tracker["pending_mm"] = pending
     return events

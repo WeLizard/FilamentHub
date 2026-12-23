@@ -58,6 +58,7 @@ USAGE_NAMES = (
     "_bambu_usage_counters",
     "_bambu_usage_place",
     "_bambu_keep_gap_safe_baselines",
+    "_bambu_unclaimed",
     "_bambu_skipped_usage",
     "capture_bambu_usage",
     "_buffer_bambu_usage_report",

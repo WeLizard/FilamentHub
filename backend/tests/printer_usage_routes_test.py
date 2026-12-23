@@ -433,6 +433,13 @@ async def _send(client, bridge, event, sequence=1):
     return await client.post("/api/v1/octoprint-bridge/usage", headers=bridge.headers, json=event)
 
 
+def _issue(reason, slot_index=None, **amount):
+    return {
+        "reason": reason, "slot_index": slot_index,
+        "used_length_mm": None, "used_weight_g": None, **amount,
+    }
+
+
 def _event(
     spool_id,
     proof,
@@ -759,7 +766,7 @@ async def test_usage_of_a_deleted_spool_is_noted_and_the_queue_goes_on(
     job = (await auth_client.get("/api/v1/print-jobs")).json()["items"][0]
     assert job["status"] == "completed"
     assert job["confirmed_consumption_g"] == pytest.approx(expected * 2, abs=1e-3)
-    assert job["usage_issues"] == [{"reason": "spool_deleted", "slot_index": 0}]
+    assert job["usage_issues"] == [_issue("spool_deleted", 0)]
 
 
 async def test_bad_foreign_and_rebound_spool_proofs_never_fall_back(
@@ -981,19 +988,22 @@ async def test_uncounted_job_says_why_and_a_silent_running_job_is_marked(
 
     explained = {
         "event_id": "explained", "job_id": "explained-job", "outcome": "completed",
-        "skipped": [{"reason": "slot_without_spool", "slot_index": 1}],
+        "skipped": [
+            {"reason": "slot_without_spool", "slot_index": 1, "used_length_mm": 1200.5},
+            {"reason": "active_slot_unknown", "used_weight_g": 3.5},
+        ],
     }
     assert (await _send(auth_client, bridge, explained, 1)).status_code == 200
+    # What went uncharged is kept: it can still be charged to the right spool.
     assert (await job_for("explained-job"))[1]["usage_issues"] == [
-        {"reason": "slot_without_spool", "slot_index": 1}
+        _issue("slot_without_spool", 1, used_length_mm=1200.5),
+        _issue("active_slot_unknown", used_weight_g=3.5),
     ]
 
     # A reporter that predates reasons: the server says what it can itself.
     silent = {"event_id": "unexplained", "job_id": "unexplained-job", "outcome": "completed"}
     assert (await _send(auth_client, bridge, silent, 2)).status_code == 200
-    assert (await job_for("unexplained-job"))[1]["usage_issues"] == [
-        {"reason": "unknown", "slot_index": None}
-    ]
+    assert (await job_for("unexplained-job"))[1]["usage_issues"] == [_issue("unknown")]
 
     snapshot = (await _snapshot(auth_client, bridge)).json()
     running = _event(
@@ -1022,7 +1032,23 @@ async def test_uncounted_job_says_why_and_a_silent_running_job_is_marked(
     )
     await db_session.commit()
     db_session.expire_all()
-    assert (await job_for("running-job"))[1]["tracking_interrupted"] is True
+    shown = (await job_for("running-job"))[1]
+    assert (shown["tracking_interrupted"], shown["outcome_unknown"]) == (True, False)
+
+    # The printer goes on to another print: how this one ended is not coming.
+    following = {"event_id": "following", "job_id": "following-job", "outcome": "completed"}
+    assert (await _send(auth_client, bridge, following, 4)).status_code == 200
+    db_session.expire_all()
+    shown = (await job_for("running-job"))[1]
+    assert (shown["tracking_interrupted"], shown["outcome_unknown"]) == (False, True)
+
+    # A helper that was away all that time still tells it, and is believed.
+    late = {**running, "event_id": "running-end", "segment_sequence": 2,
+            "event_type": "terminal", "outcome": "completed"}
+    assert (await _send(auth_client, bridge, late, 5)).status_code == 200
+    db_session.expire_all()
+    shown = (await job_for("running-job"))[1]
+    assert (shown["status"], shown["outcome_unknown"]) == ("completed", False)
 
 
 async def test_spool_used_up_by_bridge_reports_keeps_its_slot(
@@ -1045,6 +1071,27 @@ async def test_spool_used_up_by_bridge_reports_keeps_its_slot(
         )
     )
     assert [notice["spool_id"] for notice in notices] == [bridge.spool_a_id]
+
+    # A print from the spool that is empty on paper charges nothing. It says so,
+    # and stops saying it once the owner has weighed what is really left.
+    silent = _event(bridge.spool_a_id, bridge.proof, "after-empty", segment_sequence=1)
+    silent.update(job_id="after-empty", event_type="terminal", outcome="completed")
+    silent["items"][0].pop("used_length_mm")
+    silent["items"][0]["used_weight_g"] = 12.5
+    assert (await _send(auth_client, bridge, silent, 2)).status_code == 200
+
+    async def last_job():
+        return (await auth_client.get("/api/v1/print-jobs")).json()["items"][0]
+
+    job = await last_job()
+    assert (job["confirmed_consumption_g"], job["usage_issues"]) == (
+        0, [_issue("spool_empty", 0, used_weight_g=12.5)]
+    )
+    weighed = await auth_client.patch(
+        f"/api/v1/spools/{bridge.spool_a_id}", json={"used_weight_g": 900}
+    )
+    assert weighed.status_code == 200, weighed.text
+    assert (await last_job())["usage_issues"] == []
 
     # The printer card stops asking for setup once a report has been counted.
     setup = (await auth_client.get("/api/v1/physical-printers/usage-setup")).json()

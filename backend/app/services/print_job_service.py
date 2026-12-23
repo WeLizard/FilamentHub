@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import aliased, selectinload
 
 from app.core.errors import (
     ERR_ACCESS_DENIED,
@@ -37,7 +37,11 @@ from app.schemas.print_job import (
     PrintJobUsageSegmentItemResponse,
     PrintJobUsageSegmentResponse,
 )
-from app.services.spool_usage_service import confirmed_event_weight, estimated_event_weight
+from app.services.spool_usage_service import (
+    SPOOL_SHORTAGE,
+    confirmed_event_weight,
+    estimated_event_weight,
+)
 from app.services.workshop_scope import (
     visible_printer_clause,
     visible_spool_clause,
@@ -54,6 +58,13 @@ TERMINAL_STATUSES = {
 TRACKING_SILENCE = {
     PrintJobStatus.printing: timedelta(hours=2),
     PrintJobStatus.paused: timedelta(hours=24),
+}
+# Every spool holds a little more or less than its label: a gram is not news.
+NOTICEABLE_SHORTAGE_G = 1.0
+# After this long nothing is expected of an open job any more.
+OUTCOME_SILENCE = {
+    PrintJobStatus.printing: timedelta(hours=24),
+    PrintJobStatus.paused: timedelta(days=7),
 }
 ALLOWED_TRANSITIONS: dict[PrintJobStatus, set[PrintJobStatus]] = {
     PrintJobStatus.prepared: {
@@ -156,15 +167,14 @@ def _estimated_duration_from_calculation(
     return float(value) if isinstance(value, (int, float)) else None
 
 
-def _tracking_interrupted(job: PrintJob) -> bool:
-    """A printer-reported job that is still open but has gone silent.
+def _silent_for(job: PrintJob) -> timedelta | None:
+    """How long ago a printer-reported job that is still open was last heard of.
 
-    Nothing is changed in the job: when its reporter returns, the next report
-    continues it and this stops being true. A user's own job is theirs to move.
+    Nothing is changed in a silent job: when its reporter returns, the next
+    report continues it. A user's own job is theirs to move.
     """
-    silence = TRACKING_SILENCE.get(job.status)
-    if silence is None or job.source == "manual":
-        return False
+    if job.status not in TRACKING_SILENCE or job.source == "manual":
+        return None
     heard = [job.updated_at, *(event.received_at for event in job.events)]
     heard += [usage.created_at for usage in job.usage_events]
     last = max(
@@ -172,10 +182,82 @@ def _tracking_interrupted(job: PrintJob) -> bool:
         for value in heard
         if value is not None
     )
-    return _now() - last > silence
+    return _now() - last
 
 
-def _response(job: PrintJob) -> PrintJobResponse:
+async def _printed_after(db: AsyncSession, jobs: list[PrintJob]) -> set[int]:
+    """Which of these open jobs their printer has followed with another one."""
+    waiting = {
+        job.id
+        for job in jobs
+        if job.physical_printer_id is not None
+        and (silent := _silent_for(job)) is not None
+        and silent > TRACKING_SILENCE[job.status]
+    }
+    if not waiting:
+        return set()
+    later = aliased(PrintJob)
+    return set(
+        await db.scalars(
+            select(PrintJob.id).where(
+                PrintJob.id.in_(waiting),
+                select(later.id)
+                .where(
+                    later.physical_printer_id == PrintJob.physical_printer_id,
+                    later.source != "manual",
+                    later.id != PrintJob.id,
+                    func.coalesce(later.started_at, later.finished_at, later.created_at)
+                    > func.coalesce(PrintJob.started_at, PrintJob.created_at),
+                )
+                .exists(),
+            )
+        )
+    )
+
+
+async def _responses(db: AsyncSession, jobs: list[PrintJob]) -> list[PrintJobResponse]:
+    followed = await _printed_after(db, jobs)
+    return [_response(job, followed=job.id in followed) for job in jobs]
+
+
+def _amount(value: object) -> float | None:
+    return float(value) if isinstance(value, (int, float)) and value > 0 else None
+
+
+def _usage_issues(job: PrintJob) -> list[PrintJobUsageIssueResponse]:
+    issues = [
+        PrintJobUsageIssueResponse(
+            reason=str(issue["reason"]),
+            slot_index=(
+                issue.get("slot_index") if isinstance(issue.get("slot_index"), int) else None
+            ),
+            used_length_mm=_amount(issue.get("used_length_mm")),
+            used_weight_g=_amount(issue.get("used_weight_g")),
+        )
+        for event in job.events
+        for issue in (event.details or {}).get("usage_issues") or []
+        if isinstance(issue, dict) and issue.get("reason")
+    ]
+    shortages: dict[int, float] = {}
+    for usage in job.usage_events:
+        meta = usage.meta or {}
+        slot_index = meta.get("slot_index")
+        shortage = _amount(meta.get(SPOOL_SHORTAGE))
+        if shortage is not None and isinstance(slot_index, int) and not meta.get("reverted"):
+            shortages[slot_index] = shortages.get(slot_index, 0.0) + shortage
+    return issues + [
+        PrintJobUsageIssueResponse(
+            reason="spool_empty", slot_index=slot_index, used_weight_g=round(shortage, 4)
+        )
+        for slot_index, shortage in sorted(shortages.items())
+        if shortage >= NOTICEABLE_SHORTAGE_G
+    ]
+
+
+def _response(job: PrintJob, *, followed: bool) -> PrintJobResponse:
+    silent = _silent_for(job)
+    interrupted = silent is not None and silent > TRACKING_SILENCE[job.status]
+    outcome_unknown = interrupted and (followed or silent > OUTCOME_SILENCE[job.status])
     grouped_usage_segments: dict[tuple[str, int | None], PrintJobUsageSegmentResponse] = {}
     for usage_event in job.usage_events:
         meta = usage_event.meta or {}
@@ -310,18 +392,9 @@ def _response(job: PrintJob) -> PrintJobResponse:
             for event in job.events
         ],
         usage_segments=usage_segments,
-        usage_issues=[
-            PrintJobUsageIssueResponse(
-                reason=str(issue["reason"]),
-                slot_index=(
-                    issue.get("slot_index") if isinstance(issue.get("slot_index"), int) else None
-                ),
-            )
-            for event in job.events
-            for issue in (event.details or {}).get("usage_issues") or []
-            if isinstance(issue, dict) and issue.get("reason")
-        ],
-        tracking_interrupted=_tracking_interrupted(job),
+        usage_issues=_usage_issues(job),
+        tracking_interrupted=interrupted and not outcome_unknown,
+        outcome_unknown=outcome_unknown,
     )
 
 
@@ -352,11 +425,12 @@ async def list_print_jobs(
         .scalars()
         .unique()
     )
-    return PrintJobListResponse(items=[_response(job) for job in jobs], total=total or 0)
+    return PrintJobListResponse(items=await _responses(db, jobs), total=total or 0)
 
 
 async def get_print_job(db: AsyncSession, *, user_id: int, job_id: int) -> PrintJobResponse:
-    return _response(await _load_job(db, user_id=user_id, job_id=job_id))
+    job = await _load_job(db, user_id=user_id, job_id=job_id)
+    return (await _responses(db, [job]))[0]
 
 
 async def create_print_job(
@@ -376,7 +450,7 @@ async def create_print_job(
     if existing is not None:
         if existing.source_payload_hash != payload_hash:
             raise_error(409, ERR_PRINT_JOB_REPLAY_CONFLICT)
-        return _response(await _load_job(db, user_id=user_id, job_id=existing.id))
+        return await get_print_job(db, user_id=user_id, job_id=existing.id)
 
     printer = await db.scalar(
         select(UserPrinterDevice).where(
@@ -479,7 +553,7 @@ async def create_print_job(
         )
     )
     await db.commit()
-    return _response(await _load_job(db, user_id=user_id, job_id=job.id))
+    return await get_print_job(db, user_id=user_id, job_id=job.id)
 
 
 async def transition_print_job(
@@ -508,7 +582,7 @@ async def transition_print_job(
     if existing is not None:
         if existing.payload_hash != payload_hash:
             raise_error(409, ERR_PRINT_JOB_REPLAY_CONFLICT)
-        return _response(await _load_job(db, user_id=user_id, job_id=job.id))
+        return await get_print_job(db, user_id=user_id, job_id=job.id)
 
     if payload.status not in ALLOWED_TRANSITIONS[job.status]:
         raise_error(
@@ -536,7 +610,7 @@ async def transition_print_job(
         )
     )
     await db.commit()
-    return _response(await _load_job(db, user_id=user_id, job_id=job.id))
+    return await get_print_job(db, user_id=user_id, job_id=job.id)
 
 
 async def ensure_provider_job_materials(

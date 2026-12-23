@@ -378,7 +378,9 @@ class HappyHareUsageTest(unittest.TestCase):
             self.DESIRED,
         )
         self.assertEqual([event["items"] for event in events], [[]])
-        self.assertEqual(events[0]["skipped"], [{"reason": "active_slot_unknown"}])
+        self.assertEqual(
+            events[0]["skipped"], [{"reason": "active_slot_unknown", "used_length_mm": 150.0}]
+        )
 
     def test_a_printer_the_site_deducts_through_another_helper_is_not_charged(self) -> None:
         # No route proof: the site deducts the reports of another helper.

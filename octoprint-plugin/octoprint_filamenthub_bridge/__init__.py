@@ -881,7 +881,13 @@ class FilamentHubBridgePlugin(
             self._unpair_locked()
 
     def _unpair_locked(self) -> None:
-        self._request("DELETE", "/connection")
+        try:
+            self._request("DELETE", "/connection")
+        except BridgeRequestError as exc:
+            # FilamentHub no longer knows this key: there is nothing left to
+            # revoke, and keeping it would leave the printer paired for ever.
+            if exc.status_code not in {401, 404}:
+                raise
         with self._lock:
             self._settings.set(["bridge_token"], None)
             self._settings.set(["binding"], None)
@@ -1380,7 +1386,7 @@ class FilamentHubBridgePlugin(
 
         usage = self._tracker.drain_usage()
         items = []
-        unattributed_slots = []
+        unattributed = {}
         tool_slot_map = (
             self._tool_slot_map()
             if self._settings.get_boolean(["map_tools_to_slots"])
@@ -1391,7 +1397,7 @@ class FilamentHubBridgePlugin(
             if used_length <= 0:
                 continue
             if route is None:
-                unattributed_slots.append(slot_index)
+                unattributed[slot_index] = used_length
                 continue
             items.append(
                 {
@@ -1414,23 +1420,29 @@ class FilamentHubBridgePlugin(
             ]
             if len(matching_tools) == 1:
                 items[-1]["tool_index"] = matching_tools[0]
-        if unattributed_slots:
+        if unattributed:
             self._logger.warning(
                 "Skipped unattributed usage in FilamentHub slot(s): %s",
-                ", ".join(str(slot + 1) for slot in unattributed_slots),
+                ", ".join(str(slot + 1) for slot in unattributed),
             )
+        # The end of the print tells how much it was, so the person can name
+        # the spool on FilamentHub afterwards.
         lost = [
-            {"reason": "slot_without_spool", "slot_index": slot_index}
-            if self._job_routes
-            else {"reason": "no_spool_assigned"}
-            for slot_index in unattributed_slots
+            ({"reason": "slot_without_spool", "slot_index": slot_index}, used_length)
+            for slot_index, used_length in unattributed.items()
         ]
-        if self._tracker.drain_unrouted() > 0:
+        unrouted = self._tracker.drain_unrouted()
+        if unrouted > 0:
             # A tool mapped to no slot, or no slot chosen for the print.
-            lost.append({"reason": "active_slot_unknown"})
-        for entry in lost:
-            if entry not in self._job_skipped:
-                self._job_skipped.append(entry)
+            lost.append(({"reason": "active_slot_unknown"}, unrouted))
+        for cause, used_length in lost:
+            entry = next(
+                (known for known in self._job_skipped if cause.items() <= known.items()), None
+            )
+            if entry is None:
+                self._job_skipped.append({**cause, "used_length_mm": used_length})
+            else:
+                entry["used_length_mm"] += used_length
         if items:
             self._job_charged = True
 

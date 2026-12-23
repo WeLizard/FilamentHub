@@ -228,17 +228,24 @@ class JobLogTest(unittest.TestCase):
         self.assertEqual(printer.charged(), {11: 600.0})
         self.assertEqual(
             printer.ends(),
-            [("completed", [{"reason": "slot_without_spool", "slot_index": 0}])],
+            [("completed", [
+                {"reason": "slot_without_spool", "slot_index": 0, "used_length_mm": 400.0}
+            ])],
         )
 
-    def test_without_a_spool_the_file_is_not_even_asked_for(self) -> None:
+    def test_without_a_spool_the_job_still_tells_how_much_it_used(self) -> None:
         printer = Printer()
         printer.state.desired_snapshot = desired(None, None)
         printer.reads("printing", 0)
         printer.reads("printing", 50)
         printer.reads("finished", 100)
-        self.assertEqual(printer.asked, [])
-        self.assertEqual(printer.ends(), [("completed", [{"reason": "no_spool_assigned"}])])
+        self.assertEqual(printer.charged(), {})
+        self.assertEqual(
+            printer.ends(),
+            [("completed", [
+                {"reason": "slot_without_spool", "slot_index": 0, "used_length_mm": 1000.0}
+            ])],
+        )
 
     def test_a_job_stopped_before_its_first_layer_used_nothing(self) -> None:
         printer = Printer()
@@ -263,7 +270,8 @@ class JobLogTest(unittest.TestCase):
         printer.reads("finished", 100)
         self.assertEqual(printer.charged(), {11: 900.0})
         self.assertEqual(
-            printer.ends(), [("completed", [{"reason": "printer_unreachable"}])]
+            printer.ends(),
+            [("completed", [{"reason": "printer_unreachable", "used_length_mm": 100.0}])],
         )
 
     def test_a_job_is_counted_after_edge_was_off_and_the_printer_too(self) -> None:
@@ -387,7 +395,9 @@ class JobLogTest(unittest.TestCase):
         finally:
             job_usage.MAX_POINTS = limit
         self.assertLess(size, 6000)
-        self.assertIn(UNAVAILABLE, printer.ends()[-1][1])
+        self.assertIn(UNAVAILABLE["reason"], [
+            issue["reason"] for issue in printer.ends()[-1][1]
+        ])
 
 
 class JobFileRetryTest(unittest.TestCase):

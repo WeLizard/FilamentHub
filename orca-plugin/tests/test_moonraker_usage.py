@@ -363,7 +363,8 @@ def test_happy_hare_that_counts_no_tool_changes_is_not_guessed_at(klipper):
     _print_job(klipper, [("printing", 100.0, 10.0), ("complete", 900.0, 400.0)])
 
     (event,) = [event for batch in klipper.posted("usage-batches") for event in batch["events"]]
-    assert event["items"] == [] and event["skipped"] == [{"reason": "active_slot_unknown"}]
+    assert event["items"] == []
+    assert event["skipped"] == [{"reason": "active_slot_unknown", "used_length_mm": 800.0}]
 
 
 def test_nothing_is_counted_until_the_site_names_this_plugin_the_one_that_deducts(klipper):
@@ -491,7 +492,8 @@ def test_a_snapmaker_u1_without_head_change_counts_is_not_guessed_at(klipper):
     _print_job(klipper, [("printing", 100.0, 10.0), ("complete", 900.0, 400.0)])
 
     (event,) = [event for batch in klipper.posted("usage-batches") for event in batch["events"]]
-    assert event["items"] == [] and event["skipped"] == [{"reason": "active_slot_unknown"}]
+    assert event["items"] == []
+    assert event["skipped"] == [{"reason": "active_slot_unknown", "used_length_mm": 800.0}]
 
 
 def test_a_print_without_an_assigned_spool_says_why_nothing_was_deducted(klipper):
@@ -501,7 +503,9 @@ def test_a_print_without_an_assigned_spool_says_why_nothing_was_deducted(klipper
     _print_job(klipper, [("printing", 100.0, 10.0), ("complete", 900.0, 400.0)])
 
     (event,) = [event for batch in klipper.posted("usage-batches") for event in batch["events"]]
-    assert event["items"] == [] and event["skipped"] == [{"reason": "no_spool_assigned"}]
+    # The site is told how much it was, so the spool can be named afterwards.
+    assert event["items"] == []
+    assert event["skipped"] == [{"reason": "no_spool_assigned", "used_length_mm": 800.0}]
 
 
 def test_a_printer_that_stops_answering_keeps_what_is_charged_and_skips_the_gap(klipper):
