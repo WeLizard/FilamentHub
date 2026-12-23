@@ -74,6 +74,9 @@ from app.schemas.crm import (
     CrmWorkspaceSummary,
 )
 from app.services.crm_customer_search_service import (
+    ENCRYPTED_FIELDS as ENCRYPTED_CUSTOMER_FIELDS,
+)
+from app.services.crm_customer_search_service import (
     matching_customer_ids,
     reindex_customer,
 )
@@ -124,22 +127,21 @@ def _money(value: float | Decimal) -> Decimal:
     return Decimal(str(value)).quantize(MONEY_STEP, rounding=ROUND_HALF_UP)
 
 
-ENCRYPTED_CUSTOMER_FIELDS = (
-    "name",
-    "contact_name",
-    "email",
-    "phone",
-    "inn",
-    "address",
-    "note",
-)
-
-
 def _apply_customer_fields(customer: CrmCustomer, values: dict) -> None:
     for field_name, value in values.items():
         if field_name in ENCRYPTED_CUSTOMER_FIELDS and isinstance(value, str):
             value = encrypt_field(value)
         setattr(customer, field_name, value)
+
+
+async def _add_customer(db: AsyncSession, user_id: int, payload: CrmCustomerCreate) -> CrmCustomer:
+    """The one way a new customer is stored: encrypted and findable."""
+    customer = CrmCustomer(user_id=user_id)
+    _apply_customer_fields(customer, payload.model_dump(mode="json"))
+    db.add(customer)
+    await db.flush()
+    await _reindex(db, customer)
+    return customer
 
 
 def _plain_customer(customer: CrmCustomer) -> dict:
@@ -624,11 +626,7 @@ async def create_customer(
     current_user: Annotated[User, Depends(get_current_active_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> CrmCustomerResponse:
-    customer = CrmCustomer(user_id=current_user.id)
-    _apply_customer_fields(customer, payload.model_dump(mode="json"))
-    db.add(customer)
-    await db.flush()
-    await _reindex(db, customer)
+    customer = await _add_customer(db, current_user.id, payload)
     await db.commit()
     await db.refresh(customer)
     return _customer_response(customer)
@@ -695,12 +693,7 @@ async def create_quote(
     if payload.customer_id is not None:
         customer = await _load_customer(db, current_user.id, payload.customer_id)
     elif payload.new_customer is not None:
-        customer = CrmCustomer(
-            user_id=current_user.id,
-            **payload.new_customer.model_dump(mode="json"),
-        )
-        db.add(customer)
-        await db.flush()
+        customer = await _add_customer(db, current_user.id, payload.new_customer)
 
     number = payload.number.strip() if payload.number else f"pending-{uuid_mod.uuid4()}"
     if payload.number:

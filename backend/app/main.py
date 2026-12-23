@@ -121,6 +121,16 @@ async def _start_background_tasks(application: FastAPI) -> None:
     except Exception:
         _logging.getLogger(__name__).warning("Failed to warm app-settings cache", exc_info=True)
 
+    from app.services.crm_customer_search_service import seal_open_customers
+
+    try:
+        async with AsyncSessionLocal() as db:
+            sealed = await seal_open_customers(db)
+        if sealed:
+            _logging.getLogger(__name__).info("Encrypted %d customers stored openly", sealed)
+    except Exception:
+        _logging.getLogger(__name__).warning("Failed to encrypt open customers", exc_info=True)
+
     # QR recovery may need to render many images after a storage restore. It is
     # deliberately detached from startup readiness; public QR endpoints still
     # repair an individual missing asset on demand while this sweep is running.

@@ -17,15 +17,25 @@ alternative was reading every record in full on every keystroke.
 
 from __future__ import annotations
 
+import logging
 import re
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.field_encryption import blind_index
+from app.core.field_encryption import (
+    PREFIX,
+    FieldDecryptionError,
+    blind_index,
+    decrypt_field,
+    encrypt_field,
+)
 from app.models.crm import CrmCustomer, CrmCustomerSearchToken
 
+logger = logging.getLogger(__name__)
+
 TOKEN_CONTEXT = "crm-customer-search"
+SEAL_BATCH = 200
 
 # Below three characters a prefix matches most of the base and the tokens are pure
 # cost; above twelve nobody types the difference.
@@ -139,6 +149,56 @@ async def reindex_customer(
             for term in search_terms(plain_values)
         ]
     )
+
+
+async def seal_open_customers(db: AsyncSession) -> int:
+    """Encrypt and index customers that were once stored as plain text.
+
+    A customer typed straight into a quote used to skip both steps, so the row was
+    readable in a database copy and could not be found by search. Runs at startup and
+    finds nothing once such rows are gone; processes starting together skip the rows
+    another one is already sealing.
+    """
+    sealed = 0
+    columns = [getattr(CrmCustomer, name) for name in ENCRYPTED_FIELDS]
+    still_open = or_(*((column != "") & ~column.startswith(PREFIX) for column in columns))
+    while True:
+        customers = (
+            await db.scalars(
+                select(CrmCustomer)
+                .where(still_open)
+                .order_by(CrmCustomer.id)
+                .limit(SEAL_BATCH)
+                .with_for_update(skip_locked=True)
+            )
+        ).all()
+        if not customers:
+            return sealed
+        for customer in customers:
+            stored = {name: getattr(customer, name) for name in ENCRYPTED_FIELDS}
+            try:
+                plain = {name: decrypt_field(value) for name, value in stored.items()}
+            except FieldDecryptionError:
+                logger.warning("Customer %s not reindexed: fields unreadable", customer.id)
+            else:
+                await reindex_customer(db, customer, plain)
+            await db.execute(
+                update(CrmCustomer)
+                .where(CrmCustomer.id == customer.id)
+                .values(
+                    # Nobody edited the customer: the list keeps its order.
+                    updated_at=CrmCustomer.updated_at,
+                    **{
+                        name: encrypt_field(value)
+                        for name, value in stored.items()
+                        if value and not value.startswith(PREFIX)
+                    },
+                )
+                .execution_options(synchronize_session=False)
+            )
+        sealed += len(customers)
+        await db.commit()
+        db.expire_all()
 
 
 async def matching_customer_ids(

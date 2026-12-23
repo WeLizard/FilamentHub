@@ -522,6 +522,46 @@ async def test_customer_details_are_unreadable_in_the_database(
     assert "7701234567" not in stored.inn
 
 
+@pytest.mark.asyncio
+async def test_a_customer_typed_into_a_quote_is_as_protected_as_any_other(
+    auth_client, db_session: AsyncSession
+):
+    """The quote form stores a customer too, and it used to store them as plain text."""
+    from datetime import datetime, timezone
+
+    from app.models.crm import CrmCustomer
+    from app.models.user import User
+    from app.services.crm_customer_search_service import seal_open_customers
+
+    await subscription_service.set_paywall_enforced(db_session, False)
+    created = await auth_client.post("/api/v1/crm/quotes", json=quote_payload())
+    assert created.status_code == 201, created.text
+    stored = (await db_session.execute(select(CrmCustomer))).scalars().one()
+    for column in ("name", "email", "phone"):
+        assert getattr(stored, column).startswith("fh1:"), column
+
+    # A row left behind by the old code is repaired at startup, and the list order stays.
+    edited_at = datetime(2026, 7, 1, tzinfo=timezone.utc)
+    user_id = await db_session.scalar(select(User.id).where(User.id == stored.user_id))
+    left_open = CrmCustomer(
+        user_id=user_id, name="ООО Старая запись", phone="+7 900 555-44-33", updated_at=edited_at
+    )
+    db_session.add(left_open)
+    await db_session.commit()
+    open_id = left_open.id
+
+    assert await seal_open_customers(db_session) == 1
+    assert await seal_open_customers(db_session) == 0
+    repaired = await db_session.get(CrmCustomer, open_id, populate_existing=True)
+    assert repaired.name.startswith("fh1:") and repaired.phone.startswith("fh1:")
+    assert repaired.email is None
+    assert repaired.updated_at.replace(tzinfo=timezone.utc) == edited_at
+
+    for typed, name in (("тестовая", "ООО Тестовая мастерская"), ("555-44", "ООО Старая запись")):
+        found = await auth_client.get("/api/v1/crm/customers", params={"search": typed})
+        assert [item["name"] for item in found.json()["items"]] == [name]
+
+
 def test_encrypted_customer_fields_have_unbounded_storage() -> None:
     """Plaintext validation limits must not constrain encrypted storage."""
     from sqlalchemy import Text
