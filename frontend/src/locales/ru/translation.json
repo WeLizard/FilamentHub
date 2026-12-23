@@ -10541,6 +10541,8 @@
   },
   "connections": {
     "title": "Подключения ({{count}})",
+    "titleSources": "Подключения: {{sources}}",
+    "titleSourcesCount": "Подключения ({{count}}): {{sources}}",
     "native": "Moonraker (связь Spoolman)",
     "revoke": "Отключить",
     "revokeConfirm": "Этот помощник потеряет доступ к принтеру. Остальные подключения останутся. Позже его можно подключить снова.",

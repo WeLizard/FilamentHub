@@ -10271,6 +10271,8 @@
   },
   "connections": {
     "title": "连接（{{count}}）",
+    "titleSources": "连接：{{sources}}",
+    "titleSourcesCount": "连接（{{count}}）：{{sources}}",
     "native": "Moonraker（Spoolman 连接）",
     "revoke": "断开",
     "revokeConfirm": "该助手将失去对打印机的访问权限，其他连接不受影响，之后可重新配对。",

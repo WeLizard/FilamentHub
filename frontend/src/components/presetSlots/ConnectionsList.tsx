@@ -32,9 +32,12 @@ function apiErrorDetail(error: unknown): unknown {
 }
 
 /** Every way FilamentHub hears from this system, each with its own state and time. */
-export function ConnectionsList({ printer, systemId, onRecovery }: {
+export function ConnectionsList({ printer, systemId, sources = [], topology = null, onRecovery }: {
   printer: PhysicalPrinter;
   systemId: number;
+  /** Names of the helpers, shown without opening the list. */
+  sources?: string[];
+  topology?: { label: string; title?: string } | null;
   onRecovery?: (recovery: { connector: PhysicalPrinterConnector; code: string; expiresAt: string }) => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -65,6 +68,13 @@ export function ConnectionsList({ printer, systemId, onRecovery }: {
   };
   const channelLabels = channels.map(label);
   const repeatedLabels = new Set(channelLabels.filter((name, index) => channelLabels.indexOf(name) < index));
+  // The number stays when the names alone would hide a connection.
+  const title = sources.length === 0
+    ? t('connections.title', { count: channels.length })
+    : t(sources.length === channels.length ? 'connections.titleSources' : 'connections.titleSourcesCount', {
+      count: channels.length,
+      sources: sources.join(' · '),
+    });
   const revoke = async () => {
     if (!revoking?.connector_id) return;
     setBusy(true);
@@ -114,8 +124,13 @@ export function ConnectionsList({ printer, systemId, onRecovery }: {
   };
 
   return (
-    <details className="mb-3 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs">
-      <summary className="cursor-pointer text-gray-300">{t('connections.title', { count: channels.length })}</summary>
+    <details className="mb-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs">
+      <summary className="cursor-pointer text-gray-300">
+        <span className="inline-flex w-[calc(100%-1rem)] flex-wrap justify-between gap-x-3 align-top">
+          <span>{title}</span>
+          {topology && <span title={topology.title} className="text-purple-100/70">{topology.label}</span>}
+        </span>
+      </summary>
       <ul className="mt-2 space-y-1.5">
         {channels.map((channel, index) => (
           <li key={`${channel.kind}:${channel.connector_id ?? 'native'}`} className="flex flex-wrap items-center gap-2">

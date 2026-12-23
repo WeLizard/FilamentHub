@@ -884,6 +884,41 @@ describe('PresetSlotsPanel', () => {
     }
   });
 
+  it('names the sources once: in the connections line when open, by the link state when collapsed', async () => {
+    const { PresetSlotsPanel } = await import(
+      '../components/presetSlots/PresetSlotsPanel'
+    );
+    const connector = (id: number, transport: string, authority: boolean) => ({
+      id, material_system_id: 21, provider: 'octoprint', transport, capabilities: [], active: true,
+      last_seen_at: new Date().toISOString(), topology_authority: authority, last_topology_at: null,
+    });
+    const channel = (id: number, transport: string) => ({
+      kind: 'connector' as const, source: `octoprint:${transport}`, connector_id: id, material_system_id: 21,
+      last_contact_at: new Date().toISOString(), state: 'live' as const, basis: 'heartbeat',
+    });
+    physicalPrintersForQuery = [{
+      ...physicalPrinter,
+      material_systems: [{ ...physicalPrinter.material_systems[0], provider: 'octoprint' }],
+      connectors: [connector(1, 'edge_agent', true), connector(2, 'orca_plugin_lan', false)],
+      contact_channels: [channel(1, 'edge_agent'), channel(2, 'orca_plugin_lan')],
+    }];
+    const names = 'presetSlots.connectionChannel.edge · presetSlots.connectionChannel.orca';
+    const topology = 'presetSlots.topologyAuthority:presetSlots.connectionChannel.edge';
+
+    render(<PresetSlotsPanel spools={[]} printerProfiles={[]} />);
+    expect(screen.getByText(`connections.titleSources:${names}`)).toBeInTheDocument();
+    expect(screen.queryByText(`presetSlots.connectionSources:${names}`)).not.toBeInTheDocument();
+    expect(screen.getAllByText(topology)).toHaveLength(1);
+    expect(screen.getByText('deviceLink.active · deviceLink.time.ltMinute')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTitle('presetSlots.collapseSystem'));
+    expect(screen.queryByText(`connections.titleSources:${names}`)).not.toBeInTheDocument();
+    expect(screen.getByText(`presetSlots.connectionSources:${names}`)).toBeInTheDocument();
+    expect(screen.getAllByText(topology)).toHaveLength(1);
+    expect(screen.getByText('deviceLink.active')).toBeInTheDocument();
+    expect(screen.getByText('deviceLink.time.ltMinute')).toBeInTheDocument();
+  });
+
   it('makes same-named physical printers distinguishable before adding a material system', async () => {
     physicalPrintersForQuery = [
       {

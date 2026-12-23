@@ -10309,6 +10309,8 @@
   },
   "connections": {
     "title": "Connections ({{count}})",
+    "titleSources": "Connections: {{sources}}",
+    "titleSourcesCount": "Connections ({{count}}): {{sources}}",
     "native": "Moonraker (Spoolman link)",
     "revoke": "Disconnect",
     "revokeConfirm": "This helper loses access to the printer. Other connections stay. It can be paired again later.",

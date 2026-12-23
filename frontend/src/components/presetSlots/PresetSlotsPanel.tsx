@@ -148,6 +148,22 @@ function MaterialSystemSection({ printer, system, presetsSeedMap, spools, spoolC
   const linkState = channelLink
     ? channelLink.state
     : getDeviceLinkState(lastSeenAt, now, adapter.contactMode, adapter.contactFreshness);
+  // The open card names its sources once, in the connections line; a collapsed
+  // card, or one without that line, keeps them next to the link state.
+  const connectionsShown = !collapsed && channels.length > 0;
+  const connectionSources = connectionChannels.map((channel) => t(`presetSlots.connectionChannel.${channel}`));
+  const topologySource = topologyAuthority && connectionChannels.length > 1
+    ? t(`presetSlots.connectionChannel.${connectorChannel(topologyAuthority)}`)
+    : null;
+  const topology = topologySource ? {
+    label: t('presetSlots.topologyAuthority', { source: topologySource }),
+    title: topologyAuthority?.last_topology_at
+      ? t('presetSlots.topologyAuthorityWithAge', {
+        source: topologySource,
+        age: formatLastSeen(topologyAuthority.last_topology_at, t, i18n.language, now),
+      })
+      : undefined,
+  } : null;
   const linkConfirmed = printer.reports_feed;
   const providerLabel = t(`presetSlots.provider.${system.provider}`, {
     defaultValue: system.provider,
@@ -292,8 +308,8 @@ function MaterialSystemSection({ printer, system, presetsSeedMap, spools, spoolC
   };
 
   return (
-    <div className="@container min-w-0 rounded-2xl border border-white/10 bg-white/3 p-5">
-      <div className={`${collapsed ? '' : 'mb-4'} grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 @min-[38rem]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]`}>
+    <div className={`@container min-w-0 rounded-2xl border border-white/10 bg-white/3 px-5 pt-5 ${collapsed ? 'pb-5' : 'pb-3'}`}>
+      <div className={`${collapsed ? '' : 'mb-2'} grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 @min-[38rem]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]`}>
         <div className="min-w-0 flex items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-purple-500/20">
             <Cpu className="h-5 w-5 text-purple-300" />
@@ -344,6 +360,7 @@ function MaterialSystemSection({ printer, system, presetsSeedMap, spools, spoolC
               {t(adapter.topologyFromProvider && visibleSlots.length === 0
                 ? 'printerConnections.awaitingTopology'
                 : !lastSeenAt && visibleSlots.length > 0 ? 'printerSetup.manualTracking' : `deviceLink.${linkState}`)}
+              {connectionsShown && lastSeenAt && ` · ${formatLastSeen(lastSeenAt, t, i18n.language, now)}`}
             </span>
             {adapter.onboarding && visibleSlots.length > 0 ? (
               <button type="button" onClick={() => setSetupOpen(true)} title={t('printerSetup.feed.edit')}
@@ -393,33 +410,19 @@ function MaterialSystemSection({ printer, system, presetsSeedMap, spools, spoolC
                 })}
               </button>
             ) : null}
-            {lastSeenAt && (
+            {!connectionsShown && lastSeenAt && (
               <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-purple-100/80">
                 {formatLastSeen(lastSeenAt, t, i18n.language, now)}
               </span>
             )}
-            {connectionChannels.length > 0 && (
+            {!connectionsShown && connectionSources.length > 0 && (
               <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-purple-100/85">
-                {t('presetSlots.connectionSources', {
-                  sources: connectionChannels
-                    .map((channel) => t(`presetSlots.connectionChannel.${channel}`))
-                    .join(' · '),
-                })}
+                {t('presetSlots.connectionSources', { sources: connectionSources.join(' · ') })}
               </span>
             )}
-            {topologyAuthority && connectionChannels.length > 1 && (
-              <span
-                className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-purple-100/80"
-                title={topologyAuthority.last_topology_at
-                  ? t('presetSlots.topologyAuthorityWithAge', {
-                    source: t(`presetSlots.connectionChannel.${connectorChannel(topologyAuthority)}`),
-                    age: formatLastSeen(topologyAuthority.last_topology_at, t, i18n.language, now),
-                  })
-                  : undefined}
-              >
-                {t('presetSlots.topologyAuthority', {
-                  source: t(`presetSlots.connectionChannel.${connectorChannel(topologyAuthority)}`),
-                })}
+            {!connectionsShown && topology && (
+              <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-purple-100/80" title={topology.title}>
+                {topology.label}
               </span>
             )}
           </div>
@@ -522,7 +525,8 @@ function MaterialSystemSection({ printer, system, presetsSeedMap, spools, spoolC
         confirmText={t('presetSlots.deleteSystem')}
         message={t('presetSlots.deleteSystemConfirm', { name: systemLabel })}
       />
-      {!collapsed && <ConnectionsList printer={printer} systemId={system.id}
+      {connectionsShown && <ConnectionsList printer={printer} systemId={system.id}
+        sources={connectionSources} topology={topology}
         onRecovery={(recovery) => setRecovery(recovery)} />}
       {setupOpen && <PrinterSetupWizard physicalPrinter={printer} onClose={() => setSetupOpen(false)} />}
 
