@@ -13,6 +13,7 @@ import {
   stopDemoSession,
   type DemoFixtures,
 } from './demoTransport';
+import { loadPart } from '../utils/loadPart';
 
 const DEMO_USER_KEY = '/auth/me';
 const signInRequired = () => Promise.reject(new Error('Sign in to do this outside the demo'));
@@ -36,7 +37,10 @@ export function DemoSession({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let current = true;
-    void Promise.all([import('./fixtures.json'), import('./texts.json')]).then(([recording, texts]) => {
+    void Promise.all([
+      loadPart(() => import('./fixtures.json')),
+      loadPart(() => import('./texts.json')),
+    ]).then(([recording, texts]) => {
       if (!current) return;
       const loaded = localizeDemoFixtures(recording.default as DemoFixtures, texts.default, locale);
       startDemoSession(loaded);

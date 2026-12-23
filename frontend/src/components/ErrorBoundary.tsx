@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { clientErrorsAPI } from '../api/client';
+import { currentBuildFile } from '../utils/loadPart';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -42,14 +43,13 @@ let reported = false;
 function reportRenderError(error: Error, info: ErrorInfo): void {
   if (reported) return;
   reported = true;
-  const entry = document.querySelector<HTMLScriptElement>('script[type="module"][src*="/assets/"]');
   void clientErrorsAPI.report({
     message: String(error?.message ?? error).slice(0, 500),
     stack: String(error?.stack ?? '').slice(0, 4000),
     component_stack: String(info.componentStack ?? '').slice(0, 2000),
     // Without the query: it can carry one-time codes.
     path: window.location.pathname.slice(0, 300),
-    build: (entry?.src.split('/').pop() ?? 'dev').slice(0, 80),
+    build: (currentBuildFile() ?? 'dev').slice(0, 80),
   }).catch(() => undefined);
 }
 

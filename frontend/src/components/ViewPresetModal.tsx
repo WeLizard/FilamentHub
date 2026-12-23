@@ -1,6 +1,6 @@
 /** Модальное окно для просмотра пресета (только чтение) */
 
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { Suspense, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X, History, Palette } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
@@ -19,9 +19,10 @@ import { PresetOrigin } from './PresetOrigin';
 import { useAuth } from '../contexts/AuthContext';
 import { canCopyForColor, colorLabel } from '../utils/presetColorCopy';
 import { ShownName } from './ShownName';
+import { lazyPart } from '../utils/loadPart';
 
 // The editor is heavy; load it only when a copy is opened from here.
-const CreatePresetModal = lazy(() =>
+const CreatePresetModal = lazyPart(() =>
   import('./CreatePresetModal').then((module) => ({ default: module.CreatePresetModal })),
 );
 

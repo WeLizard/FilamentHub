@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AxiosError } from 'axios';
@@ -9,8 +9,9 @@ import { translateApiError } from '../../utils/translateApiError';
 import { nameColorIssue } from '../../utils/filamentMergeHints';
 import { FilamentMergeModal, MergeContributions } from '../FilamentMergeModal';
 import { toast } from '../Toast';
+import { lazyPart } from '../../utils/loadPart';
 
-const CreateFilamentModal = lazy(() =>
+const CreateFilamentModal = lazyPart(() =>
   import('../CreateFilamentModal').then((m) => ({ default: m.CreateFilamentModal }))
 );
 

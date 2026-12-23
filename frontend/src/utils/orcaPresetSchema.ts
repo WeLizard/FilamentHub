@@ -1,4 +1,5 @@
 import type { SettingMode } from '../data/orcaFieldModes';
+import { loadPart } from './loadPart';
 
 /** Shape of `data/orcaPresetSchema.<kind>.json`, produced by scripts/generate_orca_preset_schema.py. */
 
@@ -78,7 +79,7 @@ let filamentSchemaPromise: Promise<OrcaPresetSchema> | null = null;
 /** The schema is ~150 KiB, so it is a separate chunk fetched on first use. */
 export function loadFilamentPresetSchema(): Promise<OrcaPresetSchema> {
   if (!filamentSchemaPromise) {
-    filamentSchemaPromise = import('../data/orcaPresetSchema.filament.json')
+    filamentSchemaPromise = loadPart(() => import('../data/orcaPresetSchema.filament.json'))
       .then((module) => module.default as unknown as OrcaPresetSchema)
       .catch((error: unknown) => {
         filamentSchemaPromise = null;

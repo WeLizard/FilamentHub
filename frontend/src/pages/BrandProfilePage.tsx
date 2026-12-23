@@ -1,6 +1,6 @@
 /** Личный кабинет производителя */
 
-import { lazy, Suspense, useState, useEffect, useMemo, useRef } from 'react';
+import { Suspense, useState, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -57,7 +57,7 @@ import { SocialIcon } from '../components/socialIcons';
 import type { FilamentImportPreviewResult, FilamentImportResult } from '../types/api';
 import { CreateFilamentModal } from '../components/CreateFilamentModal';
 import { FilamentPaletteForm } from '../components/FilamentPaletteForm';
-const CreatePresetModal = lazy(() =>
+const CreatePresetModal = lazyPart(() =>
   import('../components/CreatePresetModal').then(m => ({ default: m.CreatePresetModal }))
 );
 import { PresetSyncToggle } from '../components/PresetSyncToggle';
@@ -73,6 +73,7 @@ import { useDebounce } from '../hooks/useDebounce';
 import type { BrandMonthlyRegisteredSpools, CountryAvailability, Filament, FilamentAvailability, Brand, BrandRequest, Preset } from '../types/api';
 import type { AxiosError } from 'axios';
 import { formatDate } from '../utils/formatDate';
+import { lazyPart } from '../utils/loadPart';
 
 /** Согласие с соглашением: свой квадрат вместо системного чекбокса, который в
  *  тёмной теме рисуется браузером по-своему. */

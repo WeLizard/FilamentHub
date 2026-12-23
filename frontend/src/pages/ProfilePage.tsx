@@ -1,6 +1,6 @@
 /** Страница профиля пользователя */
 
-import { lazy, Suspense, useState, useMemo, useEffect, useRef, type ReactNode } from 'react';
+import { Suspense, useState, useMemo, useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dropdown } from '../components/Dropdown';
 import { SpoolMaterialPicker } from '../components/SpoolMaterialPicker';
@@ -103,7 +103,7 @@ import { filamentPublicPath } from '../utils/catalogUrls';
 import { calculatorHistoryKeys } from '../utils/calculatorHistoryQueries';
 import { mergeSpoolFeedPages, spoolQueryKeys } from '../utils/spoolQueries';
 import { spoolViewPreferenceKey } from '../utils/spoolViewPreference';
-const CreatePresetModal = lazy(() =>
+const CreatePresetModal = lazyPart(() =>
   import('../components/CreatePresetModal').then(m => ({ default: m.CreatePresetModal }))
 );
 import { ViewPresetModal } from '../components/ViewPresetModal';
@@ -130,7 +130,7 @@ import { MyPrintersList } from '../components/MyPrintersList';
 import { EdgeNodesPanel } from '../components/edge/EdgeNodesPanel';
 import type { ConfigurationPrintProfile } from '../components/PrinterConfigurationRow';
 import { AddPhysicalPrinterModal } from '../components/AddPhysicalPrinterModal';
-const CreatePrinterProfileModal = lazy(() =>
+const CreatePrinterProfileModal = lazyPart(() =>
   import('../components/CreatePrinterProfileModal').then(m => ({ default: m.CreatePrinterProfileModal }))
 );
 import { CreatePrintProfileModal } from '../components/CreatePrintProfileModal';
@@ -171,10 +171,11 @@ import type {
 import { formatDate, formatDateTime as formatLocalDateTime } from '../utils/formatDate';
 import { apiErrorDetail, apiErrorStatus, asApiError } from '../utils/apiErrorDetail';
 import { ShownName } from '../components/ShownName';
+import { lazyPart } from '../utils/loadPart';
 
-const BrandProfilePage = lazy(() => import('./BrandProfilePage').then((module) => ({ default: module.BrandProfilePage })));
-const CalculatorPage = lazy(() => import('./CalculatorPage').then((module) => ({ default: module.CalculatorPage })));
-const CrmWorkspacePage = lazy(() => import('./CrmWorkspacePage').then((module) => ({ default: module.CrmWorkspacePage })));
+const BrandProfilePage = lazyPart(() => import('./BrandProfilePage').then((module) => ({ default: module.BrandProfilePage })));
+const CalculatorPage = lazyPart(() => import('./CalculatorPage').then((module) => ({ default: module.CalculatorPage })));
+const CrmWorkspacePage = lazyPart(() => import('./CrmWorkspacePage').then((module) => ({ default: module.CrmWorkspacePage })));
 
 const CALCULATOR_WORKSPACE_MODES = ['calculator', 'history', 'quotes', 'orders', 'customers'] as const;
 type CalculatorWorkspaceMode = (typeof CALCULATOR_WORKSPACE_MODES)[number];

@@ -32,6 +32,17 @@ export default tseslint.config(
     },
   },
   {
+    // A bare lazy() turns a second without connection into the error screen.
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/utils/loadPart.ts', 'src/**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': ['error', {
+        selector: "ImportSpecifier[imported.name='lazy'], MemberExpression[object.name='React'][property.name='lazy']",
+        message: 'Use lazyPart from utils/loadPart.',
+      }],
+    },
+  },
+  {
     files: ['scripts/**/*.{js,mjs}', '*.config.{js,ts}'],
     languageOptions: { globals: globals.node },
   },

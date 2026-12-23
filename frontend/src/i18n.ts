@@ -2,6 +2,7 @@ import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import LanguageDetector from 'i18next-browser-languagedetector';
 import { getPathLocale } from './utils/siteLocale';
+import { loadPart } from './utils/loadPart';
 
 type SupportedLocale = 'en' | 'ru' | 'zh';
 
@@ -10,9 +11,18 @@ type LocaleModule = Promise<{ default: Record<string, unknown> }>;
 // Each language ships as the interface strings plus the public product
 // description (features.json), which the build also turns into static pages.
 const localeLoaders: Record<SupportedLocale, () => LocaleModule[]> = {
-  en: () => [import('./locales/en/translation.json'), import('./locales/en/features.json')],
-  ru: () => [import('./locales/ru/translation.json'), import('./locales/ru/features.json')],
-  zh: () => [import('./locales/zh/translation.json'), import('./locales/zh/features.json')],
+  en: () => [
+    loadPart(() => import('./locales/en/translation.json')),
+    loadPart(() => import('./locales/en/features.json')),
+  ],
+  ru: () => [
+    loadPart(() => import('./locales/ru/translation.json')),
+    loadPart(() => import('./locales/ru/features.json')),
+  ],
+  zh: () => [
+    loadPart(() => import('./locales/zh/translation.json')),
+    loadPart(() => import('./locales/zh/features.json')),
+  ],
 };
 
 const normalizeLocale = (language: string): SupportedLocale => {

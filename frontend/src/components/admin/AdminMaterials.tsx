@@ -1,6 +1,6 @@
 /** Компонент для управления материалами каталога в админке */
 
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Edit, Trash2, Eye, EyeOff, GitMerge, Layers, Loader2 } from 'lucide-react';
@@ -14,8 +14,9 @@ import { translateApiError } from '../../utils/translateApiError';
 import { useDebounce } from '../../hooks/useDebounce';
 import type { Filament } from '../../types/api';
 import type { AxiosError } from 'axios';
+import { lazyPart } from '../../utils/loadPart';
 
-const CreateFilamentModal = lazy(() =>
+const CreateFilamentModal = lazyPart(() =>
   import('../CreateFilamentModal').then((m) => ({ default: m.CreateFilamentModal }))
 );
 

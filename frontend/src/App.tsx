@@ -8,7 +8,7 @@ import { ToastContainer, toast } from './components/Toast';
 import { useCurrencyCatalogue } from './hooks/useCurrencyCatalogue';
 import { usePreventFileDropNavigation } from './hooks/usePreventFileDropNavigation';
 import { useTokenRefresh } from './hooks/useTokenRefresh';
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import {
   isPluginEmbed,
   preserveDirectPluginBridgeBinding,
@@ -33,42 +33,43 @@ import { useAuth } from './contexts/AuthContext';
 import { usePluginDeveloperMode } from './hooks/usePluginDeveloperMode';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { lazyPart } from './utils/loadPart';
 
 // Lazy-loaded pages (code splitting)
-const FilamentDetailPage = lazy(() => import('./pages/FilamentDetailPage').then(m => ({ default: m.FilamentDetailPage })));
-const TermsPage = lazy(() => import('./pages/TermsPage').then(m => ({ default: m.TermsPage })));
-const ConsentPage = lazy(() => import('./pages/ConsentPage').then(m => ({ default: m.ConsentPage })));
-const AboutPage = lazy(() => import('./pages/AboutPage').then(m => ({ default: m.AboutPage })));
-const DemoSession = lazy(() => import('./demo/DemoSession').then(m => ({ default: m.DemoSession })));
-const ForBrandsPage = lazy(() => import('./pages/ForBrandsPage').then(m => ({ default: m.ForBrandsPage })));
-const FeaturesPage = lazy(() => import('./pages/FeaturesPage').then(m => ({ default: m.FeaturesPage })));
-const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage').then(m => ({ default: m.ResetPasswordPage })));
-const OAuthCallbackPage = lazy(() => import('./pages/OAuthCallbackPage').then(m => ({ default: m.OAuthCallbackPage })));
-const OAuthPluginStartPage = lazy(() => import('./pages/OAuthPluginStartPage').then(m => ({ default: m.OAuthPluginStartPage })));
-const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage').then(m => ({ default: m.VerifyEmailPage })));
-const ConfirmEmailChangePage = lazy(() => import('./pages/ConfirmEmailChangePage').then(m => ({ default: m.ConfirmEmailChangePage })));
-const BrandInvitePage = lazy(() => import('./pages/BrandInvitePage').then(m => ({ default: m.BrandInvitePage })));
-const DownloadPage = lazy(() => import('./pages/DownloadPage').then(m => ({ default: m.DownloadPage })));
-const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then(m => ({ default: m.NotFoundPage })));
-const ProfilePage = lazy(() => import('./pages/ProfilePage').then(m => ({ default: m.ProfilePage })));
-const CalculatorPage = lazy(() => import('./pages/CalculatorPage').then(m => ({ default: m.CalculatorPage })));
-const CrmWorkspacePage = lazy(() => import('./pages/CrmWorkspacePage').then(m => ({ default: m.CrmWorkspacePage })));
-const BrandDetailPage = lazy(() => import('./pages/BrandDetailPage').then(m => ({ default: m.BrandDetailPage })));
-const AdminPanel = lazy(() => import('./pages/AdminPanel').then(m => ({ default: m.AdminPanel })));
-const WikiPage = lazy(() => import('./pages/WikiPage').then(m => ({ default: m.WikiPage })));
-const WikiWorkspacePage = lazy(() => import('./pages/WikiWorkspacePage').then(m => ({ default: m.WikiWorkspacePage })));
-const WikiCategoryPage = lazy(() => import('./pages/WikiCategoryPage').then(m => ({ default: m.WikiCategoryPage })));
-const WikiArticlePage = lazy(() => import('./pages/WikiArticlePage').then(m => ({ default: m.WikiArticlePage })));
-const PrivacyPolicyPage = lazy(() => import('./pages/PrivacyPolicyPage').then(m => ({ default: m.PrivacyPolicyPage })));
-const SharedQuotePage = lazy(() => import('./pages/SharedQuotePage').then(m => ({ default: m.SharedQuotePage })));
-const FeedbackThreadPage = lazy(() => import('./pages/FeedbackThreadPage').then(m => ({ default: m.FeedbackThreadPage })));
-const Notifications = lazy(() => import('./components/Notifications').then(m => ({ default: m.Notifications })));
-const RecoverPresetsModal = lazy(() => import('./components/RecoverPresetsModal').then(m => ({ default: m.RecoverPresetsModal })));
-const FeedbackModal = lazy(() => import('./components/FeedbackModal').then(m => ({ default: m.FeedbackModal })));
-const LegalOnboardingModal = lazy(() => import('./components/LegalOnboardingModal').then(m => ({ default: m.LegalOnboardingModal })));
-const MaintenancePage = lazy(() => import('./components/MaintenancePage').then(m => ({ default: m.MaintenancePage })));
+const FilamentDetailPage = lazyPart(() => import('./pages/FilamentDetailPage').then(m => ({ default: m.FilamentDetailPage })));
+const TermsPage = lazyPart(() => import('./pages/TermsPage').then(m => ({ default: m.TermsPage })));
+const ConsentPage = lazyPart(() => import('./pages/ConsentPage').then(m => ({ default: m.ConsentPage })));
+const AboutPage = lazyPart(() => import('./pages/AboutPage').then(m => ({ default: m.AboutPage })));
+const DemoSession = lazyPart(() => import('./demo/DemoSession').then(m => ({ default: m.DemoSession })));
+const ForBrandsPage = lazyPart(() => import('./pages/ForBrandsPage').then(m => ({ default: m.ForBrandsPage })));
+const FeaturesPage = lazyPart(() => import('./pages/FeaturesPage').then(m => ({ default: m.FeaturesPage })));
+const ResetPasswordPage = lazyPart(() => import('./pages/ResetPasswordPage').then(m => ({ default: m.ResetPasswordPage })));
+const OAuthCallbackPage = lazyPart(() => import('./pages/OAuthCallbackPage').then(m => ({ default: m.OAuthCallbackPage })));
+const OAuthPluginStartPage = lazyPart(() => import('./pages/OAuthPluginStartPage').then(m => ({ default: m.OAuthPluginStartPage })));
+const VerifyEmailPage = lazyPart(() => import('./pages/VerifyEmailPage').then(m => ({ default: m.VerifyEmailPage })));
+const ConfirmEmailChangePage = lazyPart(() => import('./pages/ConfirmEmailChangePage').then(m => ({ default: m.ConfirmEmailChangePage })));
+const BrandInvitePage = lazyPart(() => import('./pages/BrandInvitePage').then(m => ({ default: m.BrandInvitePage })));
+const DownloadPage = lazyPart(() => import('./pages/DownloadPage').then(m => ({ default: m.DownloadPage })));
+const NotFoundPage = lazyPart(() => import('./pages/NotFoundPage').then(m => ({ default: m.NotFoundPage })));
+const ProfilePage = lazyPart(() => import('./pages/ProfilePage').then(m => ({ default: m.ProfilePage })));
+const CalculatorPage = lazyPart(() => import('./pages/CalculatorPage').then(m => ({ default: m.CalculatorPage })));
+const CrmWorkspacePage = lazyPart(() => import('./pages/CrmWorkspacePage').then(m => ({ default: m.CrmWorkspacePage })));
+const BrandDetailPage = lazyPart(() => import('./pages/BrandDetailPage').then(m => ({ default: m.BrandDetailPage })));
+const AdminPanel = lazyPart(() => import('./pages/AdminPanel').then(m => ({ default: m.AdminPanel })));
+const WikiPage = lazyPart(() => import('./pages/WikiPage').then(m => ({ default: m.WikiPage })));
+const WikiWorkspacePage = lazyPart(() => import('./pages/WikiWorkspacePage').then(m => ({ default: m.WikiWorkspacePage })));
+const WikiCategoryPage = lazyPart(() => import('./pages/WikiCategoryPage').then(m => ({ default: m.WikiCategoryPage })));
+const WikiArticlePage = lazyPart(() => import('./pages/WikiArticlePage').then(m => ({ default: m.WikiArticlePage })));
+const PrivacyPolicyPage = lazyPart(() => import('./pages/PrivacyPolicyPage').then(m => ({ default: m.PrivacyPolicyPage })));
+const SharedQuotePage = lazyPart(() => import('./pages/SharedQuotePage').then(m => ({ default: m.SharedQuotePage })));
+const FeedbackThreadPage = lazyPart(() => import('./pages/FeedbackThreadPage').then(m => ({ default: m.FeedbackThreadPage })));
+const Notifications = lazyPart(() => import('./components/Notifications').then(m => ({ default: m.Notifications })));
+const RecoverPresetsModal = lazyPart(() => import('./components/RecoverPresetsModal').then(m => ({ default: m.RecoverPresetsModal })));
+const FeedbackModal = lazyPart(() => import('./components/FeedbackModal').then(m => ({ default: m.FeedbackModal })));
+const LegalOnboardingModal = lazyPart(() => import('./components/LegalOnboardingModal').then(m => ({ default: m.LegalOnboardingModal })));
+const MaintenancePage = lazyPart(() => import('./components/MaintenancePage').then(m => ({ default: m.MaintenancePage })));
 const DevUiKitPage = import.meta.env.DEV
-  ? lazy(() => import('./pages/dev/UiKitPage').then(m => ({ default: m.UiKitPage })))
+  ? lazyPart(() => import('./pages/dev/UiKitPage').then(m => ({ default: m.UiKitPage })))
   : null;
 
 function PageLoader() {

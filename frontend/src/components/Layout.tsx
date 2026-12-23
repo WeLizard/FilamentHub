@@ -1,6 +1,6 @@
 /** Базовый Layout с Header и навигацией */
 
-import { lazy, ReactNode, Suspense, useState, useEffect, useRef } from 'react';
+import { ReactNode, Suspense, useState, useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Package, User, LogOut, Shield, MessageCircle, Download, Menu, X, BookOpen, ScanLine } from 'lucide-react';
@@ -21,14 +21,15 @@ import { PageBackground } from './PageBackground';
 import { SUPPORT_URL } from '../utils/support';
 import { GitHubIcon } from './serviceIcons';
 import { OrcaPluginToolbar } from './OrcaPluginToolbar';
+import { lazyPart } from '../utils/loadPart';
 
 const GITHUB_PROJECT_URL = 'https://github.com/WeLizard/FilamentHub';
 
-const AuthModal = lazy(() => import('./AuthModal').then((module) => ({ default: module.AuthModal })));
-const FeedbackModal = lazy(() => import('./FeedbackModal').then((module) => ({ default: module.FeedbackModal })));
-const QrScannerModal = lazy(() => import('./QrScannerModal').then((module) => ({ default: module.QrScannerModal })));
-const QrScanResultModal = lazy(() => import('./QrScanResultModal').then((module) => ({ default: module.QrScanResultModal })));
-const Notifications = lazy(() => import('./Notifications').then((module) => ({ default: module.Notifications })));
+const AuthModal = lazyPart(() => import('./AuthModal').then((module) => ({ default: module.AuthModal })));
+const FeedbackModal = lazyPart(() => import('./FeedbackModal').then((module) => ({ default: module.FeedbackModal })));
+const QrScannerModal = lazyPart(() => import('./QrScannerModal').then((module) => ({ default: module.QrScannerModal })));
+const QrScanResultModal = lazyPart(() => import('./QrScanResultModal').then((module) => ({ default: module.QrScanResultModal })));
+const Notifications = lazyPart(() => import('./Notifications').then((module) => ({ default: module.Notifications })));
 
 interface LayoutProps {
   children: ReactNode;

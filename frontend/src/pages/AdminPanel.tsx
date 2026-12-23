@@ -1,6 +1,6 @@
 /** Админ-панель для управления платформой */
 
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -10,25 +10,26 @@ import { useAuth } from '../contexts/AuthContext';
 import { adminAPI, adminAgentProposalAPI, textModerationAPI } from '../api/client';
 import { PageBackground } from '../components/PageBackground';
 import { AGENT_PROPOSALS_QUERY, type AgentDraft } from '../components/admin/agentDrafts';
+import { lazyPart } from '../utils/loadPart';
 
-const AdminBrandRequests = lazy(() => import('../components/admin/AdminBrandRequests').then((module) => ({ default: module.AdminBrandRequests })));
-const AdminBrands = lazy(() => import('../components/admin/AdminBrands').then((module) => ({ default: module.AdminBrands })));
-const AdminMaterials = lazy(() => import('../components/admin/AdminMaterials').then((module) => ({ default: module.AdminMaterials })));
-const AdminPresets = lazy(() => import('../components/admin/AdminPresets').then((module) => ({ default: module.AdminPresets })));
-const AdminUsers = lazy(() => import('../components/admin/AdminUsers').then((module) => ({ default: module.AdminUsers })));
-const AdminStats = lazy(() => import('../components/admin/AdminStats').then((module) => ({ default: module.AdminStats })));
-const AdminPrinters = lazy(() => import('../components/admin/AdminPrinters').then((module) => ({ default: module.AdminPrinters })));
-const AdminPrinterRequests = lazy(() => import('../components/admin/AdminPrinterRequests').then((module) => ({ default: module.AdminPrinterRequests })));
-const AdminDatabaseDiagnostics = lazy(() => import('../components/admin/AdminDatabaseDiagnostics').then((module) => ({ default: module.AdminDatabaseDiagnostics })));
-const AdminCommunications = lazy(() => import('../components/admin/AdminCommunications').then((module) => ({ default: module.AdminCommunications })));
-const AdminMaintenance = lazy(() => import('../components/admin/AdminMaintenance').then((module) => ({ default: module.AdminMaintenance })));
-const AdminWiki = lazy(() => import('../components/admin/AdminWiki').then((module) => ({ default: module.AdminWiki })));
-const AdminCalculatorDefaults = lazy(() => import('../components/admin/AdminCalculatorDefaults').then((module) => ({ default: module.AdminCalculatorDefaults })));
-const AdminOrcaSchemaObservations = lazy(() => import('../components/admin/AdminOrcaSchemaObservations').then((module) => ({ default: module.AdminOrcaSchemaObservations })));
-const AdminCatalogImport = lazy(() => import('../components/admin/AdminCatalogImport').then((module) => ({ default: module.AdminCatalogImport })));
-const AdminTextModeration = lazy(() => import('../components/admin/AdminTextModeration').then((module) => ({ default: module.AdminTextModeration })));
-const AdminAgent = lazy(() => import('../components/admin/AdminAgent').then((module) => ({ default: module.AdminAgent })));
-const AdminFilamentCorrections = lazy(() => import('../components/admin/AdminFilamentCorrections').then((module) => ({ default: module.AdminFilamentCorrections })));
+const AdminBrandRequests = lazyPart(() => import('../components/admin/AdminBrandRequests').then((module) => ({ default: module.AdminBrandRequests })));
+const AdminBrands = lazyPart(() => import('../components/admin/AdminBrands').then((module) => ({ default: module.AdminBrands })));
+const AdminMaterials = lazyPart(() => import('../components/admin/AdminMaterials').then((module) => ({ default: module.AdminMaterials })));
+const AdminPresets = lazyPart(() => import('../components/admin/AdminPresets').then((module) => ({ default: module.AdminPresets })));
+const AdminUsers = lazyPart(() => import('../components/admin/AdminUsers').then((module) => ({ default: module.AdminUsers })));
+const AdminStats = lazyPart(() => import('../components/admin/AdminStats').then((module) => ({ default: module.AdminStats })));
+const AdminPrinters = lazyPart(() => import('../components/admin/AdminPrinters').then((module) => ({ default: module.AdminPrinters })));
+const AdminPrinterRequests = lazyPart(() => import('../components/admin/AdminPrinterRequests').then((module) => ({ default: module.AdminPrinterRequests })));
+const AdminDatabaseDiagnostics = lazyPart(() => import('../components/admin/AdminDatabaseDiagnostics').then((module) => ({ default: module.AdminDatabaseDiagnostics })));
+const AdminCommunications = lazyPart(() => import('../components/admin/AdminCommunications').then((module) => ({ default: module.AdminCommunications })));
+const AdminMaintenance = lazyPart(() => import('../components/admin/AdminMaintenance').then((module) => ({ default: module.AdminMaintenance })));
+const AdminWiki = lazyPart(() => import('../components/admin/AdminWiki').then((module) => ({ default: module.AdminWiki })));
+const AdminCalculatorDefaults = lazyPart(() => import('../components/admin/AdminCalculatorDefaults').then((module) => ({ default: module.AdminCalculatorDefaults })));
+const AdminOrcaSchemaObservations = lazyPart(() => import('../components/admin/AdminOrcaSchemaObservations').then((module) => ({ default: module.AdminOrcaSchemaObservations })));
+const AdminCatalogImport = lazyPart(() => import('../components/admin/AdminCatalogImport').then((module) => ({ default: module.AdminCatalogImport })));
+const AdminTextModeration = lazyPart(() => import('../components/admin/AdminTextModeration').then((module) => ({ default: module.AdminTextModeration })));
+const AdminAgent = lazyPart(() => import('../components/admin/AdminAgent').then((module) => ({ default: module.AdminAgent })));
+const AdminFilamentCorrections = lazyPart(() => import('../components/admin/AdminFilamentCorrections').then((module) => ({ default: module.AdminFilamentCorrections })));
 
 type AdminTab = 'requests' | 'brands' | 'materials' | 'catalog-import' | 'presets' | 'users' | 'stats' | 'printers' | 'printer-requests' | 'communications' | 'database' | 'maintenance' | 'wiki' | 'calculator' | 'orca-schema' | 'text-moderation' | 'agent';
 

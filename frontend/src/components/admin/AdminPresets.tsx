@@ -1,17 +1,18 @@
 /** Компонент для модерации пресетов */
 
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Settings, CheckCircle, XCircle, Pencil, Trash2, Sparkles, Loader2 } from 'lucide-react';
 import { adminAPI, presetsAPI } from '../../api/client';
 import { toast } from '../Toast';
 import type { Preset } from '../../types/api';
-const CreatePresetModal = lazy(() =>
+const CreatePresetModal = lazyPart(() =>
   import('../CreatePresetModal').then(m => ({ default: m.CreatePresetModal }))
 );
 import { translateApiError } from '../../utils/translateApiError';
 import { formatDateTime } from '../../utils/formatDate';
+import { lazyPart } from '../../utils/loadPart';
 
 type ModerationFlag = {
   code?: string;

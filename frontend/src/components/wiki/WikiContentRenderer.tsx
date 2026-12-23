@@ -14,6 +14,7 @@ import {
 import { safeStorage } from '../../utils/storage';
 import { normalizeSiteLocale, withLocalePrefix } from '../../utils/siteLocale';
 import { generateHeadingId, headingIdsBySourceLine } from './wikiHeadings';
+import { lazyPart, loadPart } from '../../utils/loadPart';
 
 interface WikiContentRendererProps {
   content: string;
@@ -22,7 +23,7 @@ interface WikiContentRendererProps {
   privateMedia?: boolean;
 }
 
-const SyntaxHighlighter = React.lazy(() => import('./LightweightSyntaxHighlighter').then(
+const SyntaxHighlighter = lazyPart(() => import('./LightweightSyntaxHighlighter').then(
   ({ LightweightSyntaxHighlighter }) => ({ default: LightweightSyntaxHighlighter }),
 ));
 
@@ -32,7 +33,7 @@ let mermaidPromise: Promise<MermaidApi> | null = null;
 
 function loadMermaid(): Promise<MermaidApi> {
   if (!mermaidPromise) {
-    mermaidPromise = import('mermaid').then(({ default: mermaid }) => {
+    mermaidPromise = loadPart(() => import('mermaid')).then(({ default: mermaid }) => {
       mermaid.initialize({
         startOnLoad: false,
         securityLevel: 'strict',

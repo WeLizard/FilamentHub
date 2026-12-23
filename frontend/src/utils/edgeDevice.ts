@@ -12,6 +12,7 @@ import {
   type EdgeKit,
   type EdgeLayout,
 } from './edgeFirmware';
+import { loadPart } from './loadPart';
 
 const CONSOLE_BAUD = 115200;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -63,7 +64,7 @@ export class EdgeBootloaderSession {
     onLog: (line: string) => void,
   ): Promise<EdgeBootloaderSession> {
     // The flasher is only needed here, so it stays out of the page bundle.
-    const { ESPLoader, Transport } = await import('esptool-js');
+    const { ESPLoader, Transport } = await loadPart(() => import('esptool-js'));
     const transport = new Transport(port, false);
     const loader = new ESPLoader({
       transport,

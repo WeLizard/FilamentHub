@@ -1,5 +1,7 @@
 // Общие хелперы сканирования QR (используются и в форме катушки, и в шапке).
 
+import { loadPart } from './loadPart';
+
 /** Достаёт short-code из сырого значения: полный URL `.../qr/<CODE>` или сам код. */
 export function extractQrShortCode(rawValue: string): string | null {
   const normalized = rawValue.trim();
@@ -72,7 +74,7 @@ export async function createQrFrameDecoder(): Promise<(video: HTMLVideoElement) 
     };
   }
 
-  const { default: jsQR } = await import('jsqr');
+  const { default: jsQR } = await loadPart(() => import('jsqr'));
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) {
