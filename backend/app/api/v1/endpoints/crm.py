@@ -373,10 +373,15 @@ def _quote_load_options():
     )
 
 
-async def _load_customer(db: AsyncSession, user_id: int, customer_id: int) -> CrmCustomer:
-    customer = await db.scalar(
-        select(CrmCustomer).where(CrmCustomer.id == customer_id, CrmCustomer.user_id == user_id)
+async def _load_customer(
+    db: AsyncSession, user_id: int, customer_id: int, *, for_update: bool = False
+) -> CrmCustomer:
+    query = select(CrmCustomer).where(
+        CrmCustomer.id == customer_id, CrmCustomer.user_id == user_id
     )
+    if for_update:
+        query = query.with_for_update().execution_options(populate_existing=True)
+    customer = await db.scalar(query)
     if customer is None:
         raise_error(status.HTTP_404_NOT_FOUND, ERR_CRM_CUSTOMER_NOT_FOUND)
     # Deliberately not decrypting here. Failing on load would be the same check the
@@ -403,20 +408,25 @@ async def _load_quote(
     return quote
 
 
-async def _load_order(db: AsyncSession, user_id: int, order_id: int) -> CrmOrder:
-    order = (
-        await db.execute(
-            select(CrmOrder)
-            .execution_options(populate_existing=True)
-            .options(
-                selectinload(CrmOrder.customer),
-                selectinload(CrmOrder.spool_reservations)
-                .selectinload(CrmOrderSpoolReservation.spool)
-                .selectinload(UserSpool.filament),
-            )
-            .where(CrmOrder.id == order_id, CrmOrder.user_id == user_id)
+async def _load_order(
+    db: AsyncSession, user_id: int, order_id: int, *, for_update: bool = False
+) -> CrmOrder:
+    query = (
+        select(CrmOrder)
+        .execution_options(populate_existing=True)
+        .options(
+            selectinload(CrmOrder.customer),
+            selectinload(CrmOrder.spool_reservations)
+            .selectinload(CrmOrderSpoolReservation.spool)
+            .selectinload(UserSpool.filament),
         )
-    ).scalar_one_or_none()
+        .where(CrmOrder.id == order_id, CrmOrder.user_id == user_id)
+    )
+    if for_update:
+        # An order's status and its holds change together: a hold taken while
+        # the order is being cancelled would never be released.
+        query = query.with_for_update()
+    order = (await db.execute(query)).scalar_one_or_none()
     if order is None:
         raise_error(status.HTTP_404_NOT_FOUND, ERR_CRM_ORDER_NOT_FOUND)
     if order.customer is not None:
@@ -639,7 +649,7 @@ async def update_customer(
     current_user: Annotated[User, Depends(get_current_active_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> CrmCustomerResponse:
-    customer = await _load_customer(db, current_user.id, customer_id)
+    customer = await _load_customer(db, current_user.id, customer_id, for_update=True)
     _apply_customer_fields(customer, payload.model_dump(exclude_unset=True, mode="json"))
     await _reindex(db, customer)
     await db.commit()
@@ -1018,7 +1028,7 @@ async def update_order(
     current_user: Annotated[User, Depends(get_current_active_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> CrmOrderResponse:
-    order = await _load_order(db, current_user.id, order_id)
+    order = await _load_order(db, current_user.id, order_id, for_update=True)
     changes = payload.model_dump(exclude_unset=True)
     target = changes.pop("status", None)
     if target is not None and target != order.status:
@@ -1055,7 +1065,7 @@ async def replace_order_spool_reservations(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> CrmOrderResponse:
     """Replace explicit planning holds for an order without consuming stock."""
-    order = await _load_order(db, current_user.id, order_id)
+    order = await _load_order(db, current_user.id, order_id, for_update=True)
     await replace_order_reservations(db, order=order, payload=payload)
     await db.commit()
     return _serialize_order(await _load_order(db, current_user.id, order.id))

@@ -2067,6 +2067,9 @@ async def _use_spool_impl(
             used_length_mm=body.use_length,
             reported_at=now,
         )
+        # Most of a print arrives as these small portions, so this is where a
+        # spool usually falls below its owner's threshold.
+        await refresh_stock_alerts(db, spool)
     else:
         usage_meta = {
             **conversion_meta,

@@ -92,6 +92,27 @@ async def test_signed_out_reader_cannot_download_what_the_catalog_hides(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "status", [PresetModerationStatus.PENDING, PresetModerationStatus.REJECTED]
+)
+async def test_an_unpublished_preset_is_closed_to_others_with_its_files(
+    auth_client: AsyncClient, auth_user, db_session: AsyncSession,
+    status: PresetModerationStatus,
+):
+    """Its page was closed to a stranger while both of its files were given out."""
+    preset = await _preset(db_session, f"waiting-{status.value}", status=status)
+    paths = [f"/api/v1/presets/{preset.id}" + tail for tail in (
+        "", "/export/orcaslicer.json", "/export/orcaslicer.info",
+    )]
+
+    assert [(await auth_client.get(path)).status_code for path in paths] == [404] * 3
+
+    preset.user_id = auth_user.id
+    await db_session.commit()
+    assert [(await auth_client.get(path)).status_code for path in paths] == [200] * 3
+
+
+@pytest.mark.asyncio
 async def test_a_bad_token_is_rejected_rather_than_treated_as_anonymous(
     client: AsyncClient, db_session: AsyncSession
 ):

@@ -21,10 +21,11 @@ from app.models.brand import Brand
 from app.models.filament import Filament
 from app.models.material_slot_assignment import MaterialSlotAssignment
 from app.models.material_system import MaterialSlot, MaterialSystem
-from app.models.notification import Notification
+from app.models.notification import Notification, NotificationType
 from app.models.preset import Preset, PresetModerationStatus
 from app.models.preset_gate_state import PresetGateState, PresetGateStateSource
 from app.models.preset_usage_event import PresetUsageEvent
+from app.models.stock_alert_rule import StockAlertRule
 from app.models.user import User
 from app.models.user_printer_device import UserPrinterDevice
 from app.models.user_spool import UserSpool, UserSpoolState
@@ -724,6 +725,25 @@ async def test_same_usage_after_retry_window_is_a_new_report(
     assert second.status_code == 200
     assert "x-filamenthub-deduplicated" not in second.headers
     assert second.json()["used_weight"] == pytest.approx(first.json()["used_weight"] + 25)
+
+
+@pytest.mark.asyncio
+async def test_a_spool_running_low_in_small_portions_still_alerts_once(
+    client: AsyncClient, db_session: AsyncSession
+):
+    """Klipper reports every few seconds, and those portions share one entry."""
+    user, spool, device = await _seed_spool_context(db_session)
+    await _set_material_system_provider(db_session, user, device, "moonraker")
+    db_session.add(StockAlertRule(user_id=user.id, scope="all", threshold_g=100))
+    await db_session.commit()
+    endpoint = f"/api/v1/spool_compat/{device.api_key}/v1/spool/{spool.id}/use"
+
+    for weight, alerts in [(790, 0), (15, 1), (5, 1)]:
+        assert (await client.put(endpoint, json={"use_weight": weight})).status_code == 200
+        sent = await db_session.scalars(
+            select(Notification).where(Notification.type == NotificationType.LOW_STOCK_SPOOL)
+        )
+        assert len(sent.all()) == alerts
 
 
 @pytest.mark.asyncio

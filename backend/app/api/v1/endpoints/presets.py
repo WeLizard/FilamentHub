@@ -155,6 +155,30 @@ async def _can_update_preset(
     return await can_manage_preset(db, current_user, preset, filament)
 
 
+async def _require_visible_preset(
+    db: AsyncSession,
+    current_user: User | None,
+    preset: Preset,
+    filament: Filament | None,
+) -> bool:
+    """Refuse a preset this reader may not see; whether they manage it otherwise.
+
+    The page of a preset and its files follow this one rule. An Orca draft is
+    private evidence of one account, and a publication that waits for a
+    moderator or was refused is seen only by its author and the moderators:
+    merely having a stale saved-preset row must never expose either.
+    """
+    if current_user is not None and await _can_update_preset(
+        db, current_user, preset, filament
+    ):
+        return True
+    if not preset.active or not (
+        preset.is_official or preset.moderation_status in PUBLIC_PRESET_STATUSES
+    ):
+        raise_error(404, ERR_PRESET_NOT_FOUND)
+    return False
+
+
 async def _require_official_publication_authority(
     db: AsyncSession,
     current_user: User,
@@ -580,25 +604,7 @@ async def get_preset(
         raise_error(404, ERR_PRESET_NOT_FOUND)
 
     filament = await db.get(Filament, preset.filament_id) if preset.filament_id else None
-    is_owner_or_admin = bool(
-        current_user
-        and await _can_update_preset(db, current_user, preset, filament)
-    )
-
-    # An Orca draft is private evidence of one account. Merely having a stale
-    # saved-preset row must never expose it to another user.
-    if not preset.active:
-        if not is_owner_or_admin:
-            raise_error(404, ERR_PRESET_NOT_FOUND)
-
-    # Pending/rejected community publication is visible only to its author and
-    # admins. The unauthenticated case must not fall through accidentally.
-    if (
-        preset.moderation_status != PresetModerationStatus.APPROVED
-        and not preset.is_official
-        and not is_owner_or_admin
-    ):
-        raise_error(404, ERR_PRESET_NOT_FOUND)
+    is_owner_or_admin = await _require_visible_preset(db, current_user, preset, filament)
 
     response = (
         PresetResponse.model_validate(preset)
@@ -1269,6 +1275,7 @@ async def export_preset_json(
         raise_error(404, ERR_PRESET_NOT_FOUND)
     if current_user is None and not _anonymous_export_allowed(preset):
         raise_error(404, ERR_PRESET_NOT_FOUND)
+    manages = await _require_visible_preset(db, current_user, preset, preset.filament)
 
     selected_version = None
     if version_id is not None:
@@ -1283,15 +1290,14 @@ async def export_preset_json(
                 ERR_PRESET_VERSION_NOT_FOUND,
                 params={"version_id": version_id},
             )
-        if current_user is None or not await _can_update_preset(
-            db, current_user, preset, preset.filament
+        if not manages and not preset_version_service.is_public_version(
+            selected_version, preset
         ):
-            if not preset_version_service.is_public_version(selected_version, preset):
-                raise_error(
-                    404,
-                    ERR_PRESET_VERSION_NOT_FOUND,
-                    params={"version_id": version_id},
-                )
+            raise_error(
+                404,
+                ERR_PRESET_VERSION_NOT_FOUND,
+                params={"version_id": version_id},
+            )
 
     # A pinned version keeps the material it was saved for, even after the
     # preset has moved to another one.
@@ -1359,9 +1365,7 @@ async def export_preset_json(
             if selected_version is not None
             else None
         )
-        if current_user is None or not await _can_update_preset(
-            db, current_user, preset, preset.filament
-        ):
+        if not manages:
             from app.services.preset_publication import public_orca_settings
 
             settings_override = public_orca_settings(
@@ -1451,6 +1455,7 @@ async def export_preset_info(
         raise_error(404, ERR_FILAMENT_NOT_FOUND)
     if current_user is None and not _anonymous_export_allowed(preset):
         raise_error(404, ERR_PRESET_NOT_FOUND)
+    await _require_visible_preset(db, current_user, preset, preset.filament)
 
     # EXPORT-6 fix: валидация обязательных полей перед экспортом → HTTP 422
     missing_fields = []
