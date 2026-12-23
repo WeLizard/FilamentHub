@@ -4,13 +4,14 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { Link, useSearchParams } from 'react-router-dom';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { SEOHead } from '../components/SEOHead';
 import { ModalOverlay } from '../components/ModalOverlay';
+import { QueryErrorState } from '../components/QueryErrorState';
 import { QuoteDisclosureSettings } from '../components/QuoteDisclosureSettings';
 import { currencySymbol } from '../utils/currency';
 import { QuotePdfPreview } from '../components/QuotePdfPreview';
 import {
   Archive,
-  AlertTriangle,
   BriefcaseBusiness,
   Check,
   ChevronRight,
@@ -22,7 +23,6 @@ import {
   PackageCheck,
   Wallet,
   Plus,
-  RefreshCw,
   Search,
   Send,
   Sparkles,
@@ -405,15 +405,9 @@ export const CrmWorkspacePage: React.FC<CrmWorkspacePageProps> = ({
     : activeTab === 'orders'
       ? ordersQuery
       : customersQuery;
-  const currentQueryError = currentQuery.error
-    ? translateApiError(t, currentQuery.error, t('crmWorkspace.feedback.error'))
-    : null;
-  const quoteDetailError = quoteDetailQuery.error
-    ? translateApiError(t, quoteDetailQuery.error, t('crmWorkspace.feedback.error'))
-    : null;
-
   return (
     <div className="space-y-6">
+      {!embedded && <SEOHead title={t('crmWorkspace.title')} allowAI={false} />}
       {!embedded && <section className="relative overflow-hidden rounded-[2rem] border border-white/10 bg-slate-950/70 shadow-2xl shadow-slate-950/35">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_10%_0%,rgba(34,211,238,0.2),transparent_32%),radial-gradient(circle_at_90%_20%,rgba(245,158,11,0.14),transparent_28%)]" />
         <div className="relative p-6 md:p-8">
@@ -491,10 +485,11 @@ export const CrmWorkspacePage: React.FC<CrmWorkspacePageProps> = ({
         )}
 
         <div className="mt-5">
-          {currentQueryError ? (
+          {currentQuery.error ? (
             <QueryErrorState
-              message={currentQueryError}
-              retryLabel={t('crmWorkspace.actions.retry')}
+              message={t('crmWorkspace.loadError')}
+              error={currentQuery.error}
+              isRetrying={currentQuery.isFetching}
               onRetry={() => void currentQuery.refetch()}
             />
           ) : currentQuery.isPending ? (
@@ -523,7 +518,7 @@ export const CrmWorkspacePage: React.FC<CrmWorkspacePageProps> = ({
               busy={archiveCustomerMutation.isPending}
             />
           )}
-          {currentQuery.hasNextPage && !currentQueryError ? (
+          {currentQuery.hasNextPage && !currentQuery.error ? (
             <div className="mt-4 flex justify-center">
               <button
                 type="button"
@@ -563,9 +558,7 @@ export const CrmWorkspacePage: React.FC<CrmWorkspacePageProps> = ({
         spools={spoolsQuery.data ?? []}
         isLoading={spoolsQuery.isPending && reservationOrder !== null}
         isSaving={reservationMutation.isPending}
-        error={spoolsQuery.error
-          ? translateApiError(t, spoolsQuery.error, t('crmWorkspace.feedback.error'))
-          : null}
+        error={spoolsQuery.error}
         onClose={() => setReservationOrder(null)}
         onRetry={() => void spoolsQuery.refetch()}
         onSave={(items) => reservationOrder && reservationMutation.mutate({
@@ -573,7 +566,7 @@ export const CrmWorkspacePage: React.FC<CrmWorkspacePageProps> = ({
           items,
         })}
       />
-      {selectedQuoteId !== null && quoteDetailError ? (
+      {selectedQuoteId !== null && quoteDetailQuery.error ? (
         <ModalOverlay onClose={() => setSelectedQuoteId(null)} contentClassName="flex h-[100dvh] min-h-0 items-stretch justify-end">
           <aside className="h-full min-h-0 w-full max-w-2xl overflow-y-auto border-l border-white/10 bg-slate-950 p-6 shadow-2xl shadow-black/60">
             <div className="flex justify-end">
@@ -582,8 +575,9 @@ export const CrmWorkspacePage: React.FC<CrmWorkspacePageProps> = ({
               </button>
             </div>
             <QueryErrorState
-              message={quoteDetailError}
-              retryLabel={t('crmWorkspace.actions.retry')}
+              message={t('crmWorkspace.loadError')}
+              error={quoteDetailQuery.error}
+              isRetrying={quoteDetailQuery.isFetching}
               onRetry={() => void quoteDetailQuery.refetch()}
             />
           </aside>
@@ -728,7 +722,7 @@ const OrderReservationsDialog: React.FC<{
   spools: UserSpool[];
   isLoading: boolean;
   isSaving: boolean;
-  error: string | null;
+  error: unknown;
   onClose: () => void;
   onRetry: () => void;
   onSave: (items: CrmOrderSpoolReservationCreate[]) => void;
@@ -797,7 +791,7 @@ const OrderReservationsDialog: React.FC<{
         </div>
 
         {!editable && <div className="mt-5 rounded-xl border border-amber-300/20 bg-amber-300/10 px-4 py-3 text-sm leading-6 text-amber-100">{t('crmWorkspace.reservations.readOnly')}</div>}
-        {error ? <div className="mt-5"><QueryErrorState message={error} retryLabel={t('crmWorkspace.actions.retry')} onRetry={onRetry} /></div> : isLoading ? <div className="flex min-h-48 items-center justify-center"><Loader2 className="h-7 w-7 animate-spin text-cyan-300" /></div> : order.material_requirements.length === 0 ? <div className="mt-5 rounded-2xl border border-dashed border-white/10 bg-black/10 p-6 text-center"><p className="font-medium text-white">{t('crmWorkspace.reservations.noPlanTitle')}</p><p className="mt-2 text-sm leading-6 text-slate-400">{t('crmWorkspace.reservations.noPlanText')}</p></div> : <div className="mt-6 space-y-4">
+        {error ? <div className="mt-5"><QueryErrorState message={t('crmWorkspace.loadError')} error={error} onRetry={onRetry} /></div> : isLoading ? <div className="flex min-h-48 items-center justify-center"><Loader2 className="h-7 w-7 animate-spin text-cyan-300" /></div> : order.material_requirements.length === 0 ? <div className="mt-5 rounded-2xl border border-dashed border-white/10 bg-black/10 p-6 text-center"><p className="font-medium text-white">{t('crmWorkspace.reservations.noPlanTitle')}</p><p className="mt-2 text-sm leading-6 text-slate-400">{t('crmWorkspace.reservations.noPlanText')}</p></div> : <div className="mt-6 space-y-4">
           {order.material_requirements.map((requirement) => {
             const lineDrafts = drafts.filter((draft) => draft.materialLineKey === requirement.line_id);
             const reserved = lineDrafts.reduce((total, draft) => total + (Number(draft.weightG) || 0), 0);
@@ -847,23 +841,6 @@ const CustomersList: React.FC<{ customers: CrmCustomer[]; onEdit: (customer: Crm
 
 const EmptyState: React.FC<{ icon: ReactNode; title: string; text: string; action?: ReactNode }> = ({ icon, title, text, action }) => (
   <div className="flex min-h-64 flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-black/10 px-6 text-center"><div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-white/5 text-slate-400 [&>svg]:h-6 [&>svg]:w-6">{icon}</div><h2 className="mt-4 text-lg font-semibold text-white">{title}</h2><p className="mt-2 max-w-md text-sm leading-6 text-slate-400">{text}</p>{action && <div className="mt-4">{action}</div>}</div>
-);
-
-const QueryErrorState: React.FC<{
-  message: string;
-  retryLabel: string;
-  onRetry: () => void;
-}> = ({ message, retryLabel, onRetry }) => (
-  <div className="flex min-h-56 flex-col items-center justify-center rounded-2xl border border-rose-400/20 bg-rose-400/[0.06] px-6 text-center">
-    <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-rose-400/20 bg-rose-400/10 text-rose-200">
-      <AlertTriangle className="h-6 w-6" />
-    </div>
-    <p className="mt-4 max-w-lg text-sm leading-6 text-rose-100">{message}</p>
-    <button type="button" onClick={onRetry} className="mt-4 inline-flex items-center gap-2 rounded-xl border border-rose-300/20 bg-rose-300/10 px-4 py-2.5 text-sm font-semibold text-rose-100 transition hover:bg-rose-300/20">
-      <RefreshCw className="h-4 w-4" />
-      {retryLabel}
-    </button>
-  </div>
 );
 
 const CustomerDialog: React.FC<{ customer: CrmCustomer | 'new' | null; isSaving: boolean; onClose: () => void; onSave: (payload: CrmCustomerCreate) => void }> = ({ customer, isSaving, onClose, onSave }) => {

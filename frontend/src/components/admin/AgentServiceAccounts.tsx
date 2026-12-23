@@ -32,6 +32,7 @@ export function AgentServiceAccounts({ linkCode }: { linkCode?: string | null } 
   });
   const refresh = () => queryClient.invalidateQueries({ queryKey: [AGENT_KEYS_QUERY] });
   const create = useMutation({
+    meta: { failureHandled: true },
     mutationFn: () => adminAgentServiceAccountAPI.create(name.trim(), newScopes),
     onSuccess: ({ token, account }) => {
       setIssued({ token, scopes: account.scopes });
@@ -42,10 +43,12 @@ export function AgentServiceAccounts({ linkCode }: { linkCode?: string | null } 
     },
   });
   const updateScopes = useMutation({
+    meta: { failureHandled: true },
     mutationFn: ({ id, scopes }: { id: number; scopes: string[] }) => adminAgentServiceAccountAPI.updateScopes(id, scopes),
     onSuccess: () => void refresh(),
   });
   const revoke = useMutation({
+    meta: { failureHandled: true },
     mutationFn: (id: number) => adminAgentServiceAccountAPI.revoke(id),
     onSuccess: () => {
       setConfirmRevokeId(null);

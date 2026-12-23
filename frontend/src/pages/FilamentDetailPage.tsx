@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { QueryErrorState } from '../components/QueryErrorState';
 import { PresetTestedOn } from '../components/PresetTestedOn';
 import { InfoHint } from '../components/InfoHint';
 import { ProductQrButton } from '../components/ProductQrButton';
@@ -38,6 +39,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { filamentsAPI, brandsAPI, savedPresetsAPI, filamentReviewsAPI, physicalPrintersAPI, wikiAPI } from '../api/client';
+import { apiErrorStatus } from '../utils/apiErrorDetail';
 import { translateApiError } from '../utils/translateApiError';
 import { currencySymbol } from '../utils/currency';
 import { DEFAULT_DIAMETER, spoolLengthMeters } from '../utils/materialDensity';
@@ -82,6 +84,9 @@ import {
 // A grid of tiles rather than a column of rows, so a page's worth arrives at
 // once and the next arrives before the person reaches the end of this one.
 const PRESETS_PER_PAGE = 24;
+
+/** A count that did not load is a dash, not a zero; i18next takes a string count as it is. */
+const shownCount = (count: number | undefined) => (count ?? '—') as number;
 
 // Orca writes numbers as strings, sometimes as a one-element list, sometimes
 // with a comma for a decimal point.
@@ -249,6 +254,8 @@ export const FilamentDetailPage: React.FC = () => {
     data: filament,
     isLoading: isLoadingFilament,
     error: filamentError,
+    isFetching: isFetchingFilament,
+    refetch: refetchFilament,
   } = useQuery({
     queryKey: ['filament', resourceKey, readerCountry],
     queryFn: () => id
@@ -297,6 +304,9 @@ export const FilamentDetailPage: React.FC = () => {
     isFetchingNextPage: isFetchingMorePresets,
     hasNextPage: hasMorePresets,
     fetchNextPage: fetchMorePresets,
+    isFetching: isFetchingPresets,
+    error: presetsError,
+    refetch: refetchPresets,
   } = useInfiniteQuery({
     queryKey: ['filament-presets', filament?.id, presetSort, presetPrinterId],
     queryFn: ({ pageParam }) =>
@@ -314,6 +324,7 @@ export const FilamentDetailPage: React.FC = () => {
 
   const loadedPresets = presetPages?.pages.flatMap((page) => page.items) ?? [];
   const totalPresets = presetPages?.pages[0]?.total ?? 0;
+  const shownPresetTotal = shownCount(presetPages && totalPresets);
 
   // Only machines the person registered and matched to a catalogue model can
   // narrow the list: the filter asks the server about that model.
@@ -401,7 +412,13 @@ export const FilamentDetailPage: React.FC = () => {
   const addedPresetLabel = signedOutImport.enabled ? t('presetImport.inOrca') : t('filamentDetailPage.added');
 
   // Загружаем отзывы
-  const { data: reviewsData, isLoading: isLoadingReviews, refetch: refetchReviews } = useQuery({
+  const {
+    data: reviewsData,
+    isLoading: isLoadingReviews,
+    isFetching: isFetchingReviews,
+    error: reviewsError,
+    refetch: refetchReviews,
+  } = useQuery({
     queryKey: ['filament-reviews', filament?.id, reviewsPage],
     queryFn: () => filamentReviewsAPI.list(filament!.id, { page: reviewsPage, size: 20, active_only: true }),
     enabled: !!filament?.id,
@@ -452,7 +469,20 @@ export const FilamentDetailPage: React.FC = () => {
     );
   }
 
-  if (filamentError || !filament) {
+  if (filamentError && !filament && apiErrorStatus(filamentError) !== 404) {
+    return (
+      <div className="mx-auto flex min-h-[400px] max-w-2xl flex-col justify-center px-4">
+        <QueryErrorState
+          message={t('filamentDetailPage.materialLoadError')}
+          error={filamentError}
+          onRetry={() => void refetchFilament()}
+          isRetrying={isFetchingFilament}
+        />
+      </div>
+    );
+  }
+
+  if (!filament) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
         <div className="text-red-400 text-xl">{t('filamentDetailPage.materialNotFound')}</div>
@@ -729,13 +759,13 @@ export const FilamentDetailPage: React.FC = () => {
                 type="button"
                 onClick={() => openDetailTab('presets')}
                 aria-controls="filament-detail-tabs"
-                aria-label={`${t('filamentDetailPage.presetsCountTitle')}: ${t('filamentDetailPage.presetsCount', { count: totalPresets })}`}
+                aria-label={`${t('filamentDetailPage.presetsCountTitle')}: ${t('filamentDetailPage.presetsCount', { count: shownPresetTotal })}`}
                 className="group -m-1 flex items-center rounded-lg p-1 text-gray-300 transition-colors hover:bg-white/5 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
                 title={t('filamentDetailPage.presetsCountTitle')}
               >
                 <TrendingUp className="mr-1 h-3.5 w-3.5 text-blue-400 transition-colors group-hover:text-blue-300 md:mr-2 md:h-5 md:w-5" />
                 <span className="font-bold text-white">
-                  {totalPresets}{' '}
+                  {shownPresetTotal}{' '}
                   <span className="hidden md:inline">
                     {t('filamentDetailPage.presetsWord', { count: totalPresets })}
                   </span>
@@ -1057,7 +1087,7 @@ export const FilamentDetailPage: React.FC = () => {
               disabled
               className="flex-1 bg-gray-600/50 text-white py-4 px-8 rounded-xl cursor-not-allowed text-lg font-semibold"
             >
-              {t('filamentDetailPage.noPresets')}
+              {presetsError || isLoadingPresets ? t('filamentDetailPage.addToProfile') : t('filamentDetailPage.noPresets')}
             </button>
           )}
           <ProductQrButton key={filament.id} filament={filament} className="px-6 py-4" />
@@ -1093,7 +1123,7 @@ export const FilamentDetailPage: React.FC = () => {
             }`}
           >
             <Settings className="w-5 h-5 inline mr-2" />
-            {t('filamentDetailPage.presetsCount', { count: totalPresets })}
+            {t('filamentDetailPage.presetsCount', { count: shownPresetTotal })}
           </button>
           <button
             onClick={() => setActiveTab('reviews')}
@@ -1104,7 +1134,7 @@ export const FilamentDetailPage: React.FC = () => {
             }`}
           >
             <MessageCircle className="w-5 h-5 inline mr-2" />
-            {t('filamentDetailPage.reviewsCount', { count: ratingStats?.total_reviews || 0 })}
+            {t('filamentDetailPage.reviewsCount', { count: shownCount(ratingStats?.total_reviews) })}
           </button>
         </div>
 
@@ -1113,6 +1143,16 @@ export const FilamentDetailPage: React.FC = () => {
             {/* Официальный пресет */}
             {isLoadingPresets && (
               <div className="text-center py-8 text-gray-400">{t('filamentDetailPage.loadingPresets')}</div>
+            )}
+
+            {presetsError && (
+              <QueryErrorState
+                compact
+                message={t('filamentDetailPage.presetsLoadError')}
+                error={presetsError}
+                onRetry={() => void (hasMorePresets ? fetchMorePresets() : refetchPresets())}
+                isRetrying={isFetchingPresets}
+              />
             )}
 
             {primaryPreset && (
@@ -1343,7 +1383,7 @@ export const FilamentDetailPage: React.FC = () => {
             )}
 
             {/* Пресеты сообщества */}
-            {communityPresets && communityPresets.length > 0 && (
+            {(communityPresets.length > 0 || presetPrinterId !== null) && (
               <div>
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                   <h3 className="text-xl font-bold text-white flex items-center">
@@ -1385,6 +1425,9 @@ export const FilamentDetailPage: React.FC = () => {
                     )}
                   </div>
                 </div>
+                {presetPrinterId !== null && loadedPresets.length === 0 && !isLoadingPresets && !presetsError && (
+                  <p className="py-6 text-center text-gray-400">{t('filamentDetailPage.noPresetsForPrinter')}</p>
+                )}
                 <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                   {communityPresets.map((preset) => {
                     const isPresetSaved = savedPresetIds.has(preset.id);
@@ -1716,6 +1759,13 @@ export const FilamentDetailPage: React.FC = () => {
                   </div>
                 )}
               </>
+            ) : reviewsError ? (
+              <QueryErrorState
+                message={t('filamentDetailPage.reviewsLoadError')}
+                error={reviewsError}
+                onRetry={() => void refetchReviews()}
+                isRetrying={isFetchingReviews}
+              />
             ) : (
           <div className="text-center py-12 text-gray-400">
             <MessageCircle className="w-16 h-16 mx-auto mb-4 opacity-50" />

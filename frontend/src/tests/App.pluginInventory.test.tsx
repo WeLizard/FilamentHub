@@ -36,7 +36,7 @@ vi.mock('../utils/pluginBridge', () => ({
 }));
 
 vi.mock('../api/client', () => ({ orcaSlicesAPI: { report: vi.fn() } }));
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en', resolvedLanguage: 'en' } }) }));
 vi.mock('../components/Layout', () => ({
   Layout: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
 }));

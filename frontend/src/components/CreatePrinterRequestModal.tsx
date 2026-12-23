@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { X, Save } from 'lucide-react';
+import { toast } from './Toast';
 import { Printer3DIcon } from './icons/Printer3DIcon';
 import { printerRequestsAPI } from '../api/printerRequestsAPI';
 import { translateApiError } from '../utils/translateApiError';
@@ -54,10 +55,10 @@ export function CreatePrinterRequestModal({ isOpen, onClose }: CreatePrinterRequ
         image_url: '',
         message: '',
       });
-      alert(t('printerRequest.successMessage'));
+      toast.success(t('printerRequest.successMessage'));
     },
     onError: (error: AxiosError<{ detail: unknown }>) => {
-      alert(translateApiError(t, error.response?.data?.detail, t('printerRequest.createError')));
+      toast.error(translateApiError(t, error, t('printerRequest.createError')));
     },
   });
 

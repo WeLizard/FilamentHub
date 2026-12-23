@@ -1,6 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { translateApiError } from '../utils/translateApiError';
 import type { TFunction } from 'i18next';
+import serverCodes from '../../../backend/app/core/errors.py?raw';
+import en from '../locales/en/translation.json';
+import ru from '../locales/ru/translation.json';
+import zh from '../locales/zh/translation.json';
 
 /** Create a mock t() that looks up keys from a flat dictionary. */
 function createMockT(translations: Record<string, string> = {}): TFunction {
@@ -18,6 +22,17 @@ const defaultTranslations: Record<string, string> = {
   'apiErrors.ERR_USER_NOT_FOUND': 'User not found',
   'apiErrors.ERR_FIELD_TOO_SHORT': 'Field "{{field_name}}" is too short (min {{min_length}})',
   'apiErrors.ERR_ACCESS_DENIED': 'Access denied',
+  'apiErrors.ERR_TOO_MANY_REQUESTS': 'Too many attempts',
+  'apiErrors.ERR_INTERNAL_ERROR': 'The server failed',
+  'apiErrors.ERR_REQUEST_TIMEOUT': 'The server is not responding',
+  'apiErrors.ERR_PASSWORD_NEEDS_DIGIT': 'The password needs a digit',
+  'apiErrors.validation.message': '{{field}}: {{reason}}',
+  'apiErrors.validation.required': 'required',
+  'apiErrors.validation.tooLong': 'at most {{max_length}} characters',
+  'apiErrors.validation.email': 'not a valid address',
+  'apiErrors.validation.invalid': 'not allowed',
+  'apiErrors.validation.form': 'Check the form',
+  'fieldNames.field': 'Field',
   'fieldNames.username': 'Username',
 };
 
@@ -74,18 +89,71 @@ describe('translateApiError', () => {
     });
   });
 
-  describe('pydantic validation array', () => {
-    it('extracts msg from first validation error', () => {
-      const detail = [
-        { loc: ['body', 'email'], msg: 'Invalid email format', type: 'value_error' },
-        { loc: ['body', 'name'], msg: 'Required', type: 'missing' },
-      ];
-      expect(translateApiError(t, detail)).toBe('Invalid email format');
+  describe('the caught error itself', () => {
+    const refused = (status: number, data: unknown) =>
+      Object.assign(new Error('Request failed'), { code: 'ERR_BAD_REQUEST', response: { status, data } });
+
+    it('gives the reason of the server, not the fallback', () => {
+      const error = refused(403, { detail: { code: 'ERR_ACCESS_DENIED' } });
+      expect(translateApiError(t, error, 'Could not save')).toBe('Access denied');
+    });
+
+    it('explains a rate limit that came without a reason', () => {
+      expect(translateApiError(t, refused(429, { error: 'Rate limit exceeded' }), 'Could not save'))
+        .toBe('Too many attempts');
+    });
+
+    it('keeps the fallback for a failure without a reason', () => {
+      expect(translateApiError(t, refused(502, '<html>'), 'Could not save')).toBe('Could not save');
+      expect(translateApiError(t, new Error('boom'), 'Could not save')).toBe('Could not save');
+    });
+
+    it('never shows what a crashed server says about itself', () => {
+      const crash = refused(500, { detail: 'Internal Server Error' });
+      expect(translateApiError(t, crash, 'Could not save')).toBe('Could not save');
+      expect(translateApiError(t, crash, '')).toBe('The server failed');
+      expect(translateApiError(t, refused(502, '<html>'), '')).toBe('The server is not responding');
+    });
+  });
+
+  describe('field checks of the server', () => {
+    const field = (issue: Record<string, unknown>) => translateApiError(t, [issue], undefined);
+
+    it('names the field and the reason instead of the English text', () => {
+      expect(field({ loc: ['body', 'username'], type: 'missing', msg: 'Field required' }))
+        .toBe('Username: required');
+      expect(field({
+        loc: ['body', 'username'], type: 'string_too_long',
+        msg: 'String should have at most 100 characters', ctx: { max_length: 100 },
+      })).toBe('Username: at most 100 characters');
+      expect(field({
+        loc: ['body', 'backup_mailbox'], type: 'value_error', msg: 'value is not a valid email address: x',
+      })).toBe('Field: not a valid address');
+      expect(field({ loc: ['body', 'lines', 0, 'kind'], type: 'literal_error', msg: "Input should be 'x'" }))
+        .toBe('Field: not allowed');
+    });
+
+    it('reads a code a check was raised with', () => {
+      expect(field({
+        loc: ['body', 'password'], type: 'value_error', msg: 'Value error, ERR_PASSWORD_NEEDS_DIGIT',
+      })).toBe('The password needs a digit');
+    });
+
+    it('does not show a developer text about the whole form', () => {
+      const issue = { loc: ['body'], type: 'value_error', msg: 'Value error, brand_id is required' };
+      expect(field(issue)).toBe('Check the form');
+      expect(translateApiError(t, [issue], 'Could not save')).toBe('Could not save');
     });
 
     it('returns fallback for empty array', () => {
       expect(translateApiError(t, [], 'fallback')).toBe('fallback');
     });
+  });
+
+  it.each([['ru', ru], ['en', en], ['zh', zh]])('has a text in %s for every server code', (_language, texts) => {
+    const codes = [...serverCodes.matchAll(/^ERR_\w+ = "(ERR_\w+)"/gm)].map((match) => match[1]);
+    expect(codes.length).toBeGreaterThan(400);
+    expect(codes.filter((code) => !(code in texts.apiErrors))).toEqual([]);
   });
 
   describe('unexpected types', () => {

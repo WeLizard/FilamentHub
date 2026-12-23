@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Building2, Loader, XCircle, Upload, Layers, QrCode, RefreshCw } from 'lucide-react';
+import { SEOHead } from '../components/SEOHead';
 import { brandInvitesAPI } from '../api/client';
 import { useAuth } from '../contexts/AuthContext';
 import { AuthModal } from '../components/AuthModal';
@@ -71,6 +72,7 @@ export function BrandInvitePage() {
 
   return (
     <PageBackground className="flex items-center justify-center p-4">
+      <SEOHead title={t('brandInvite.title')} allowAI={false} />
       <div className="w-full max-w-lg glass-panel rounded-2xl border border-white/20 shadow-xl p-8">
         <img src="/logo.svg" alt="FilamentHub" className="w-14 h-14 object-contain mx-auto mb-4" />
 

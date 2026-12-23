@@ -126,6 +126,22 @@ describe('AdminFeedback emoji picker', () => {
     expect(screen.queryByText(/User #4|Пользователь #4/)).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['https://evil.example/catalog?brand=3', '/catalog?brand=3'],
+    ['https://evil.example//evil.example/login', '//evil.example/login'],
+    ['javascript:alert(1)', null],
+  ])('opens the source page %s on this site only', async (sourceUrl, path) => {
+    const sent = { ...feedback, source_url: sourceUrl };
+    mocks.list.mockResolvedValue({ items: [sent], total: 1, page: 1, size: 20, pages: 1 });
+    mocks.get.mockResolvedValue(sent);
+    renderFeedback();
+    fireEvent.click(await screen.findByText(feedback.subject));
+
+    await screen.findByRole('heading', { name: feedback.subject });
+    const link = screen.queryByRole('link', { name: 'adminFeedback.sourcePage' });
+    expect(link?.getAttribute('href') ?? null).toBe(path && window.location.origin + path);
+  });
+
   it('keeps the search field mounted and focused while results reload', async () => {
     renderFeedback();
     const search = await screen.findByPlaceholderText('adminFeedback.search_placeholder');

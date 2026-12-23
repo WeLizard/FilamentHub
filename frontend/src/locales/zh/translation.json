@@ -1156,6 +1156,7 @@
     "notFoundText": "链接无效或报价单已被删除。"
   },
   "crmWorkspace": {
+    "loadError": "无法加载数据。",
     "badge": "工作室工作台",
     "title": "客户与订单",
     "workspaceTitle": "估算与订单",
@@ -2800,6 +2801,7 @@
     "endOfCatalog": "已显示所有匹配的材料"
   },
   "brandDetailPage": {
+    "loadError": "无法加载品牌页面。",
     "marketLabel": "显示地区：",
     "marketGeneral": "所有国家",
     "metaRestrictedNotice": "Facebook、Instagram 和 Threads 属于 Meta Platforms Inc.，该公司在俄罗斯被禁止运营。",
@@ -3928,6 +3930,10 @@
     "accountNote": "无需账号即可阅读本指南。添加线轴、配置或打印机前请先登录，以便将进度保存到 FilamentHub。"
   },
   "filamentDetailPage": {
+    "materialLoadError": "无法加载该材料。",
+    "presetsLoadError": "无法加载预设。",
+    "reviewsLoadError": "无法加载评价。",
+    "noPresetsForPrinter": "该打印机暂无预设。",
     "loginRequired": "需要登录以保存预设",
     "errorSavingPreset": "保存预设出错",
     "confirmDeleteReview": "您确定要删除此评价吗?",
@@ -4888,6 +4894,13 @@
     "catalog": "目录"
   },
   "profilePage": {
+    "spoolStateLabel": "料盘状态",
+    "premiumRequired": "需要 Pro 权限",
+    "loadError": {
+      "dashboard": "部分概览未能加载。",
+      "presets": "部分耗材预设未能加载。",
+      "printerProfiles": "部分打印机和打印配置未能加载。"
+    },
     "calculator": {
       "proBadge": "成本与报价",
       "title": "计算 3D 打印订单价格",
@@ -8810,6 +8823,8 @@
     }
   },
   "common": {
+    "retry": "重试",
+    "unknown": "未知",
     "close": "关闭",
     "save": "保存",
     "select": "选择...",
@@ -10014,7 +10029,7 @@
     "ERR_NO_PERMISSION_DELETE_REVIEW": "无权删除评价",
     "ERR_WEIGHTED_PRESET_READONLY": "加权预设为只读",
     "ERR_WEIGHTED_PRESET_NO_DELETE": "加权预设无法删除",
-    "ERR_INTERNAL_ERROR": "内部服务器错误",
+    "ERR_INTERNAL_ERROR": "服务器出错，请稍后重试。",
     "ERR_SPOOL_IMPORT_FILE_TOO_LARGE": "SpoolManager CSV 文件过大",
     "ERR_SPOOL_IMPORT_INVALID_CSV": "无法读取 SpoolManager CSV",
     "ERR_SPOOL_IMPORT_UNSUPPORTED_COLUMNS": "这不是受支持的 OctoPrint SpoolManager CSV",

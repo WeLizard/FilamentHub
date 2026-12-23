@@ -11,6 +11,7 @@ import './pluginAppearance.css';
 import { clearLegacyLocalAuthStateIfNeeded } from './utils/auth';
 import { isPluginEmbed, stripOrcaHostTheme } from './utils/pluginBridge';
 import { initializePluginAppearance } from './utils/pluginAppearance';
+import { createMutationCache } from './utils/mutationFailures';
 import { getLocaleBasename } from './utils/siteLocale';
 
 async function startApp(): Promise<void> {
@@ -20,6 +21,7 @@ async function startApp(): Promise<void> {
     initializePluginAppearance(isPluginEmbed());
 
     const queryClient = new QueryClient({
+      mutationCache: createMutationCache(),
       defaultOptions: {
         queries: {
           refetchOnWindowFocus: false,

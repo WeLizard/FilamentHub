@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Dropdown } from '../components/Dropdown';
 import { SpoolMaterialPicker } from '../components/SpoolMaterialPicker';
 import { PresetTestedOn } from '../components/PresetTestedOn';
+import { FailedLoadNotice } from '../components/QueryErrorState';
 import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
@@ -114,6 +115,7 @@ import { ConfirmDeleteModal } from '../components/ConfirmDeleteModal';
 import { toast } from '../components/Toast';
 import { OrcaSettingsView } from '../components/OrcaSettingsView';
 import { CreatePrinterRequestModal } from '../components/CreatePrinterRequestModal';
+import { SEOHead } from '../components/SEOHead';
 import { SettingsTab } from '../components/SettingsTab';
 import { WorkshopInterestCard } from '../components/WorkshopInterestCard';
 import { PrinterLimitCard, PrinterLimitNotice } from '../components/workshop/PrinterLimit';
@@ -198,6 +200,15 @@ const PROFILE_TABS = [
   'printer-profiles',
 ] as const;
 type ProfileTab = (typeof PROFILE_TABS)[number];
+const PROFILE_TAB_LABELS: Record<ProfileTab, string> = {
+  dashboard: 'dashboard',
+  presets: 'presets',
+  spools: 'spools',
+  'calculator-pro': 'calculatorPro',
+  workshop: 'workshop',
+  settings: 'settings',
+  'printer-profiles': 'printers',
+};
 
 /** Мягкое напоминание: аккаунт работает, но адрес ещё не подтверждён. */
 function UnverifiedEmailNotice() {
@@ -507,7 +518,7 @@ export const ProfilePage: React.FC = () => {
   };
 
   // Загружаем все пресеты пользователя (активные + черновики)
-  const { data: userPresetsData } = useQuery({
+  const userPresetsQuery = useQuery({
     queryKey: ['user-presets', user?.id],
     queryFn: () => presetsAPI.list({
       active_only: false,
@@ -519,6 +530,7 @@ export const ProfilePage: React.FC = () => {
     enabled: !!user?.id && needsPresetData,
     staleTime: 60_000,
   });
+  const userPresetsData = userPresetsQuery.data;
 
   const { data: draftQueue } = useQuery({
     queryKey: ['preset-draft-queue', user?.id],
@@ -533,12 +545,13 @@ export const ProfilePage: React.FC = () => {
   );
 
   // Загружаем сохранённые пресеты
-  const { data: savedPresetsData } = useQuery({
+  const savedPresetsQuery = useQuery({
     queryKey: ['saved-presets', user?.id],
     queryFn: ({ signal }) => savedPresetsAPI.list(signal),
     enabled: !!user?.id && needsPresetData,
     staleTime: 60_000,
   });
+  const savedPresetsData = savedPresetsQuery.data;
 
   // Загружаем детали сохранённых пресетов
   const savedPresetIds = useMemo(() => {
@@ -552,7 +565,7 @@ export const ProfilePage: React.FC = () => {
     return sorted.map(sp => sp.preset_id);
   }, [savedPresetsData]);
   
-  const { data: savedPresetsDetails } = useQuery({
+  const savedPresetsDetailsQuery = useQuery({
     queryKey: ['saved-presets-details', savedPresetIds],
     queryFn: async () => {
       // Batch fetch all saved presets in one API call
@@ -566,20 +579,27 @@ export const ProfilePage: React.FC = () => {
     enabled: needsPresetData && savedPresetIds.length > 0,
     staleTime: 60_000,
   });
+  const savedPresetsDetails = savedPresetsDetailsQuery.data;
+  const presetQueries = [userPresetsQuery, savedPresetsQuery, savedPresetsDetailsQuery];
+  const presetsLoading = presetQueries.some((query) => query.isLoading);
+  const presetsFailed = presetQueries.some((query) => query.isError && query.data === undefined);
 
-  const { data: printerProfilesData, isLoading: isLoadingPrinterProfiles } = useQuery({
+  const printerProfilesQuery = useQuery({
     queryKey: ['printer-profiles', user?.id],
     queryFn: ({ signal }) => printerProfilesAPI.listAllOwned(user!.id, signal),
     enabled: !!user?.id && needsPrinterProfileData,
     staleTime: 60_000,
   });
 
-  const { data: printProfilesData, isLoading: _isLoadingPrintProfiles } = useQuery({
+  const { data: printerProfilesData, isLoading: isLoadingPrinterProfiles } = printerProfilesQuery;
+
+  const printProfilesQuery = useQuery({
     queryKey: ['print-profiles', user?.id],
     queryFn: ({ signal }) => printProfilesAPI.listAllOwned(user!.id, signal),
     enabled: !!user?.id && needsPrinterProfileData,
     staleTime: 60_000,
   });
+  const printProfilesData = printProfilesQuery.data;
 
   // Объединяем пресеты: созданные пользователем + сохранённые из каталога
   // Исключаем из сохранённых те, которые уже есть в созданных (чтобы не было дублей)
@@ -885,12 +905,14 @@ export const ProfilePage: React.FC = () => {
   ]);
 
   // Загружаем отзывы пользователя
-  const { data: userReviewsData } = useQuery({
+  const userReviewsQuery = useQuery({
     queryKey: ['user-reviews', user?.id],
     queryFn: () => filamentReviewsAPI.getMyReviews({ page: 1, size: 100, active_only: true }),
     enabled: !!user?.id && needsDashboardData,
     staleTime: 60_000,
   });
+
+  const userReviewsData = userReviewsQuery.data;
 
   // Вычисляем статистику из отзывов
   const reviewsStats = useMemo(() => {
@@ -914,12 +936,14 @@ export const ProfilePage: React.FC = () => {
   }, [userReviewsData]);
 
   // Загружаем статистику пресетов
-  const { data: presetsStats } = useQuery({
+  const presetsStatsQuery = useQuery({
     queryKey: ['presets-stats', user?.id],
     queryFn: ({ signal }) => authAPI.getPresetsStats(signal),
     enabled: !!user?.id && needsDashboardData,
     staleTime: 60_000,
   });
+
+  const presetsStats = presetsStatsQuery.data;
 
   // Мутация для удаления пресета (созданного пользователем)
   const deletePresetMutation = useMutation({
@@ -982,12 +1006,13 @@ export const ProfilePage: React.FC = () => {
     setEditingPreset(null);
   };
 
-  const { data: spoolsData = [], refetch: refetchSpools } = useQuery({
+  const spoolsQuery = useQuery({
     queryKey: spoolQueryKeys.legacy(user?.id),
     queryFn: ({ signal }) => spoolsAPI.list(signal),
     enabled: !!user?.id && needsSpoolData,
     staleTime: 60_000,
   });
+  const { data: spoolsData = [], refetch: refetchSpools } = spoolsQuery;
 
   const formatDateTime = (value: string) =>
     formatLocalDateTime(value, {
@@ -1026,6 +1051,8 @@ export const ProfilePage: React.FC = () => {
   if (showBrandCabinet && !dedicatedSpools) {
     return (
       <div>
+        <SEOHead title={t('profilePage.company')} allowAI={false} />
+        <h1 className="sr-only">{t('profilePage.company')}</h1>
         <div>
           <Suspense fallback={<div className="flex min-h-[50vh] items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-purple-400" /></div>}>
             <BrandProfilePage
@@ -1046,8 +1073,12 @@ export const ProfilePage: React.FC = () => {
     );
   }
 
+  const pageTitle = t(`profilePage.tabs.${PROFILE_TAB_LABELS[userTab]}`);
+
   return (
     <div className="space-y-6 md:space-y-10">
+      <SEOHead title={pageTitle} allowAI={false} />
+      <h1 className="sr-only">{pageTitle}</h1>
       {user && !user.email_verified && <UnverifiedEmailNotice />}
       {!dedicatedSpools && <div className="space-y-3 md:space-y-4">
         <div className="grid min-w-0 gap-3 min-[1140px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] min-[1140px]:items-start min-[1140px]:gap-x-6">
@@ -1169,12 +1200,16 @@ export const ProfilePage: React.FC = () => {
         <div className="space-y-4 md:space-y-6">
           <SpoolSpendingStrip userId={user?.id} />
           <RevenueStrip userId={user?.id} />
+          <FailedLoadNotice
+            message={t('profilePage.loadError.dashboard')}
+            queries={[userReviewsQuery, presetsStatsQuery, ...presetQueries, spoolsQuery]}
+          />
           {/* Stats Cards */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-6">
             <StatCard
               icon={CheckCircle}
               label={t('profilePage.stats.successfulPrints')}
-              value={reviewsStats.successCount.toString()}
+              value={userReviewsData ? reviewsStats.successCount.toString() : '—'}
               color="from-purple-500/20 to-pink-500/20"
               borderColor="border-purple-500/30"
               iconColor="text-green-400"
@@ -1185,7 +1220,7 @@ export const ProfilePage: React.FC = () => {
                 <div>
                   <p className="text-gray-300 text-[10px] md:text-sm mb-0.5 md:mb-1">{t('profilePage.stats.presets')}</p>
                   <p className="text-xl md:text-3xl font-bold text-white">
-                    {presetsStats?.total_presets?.toString() || userPresets.length.toString()}/{presetsStats?.synced_presets?.toString() || '0'}
+                    {presetsStats ? `${presetsStats.total_presets}/${presetsStats.synced_presets}` : '—'}
                   </p>
                   <p className="text-[10px] md:text-xs text-gray-400 mt-0.5 md:mt-1">
                     <span className="md:hidden">{t('profilePage.stats.totalSyncShort')}</span>
@@ -1198,7 +1233,7 @@ export const ProfilePage: React.FC = () => {
             <StatCard
               icon={Star}
               label={t('profilePage.stats.reviewsLeft')}
-              value={reviewsStats.totalReviews.toString()}
+              value={userReviewsData ? reviewsStats.totalReviews.toString() : '—'}
               color="from-purple-500/20 to-pink-500/20"
               borderColor="border-purple-500/30"
               iconColor="text-purple-400"
@@ -1215,8 +1250,8 @@ export const ProfilePage: React.FC = () => {
 
           {/* Recent Activity */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <RecentPresets presets={userPresets.slice(0, 3)} />
-            <RecentSpools spools={spoolsData.slice(0, 3)} onViewAll={() => setUserTab('spools')} />
+            <RecentPresets presets={userPresets.slice(0, 3)} loaded={!presetsLoading && !presetsFailed} />
+            <RecentSpools spools={spoolsData.slice(0, 3)} loaded={spoolsQuery.data !== undefined} onViewAll={() => setUserTab('spools')} />
           </div>
         </div>
       )}
@@ -1266,6 +1301,8 @@ export const ProfilePage: React.FC = () => {
               </button>
             </div>
           </div>
+
+          <FailedLoadNotice message={t('profilePage.loadError.presets')} queries={presetQueries} />
 
           {/* Filter chips */}
           {allMyPresets.length > 0 && (
@@ -1328,7 +1365,8 @@ export const ProfilePage: React.FC = () => {
             ))}
           </div>
 
-          {userPresets.length === 0 && (
+          {presetsLoading && userPresets.length === 0 && <ProfileSectionLoader />}
+          {userPresets.length === 0 && !presetsLoading && !presetsFailed && (
             showFirstProfileGuide && allMyPresets.length === 0 ? (
               <GuidedEmptyState
                 icon={<Settings className="h-5 w-5" />}
@@ -1456,9 +1494,9 @@ export const ProfilePage: React.FC = () => {
                 </div>
 
                 <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-400">
-                  <span><strong className="mr-1 font-semibold tabular-nums text-white">{workspaceHistoryQuery.isPending ? '—' : workspaceHistoryQuery.data?.total ?? 0}</strong>{t('profilePage.calculator.workspaceSavedEstimates')}</span>
-                  <span><strong className="mr-1 font-semibold tabular-nums text-white">{workspaceSummaryQuery.isPending ? '—' : (workspaceSummaryQuery.data?.quotes_draft ?? 0) + (workspaceSummaryQuery.data?.quotes_sent ?? 0)}</strong>{t('crmWorkspace.metrics.awaiting')}</span>
-                  <span><strong className="mr-1 font-semibold tabular-nums text-white">{workspaceSummaryQuery.isPending ? '—' : workspaceSummaryQuery.data?.orders_active ?? 0}</strong>{t('crmWorkspace.metrics.activeOrders')}</span>
+                  <span><strong className="mr-1 font-semibold tabular-nums text-white">{workspaceHistoryQuery.data?.total ?? '—'}</strong>{t('profilePage.calculator.workspaceSavedEstimates')}</span>
+                  <span><strong className="mr-1 font-semibold tabular-nums text-white">{workspaceSummaryQuery.data ? workspaceSummaryQuery.data.quotes_draft + workspaceSummaryQuery.data.quotes_sent : '—'}</strong>{t('crmWorkspace.metrics.awaiting')}</span>
+                  <span><strong className="mr-1 font-semibold tabular-nums text-white">{workspaceSummaryQuery.data?.orders_active ?? '—'}</strong>{t('crmWorkspace.metrics.activeOrders')}</span>
                 </div>
               </div>
             </div>
@@ -1574,7 +1612,7 @@ export const ProfilePage: React.FC = () => {
             <div className="min-w-0 flex-1 basis-56">
               <h2 className="text-sm text-white">
                 {t('profilePage.orcaProfilesHeading')}
-                <span className="ml-2 font-mono tabular-nums text-white/45">{unattachedConfigurationCount}</span>
+                <span className="ml-2 font-mono tabular-nums text-white/45">{printerProfilesData ? unattachedConfigurationCount : '—'}</span>
               </h2>
               <p className="text-xs text-white/45">{t('profilePage.orcaProfilesDescription')}</p>
             </div>
@@ -1605,6 +1643,11 @@ export const ProfilePage: React.FC = () => {
               )}
             </div>
           </div>
+
+          <FailedLoadNotice
+            message={t('profilePage.loadError.printerProfiles')}
+            queries={[printerProfilesQuery, printProfilesQuery]}
+          />
 
           {isLoadingPrinterProfiles ? (
             <ProfileSectionLoader />
@@ -2108,9 +2151,10 @@ const StatCard: React.FC<StatCardProps> = ({ icon: Icon, label, value, color, bo
 
 interface RecentPresetsProps {
   presets: Preset[];
+  loaded: boolean;
 }
 
-const RecentPresets: React.FC<RecentPresetsProps> = ({ presets }) => {
+const RecentPresets: React.FC<RecentPresetsProps> = ({ presets, loaded }) => {
   const { t } = useTranslation();
   return (
   <div className="glass-panel rounded-2xl p-6 border border-white/20 shadow-xl">
@@ -2140,7 +2184,7 @@ const RecentPresets: React.FC<RecentPresetsProps> = ({ presets }) => {
           </div>
         ))
       ) : (
-        <p className="text-gray-400 text-center py-4">{t('profilePage.noPresets')}</p>
+        <p className="text-gray-400 text-center py-4">{loaded ? t('profilePage.noPresets') : '—'}</p>
       )}
     </div>
   </div>
@@ -2382,6 +2426,7 @@ export const SpoolCard: React.FC<SpoolCardProps> = ({
             value={spool.state}
             onChange={(e) => onStateChange?.(e.target.value as SpoolState)}
             disabled={!onStateChange || isBusy}
+            aria-label={t('profilePage.spoolStateLabel')}
             className="rounded-lg border border-white/20 bg-white/5 px-2 py-1 text-[11px] text-gray-200 focus:border-purple-500 focus:outline-none disabled:opacity-50"
           >
             {(['shelf', 'active', 'archived', 'empty'] as const).map(state => (
@@ -2614,7 +2659,10 @@ export const SpoolCard: React.FC<SpoolCardProps> = ({
             <Gauge className="h-3 w-3" />
             <span>{t('profilePage.spoolActions.use')}</span>
           </button>
-          <div className="flex !basis-full items-center gap-1.5">
+          {/* On a narrow card the state takes a row of its own: beside the icons
+              and "Delete" its text had no room left. */}
+          <div className="@container !basis-full">
+          <div className="flex flex-wrap items-center gap-1.5">
             {onOpenFolders && (
               <button
                 type="button"
@@ -2643,7 +2691,8 @@ export const SpoolCard: React.FC<SpoolCardProps> = ({
               value={spool.state}
               onChange={(e) => onStateChange?.(e.target.value as SpoolState)}
               disabled={!onStateChange || isBusy}
-              className="min-w-0 flex-1 rounded-lg border border-white/20 bg-white/5 px-2 py-1 text-[11px] text-gray-200 focus:border-purple-500 focus:outline-none disabled:opacity-50"
+              aria-label={t('profilePage.spoolStateLabel')}
+              className="min-w-0 flex-1 rounded-lg border border-white/20 bg-white/5 px-2 py-1 text-[11px] text-gray-200 focus:border-purple-500 focus:outline-none disabled:opacity-50 @max-[17rem]:order-first @max-[17rem]:basis-full"
             >
               {(['shelf', 'active', 'archived', 'empty'] as const).map(s => (
                 <option key={s} value={s}>{t(`profilePage.spoolState.${s}`)}</option>
@@ -2654,12 +2703,13 @@ export const SpoolCard: React.FC<SpoolCardProps> = ({
                 type="button"
                 onClick={onDelete}
                 disabled={isBusy}
-                className="inline-flex flex-shrink-0 items-center justify-center gap-1 rounded-lg border border-red-500/30 bg-red-500/10 px-2 py-1 text-[11px] text-red-200 hover:bg-red-500/20 disabled:opacity-50"
+                className="inline-flex flex-shrink-0 items-center justify-center gap-1 rounded-lg border border-red-500/30 bg-red-500/10 px-2 py-1 text-[11px] text-red-200 hover:bg-red-500/20 disabled:opacity-50 @max-[17rem]:flex-1"
               >
                 <Trash2 className="h-3 w-3" />
                 <span>{t('profilePage.spoolActions.delete')}</span>
               </button>
             )}
+          </div>
           </div>
         </div>
       </div>
@@ -5003,10 +5053,11 @@ export const SpoolsTab: React.FC<SpoolsTabProps> = ({
 
 interface RecentSpoolsProps {
   spools: UserSpool[];
+  loaded: boolean;
   onViewAll: () => void;
 }
 
-const RecentSpools: React.FC<RecentSpoolsProps> = ({ spools, onViewAll }) => {
+const RecentSpools: React.FC<RecentSpoolsProps> = ({ spools, loaded, onViewAll }) => {
   const { t } = useTranslation();
   return (
     <div className="glass-panel rounded-2xl p-6 border border-white/20 shadow-xl">
@@ -5054,7 +5105,7 @@ const RecentSpools: React.FC<RecentSpoolsProps> = ({ spools, onViewAll }) => {
             );
           })
         ) : (
-          <p className="text-gray-400 text-center py-4 text-sm">{t('profilePage.noSpools')}</p>
+          <p className="text-gray-400 text-center py-4 text-sm">{loaded ? t('profilePage.noSpools') : '—'}</p>
         )}
       </div>
     </div>

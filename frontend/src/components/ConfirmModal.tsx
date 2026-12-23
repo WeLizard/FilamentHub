@@ -14,6 +14,9 @@ interface ConfirmModalProps {
   isLoading?: boolean;
   variant?: 'danger' | 'warning' | 'info' | 'success';
   icon?: ReactNode;
+  confirmDisabled?: boolean;
+  /** Shown between the message and the buttons. */
+  children?: ReactNode;
 }
 
 export const ConfirmModal: React.FC<ConfirmModalProps> = ({
@@ -27,6 +30,8 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   isLoading = false,
   variant = 'warning',
   icon,
+  confirmDisabled = false,
+  children,
 }) => {
   const { t } = useTranslation();
   const title = titleProp ?? t('confirmModal.defaultTitle');
@@ -93,6 +98,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
         {/* Content */}
         <div className="p-6">
           <p className="text-gray-300 mb-6">{message}</p>
+          {children}
 
           {/* Actions */}
           <div className="flex items-center justify-end space-x-3">
@@ -105,7 +111,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
             </button>
             <button
               onClick={onConfirm}
-              disabled={isLoading}
+              disabled={isLoading || confirmDisabled}
               className={`px-6 py-2.5 ${style.buttonBg} text-white rounded-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2`}
             >
               {isLoading ? (

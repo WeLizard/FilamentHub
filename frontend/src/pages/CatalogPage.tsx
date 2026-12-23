@@ -20,6 +20,7 @@ import {
   Factory,
   Building2,
 } from 'lucide-react';
+import { toast } from '../components/Toast';
 import { useAuth } from '../contexts/AuthContext';
 import { filamentsAPI, brandsAPI, savedPresetsAPI, qrAPI, printersAPI, physicalPrintersAPI } from '../api/client';
 import { translateApiError } from '../utils/translateApiError';
@@ -33,6 +34,7 @@ import { NozzleRequirementBadge } from '../components/NozzleRequirementBadge';
 import { OffscreenSection } from '../components/OffscreenSection';
 import { CatalogFilamentTable } from '../components/CatalogFilamentTable';
 import { ViewModeToggle } from '../components/ViewModeToggle';
+import { QueryErrorState } from '../components/QueryErrorState';
 import { SegmentedToggle } from '../components/SegmentedToggle';
 import { BrandLogoFrame } from '../components/BrandLogoFrame';
 import { useConfiguredNozzleHrc } from '../hooks/useConfiguredNozzleHrc';
@@ -228,7 +230,7 @@ export const CatalogPage: React.FC = () => {
     },
     onError: (error: AxiosError<{ detail: unknown }>) => {
       console.error('Error saving preset:', error);
-      alert(translateApiError(t, error.response?.data?.detail, t('catalogPage.errorSavePreset')));
+      toast.error(translateApiError(t, error, t('catalogPage.errorSavePreset')));
     },
   });
 
@@ -287,6 +289,7 @@ export const CatalogPage: React.FC = () => {
     fetchNextPage,
     hasNextPage,
     error: filamentsError,
+    refetch: refetchFilaments,
   } = useInfiniteQuery({
     queryKey: [
       'filaments',
@@ -450,7 +453,14 @@ export const CatalogPage: React.FC = () => {
     }
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] gap-4 px-4">
-        <div className="text-red-400 text-xl">{t('catalogPage.error')}</div>
+        <div className="w-full max-w-2xl">
+          <QueryErrorState
+            message={t('catalogPage.error')}
+            error={filamentsError}
+            onRetry={() => void refetchFilaments()}
+            isRetrying={isFetchingFilaments}
+          />
+        </div>
         {isPluginEmbed() && (
           <pre className="max-w-full overflow-x-auto whitespace-pre-wrap break-all text-xs font-mono text-red-300 bg-black/40 border border-red-500/40 rounded-lg p-3">
             {[
@@ -479,11 +489,13 @@ export const CatalogPage: React.FC = () => {
       <div className="space-y-6">
         {/* Hero Section — показываем только гостю; залогиненному сразу каталог.
             Подзаголовок скрыт на мобиле, отступы компактнее (не съедать экран). */}
-        {!user && (
+        {user ? (
+          <h1 className="sr-only">{t('catalogPage.heroTitle')}</h1>
+        ) : (
           <div className="text-center mb-4 sm:mb-6">
-            <h2 className="text-xl sm:text-3xl md:text-4xl font-bold text-white mb-2 sm:mb-3 px-2">
+            <h1 className="text-xl sm:text-3xl md:text-4xl font-bold text-white mb-2 sm:mb-3 px-2">
               {t('catalogPage.heroTitle')}
-            </h2>
+            </h1>
             <p className="hidden sm:block text-base sm:text-lg md:text-xl text-gray-300 max-w-3xl mx-auto px-2">
               {t('catalogPage.heroSubtitle')}
             </p>

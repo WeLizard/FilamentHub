@@ -32,6 +32,7 @@ import { OffscreenSection } from '../components/OffscreenSection';
 import { FilamentPreview } from '../components/FilamentPreview';
 import { FilamentHandlingBadges } from '../components/FilamentHandlingBadges';
 import { NozzleRequirementBadge } from '../components/NozzleRequirementBadge';
+import { QueryErrorState } from '../components/QueryErrorState';
 import { ProductQrButton } from '../components/ProductQrButton';
 import { isHexColorName } from '../utils/colorHex';
 import { externalUrl, externalUrlHost } from '../utils/externalUrl';
@@ -40,6 +41,7 @@ import { MaterialFamilyChips } from '../components/MaterialFamilyChips';
 import { OTHER_MATERIAL_BASE, materialBaseLabel } from '../utils/materialTypeGroups';
 import { hasMetaNetworkLink } from '../utils/restrictedNetworks';
 import { ShownName } from '../components/ShownName';
+import { apiErrorStatus } from '../utils/apiErrorDetail';
 import { formatTemperatureRange } from '../utils/filamentFacts';
 
 interface BrandFilamentCardProps {
@@ -204,6 +206,8 @@ export const BrandDetailPage: React.FC = () => {
     data: brand,
     isLoading: isLoadingBrand,
     error: brandError,
+    isFetching: isFetchingBrand,
+    refetch: refetchBrand,
   } = useQuery({
     queryKey: ['brand', identifier, brandCountry],
     queryFn: () => brandsAPI.get(identifier!, undefined, brandCountry),
@@ -227,6 +231,7 @@ export const BrandDetailPage: React.FC = () => {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    refetch: refetchFilaments,
   } = useInfiniteQuery({
     queryKey: ['brand-filaments', brand?.id, searchQuery, materialTypeFilter, readerCountry, effectiveGrouping],
     queryFn: ({ pageParam }) =>
@@ -279,7 +284,20 @@ export const BrandDetailPage: React.FC = () => {
     );
   }
 
-  if (brandError || !brand) {
+  if (brandError && !brand && apiErrorStatus(brandError) !== 404) {
+    return (
+      <div className="mx-auto flex min-h-[400px] max-w-2xl flex-col justify-center px-4">
+        <QueryErrorState
+          message={t('brandDetailPage.loadError')}
+          error={brandError}
+          onRetry={() => void refetchBrand()}
+          isRetrying={isFetchingBrand}
+        />
+      </div>
+    );
+  }
+
+  if (!brand) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
         <div className="text-red-400 text-xl">{t('brandDetailPage.notFound')}</div>
@@ -400,7 +418,7 @@ export const BrandDetailPage: React.FC = () => {
             <div className="flex flex-wrap items-center gap-6 mb-4">
               <div className="flex items-center space-x-2 text-gray-300">
                 <Package className="w-5 h-5 text-purple-400" />
-                <span className="font-semibold text-white">{totalFilaments}</span>
+                <span className="font-semibold text-white">{brandGroup || filamentsData ? totalFilaments : '—'}</span>
                 <span>{t('brandDetailPage.filaments')}</span>
               </div>
               {avgRating !== null && (
@@ -514,8 +532,13 @@ export const BrandDetailPage: React.FC = () => {
       {/* Список филаментов */}
       {isLoadingFilaments ? (
         <div className="text-center py-12 text-gray-400">{t('brandDetailPage.loadingFilaments')}</div>
-      ) : filamentsError ? (
-        <div className="text-center py-12 text-red-400">{t('brandDetailPage.errorLoadingFilaments')}</div>
+      ) : filamentsError && filaments.length === 0 ? (
+        <QueryErrorState
+          message={t('brandDetailPage.errorLoadingFilaments')}
+          error={filamentsError}
+          onRetry={() => void refetchFilaments()}
+          isRetrying={isFetchingFilaments}
+        />
       ) : filaments.length === 0 ? (
         <div className="text-center py-12">
           <Package className="w-16 h-16 text-gray-400 mx-auto mb-4" />

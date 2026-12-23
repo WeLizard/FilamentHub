@@ -16,6 +16,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Loader2, AlertCircle, ShieldAlert } from 'lucide-react';
+import { SEOHead } from '../components/SEOHead';
 import { authAPI } from '../api/client';
 import { translateApiError } from '../utils/translateApiError';
 import {
@@ -71,6 +72,7 @@ export function OAuthPluginStartPage() {
 
   return (
     <div className="min-h-screen bg-gray-950 flex items-center justify-center">
+      <SEOHead allowAI={false} />
       {error ? (
         <div className="flex flex-col items-center gap-4 text-center max-w-sm px-4">
           <div className="w-16 h-16 rounded-full bg-red-500/10 flex items-center justify-center">

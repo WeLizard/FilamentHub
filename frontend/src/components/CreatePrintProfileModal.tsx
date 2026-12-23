@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X, Save, Loader2, Layers } from 'lucide-react';
+import { toast } from './Toast';
 import { ModalOverlay } from './ModalOverlay';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { filamentsAPI, printerProfilesAPI, printProfilesAPI } from '../api/client';
@@ -894,7 +895,7 @@ export const CreatePrintProfileModal: React.FC<CreatePrintProfileModalProps> = (
     },
     onError: (error: AxiosError<{ detail: unknown }>) => {
       console.error('Error saving print profile:', error);
-      alert(translateApiError(t, error?.response?.data?.detail, t('createPrintProfile.saveError')));
+      toast.error(translateApiError(t, error, t('createPrintProfile.saveError')));
     },
   });
 
@@ -923,17 +924,17 @@ export const CreatePrintProfileModal: React.FC<CreatePrintProfileModalProps> = (
     const compatiblePrintersConditionValue = compatiblePrintersCondition.trim();
 
     if (!trimmedName) {
-      alert(t('createPrintProfile.nameRequired'));
+      toast.warning(t('createPrintProfile.nameRequired'));
       return;
     }
 
     if (!trimmedSlug) {
-      alert(t('createPrintProfile.slugRequired'));
+      toast.warning(t('createPrintProfile.slugRequired'));
       return;
     }
 
     if (compatiblePrinters.length === 0) {
-      alert(t('createPrintProfile.compatiblePrintersRequired'));
+      toast.warning(t('createPrintProfile.compatiblePrintersRequired'));
       return;
     }
 
@@ -961,7 +962,7 @@ export const CreatePrintProfileModal: React.FC<CreatePrintProfileModalProps> = (
         && !isOrcaStructuredFieldValueValid(field, value);
     });
     if (invalidField) {
-      alert(t(`createPrintProfile.fieldErrors.${invalidField.validation}`));
+      toast.warning(t(`createPrintProfile.fieldErrors.${invalidField.validation}`));
       return;
     }
 
@@ -1187,7 +1188,7 @@ export const CreatePrintProfileModal: React.FC<CreatePrintProfileModalProps> = (
         areStringArraysEqual(normalizedBaseCompatibleFilaments, normalizedCurrentCompatibleFilaments);
 
       if (isIdenticalClone) {
-        alert(t('createPrintProfile.duplicateCloneError'));
+        toast.warning(t('createPrintProfile.duplicateCloneError'));
         return;
       }
     }

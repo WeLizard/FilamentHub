@@ -1,6 +1,7 @@
 /** Компонент для управления принтерами в админке */
 
 import { useEffect, useMemo, useState } from 'react';
+import { askConfirmation } from '../ConfirmDialogHost';
 import { ModalOverlay } from '../ModalOverlay';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -65,8 +66,8 @@ export function AdminPrinters() {
     },
   });
 
-  const handleDelete = (id: number) => {
-    if (confirm(t('adminPrinters.confirmDelete'))) {
+  const handleDelete = async (id: number) => {
+    if (await askConfirmation({ message: t('adminPrinters.confirmDelete'), variant: 'danger' })) {
       deleteMutation.mutate(id);
     }
   };

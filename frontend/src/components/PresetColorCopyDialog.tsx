@@ -57,6 +57,7 @@ export function PresetColorCopyDialog({
   }, [variants.data, search]);
 
   const copy = useMutation({
+    meta: { failureHandled: true },
     mutationFn: (filamentId: number) => presetsAPI.copyForColor(source.id, filamentId),
     onSuccess: ({ preset, created }) => {
       queryClient.invalidateQueries({ queryKey: ['user-presets'] });

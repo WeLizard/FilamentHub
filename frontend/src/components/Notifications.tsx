@@ -181,6 +181,7 @@ export const Notifications: React.FC<NotificationsProps> = ({ floating = false }
 
   // Мутация для отметки как прочитанное
   const markAsReadMutation = useMutation({
+    meta: { failureHandled: true },
     mutationFn: (notificationId: number) => notificationsAPI.markAsRead(notificationId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['notifications', user?.id] });

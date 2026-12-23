@@ -139,9 +139,6 @@ let toastIdCounter = 0;
 const toasts: Toast[] = [];
 let listeners: Array<(toasts: Toast[]) => void> = [];
 
-// Дедупликация на всю сессию: одинаковые сообщения показываются только 1 раз
-const shownMessages = new Set<string>();
-
 // Логирование (включается в режиме разработчика)
 const isDeveloperMode = () => {
   try {
@@ -152,10 +149,10 @@ const isDeveloperMode = () => {
   }
 };
 
-const logToast = (action: string, message: string, type: string, extra?: string) => {
+const logToast = (action: string, message: string, type: string) => {
   if (isDeveloperMode()) {
     const timestamp = new Date().toISOString().split('T')[1].slice(0, 12);
-    console.log(`[Toast ${timestamp}] ${action}: type=${type}, msg="${message.slice(0, 50)}..."${extra ? `, ${extra}` : ''}`);
+    console.log(`[Toast ${timestamp}] ${action}: type=${type}, msg="${message.slice(0, 50)}..."`);
   }
 };
 
@@ -172,24 +169,16 @@ export const toast = {
     action?: Toast['action'],
     onReport?: Toast['onReport'],
   ) => {
-    // A keyed toast replaces the previous one on the same channel and always
-    // shows (no session dedup) — repeated actions like Sync must report each run.
-    if (replaceKey) {
-      for (let i = toasts.length - 1; i >= 0; i--) {
-        if (toasts[i].replaceKey === replaceKey) toasts.splice(i, 1);
-      }
-    } else {
-      const dedupKey = `${type}:${message}`;
-      if (shownMessages.has(dedupKey)) {
-        logToast('SKIP (duplicate)', message, type, `already shown in session`);
-        return null;
-      }
-      shownMessages.add(dedupKey);
+    // One toast per channel, and an unkeyed one is its own channel: a repeated
+    // failure is shown again for every attempt without piling up on the screen.
+    const channel = replaceKey ?? `${type}:${message}`;
+    for (let i = toasts.length - 1; i >= 0; i--) {
+      if (toasts[i].replaceKey === channel) toasts.splice(i, 1);
     }
-    logToast('SHOW', message, type, `total unique: ${shownMessages.size}`);
+    logToast('SHOW', message, type);
 
     const id = `toast-${++toastIdCounter}`;
-    const toastItem: Toast = { id, message, type, duration, replaceKey, action, onReport };
+    const toastItem: Toast = { id, message, type, duration, replaceKey: channel, action, onReport };
     toasts.push(toastItem);
     notifyListeners();
     return id;
@@ -211,17 +200,6 @@ export const toast = {
     toasts.length = 0;
     notifyListeners();
   },
-  // Сбросить дедупликацию (вызывать при логауте или смене пользователя)
-  resetDedup: () => {
-    const count = shownMessages.size;
-    shownMessages.clear();
-    logToast('RESET', 'Deduplication cleared', 'info', `cleared ${count} entries`);
-  },
-  // Получить статистику (для отладки)
-  getStats: () => ({
-    uniqueMessages: shownMessages.size,
-    activeToasts: toasts.length,
-  }),
 };
 
 export const ToastContainer: React.FC = () => {

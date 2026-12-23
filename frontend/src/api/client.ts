@@ -437,7 +437,9 @@ api.interceptors.response.use(
     originalRequest._authGeneration ??= authGeneration;
     const requestGeneration = originalRequest._authGeneration;
     const path = originalRequest.url?.split('?')[0];
-    if (path === '/auth/me/password' && error.response?.status === 401
+    // A mistyped current password, when changing it or deleting the account, says
+    // nothing about the session either.
+    if (error.response?.status === 401
       && error.response?.data?.detail?.code === 'ERR_WRONG_PASSWORD') {
       return Promise.reject(error);
     }

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { Building2, CheckCircle, XCircle, Shield, Search, ExternalLink, Edit, X, Save, Loader2, Upload, Send, Copy, Plus, History, KeyRound, Globe2, MapPin, GitMerge } from 'lucide-react';
+import { askConfirmation } from '../ConfirmDialogHost';
 import { ModalOverlay } from '../ModalOverlay';
 import { BrandLogoFrame } from '../BrandLogoFrame';
 import { BrandMergeModal } from './BrandMergeModal';
@@ -523,8 +524,12 @@ export function AdminBrands() {
                   </button>
                   {!brand.verified ? (
                     <button
-                      onClick={() => {
-                        if (confirm(t('adminBrands.confirmVerify', { name: brand.name }))) {
+                      onClick={async () => {
+                        if (await askConfirmation({
+                          message: t('adminBrands.confirmVerify', { name: brand.name }),
+                          confirmText: t('adminBrands.verify'),
+                          variant: 'success',
+                        })) {
                           verifyMutation.mutate(brand.id);
                         }
                       }}
@@ -536,8 +541,12 @@ export function AdminBrands() {
                     </button>
                   ) : (
                     <button
-                      onClick={() => {
-                        if (confirm(t('adminBrands.confirmUnverify', { name: brand.name }))) {
+                      onClick={async () => {
+                        if (await askConfirmation({
+                          message: t('adminBrands.confirmUnverify', { name: brand.name }),
+                          confirmText: t('adminBrands.unverify'),
+                          variant: 'danger',
+                        })) {
                           unverifyMutation.mutate(brand.id);
                         }
                       }}
@@ -896,8 +905,12 @@ export function AdminBrands() {
                             <button
                               type="button"
                               disabled={revokeInviteMutation.isPending}
-                              onClick={() => {
-                                if (confirm(t('adminBrands.inviteHistoryConfirmRevoke', { email: invite.email }))) {
+                              onClick={async () => {
+                                if (await askConfirmation({
+                                  message: t('adminBrands.inviteHistoryConfirmRevoke', { email: invite.email }),
+                                  confirmText: t('adminBrands.inviteHistoryRevoke'),
+                                  variant: 'danger',
+                                })) {
                                   revokeInviteMutation.mutate(invite.id);
                                 }
                               }}
@@ -963,8 +976,12 @@ export function AdminBrands() {
                         <button
                           type="button"
                           disabled={revokeGrantMutation.isPending}
-                          onClick={() => {
-                            if (confirm(t('adminBrands.rightsConfirmRevoke', { organization: representative.organization_name, scope }))) {
+                          onClick={async () => {
+                            if (await askConfirmation({
+                              message: t('adminBrands.rightsConfirmRevoke', { organization: representative.organization_name, scope }),
+                              confirmText: t('adminBrands.rightsRevoke'),
+                              variant: 'danger',
+                            })) {
                               revokeGrantMutation.mutate({ brandId: rightsBrand.id, grantId: representative.grant_id });
                             }
                           }}

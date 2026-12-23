@@ -1,6 +1,7 @@
 /** Компонент для управления заявками на верификацию брендов */
 
 import { useState } from 'react';
+import { toast } from '../Toast';
 import { ModalOverlay } from '../ModalOverlay';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { FileText, CheckCircle, XCircle, Clock, Building2, UserPlus, Trash2 } from 'lucide-react';
@@ -62,7 +63,7 @@ export function AdminBrandRequests() {
 
   const handleReject = (id: number) => {
     if (!rejectionReason.trim()) {
-      alert(t('adminBrandRequests.alert_rejection_reason_required'));
+      toast.warning(t('adminBrandRequests.alert_rejection_reason_required'));
       return;
     }
     rejectMutation.mutate({ id, reason: rejectionReason });
@@ -225,15 +226,15 @@ export function AdminBrandRequests() {
             disabled={page === 1}
             className="px-4 py-2 rounded-lg bg-white/5 text-gray-300 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-white/10"
           >
-            {t('adminBrandRequests.pagination_previous')}
+            {t('adminFeedback.pagination_back')}
           </button>
-          <span className="text-gray-400">{t('adminBrandRequests.pagination_page_info', { page: page, totalPages: data.pages })}</span>
+          <span className="text-gray-400">{t('adminFeedback.pagination_page_info', { page, pages: data.pages })}</span>
           <button
             onClick={() => setPage(p => Math.min(data.pages, p + 1))}
             disabled={page === data.pages}
             className="px-4 py-2 rounded-lg bg-white/5 text-gray-300 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-white/10"
           >
-            {t('adminBrandRequests.pagination_next')}
+            {t('adminFeedback.pagination_forward')}
           </button>
         </div>
       )}

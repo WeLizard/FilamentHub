@@ -157,6 +157,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ user, onUserUpdate }) 
 
   // Мутация для обновления настроек
   const updateSettingsMutation = useMutation({
+    meta: { failureHandled: true },
     mutationFn: authAPI.updateSettings,
     onSuccess: () => {
       refreshUser();

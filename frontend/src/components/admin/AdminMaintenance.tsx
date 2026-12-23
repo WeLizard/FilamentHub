@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Settings, AlertTriangle, CheckCircle, Loader2 } from 'lucide-react';
+import { askConfirmation } from '../ConfirmDialogHost';
 import { adminAPI, type AdminMaintenanceInfo } from '../../api/client';
 import { translateApiError } from '../../utils/translateApiError';
 import { apiErrorDetail } from '../../utils/apiErrorDetail';
@@ -35,11 +36,12 @@ export function AdminMaintenance() {
   };
 
   const handleToggleMaintenance = async (enabled: boolean) => {
-    if (!confirm(
-      enabled
+    if (!await askConfirmation({
+      message: enabled
         ? t('adminMaintenance.confirmEnable')
-        : t('adminMaintenance.confirmDisable')
-    )) {
+        : t('adminMaintenance.confirmDisable'),
+      variant: enabled ? 'danger' : 'warning',
+    })) {
       return;
     }
 

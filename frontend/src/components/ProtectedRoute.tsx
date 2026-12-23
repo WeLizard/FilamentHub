@@ -6,6 +6,7 @@ import { useState, useEffect } from 'react';
 import { User, Lock, LogIn, Home, Clock3, Package, Settings, Calculator, Eye } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { PageBackground } from './PageBackground';
+import { SEOHead } from './SEOHead';
 import { demoWasChosen } from '../demo/demoTransport';
 
 interface ProtectedRouteProps {
@@ -87,6 +88,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requir
   if (!isAuthenticated) {
     return (
       <ProtectedState insideLayout={insideLayout} className="flex items-center justify-center">
+        <SEOHead title={t(sessionExpired ? 'protectedRoute.session_expired_title' : 'protectedRoute.auth_required_title')} allowAI={false} />
         <div className="w-full max-w-2xl px-6">
           <div className="rounded-3xl border border-white/15 bg-black/25 p-8 shadow-2xl shadow-black/30 backdrop-blur-md">
             <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-2xl bg-gradient-to-r from-purple-500/20 to-pink-500/20 ring-1 ring-purple-400/35">
@@ -169,6 +171,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requir
   if (requiredRole && user?.role !== requiredRole) {
     return (
       <ProtectedState insideLayout={insideLayout} className="flex items-center justify-center">
+        <SEOHead title={t('protectedRoute.access_denied_title')} allowAI={false} />
         <div className="text-center max-w-md mx-auto px-6">
           <div className="w-20 h-20 bg-gradient-to-r from-red-500 to-orange-500 rounded-2xl flex items-center justify-center mx-auto mb-6 shadow-lg shadow-red-500/25">
             <Lock className="w-10 h-10 text-white" />

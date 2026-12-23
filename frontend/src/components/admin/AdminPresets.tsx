@@ -4,6 +4,7 @@ import { Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Settings, CheckCircle, XCircle, Pencil, Trash2, Sparkles, Loader2 } from 'lucide-react';
+import { askConfirmation, askForText } from '../ConfirmDialogHost';
 import { adminAPI, presetsAPI } from '../../api/client';
 import { toast } from '../Toast';
 import type { Preset } from '../../types/api';
@@ -186,8 +187,12 @@ export function AdminPresets() {
                       <span>{t('adminPresets.edit')}</span>
                     </button>
                     <button
-                      onClick={() => {
-                        if (confirm(t('adminPresets.confirmApprove', { name: preset.name }))) {
+                      onClick={async () => {
+                        if (await askConfirmation({
+                          message: t('adminPresets.confirmApprove', { name: preset.name }),
+                          confirmText: t('adminPresets.approve'),
+                          variant: 'success',
+                        })) {
                           approveMutation.mutate(preset.id);
                         }
                       }}
@@ -198,10 +203,15 @@ export function AdminPresets() {
                       <span>{t('adminPresets.approve')}</span>
                     </button>
                     <button
-                      onClick={() => {
-                        const reason = prompt(t('adminPresets.rejectReasonPrompt'));
-                        if (reason && reason.trim()) {
-                          rejectMutation.mutate({ presetId: preset.id, reason: reason.trim() });
+                      onClick={async () => {
+                        const reason = await askForText({
+                          message: preset.name,
+                          textLabel: t('adminPresets.rejectReasonPrompt'),
+                          confirmText: t('adminPresets.reject'),
+                          variant: 'danger',
+                        });
+                        if (reason) {
+                          rejectMutation.mutate({ presetId: preset.id, reason });
                         }
                       }}
                       disabled={rejectMutation.isPending}
@@ -211,8 +221,12 @@ export function AdminPresets() {
                       <span>{t('adminPresets.reject')}</span>
                     </button>
                     <button
-                      onClick={() => {
-                        if (confirm(t('adminPresets.confirmDelete', { name: preset.name }))) {
+                      onClick={async () => {
+                        if (await askConfirmation({
+                          message: t('adminPresets.confirmDelete', { name: preset.name }),
+                          confirmText: t('adminPresets.delete'),
+                          variant: 'danger',
+                        })) {
                           deleteMutation.mutate(preset.id);
                         }
                       }}

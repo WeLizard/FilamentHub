@@ -40,6 +40,7 @@ import {
   SlidersHorizontal,
   Search,
 } from 'lucide-react';
+import { askConfirmation } from '../components/ConfirmDialogHost';
 import { ViewModeToggle } from '../components/ViewModeToggle';
 import { useStoredUiChoice } from '../hooks/useStoredUiChoice';
 import { useStoredViewMode } from '../hooks/useStoredViewMode';
@@ -2440,7 +2441,7 @@ const BrandSelectionForm: React.FC<BrandSelectionFormProps> = ({ onClose, initia
       refetchRequests();
     },
     onError: (err: AxiosError<{ detail: unknown }>) => {
-      alert(translateApiError(t, err.response?.data?.detail, t('brandProfile.errorCancelRequest')));
+      toast.error(translateApiError(t, err, t('brandProfile.errorCancelRequest')));
     },
   });
 
@@ -2494,7 +2495,7 @@ const BrandSelectionForm: React.FC<BrandSelectionFormProps> = ({ onClose, initia
       refetchRequests();
     },
     onError: (err: AxiosError<{ detail: unknown }>) => {
-      alert(translateApiError(t, err.response?.data?.detail, t('brandProfile.errorDeleteFile')));
+      toast.error(translateApiError(t, err, t('brandProfile.errorDeleteFile')));
     },
   });
 
@@ -2985,8 +2986,12 @@ const BrandSelectionForm: React.FC<BrandSelectionFormProps> = ({ onClose, initia
                               <span className="truncate" title={fileName}>{fileName}</span>
                             </button>
                             <button
-                              onClick={() => {
-                                if (confirm(t('brandProfile.confirmDeleteFile'))) {
+                              onClick={async () => {
+                                if (await askConfirmation({
+                                  message: t('brandProfile.confirmDeleteFile'),
+                                  confirmText: t('brandProfile.deleteFile'),
+                                  variant: 'danger',
+                                })) {
                                   deleteFileMutation.mutate({
                                     requestId: submittedRequest.id,
                                     filePath: filePath, // Используем путь для удаления
@@ -3049,10 +3054,15 @@ const BrandSelectionForm: React.FC<BrandSelectionFormProps> = ({ onClose, initia
               </button>
               {submittedRequest.status === 'pending' && (
                 <button
-                  onClick={() => {
-                    if (confirm(t('brandProfile.confirmCancelRequest'))) {
-                      cancelRequestMutation.mutate(submittedRequest.id);
-                      setSubmittedRequest(null);
+                  onClick={async () => {
+                    if (await askConfirmation({
+                      message: t('brandProfile.confirmCancelRequest'),
+                      confirmText: t('brandProfile.cancelRequest'),
+                      variant: 'danger',
+                    })) {
+                      cancelRequestMutation.mutate(submittedRequest.id, {
+                        onSuccess: () => setSubmittedRequest(null),
+                      });
                     }
                   }}
                   disabled={cancelRequestMutation.isPending}
@@ -3551,9 +3561,13 @@ const BrandSelectionForm: React.FC<BrandSelectionFormProps> = ({ onClose, initia
                     </div>
                     {request.status === 'pending' && (
                       <button
-                        onClick={(e) => {
+                        onClick={async (e) => {
                           e.stopPropagation(); // Предотвращаем клик по карточке
-                          if (confirm(t('brandProfile.confirmCancelRequest'))) {
+                          if (await askConfirmation({
+                            message: t('brandProfile.confirmCancelRequest'),
+                            confirmText: t('brandProfile.cancelRequest'),
+                            variant: 'danger',
+                          })) {
                             cancelRequestMutation.mutate(request.id);
                           }
                         }}

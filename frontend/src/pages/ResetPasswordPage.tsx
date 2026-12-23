@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { ResetPasswordModal } from '../components/ResetPasswordModal';
+import { SEOHead } from '../components/SEOHead';
 import { useTranslation } from 'react-i18next';
 import { PageBackground } from '../components/PageBackground';
 
@@ -34,6 +35,7 @@ export function ResetPasswordPage() {
 
   return (
     <PageBackground className="flex items-center justify-center p-4">
+      <SEOHead allowAI={false} />
       <ResetPasswordModal
         isOpen={true}
         onClose={() => navigate('/')}

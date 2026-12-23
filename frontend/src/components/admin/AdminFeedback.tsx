@@ -84,6 +84,14 @@ function feedbackLanguage(feedback: Feedback): string | null {
   return null;
 }
 
+/** The page a message came from. The sender writes this address, so only its path is
+ *  taken and the link never leaves this site. */
+function ownPageUrl(sourceUrl: string | null | undefined): string | null {
+  const [, path] = /^https?:\/\/[^/?#]*([/?#].*)?$/i.exec(sourceUrl ?? '') ?? [];
+  if (path === undefined) return null;
+  return `${window.location.origin}${path.startsWith('/') ? path : `/${path}`}`;
+}
+
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
@@ -223,7 +231,9 @@ export function AdminFeedback({ draft = null, onDraftDone }: AgentDraftHandoff<'
     queryClient.invalidateQueries({ queryKey: ['admin-communications-unread-count'] });
   };
 
+  const lastReadMarkRef = useRef('');
   const markReadMutation = useMutation({
+    meta: { failureHandled: true },
     mutationFn: ({ id, throughMessageId }: { id: number; throughMessageId: number }) =>
       adminFeedbackAPI.markRead(id, throughMessageId),
     onSuccess: cacheDetail,
@@ -231,17 +241,20 @@ export function AdminFeedback({ draft = null, onDraftDone }: AgentDraftHandoff<'
 
   useEffect(() => {
     const detail = selectedFeedbackQuery.data;
-    if (!detail || (detail.admin_unread_count ?? 0) <= 0 || markReadMutation.isPending) return;
+    if (!detail || (detail.admin_unread_count ?? 0) <= 0) return;
     const throughMessageId = Math.max(
       0,
       ...detail.messages
         .filter((message) => message.author_type === 'user')
         .map((message) => message.id),
     );
-    if (throughMessageId > 0) {
+    // Once per message: a refused mark must not be sent again and again.
+    const mark = `${detail.id}:${throughMessageId}`;
+    if (throughMessageId > 0 && lastReadMarkRef.current !== mark) {
+      lastReadMarkRef.current = mark;
       markReadMutation.mutate({ id: detail.id, throughMessageId });
     }
-  }, [selectedFeedbackQuery.data, markReadMutation.isPending]);
+  }, [selectedFeedbackQuery.data]);
 
   const replyMutation = useMutation({
     mutationFn: ({
@@ -420,6 +433,7 @@ export function AdminFeedback({ draft = null, onDraftDone }: AgentDraftHandoff<'
   const total = data?.total ?? 0;
   const pages = data?.pages ?? 0;
   const selectedFeedbackView = selectedFeedbackQuery.data ?? selectedFeedback;
+  const sourcePageUrl = ownPageUrl(selectedFeedbackView?.source_url);
   const threadMessages = selectedFeedbackQuery.data?.messages ?? (
     selectedFeedback
       ? [{
@@ -548,9 +562,9 @@ export function AdminFeedback({ draft = null, onDraftDone }: AgentDraftHandoff<'
                   </span>
                 )}
                 <span>· {formatMediumDateTime(selectedFeedbackView.created_at)}</span>
-                {selectedFeedbackView.source_url && (
+                {sourcePageUrl && (
                   <a
-                    href={selectedFeedbackView.source_url}
+                    href={sourcePageUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-0.5 text-purple-300 hover:text-purple-200"

@@ -1277,7 +1277,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
     },
     onError: (error: AxiosError<{ detail: unknown }>) => {
       console.error('Error saving printer profile:', error);
-      alert(translateApiError(t, error?.response?.data?.detail, t('printerProfile.saveError')));
+      setFormError(translateApiError(t, error, t('printerProfile.saveError')));
     },
   });
 
@@ -1311,12 +1311,12 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
     setFormError(null);
     
     if (!name.trim()) {
-      alert(t('printerProfile.nameRequired'));
+      setFormError(t('printerProfile.nameRequired'));
       return;
     }
     
     if (!slug.trim()) {
-      alert(t('printerProfile.slugRequired'));
+      setFormError(t('printerProfile.slugRequired'));
       return;
     }
 
@@ -1478,7 +1478,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
     if (!trimmed) return;
     const value = parseFloat(trimmed);
     if (isNaN(value) || value <= 0) {
-      alert(t('printerProfile.nozzleDiameterInvalid'));
+      setFormError(t('printerProfile.nozzleDiameterInvalid'));
       return;
     }
     const valueStr = value.toString();

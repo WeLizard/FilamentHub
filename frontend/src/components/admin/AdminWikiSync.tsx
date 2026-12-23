@@ -15,6 +15,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { adminAPI } from '../../api/client';
+import { translateApiError } from '../../utils/translateApiError';
 
 export function AdminWikiSync() {
   const { t } = useTranslation();
@@ -30,6 +31,7 @@ export function AdminWikiSync() {
   const [showDetails, setShowDetails] = useState(false);
 
   const syncMutation = useMutation({
+    meta: { failureHandled: true },
     mutationFn: () => adminAPI.syncWiki(),
     onSuccess: (data) => {
       setSyncResult(data);
@@ -120,7 +122,7 @@ export function AdminWikiSync() {
           <div className="flex items-start space-x-3">
             <AlertCircle className="w-5 h-5 text-red-400 flex-shrink-0 mt-0.5" />
             <p className="text-red-400">
-              {t('adminDatabase.wikiSync.error', { message: syncMutation.error?.message || t('adminDatabase.errorUnknown') })}
+              {t('adminDatabase.wikiSync.error', { message: translateApiError(t, syncMutation.error) })}
             </p>
           </div>
         </div>

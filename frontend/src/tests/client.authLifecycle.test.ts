@@ -364,7 +364,8 @@ describe('account request lifecycle', () => {
     await load();
     state.adapter.mockImplementation(async (config) => { throw failure(config, 401, 'ERR_WRONG_PASSWORD'); });
     await expect(state.api!.patch('/auth/me/password', { current_password: 'wrong' })).rejects.toMatchObject({ response: { status: 401 } });
-    expect(state.adapter).toHaveBeenCalledOnce();
+    await expect(state.api!.delete('/auth/me', { data: { password_confirm: 'wrong' } })).rejects.toMatchObject({ response: { status: 401 } });
+    expect(state.adapter).toHaveBeenCalledTimes(2);
     expect(state.post).not.toHaveBeenCalled();
     expect(state.remove).not.toHaveBeenCalled();
   });

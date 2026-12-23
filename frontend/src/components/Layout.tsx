@@ -223,7 +223,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                     бете: вместе с ней они не помещаются в строку. Вернуть,
                     когда плашка уедет в подвал. */}
                 <div className="hidden shrink-0">
-                  <h1 className="text-lg sm:text-2xl font-bold text-white whitespace-nowrap">FilamentHub</h1>
+                  <p className="text-lg sm:text-2xl font-bold text-white whitespace-nowrap">FilamentHub</p>
                   <p className="text-xs sm:text-sm text-gray-400 hidden sm:block whitespace-nowrap">{t('layout.tagline')}</p>
                 </div>
               </Link>

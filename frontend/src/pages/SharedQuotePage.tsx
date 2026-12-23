@@ -1,5 +1,6 @@
 /** Публичная страница расшаренного коммерческого предложения (КП). */
 
+import { SEOHead } from '../components/SEOHead';
 import { useEffect, useRef, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -72,6 +73,7 @@ export const SharedQuotePage: React.FC = () => {
     const isExpired = status === 'expired';
     return (
       <div className="max-w-2xl mx-auto py-12 px-4 text-center">
+        <SEOHead title={t('sharedQuotePage.title')} allowAI={false} />
         {isExpired ? (
           <Clock className="w-14 h-14 text-amber-300 mx-auto mb-4" />
         ) : (
@@ -90,6 +92,7 @@ export const SharedQuotePage: React.FC = () => {
 
   return (
     <div className="max-w-4xl mx-auto py-6 px-4">
+      <SEOHead title={t('sharedQuotePage.title')} allowAI={false} />
       <div className="flex items-center gap-2 mb-4 text-gray-300">
         <FileText className="w-5 h-5 text-purple-300" />
         <h1 className="text-lg sm:text-xl font-semibold text-white">{t('sharedQuotePage.title')}</h1>

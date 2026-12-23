@@ -4,6 +4,7 @@ import { AuthProvider } from './contexts/AuthContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { Layout } from './components/Layout';
 import { CatalogPage } from './pages/CatalogPage';
+import { ConfirmDialogHost } from './components/ConfirmDialogHost';
 import { ToastContainer, toast } from './components/Toast';
 import { useCurrencyCatalogue } from './hooks/useCurrencyCatalogue';
 import { usePreventFileDropNavigation } from './hooks/usePreventFileDropNavigation';
@@ -249,6 +250,7 @@ function AppContent() {
     return (
       <>
         <ToastContainer />
+        <ConfirmDialogHost />
         <Suspense fallback={<PageLoader />}>
           <MaintenancePage
             message={maintenanceMessage || undefined}
@@ -265,6 +267,7 @@ function AppContent() {
   return (
     <>
       <ToastContainer />
+      <ConfirmDialogHost />
       {user?.legal_onboarding_required && !onLegalPage && (
         <Suspense fallback={null}>
           <LegalOnboardingModal />

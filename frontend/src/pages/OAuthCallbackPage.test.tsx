@@ -18,7 +18,7 @@ const api = vi.hoisted(() => ({
 vi.mock('../contexts/AuthContext', () => ({ useAuth: () => auth }));
 vi.mock('../api/client', () => ({ authAPI: api }));
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en', resolvedLanguage: 'en' } }),
 }));
 
 function open(address: string) {

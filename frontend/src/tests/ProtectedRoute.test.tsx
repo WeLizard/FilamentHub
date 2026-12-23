@@ -9,7 +9,7 @@ const state = vi.hoisted(() => ({
   unauthenticatedReason: null as 'session_expired' | null,
 }));
 vi.mock('../contexts/AuthContext', () => ({ useAuth: () => state }));
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en', resolvedLanguage: 'en' } }) }));
 
 function LocationProbe() {
   const location = useLocation();

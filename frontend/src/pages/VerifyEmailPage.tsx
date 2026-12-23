@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { CheckCircle, XCircle, Loader, UserX } from 'lucide-react';
+import { SEOHead } from '../components/SEOHead';
 import { authAPI } from '../api/client';
 import { translateApiError } from '../utils/translateApiError';
 import { PageBackground } from '../components/PageBackground';
@@ -48,6 +49,7 @@ export function VerifyEmailPage() {
 
   return (
     <PageBackground className="flex items-center justify-center p-4">
+      <SEOHead allowAI={false} />
       <div className="w-full max-w-md glass-panel rounded-2xl border border-white/20 shadow-xl p-8 text-center">
         <img src="/logo.svg" alt="FilamentHub" className="w-14 h-14 object-contain mx-auto mb-4" />
 

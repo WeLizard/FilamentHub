@@ -34,6 +34,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { SEOHead } from '../components/SEOHead';
 import {
   calculatorAPI,
   crmAPI,
@@ -2366,14 +2367,17 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
   });
 
   const calculateMutation = useMutation({
+    meta: { failureHandled: true },
     mutationFn: (data: CalculatorEstimateRequest) => calculatorAPI.estimate(data),
   });
 
   const preflightMutation = useMutation({
+    meta: { failureHandled: true },
     mutationFn: (data: CalculatorPreflightRequest) => calculatorAPI.preflight(data),
   });
 
   const parseGcodeMutation = useMutation({
+    meta: { failureHandled: true },
     mutationFn: async ({
       files,
       operationToken,
@@ -2447,6 +2451,7 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
   );
 
   const saveHistoryMutation = useMutation({
+    meta: { failureHandled: true },
     mutationFn: (payload: CalculatorHistoryEntryCreate) => calculatorAPI.saveHistory(payload),
     onSuccess: async () => {
       await Promise.all([
@@ -2457,6 +2462,7 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
   });
 
   const deleteHistoryMutation = useMutation({
+    meta: { failureHandled: true },
     mutationFn: (entryId: number) => calculatorAPI.deleteHistory(entryId),
     onSuccess: async (_result, entryId) => {
       queryClient.removeQueries({ queryKey: calculatorHistoryKeys.detail(entryId) });
@@ -2465,6 +2471,7 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
   });
 
   const saveQuoteToWorkspaceMutation = useMutation({
+    meta: { failureHandled: true },
     mutationFn: crmAPI.createQuote,
     onSuccess: async (quote) => {
       if (quote.customer_id) {
@@ -4415,6 +4422,7 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
 
   return (
     <div className="space-y-6">
+      {!embedded && <SEOHead title={tc('title')} allowAI={false} />}
       {!embedded && <section className="relative overflow-hidden rounded-[2rem] bg-[linear-gradient(180deg,rgba(15,23,42,0.88),rgba(15,23,42,0.72))] shadow-[0_30px_90px_-50px_rgba(15,23,42,0.95)] backdrop-blur-xl ring-1 ring-white/5">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(34,211,238,0.18),transparent_34%),radial-gradient(circle_at_85%_18%,rgba(251,191,36,0.16),transparent_28%),radial-gradient(circle_at_50%_120%,rgba(16,185,129,0.12),transparent_42%)]" />
         <div className="relative px-6 py-7 md:px-8 md:py-8">

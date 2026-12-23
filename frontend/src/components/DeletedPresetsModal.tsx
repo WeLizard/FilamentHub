@@ -65,6 +65,7 @@ export const DeletedPresetsModal: React.FC<DeletedPresetsModalProps> = ({
   }, [decisions]);
 
   const mutation = useMutation({
+    meta: { failureHandled: true },
     mutationFn: () => orcaslicerDeletedPresetsAPI.handleAction(notification.id, {
       action: action!,
       preset_ids: applyToAll ? null : [...selectedPresetIds],

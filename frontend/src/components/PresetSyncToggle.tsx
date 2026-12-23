@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RefreshCw, RefreshCwOff } from 'lucide-react';
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
+import { toast } from './Toast';
 import { savedPresetsAPI } from '../api/client';
 import { translateApiError } from '../utils/translateApiError';
 import { notifyProfileChanged } from '../utils/pluginBridge';
@@ -70,7 +71,7 @@ export const PresetSyncToggle: React.FC<PresetSyncToggleProps> = ({
     },
     onError: (error: AxiosError<{ detail: unknown }>) => {
       console.error('Sync toggle error:', error);
-      alert(`${t('presetSync.toggleError')}: ${translateApiError(t, error?.response?.data?.detail, t('presetSync.unknownError'))}`);
+      toast.error(`${t('presetSync.toggleError')}: ${translateApiError(t, error, t('presetSync.unknownError'))}`);
     },
     onSettled: () => {
       setIsToggling(false);
@@ -79,6 +80,7 @@ export const PresetSyncToggle: React.FC<PresetSyncToggleProps> = ({
 
   // Если пресет не найден в сохраненных, но это пресет пользователя - создаем запись автоматически
   const createSavedPresetMutation = useMutation({
+    meta: { failureHandled: true },
     mutationFn: async () => {
       return savedPresetsAPI.save(preset.id);
     },

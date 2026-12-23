@@ -28,4 +28,20 @@ describe('toast problem report', () => {
     expect(screen.queryByText('Sync did not fully complete')).not.toBeInTheDocument();
     expect(screen.getByText('Wrong password')).toBeInTheDocument();
   });
+
+  it('answers every failed attempt, one toast at a time', () => {
+    render(<ToastContainer />);
+
+    act(() => {
+      toast.error('Could not save');
+      toast.error('Could not save');
+    });
+    expect(screen.getAllByText('Could not save')).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'toast.close_button_aria_label' }));
+    act(() => {
+      toast.error('Could not save');
+    });
+    expect(screen.getByText('Could not save')).toBeInTheDocument();
+  });
 });

@@ -1186,6 +1186,7 @@
     "notFoundText": "Ссылка неверна или предложение было удалено."
   },
   "crmWorkspace": {
+    "loadError": "Не удалось загрузить данные.",
     "badge": "Рабочее место студии",
     "title": "Клиенты и заказы",
     "workspaceTitle": "Расчёты и заказы",
@@ -2934,6 +2935,7 @@
     }
   },
   "brandDetailPage": {
+    "loadError": "Не удалось загрузить страницу бренда.",
     "marketLabel": "Показано для:",
     "marketGeneral": "Все страны",
     "metaRestrictedNotice": "Facebook, Instagram и Threads принадлежат Meta Platforms Inc., деятельность которой запрещена в России.",
@@ -4143,6 +4145,10 @@
     "accountNote": "Читать руководство можно без аккаунта. Войдите перед добавлением катушек, профилей или принтера — тогда прогресс сохранится в FilamentHub."
   },
   "filamentDetailPage": {
+    "materialLoadError": "Не удалось загрузить материал.",
+    "presetsLoadError": "Не удалось загрузить пресеты.",
+    "reviewsLoadError": "Не удалось загрузить отзывы.",
+    "noPresetsForPrinter": "Для этого принтера пресетов пока нет.",
     "loginRequired": "Необходимо войти для сохранения пресетов",
     "errorSavingPreset": "Ошибка сохранения пресета",
     "confirmDeleteReview": "Вы уверены, что хотите удалить этот отзыв?",
@@ -5114,6 +5120,13 @@
     "catalog": "каталог"
   },
   "profilePage": {
+    "spoolStateLabel": "Состояние катушки",
+    "premiumRequired": "Нужен Pro-доступ",
+    "loadError": {
+      "dashboard": "Часть сводки не загрузилась.",
+      "presets": "Не все профили филамента загрузились.",
+      "printerProfiles": "Не все профили принтера и печати загрузились."
+    },
     "userProfile": "Профиль пользователя",
     "companyProfile": "Профиль компании",
     "user": "Пользователь",
@@ -9067,6 +9080,8 @@
     }
   },
   "common": {
+    "retry": "Повторить",
+    "unknown": "Неизвестно",
     "close": "Закрыть",
     "save": "Сохранить",
     "select": "Выберите...",
@@ -10274,7 +10289,7 @@
     "ERR_NO_PERMISSION_DELETE_REVIEW": "Нет прав на удаление отзыва",
     "ERR_WEIGHTED_PRESET_READONLY": "Взвешенный пресет доступен только для чтения",
     "ERR_WEIGHTED_PRESET_NO_DELETE": "Взвешенный пресет нельзя удалить",
-    "ERR_INTERNAL_ERROR": "Внутренняя ошибка сервера",
+    "ERR_INTERNAL_ERROR": "Ошибка на сервере. Попробуйте ещё раз чуть позже.",
     "ERR_SPOOL_IMPORT_FILE_TOO_LARGE": "CSV SpoolManager слишком большой",
     "ERR_SPOOL_IMPORT_INVALID_CSV": "Не удалось прочитать CSV SpoolManager",
     "ERR_SPOOL_IMPORT_UNSUPPORTED_COLUMNS": "Это не поддерживаемый CSV OctoPrint SpoolManager",

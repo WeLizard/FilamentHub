@@ -611,6 +611,7 @@ function AdminEmailInbox() {
   };
 
   const markReadMutation = useMutation({
+    meta: { failureHandled: true },
     mutationFn: ({ threadId, throughMessageId }: { threadId: number; throughMessageId: number }) =>
       adminCommunicationsAPI.markEmailThreadRead(threadId, throughMessageId),
     onSuccess: updateCachedThread,

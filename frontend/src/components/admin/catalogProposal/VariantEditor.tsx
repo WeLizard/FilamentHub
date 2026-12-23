@@ -364,7 +364,7 @@ export function VariantEditor({
               onClick={() => { setConfirmRemove(null); onRemoveRow(child.sheet, marketIndex); }}>
               {t('adminCatalogImport.curation.removeMarket')}
             </button>
-            <button type="button" className="text-gray-300" onClick={() => setConfirmRemove(null)}>{t('adminCatalogImport.serviceAccounts.cancel')}</button>
+            <button type="button" className="text-gray-300" onClick={() => setConfirmRemove(null)}>{t('common.cancel')}</button>
           </div>}
           {open && <div className="mt-2 flex flex-wrap items-start gap-x-4 gap-y-2.5 px-1 pb-1">
             {[...extra, 'enabled'].filter((field) => field in market || field === 'enabled').map((field) => renderField(child.sheet, market, marketIndex, field))}

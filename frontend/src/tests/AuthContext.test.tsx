@@ -357,6 +357,7 @@ describe('AuthContext', () => {
 
     render(<AuthProvider><AuthProbe /></AuthProvider>);
     await waitFor(() => expect(screen.getByTestId('is-authenticated')).toHaveTextContent('true'));
+    await waitFor(() => expect(pluginBridgeMocks.subscribeToWorkstationKeyState).toHaveBeenCalled());
     const state = pluginBridgeMocks.subscribeToWorkstationKeyState.mock.calls.at(-1)![0] as
       (value: { keyId: number | null; name: string }) => void;
 

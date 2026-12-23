@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Shield, FileText, Building2, Users, BarChart3, CheckCircle, Home, Package, User, LogOut, Database, Mail, MessageCircle, MessageSquareWarning, Settings, BookOpen, ScanSearch, Layers, Loader2, Calculator, FileSpreadsheet, ClipboardList, Bot } from 'lucide-react';
+import { SEOHead } from '../components/SEOHead';
 import { Printer3DIcon } from '../components/icons/Printer3DIcon';
 import { useAuth } from '../contexts/AuthContext';
 import { adminAPI, adminAgentProposalAPI, textModerationAPI } from '../api/client';
@@ -145,6 +146,7 @@ export function AdminPanel() {
 
   return (
     <PageBackground className="py-4 md:py-8 px-2 md:px-4">
+      <SEOHead title={t('adminPanel.header')} allowAI={false} />
       <div className="max-w-7xl mx-auto">
         {/* Header */}
         <div className="mb-4 md:mb-8">

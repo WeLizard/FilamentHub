@@ -2,6 +2,7 @@ import { ArrowLeft } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { SEOHead } from '../components/SEOHead';
 import { FeedbackThreadView } from '../components/FeedbackThreadView';
 
 export function FeedbackThreadPage() {
@@ -20,6 +21,7 @@ export function FeedbackThreadPage() {
 
   return (
     <div className="mx-auto w-full max-w-4xl px-3 py-6 sm:px-6 sm:py-10">
+      <SEOHead allowAI={false} />
       <button
         type="button"
         onClick={() => navigate(-1)}

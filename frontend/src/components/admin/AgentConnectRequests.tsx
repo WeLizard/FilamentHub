@@ -29,10 +29,12 @@ function RequestCard({ request, available, matchesLink, onDecided }: {
   // Read once: the countdown does not need to tick while the page is open.
   const [now] = useState(() => Date.now());
   const approve = useMutation({
+    meta: { failureHandled: true },
     mutationFn: () => adminAgentConnectAPI.approve(request.id, scopes, days),
     onSuccess: () => onDecided(request.name),
   });
   const reject = useMutation({
+    meta: { failureHandled: true },
     mutationFn: () => adminAgentConnectAPI.reject(request.id),
     onSuccess: () => onDecided(null),
   });

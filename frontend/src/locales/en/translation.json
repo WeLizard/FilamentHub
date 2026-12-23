@@ -1165,6 +1165,7 @@
     "notFoundText": "The link is invalid or the quote was removed."
   },
   "crmWorkspace": {
+    "loadError": "The data could not be loaded.",
     "badge": "Studio workspace",
     "title": "Customers and orders",
     "workspaceTitle": "Estimates and orders",
@@ -2816,6 +2817,7 @@
     "endOfCatalog": "You've seen all matching materials"
   },
   "brandDetailPage": {
+    "loadError": "The brand page could not be loaded.",
     "marketLabel": "Shown for:",
     "marketGeneral": "All countries",
     "metaRestrictedNotice": "Facebook, Instagram and Threads belong to Meta Platforms Inc., whose activity is banned in Russia.",
@@ -3945,6 +3947,10 @@
     "accountNote": "You can read this guide without an account. Sign in before adding spools, profiles, or a printer so your progress is saved in FilamentHub."
   },
   "filamentDetailPage": {
+    "materialLoadError": "The material could not be loaded.",
+    "presetsLoadError": "The presets could not be loaded.",
+    "reviewsLoadError": "The reviews could not be loaded.",
+    "noPresetsForPrinter": "No presets for this printer yet.",
     "loginRequired": "Login required to save presets",
     "errorSavingPreset": "Error saving preset",
     "confirmDeleteReview": "Are you sure you want to delete this review?",
@@ -4910,6 +4916,13 @@
     "catalog": "catalog"
   },
   "profilePage": {
+    "spoolStateLabel": "Spool state",
+    "premiumRequired": "Pro access required",
+    "loadError": {
+      "dashboard": "Part of the overview could not be loaded.",
+      "presets": "Some filament profiles could not be loaded.",
+      "printerProfiles": "Some printer and print profiles could not be loaded."
+    },
     "calculator": {
       "proBadge": "Costs & quotes",
       "title": "Price a 3D printing job",
@@ -8843,6 +8856,8 @@
     }
   },
   "common": {
+    "retry": "Retry",
+    "unknown": "Unknown",
     "close": "Close",
     "save": "Save",
     "select": "Select...",
@@ -10048,7 +10063,7 @@
     "ERR_NO_PERMISSION_DELETE_REVIEW": "No permission to delete review",
     "ERR_WEIGHTED_PRESET_READONLY": "Weighted preset is read-only",
     "ERR_WEIGHTED_PRESET_NO_DELETE": "Weighted preset cannot be deleted",
-    "ERR_INTERNAL_ERROR": "Internal server error",
+    "ERR_INTERNAL_ERROR": "Something failed on the server. Please try again shortly.",
     "ERR_SPOOL_IMPORT_FILE_TOO_LARGE": "The SpoolManager CSV is too large",
     "ERR_SPOOL_IMPORT_INVALID_CSV": "Could not read the SpoolManager CSV",
     "ERR_SPOOL_IMPORT_UNSUPPORTED_COLUMNS": "This is not a supported OctoPrint SpoolManager CSV",
