@@ -301,6 +301,12 @@ async def test_another_workspace_cannot_reach_this_one(
 
     quote = (await auth_client.post("/api/v1/crm/quotes", json=quote_payload())).json()
     customer_id = quote["customer"]["id"]
+    booked = await auth_client.post(
+        "/api/v1/crm/orders",
+        json={"title": "Партия", "currency": "RUB", "total": 100, "customer_id": customer_id},
+    )
+    assert booked.status_code == 201, booked.text
+    order_url = f"/api/v1/crm/orders/{booked.json()['id']}"
 
     stranger = User(
         email="crm-stranger@example.com",
@@ -334,13 +340,18 @@ async def test_another_workspace_cannot_reach_this_one(
             f"/api/v1/crm/customers/{customer_id}", json={"name": "Чужое имя"}
         )
     ).status_code == 404
+    assert (await auth_client.patch(order_url, json={"status": "cancelled"})).status_code == 404
+    assert (await auth_client.put(f"{order_url}/reservations", json={"items": []})).status_code == 404
     assert (await auth_client.get("/api/v1/crm/quotes")).json()["items"] == []
+    assert (await auth_client.get("/api/v1/crm/orders")).json()["items"] == []
     assert (await auth_client.get("/api/v1/crm/customers")).json()["items"] == []
 
     # The owner still sees it: otherwise the 404s above would prove nothing but
     # a broken token.
     auth_client.headers["Authorization"] = owner_auth
     assert (await auth_client.get(f"/api/v1/crm/quotes/{quote['id']}")).status_code == 200
+    owned = await auth_client.patch(order_url, json={"status": "planned"})
+    assert owned.status_code == 200, owned.text
 
 
 @pytest.mark.asyncio

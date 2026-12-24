@@ -434,17 +434,6 @@ async def revoke_brand_membership(
     return True
 
 
-async def can_view_private_brand_data(
-    db: AsyncSession,
-    user: User,
-    brand_id: int,
-) -> bool:
-    """Whether a user may view private manufacturer analytics/settings."""
-    if user.role == UserRole.ADMIN:
-        return True
-    return await get_active_workspace_membership(db, user, brand_id) is not None
-
-
 async def can_edit_brand_catalog(
     db: AsyncSession,
     user: User,

@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import type { CalculatorGcodeParseResponse } from '../types/api';
+import type { UserSpool } from '../api/client';
+import type { CalculatorGcodeParseResponse, CalculatorParsedMaterial } from '../types/api';
 import {
   appendJobConfigs,
   createJobConfigs,
+  deriveUserSpoolDefaults,
   jobPrinterNote,
   pluginSliceJobStates,
   pluginSliceJobs,
+  resolveParsedMaterialWeight,
   type CalculatorJobConfig,
   type ParsedJobState,
 } from '../pages/CalculatorPage';
@@ -21,6 +24,24 @@ const job = (key: string, suggested?: number[]): ParsedJobState => ({
     materials: [],
     suggested_physical_printer_ids: suggested,
   } as CalculatorGcodeParseResponse,
+});
+
+describe('grams and money the estimate starts from', () => {
+  it('turns a length of filament into grams when the file names no weight', () => {
+    const material = { length_mm: 1000, diameter_mm: 1.75, density_g_cm3: 1.24 } as CalculatorParsedMaterial;
+
+    // One metre of 1.75 mm PLA weighs just under three grams.
+    expect(resolveParsedMaterialWeight(material)).toBeCloseTo(2.983, 3);
+  });
+
+  it('takes the price a person paid for their own spool as it is', () => {
+    const spool = {
+      initial_weight_g: 750, price: 1499.99, filament: { price_per_kg: 9000 },
+    } as unknown as UserSpool;
+
+    expect(deriveUserSpoolDefaults(spool)).toEqual({ spoolPrice: 1499.99, spoolWeightKg: 0.75 });
+    expect(deriveUserSpoolDefaults({ ...spool, price: null }).spoolPrice).toBe(6750);
+  });
 });
 
 describe('printer of a plate, taken from the file', () => {

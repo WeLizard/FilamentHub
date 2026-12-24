@@ -146,6 +146,14 @@ const clearedUsdProfile = (): CalculatorProfileResponse => ({
 });
 
 describe('buildEstimateRequest with a chosen machine', () => {
+  it('sends the tax, markup and overhead a person set', () => {
+    const request = buildEstimateRequest({
+      ...form, taxRatePercent: 6, markupPercent: 25, overheadPercent: 10,
+    });
+
+    expect(request).toMatchObject({ tax_rate_percent: 6, markup_percent: 25, overhead_percent: 10 });
+  });
+
   it('still charges wear when no machine is chosen', () => {
     // Wear stopped being a field of its own; it must not stop reaching the price.
     const request = buildEstimateRequest(form, [], [], [], null);

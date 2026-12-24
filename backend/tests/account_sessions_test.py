@@ -168,6 +168,17 @@ async def test_selected_revocation_stops_all_access_and_refresh_but_preserves_ot
     assert len((await db_session.scalars(select(AuditEvent))).all()) == 1
 
 
+async def test_an_expired_session_stops_working_while_its_access_token_is_still_valid(
+    client, db_session
+):
+    _, first, _, second, _ = await setup_sessions(db_session)
+    expired = await db_session.get(RefreshSession, decode_access_token(first)["sid"])
+    expired.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+    await db_session.commit()
+    assert (await client.get("/api/v1/auth/me", headers=_bearer(first))).status_code == 401
+    assert (await client.get("/api/v1/auth/me", headers=_bearer(second))).status_code == 200
+
+
 async def test_revoke_others_preserves_current_family_and_closes_unregistered_legacy(
     client, db_session
 ):

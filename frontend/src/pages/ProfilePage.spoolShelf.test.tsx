@@ -12,6 +12,8 @@ const api = vi.hoisted(() => ({
   updateCollectionMembers: vi.fn(),
   alertRules: vi.fn(),
   saveAlertRule: vi.fn(),
+  use: vi.fn(),
+  delete: vi.fn(),
 }));
 
 vi.mock('react-i18next', async (importOriginal) => ({
@@ -90,6 +92,33 @@ describe('Spool shelf grouping and folders', { timeout: 20_000 }, () => {
     api.feed.mockImplementation(async (params: { group_key?: string }) => (
       params.group_key ? feedPage([spool(1), spool(2)]) : feedPage([spool(1), spool(2), spool(3)])
     ));
+  });
+
+  it('writes off exactly the grams a person entered, from the spool they opened', async () => {
+    api.use.mockResolvedValue(undefined);
+    renderTab();
+    await screen.findAllByText('Galaxy PLA');
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'profilePage.spoolActions.use' })[1]);
+    const amount = await screen.findByRole('spinbutton');
+    fireEvent.change(amount, { target: { value: '120.5' } });
+    fireEvent.submit(amount.closest('form')!);
+
+    await waitFor(() => expect(api.use).toHaveBeenCalledWith(2, 120.5));
+  });
+
+  it('deletes the spool only after the question is answered', async () => {
+    api.delete.mockResolvedValue(undefined);
+    renderTab();
+    await screen.findAllByText('Galaxy PLA');
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'profilePage.spoolActions.delete' })[2]);
+    const question = await screen.findByText('profilePage.spoolActions.deleteConfirm');
+    expect(question).toBeInTheDocument();
+    expect(api.delete).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'confirmDeleteModal.delete' }));
+    await waitFor(() => expect(api.delete).toHaveBeenCalledWith(3));
   });
 
   it('groups the tab by material and loads a group only when it is expanded', async () => {

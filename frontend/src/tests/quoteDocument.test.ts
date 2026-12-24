@@ -85,6 +85,16 @@ describe('new quote documents', () => {
     expect(html).toContain('Print studio');
   });
 
+  it('prints what a person typed as text, never as markup', () => {
+    // The document opens from a public link: markup in a name would run in the customer's browser.
+    const html = render('en', { sellerName: '<img src=x onerror="alert(1)">', buyerName: '<script>alert(2)</script>' });
+    const page = new DOMParser().parseFromString(html, 'text/html');
+
+    expect(page.querySelector('img, script')).toBeNull();
+    expect(page.body.textContent).toContain('<img src=x onerror="alert(1)">');
+    expect(page.body.textContent).toContain('<script>alert(2)</script>');
+  });
+
   it('omits the customer block when no customer details are provided', () => {
     const html = render('ru', { buyerName: '', buyerInn: '', buyerAddress: '' });
     const document = new DOMParser().parseFromString(html, 'text/html');

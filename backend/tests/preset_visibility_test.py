@@ -87,8 +87,16 @@ async def test_public_preset_api_excludes_internal_evidence(
             "service_token": "private",
         },
     )
-    db_session.add(preset)
+    unreviewed = Preset(
+        name="Projection PLA unreviewed", filament_id=filament.id, extruder_temp=230, bed_temp=60,
+        active=True, moderation_status=PresetModerationStatus.PENDING,
+    )
+    db_session.add_all([preset, unreviewed])
     await db_session.commit()
+
+    by_ids = await client.get("/api/v1/presets/", params={"ids": f"{preset.id},{unreviewed.id}"})
+    assert by_ids.status_code == 200
+    assert [item["id"] for item in by_ids.json()["items"]] == [preset.id]
 
     response = await client.get(f"/api/v1/filaments/{filament.id}/presets")
     assert response.status_code == 200

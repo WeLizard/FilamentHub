@@ -77,7 +77,7 @@ import { useDebounce } from '../hooks/useDebounce';
 import { useHeaderVisible } from '../hooks/useHeaderVisible';
 import { USER_PREFERENCES_QUERY_KEY } from '../hooks/useUserCurrency';
 import { translateApiError } from '../utils/translateApiError';
-import { createQuoteBreakdownHtml, createQuoteFooterHtml, createQuoteHeaderHtml, quoteDocumentLayoutCss, quoteDocumentTotalsCss, quoteFooterBaseCss, workBreakdownHtmlEntries } from '../utils/quoteDocumentPresentation';
+import { createQuoteBreakdownHtml, createQuoteFooterHtml, createQuoteHeaderHtml, escapeHtml, quoteDocumentLayoutCss, quoteDocumentTotalsCss, quoteFooterBaseCss, workBreakdownHtmlEntries } from '../utils/quoteDocumentPresentation';
 import { QuoteDisclosureSettings } from '../components/QuoteDisclosureSettings';
 import { InputWithSuffix, numberInputResetClass } from '../components/InputWithSuffix';
 import {
@@ -615,7 +615,7 @@ const deriveCatalogFilamentDefaults = (
   return { spoolPrice, spoolWeightKg };
 };
 
-const deriveUserSpoolDefaults = (
+export const deriveUserSpoolDefaults = (
   spool: UserSpool,
 ): { spoolPrice: number | null; spoolWeightKg: number | null } => {
   const spoolWeightKg =
@@ -955,7 +955,7 @@ export const buildPreflightRequest = (
   };
 };
 
-const resolveParsedMaterialWeight = (
+export const resolveParsedMaterialWeight = (
   material: CalculatorParsedMaterial,
   fallbackWeightG?: number | null,
 ): number => {
@@ -1032,14 +1032,6 @@ const formatHoursShort = (value: number | null | undefined, hourLabel: string, m
 
   return `${wholeHours} ${hourLabel} ${wholeMinutes} ${minLabel}`;
 };
-
-const escapeHtml = (value: string): string =>
-  value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
 
 const loadStoredQuoteProfile = (): Partial<QuoteProfileState> => {
   if (typeof window === 'undefined') {

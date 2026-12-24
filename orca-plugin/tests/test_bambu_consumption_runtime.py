@@ -1109,6 +1109,81 @@ def test_books_refused_for_their_number_go_on_from_the_servers(books, code):
     assert accepted["events"] == refused["events"]
 
 
+def test_prints_queued_while_the_site_was_away_all_arrive(books):
+    site, print_job, folder = books
+    site["answer"] = (503, b"", 0)
+    runtime = print_job("token", "job-0")
+    for number in range(1, 40):
+        runtime = print_job("token", "job-%d" % number, runtime)
+
+    site["answer"] = None
+    site["posts"].clear()
+    for _ in range(4):
+        runtime._usage_retry_at.clear()
+        runtime._record_usage(
+            {"physical_printer_id": 3, "material_system_id": 5, "bridge_token": "token"},
+            "instance", _report("FINISH", remaining=990, job="job-39"),
+            "2026-09-19T10:06:00+00:00",
+        )
+
+    # A batch takes 32 events; what did not fit goes with the next one.
+    delivered = [event["event_id"] for _token, payload in site["posts"] for event in payload["events"]]
+    assert [len(payload["events"]) for _token, payload in site["posts"]] == [1, 32, 7]
+    assert len(set(delivered)) == 40
+    stored = json.loads(next(folder.glob("*.json")).read_text())
+    assert (stored["outbox"], stored["events"]) == (None, [])
+
+
+def test_an_answer_about_another_batch_does_not_close_this_one(books):
+    site, print_job, folder = books
+    site["answer"] = (200, b'{"accepted": true, "ack_sequence": 99}', 0)
+    runtime = print_job("token", "job-1")
+    stored = json.loads(next(folder.glob("*.json")).read_text())
+    assert (stored["outbox"]["sequence"], stored["next_sequence"]) == (1, 1)
+
+    site["answer"] = None
+    runtime._usage_retry_at.clear()
+    runtime._record_usage(
+        {"physical_printer_id": 3, "material_system_id": 5, "bridge_token": "token"},
+        "instance", _report("FINISH", remaining=990), "2026-09-19T10:06:00+00:00",
+    )
+
+    (_t1, first), (_t2, repeated) = site["posts"]
+    assert repeated["events"] == first["events"]
+    assert json.loads(next(folder.glob("*.json")).read_text())["outbox"] is None
+
+
+def test_a_finished_print_is_charged_whole_when_its_last_layers_were_not_seen(plugin_module):
+    # The printer said FINISH right after layer 12 of 20: the rest was printed too.
+    estimate = {
+        "weights": {"0": 100.0}, "sha256": "file",
+        "layer_weights": {"0": [5.0 * layer for layer in range(1, 21)]},
+    }
+    state, events = {}, []
+    for minute, (status, layer) in enumerate([("PREPARE", 0), ("RUNNING", 12), ("FINISH", 12)]):
+        report = _report(status, mc_percent=layer * 5)
+        report.update(ams_mapping=[0], layer_num=layer, total_layer_num=20)
+        events += _events(plugin_module, state, report, _desired(),
+                          "2026-12-23T10:%02d:00+00:00" % minute, estimate)
+
+    assert sum(item["used_weight_g"] for item in _items(events)) == pytest.approx(100)
+
+
+def test_a_colour_from_a_single_spool_unit_is_charged_to_the_spool_in_it(plugin_module):
+    # A job names the slots of AMS HT units 16, 17…; the printer itself calls the same units 128, 129….
+    estimate = {"weights": {"0": 40.0, "1": 60.0}, "sha256": "file"}
+    desired = {"slots": _desired()["slots"] + _desired(8, "proof-ht", index=129)["slots"]}
+    state, events = {}, []
+    for minute, percent in enumerate((0, 100)):
+        report = _report("FINISH" if percent == 100 else "RUNNING", mc_percent=percent)
+        report["ams_mapping"] = [0, 17]
+        events += _events(plugin_module, state, report, desired,
+                          "2026-12-23T10:%02d:00+00:00" % minute, estimate)
+
+    charged = {item["spool_id"]: item["used_weight_g"] for item in _items(events)}
+    assert charged == {7: pytest.approx(40), 8: pytest.approx(60)}
+
+
 def test_slicer_estimate_resumes_across_a_gap_but_sensor_reading_does_not(plugin_module):
     """A lost connection in mid-print must not lose the grams printed meanwhile."""
     estimate = {"weights": {"0": 100}, "sha256": "slice"}

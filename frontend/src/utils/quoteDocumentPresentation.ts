@@ -117,7 +117,7 @@ export const quoteDocumentLayoutCss = `
   }
 `;
 
-const escapeHtml = (value: string): string => value
+export const escapeHtml = (value: string): string => value
   .replaceAll('&', '&amp;')
   .replaceAll('<', '&lt;')
   .replaceAll('>', '&gt;')

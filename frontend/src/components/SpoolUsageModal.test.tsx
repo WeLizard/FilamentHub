@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { UserSpool } from '../api/client';
 import { SpoolUsageModal } from './SpoolUsageModal';
+import { toast } from './Toast';
 
 const api = vi.hoisted(() => ({
   usage: vi.fn(),
@@ -48,6 +49,34 @@ function renderModal() {
     </QueryClientProvider>,
   );
 }
+
+describe('returning a write-off to the spool', () => {
+  const openConfirmation = async () => {
+    api.usage.mockResolvedValue([{
+      id: 5, event_type: 'manual_use', delta_weight_g: 30,
+      remaining_weight_g: 950, device_name: null, job_ref: null,
+      created_at: '2026-09-19T10:00:00Z', meta: null,
+    }]);
+    renderModal();
+    fireEvent.click(await screen.findByTitle('spoolUsage.revert'));
+    return screen.getByText('spoolUsage.revert', { selector: 'button' });
+  };
+
+  it('returns the chosen record of this very spool', async () => {
+    api.revertUsage.mockResolvedValue({});
+    fireEvent.click(await openConfirmation());
+
+    await waitFor(() => expect(api.revertUsage).toHaveBeenCalledWith(41, 5));
+    await waitFor(() => expect(screen.queryByText('spoolUsage.confirmRevert')).not.toBeInTheDocument());
+  });
+
+  it('says so when the grams were not returned', async () => {
+    api.revertUsage.mockRejectedValue(new Error('offline'));
+    fireEvent.click(await openConfirmation());
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+  });
+});
 
 describe('SpoolUsageModal warnings', () => {
   it('does not offer to return grams from an unapplied estimate', async () => {

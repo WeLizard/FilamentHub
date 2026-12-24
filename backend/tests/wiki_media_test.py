@@ -7,9 +7,11 @@ from PIL import Image, PngImagePlugin
 from sqlalchemy import select
 
 from app.core.security import create_access_token
+from app.models.user import User
 from app.models.wiki_category import WikiCategory
 from app.models.wiki_media import WikiMediaAsset
 from app.models.wiki_space import WikiSpace
+from tests.conftest import accepted_legal
 
 pytestmark = pytest.mark.asyncio
 
@@ -176,6 +178,11 @@ async def test_staged_media_becomes_public_only_with_approved_revision(
 
     anonymous_before = await client.get(media["url"])
     assert anonymous_before.status_code == 404
+    reader = User(email="wiki-reader@example.com", username="wiki_reader", password_hash="x",
+                  active=True, email_verified=True, **accepted_legal())
+    db_session.add(reader)
+    await db_session.commit()
+    assert (await client.get(media["url"], headers=_headers(reader))).status_code == 404
     owner_preview = await client.get(media["url"], headers=_headers(auth_user))
     assert owner_preview.status_code == 200
     assert owner_preview.headers["content-type"] == "image/webp"

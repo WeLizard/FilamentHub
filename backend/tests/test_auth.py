@@ -642,8 +642,8 @@ async def test_register_duplicate_email(client: AsyncClient):
 
 
 @pytest.mark.asyncio
-async def test_login(client: AsyncClient):
-    """Test user login."""
+async def test_login(client: AsyncClient, db_session: AsyncSession):
+    """The right password opens the account until the account is blocked."""
     # Register first
     user_data = {
         "email": "login@example.com",
@@ -664,6 +664,13 @@ async def test_login(client: AsyncClient):
     data = response.json()
     assert "access_token" in data
     assert data["access_token"] is not None
+
+    user = await db_session.scalar(select(User).where(User.email == user_data["email"]))
+    user.active = False
+    await db_session.commit()
+    blocked = await client.post("/api/v1/auth/login", json=login_data)
+    assert blocked.status_code == 403
+    assert "access_token" not in blocked.json() and "set-cookie" not in blocked.headers
 
 
 @pytest.mark.asyncio
@@ -1017,6 +1024,14 @@ async def test_cookie_auth_requires_csrf_for_mutation(client: AsyncClient, monke
 
     csrf_token = client.cookies.get(settings.AUTH_CSRF_COOKIE_NAME)
     assert csrf_token is not None
+
+    # Another site can make the browser send a header, but not the right value.
+    guessed_csrf_response = await client.patch(
+        "/api/v1/auth/me/settings",
+        json={"allow_print_profiles_export": False},
+        headers={settings.AUTH_CSRF_HEADER_NAME: "guessed"},
+    )
+    assert guessed_csrf_response.status_code == 403
 
     with_csrf_response = await client.patch(
         "/api/v1/auth/me/settings",

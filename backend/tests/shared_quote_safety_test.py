@@ -5,7 +5,12 @@ user sent and served it from the site's own domain for 90 days. A meta refresh
 or a link in it sent visitors anywhere under the site's name.
 """
 
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import select
+
 from app.core.security import create_access_token
+from app.models.shared_quote import SharedQuote
 from app.models.user import User
 from tests.conftest import accepted_legal
 
@@ -44,3 +49,10 @@ async def test_a_shared_quote_keeps_its_content_and_loses_redirects_and_links(cl
         assert dropped not in html
     assert "Pay here" in html  # the text stays, the link does not
     assert "sandbox" in page.headers["content-security-policy"]
+
+    stored = await db_session.scalar(select(SharedQuote).where(SharedQuote.uuid == shared.json()["uuid"]))
+    stored.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+    await db_session.commit()
+    expired = await client.get(f"/api/v1/calculator/quote/{shared.json()['uuid']}")
+    assert expired.status_code == 410
+    assert "1 200 RUB" not in expired.text

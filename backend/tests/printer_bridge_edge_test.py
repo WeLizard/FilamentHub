@@ -44,7 +44,9 @@ async def test_one_bambu_system_keeps_independent_orca_and_edge_connectors(
     )
     system_id = system_response.json()["material_systems"][0]["id"]
 
-    async def pair(transport: str, capabilities: list[str], suffix: str) -> None:
+    async def pair(
+        transport: str, capabilities: list[str], suffix: str, *, expired: bool = False
+    ) -> None:
         pairing = await auth_client.post(
             f"/api/v1/printer-bridge/connections/{printer_id}/{system_id}/pairing-code",
             params={"transport": transport},
@@ -59,9 +61,14 @@ async def test_one_bambu_system_keeps_independent_orca_and_edge_connectors(
         }
         if transport == "edge_agent":
             payload["node_instance_id"] = "bambu-edge-node-0001"
+        if expired:
+            credential = await db_session.scalar(select(PrinterBridgeCredential))
+            credential.pairing_expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+            await db_session.commit()
         response = await auth_client.post("/api/v1/printer-bridge/pair", json=payload)
-        assert response.status_code == 200
+        assert response.status_code == (401 if expired else 200)
 
+    await pair("orca_plugin_lan", ["read", "presence"], "orca", expired=True)
     await pair("orca_plugin_lan", ["read", "presence"], "orca")
     await pair("edge_agent", ["read"], "edge")
 
