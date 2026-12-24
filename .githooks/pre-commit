@@ -101,14 +101,25 @@ run_backend() {
             --ignore tests/orca_catalog_source_refresh_test.py \
             --ignore tests/orca_preset_schema_test.py \
             --ignore tests/qidi_box_edge_contract_test.py \
-            --deselect tests/label_renderer_test.py::test_label_mark_matches_canonical_public_asset \
-            || failed="$failed backend"
+            --deselect tests/label_renderer_test.py::test_label_mark_matches_canonical_public_asset
+        backend_result $?
         return 0
     fi
 
     echo "pre-commit: backend-тесты по '$expr'"
     ( cd "$repo_root/backend" && "$backend_python" -m pytest tests/ -q -p no:cacheprovider \
-        --no-cov -k "$expr" ) || failed="$failed backend"
+        --no-cov -k "$expr" )
+    backend_result $?
+}
+
+# pytest exits with 5 when no test carries the changed file's name: nothing
+# failed, there was simply nothing to run.
+backend_result() {
+    case "$1" in
+        0) ;;
+        5) echo "pre-commit: тестов с такими именами нет, проверит CI" ;;
+        *) failed="$failed backend" ;;
+    esac
 }
 
 run_frontend() {
@@ -167,6 +178,29 @@ run_plugin() {
         || failed="$failed plugin"
 }
 
+run_edge() {
+    echo "$staged" | grep -qE '^edge-agent/(src|tests)/.*\.py$' || return 0
+    command -v python >/dev/null 2>&1 || return 0
+
+    # On Windows the container bootstrap tests skip themselves; CI runs them.
+    echo "pre-commit: тесты Edge"
+    ( cd "$repo_root/edge-agent" && PYTHONPATH=src python -m pytest tests/ -q -p no:cacheprovider ) \
+        || failed="$failed edge"
+}
+
+run_octoprint() {
+    echo "$staged" | grep -qE '^octoprint-plugin/.*\.py$' || return 0
+    # The tests drive OctoPrint's own classes, so they need it installed.
+    python -c "import octoprint" >/dev/null 2>&1 || {
+        echo "pre-commit: OctoPrint не установлен, тесты моста проверит CI"
+        return 0
+    }
+
+    echo "pre-commit: тесты моста OctoPrint"
+    ( cd "$repo_root" && PYTHONPATH=octoprint-plugin python -m pytest octoprint-plugin/tests -q \
+        -p no:cacheprovider ) || failed="$failed octoprint"
+}
+
 run_backend
 # The contract between the page and the plugin is read by tests on both sides.
 run_contract() {
@@ -183,6 +217,8 @@ run_contract() {
 
 run_frontend
 run_plugin
+run_edge
+run_octoprint
 run_contract
 
 if [ -n "$failed" ]; then

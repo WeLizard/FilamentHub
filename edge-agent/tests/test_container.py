@@ -91,11 +91,22 @@ def test_bootstrap_preserves_options_and_queued_bytes(tmp_path):
     options.chmod(0o600)
     queued = data / "connections/printer.json"
     queued.write_text('{"usage_outbox":[{"sequence":1}]}', encoding="utf-8")
+    certificate = data / "connections/printer.bambu.json"
+    certificate.write_text('{"fingerprint":"ab"}', encoding="utf-8")
+    certificate.chmod(0o644)
+    stray = data / "connections/printer.other.json"
+    stray.write_text("{}", encoding="utf-8")
     before = queued.read_bytes()
     options_before = options.stat()
     with patch("filamenthub_edge.container.DATA_DIRECTORY", data), patch("os.chown") as chown:
         _prepare_state(data, os.geteuid(), os.getegid())
     assert queued.read_bytes() == before
     assert options.stat() == options_before
-    assert options not in [call.args[0] for call in chown.call_args_list]
+    handed_over = [call.args[0] for call in chown.call_args_list]
+    assert options not in handed_over
+    assert stray not in handed_over
+    # Restored from a backup the files belong to root; the certificate the node
+    # has remembered must become readable again together with the state.
+    assert {queued, certificate} <= set(handed_over)
     assert queued.stat().st_mode & 0o777 == 0o600
+    assert certificate.stat().st_mode & 0o777 == 0o600

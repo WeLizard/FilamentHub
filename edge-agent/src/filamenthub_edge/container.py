@@ -10,7 +10,7 @@ from pathlib import Path
 from .__main__ import main as run_cli
 from .config import CONNECTION_ID, NodeConfig
 from .errors import StateError
-from .node import MAX_KNOWN_CONNECTIONS
+from .node import CERTIFICATE_SUFFIX, MAX_KNOWN_CONNECTIONS
 
 DATA_DIRECTORY = Path("/data")
 
@@ -28,10 +28,12 @@ def _state_paths(directory: Path) -> list[tuple[Path, int]]:
         if not connections.is_dir():
             raise StateError("Container connections path must be a directory")
         for path in connections.iterdir():
-            if path.suffix != ".json" or not CONNECTION_ID.fullmatch(path.stem):
+            # Next to its state a Bambu connection keeps the printer's certificate.
+            connection_id = path.stem.removesuffix(CERTIFICATE_SUFFIX)
+            if path.suffix != ".json" or not CONNECTION_ID.fullmatch(connection_id):
                 continue
             paths.append((path, 0o600))
-            if len(paths) > MAX_KNOWN_CONNECTIONS + 4:
+            if len(paths) > MAX_KNOWN_CONNECTIONS * 2 + 4:
                 raise StateError("Container connection registry is too large")
     return paths
 

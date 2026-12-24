@@ -308,7 +308,7 @@ prune_superseded_docker_artifacts() {
 }
 
 create_backup() {
-    local timestamp final_file partial_file
+    local timestamp final_file partial_file previous_umask
 
     require_command docker
     require_command gzip
@@ -322,6 +322,9 @@ create_backup() {
     [[ -d "$BACKUP_DIR" && -w "$BACKUP_DIR" ]] \
         || fail "Backup directory is not writable: $BACKUP_DIR"
     chmod 700 "$BACKUP_DIR" 2>/dev/null || true
+    # Private files for the backup only: the release that follows checks out
+    # sources and builds images, which other users have to be able to read.
+    previous_umask="$(umask)"
     umask 077
 
     timestamp="$(date -u +%Y%m%d_%H%M%S)"
@@ -350,6 +353,7 @@ create_backup() {
     # the production host intentionally does not have the private backup key.
     gpg --batch --quiet --list-only --list-packets "$final_file" >/dev/null 2>&1 \
         || fail "The new backup is not a valid OpenPGP file: $final_file"
+    umask "$previous_umask"
     LATEST_BACKUP="$final_file"
     success "Backup verified: $LATEST_BACKUP"
 }

@@ -39,6 +39,7 @@ from .storage import JsonStateFile
 logger = logging.getLogger("filamenthub_edge.node")
 RuntimeFactory = Callable[[EdgeConfig, StateStore, EdgeState], EdgeRuntime]
 MAX_KNOWN_CONNECTIONS = 256
+CERTIFICATE_SUFFIX = ".bambu"
 
 
 def _provider(config: EdgeConfig) -> EdgeProvider:
@@ -62,7 +63,7 @@ def _build_provider(config: EdgeConfig) -> EdgeProvider:
             timeout=config.request_timeout,
             # Beside the connection's own state, never inside it: the
             # runtime owns that file.
-            trust_path=config.state_path.with_name(f"{config.connection_id}.bambu.json"),
+            trust_path=config.state_path.with_name(f"{config.connection_id}{CERTIFICATE_SUFFIX}.json"),
         )
     if config.adapter == "flashforge" and config.material_provider == "flashforge":
         if not config.serial_number or not config.check_code:
