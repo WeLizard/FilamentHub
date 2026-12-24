@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+from uuid import uuid4
+
 import pytest
 from httpx import AsyncClient
 from starlette.applications import Starlette
 from starlette.testclient import TestClient
 
-from app.main import PublicStaticFiles
+from app.main import PublicStaticFiles, app
 
 
 @pytest.mark.parametrize(
@@ -96,3 +99,25 @@ def test_versioned_public_images_are_immutable(tmp_path, directory: str, method:
     assert response.status_code == 200
     assert response.headers["content-type"] == "image/webp"
     assert response.headers["cache-control"] == "public, max-age=31536000, immutable"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("requested", "status"),
+    [("bytes=0-4", 206), ("bytes=0-1,3-4", 200), ("bytes=" + "1" * 50_000, 200)],
+)
+async def test_only_a_plain_byte_range_reaches_the_file_server(
+    client: AsyncClient, requested: str, status: int
+):
+    """A long Range header held a worker for seconds; two ranges broke the answer."""
+    uploads = next(route.app for route in app.routes if getattr(route, "name", "") == "uploads")
+    name = f"avatars/range-{uuid4().hex}.webp"
+    target = Path(uploads.directory) / name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(b"0123456789")
+    try:
+        response = await client.get(f"/uploads/{name}", headers={"Range": requested})
+    finally:
+        target.unlink()
+    assert response.status_code == status
+    assert response.content == (b"01234" if status == 206 else b"0123456789")

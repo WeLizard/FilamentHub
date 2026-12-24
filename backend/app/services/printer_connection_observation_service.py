@@ -357,7 +357,8 @@ async def record_observations(
             row.sanitized_payload = payload
 
     accepted = matched = unmatched = 0
-    touched_rows: list[OrcaPrinterConnectionObservation] = []
+    # Two presets may share the settings id and the address: one row stands for both.
+    touched_rows: dict[str, OrcaPrinterConnectionObservation] = {}
     for obs in observations:
         host = _sanitize_host(obs.print_host)
         endpoint_fingerprint = _endpoint_fingerprint(host, obs.host_type)
@@ -403,16 +404,32 @@ async def record_observations(
             "present_in_snapshot": True,
         }
 
-        existing = (
-            await db.execute(
-                select(OrcaPrinterConnectionObservation).where(
-                    OrcaPrinterConnectionObservation.owner_user_id == owner_id,
-                    OrcaPrinterConnectionObservation.observation_hash == content_hash,
-                )
-            )
-        ).scalar_one_or_none()
+        accepted += 1
+        if matched_id is not None:
+            matched += 1
+        else:
+            unmatched += 1
 
-        if existing is not None and not snapshot_complete:
+        existing = touched_rows.get(content_hash)
+        if existing is not None:
+            twin_payload = existing.sanitized_payload or {}
+            is_visible = bool(obs.is_visible or twin_payload.get("is_visible"))
+            if twin_payload.get("is_current") and not obs.is_current:
+                # The preset in use names the row.
+                existing.sanitized_payload = {**twin_payload, "is_visible": is_visible}
+                continue
+            sanitized["is_visible"] = is_visible
+        else:
+            existing = (
+                await db.execute(
+                    select(OrcaPrinterConnectionObservation).where(
+                        OrcaPrinterConnectionObservation.owner_user_id == owner_id,
+                        OrcaPrinterConnectionObservation.observation_hash == content_hash,
+                    )
+                )
+            ).scalar_one_or_none()
+
+        if existing is not None and content_hash not in touched_rows and not snapshot_complete:
             previous_payload = existing.sanitized_payload or {}
             if not replace_current:
                 sanitized["is_current"] = bool(previous_payload.get("is_current"))
@@ -457,17 +474,11 @@ async def record_observations(
             existing.endpoint_fingerprint = endpoint_fingerprint
             existing.sanitized_payload = sanitized
 
-        touched_rows.append(existing)
-
-        accepted += 1
-        if matched_id is not None:
-            matched += 1
-        else:
-            unmatched += 1
+        touched_rows[content_hash] = existing
 
     await db.flush()
     if touched_observation_ids is not None:
-        touched_observation_ids.extend(row.id for row in touched_rows)
+        touched_observation_ids.extend(row.id for row in touched_rows.values())
     if commit:
         await db.commit()
     return accepted, matched, unmatched

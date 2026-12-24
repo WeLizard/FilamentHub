@@ -51,7 +51,7 @@ class Settings(BaseSettings):
     # (`/service/logs`). Groups whose message contains one of the noise patterns
     # are still kept, only marked as noise.
     AGENT_LOG_SINK_ENABLED: bool = True
-    AGENT_LOG_NOISE_PATTERNS: list[str] = ["Failed to decode JWT token"]
+    AGENT_LOG_NOISE_PATTERNS: list[str] = []
     # Commit the running image was built from; set by scripts/deploy.sh.
     FH_BUILD_REVISION: str = "unknown"
 

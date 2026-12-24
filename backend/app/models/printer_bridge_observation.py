@@ -3,7 +3,17 @@
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 
@@ -102,6 +112,8 @@ class MaterialSlotObservation(Base):
             "material_slot_id",
             name="uq_material_slot_observation_connector_slot",
         ),
+        Index("ix_material_slot_obs_slot", "material_slot_id"),
+        Index("ix_material_slot_obs_spool", "spool_id"),
     )
 
     connector: Mapped["PhysicalPrinterConnector"] = relationship(

@@ -513,15 +513,16 @@ async def save_proof_file(
         )
 
     # Читаем содержимое файла
-    file_content = await file.read()
-    file_size_mb = len(file_content) / (1024 * 1024)
+    max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
+    file_content = await file.read(max_bytes + 1)
 
     # Проверяем размер файла
-    if file_size_mb > settings.MAX_UPLOAD_SIZE_MB:
+    if len(file_content) > max_bytes:
+        size_mb = (file.size or len(file_content)) / (1024 * 1024)
         raise_error(
             status.HTTP_400_BAD_REQUEST,
             ERR_FILE_SIZE_EXCEEDED,
-            {"size_mb": f"{file_size_mb:.2f}", "max_mb": str(settings.MAX_UPLOAD_SIZE_MB)},
+            {"size_mb": f"{size_mb:.2f}", "max_mb": str(settings.MAX_UPLOAD_SIZE_MB)},
         )
 
     # Проверяем сигнатуру: расширение должно соответствовать реальному содержимому

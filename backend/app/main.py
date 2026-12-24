@@ -29,6 +29,7 @@ from app.core.limiter import limiter, rate_limit_exceeded_response
 from app.db.value_guard import UnstorableValueError, is_overtaken, is_refused_value
 from app.middleware.catalogue_cache import CatalogueCacheMiddleware
 from app.middleware.maintenance import MaintenanceMiddleware
+from app.middleware.range_header import RangeHeaderMiddleware
 from app.services.brand_logo_assets import LOCAL_LOGO_PREFIXES, PRIVATE_LOGO_DIR
 from app.services.file_service import ensure_upload_dir_compatibility, get_upload_root_dir
 from app.services.maintenance_service import get_maintenance_info
@@ -338,6 +339,8 @@ async def _stop_background_tasks(application: FastAPI) -> None:
 # Catalogue caching sits inside maintenance and CORS: a maintenance block must
 # never be cached, and the CORS headers must reach even a 304.
 app.add_middleware(CatalogueCacheMiddleware)
+
+app.add_middleware(RangeHeaderMiddleware)
 
 # Maintenance mode middleware (должен быть перед CORS для блокировки запросов)
 app.add_middleware(MaintenanceMiddleware)

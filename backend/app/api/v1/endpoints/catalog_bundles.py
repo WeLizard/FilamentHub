@@ -81,13 +81,13 @@ async def upload_bundle(
             params={"source": source, "allowed": list(BundleSource.ALL)},
         )
 
-    payload = await file.read()
+    payload = await file.read(_MAX_BUNDLE_BYTES + 1)
     if len(payload) > _MAX_BUNDLE_BYTES:
         raise_error(
             status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             ERR_BUNDLE_FILE_TOO_LARGE,
             params={
-                "size_mb": round(len(payload) / 1024 / 1024, 2),
+                "size_mb": round((file.size or len(payload)) / 1024 / 1024, 2),
                 "max_mb": MAX_BUNDLE_SIZE_MB,
             },
         )

@@ -120,7 +120,7 @@ async def get_current_user_for_legal_onboarding(
     payload = decode_access_token(token)
 
     if payload is None:
-        logger.warning("Failed to decode JWT token (preview: %s) - token is invalid, expired, or malformed", token_preview)
+        # decode_access_token has logged the reason; an expired token is ordinary.
         raise_error(status.HTTP_401_UNAUTHORIZED, ERR_COULD_NOT_VALIDATE, headers={"WWW-Authenticate": "Bearer"})
 
     if await is_token_revoked(token, db):

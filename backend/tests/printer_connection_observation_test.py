@@ -60,6 +60,24 @@ async def test_unmatched_observation_is_accepted_and_stored(db_session: AsyncSes
 
 
 @pytest.mark.asyncio
+async def test_two_presets_of_one_address_make_one_row(db_session: AsyncSession, auth_user: User):
+    def preset(name: str, **state: bool) -> PrinterConnectionObservationIn:
+        return _obs(printer_settings_id="Voron 0.4", preset_name=name,
+                    print_host="http://192.168.1.21:7125", host_type="moonraker", **state)
+
+    # The application's sessions do not flush by themselves.
+    db_session.autoflush = False
+    accepted, _, _ = await record_observations(
+        db_session, auth_user.id, "inst-1",
+        [preset("In use", is_current=True), preset("Other", is_visible=True)],
+    )
+    assert accepted == 2
+    row = (await db_session.execute(select(OrcaPrinterConnectionObservation))).scalar_one()
+    assert row.preset_name == "In use"
+    assert row.sanitized_payload["is_current"] and row.sanitized_payload["is_visible"]
+
+
+@pytest.mark.asyncio
 async def test_matched_by_exact_settings_id(db_session: AsyncSession, auth_user: User):
     profile = await _make_profile(db_session, auth_user, "a", "Voron 0.4")
     _, matched, _ = await record_observations(

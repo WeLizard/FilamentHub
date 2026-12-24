@@ -427,7 +427,7 @@ def generate_profile_info(preset: Preset, filament: Filament) -> str:
 
     Формат .info файла OrcaSlicer (INI):
     sync_info = значение (или пустая строка)
-    user_id = значение (или пустая строка)
+    user_id = пустая строка, OrcaSlicer заполнит сам
     setting_id = значение
     base_id = значение (или "null")
     updated_time = timestamp (число)
@@ -446,9 +446,6 @@ def generate_profile_info(preset: Preset, filament: Filament) -> str:
     # base_id обычно пустой для пользовательских профилей, или "null"
     base_id = "null"
 
-    # user_id - ID пользователя из FilamentHub (если есть)
-    user_id = str(preset.user_id) if preset.user_id else ""
-
     # Stable ownership marker for every preset managed by FilamentHub. Orca
     # preserves sync_info when it rewrites a user preset but drops unknown JSON
     # headers such as bundle_id, so the plugin uses this as the durable fallback.
@@ -465,7 +462,8 @@ def generate_profile_info(preset: Preset, filament: Filament) -> str:
     # Формируем INI файл
     info_lines = [
         f"sync_info = {sync_info}",
-        f"user_id = {user_id}",
+        # OrcaSlicer fills in its own account; the author's FilamentHub id is nobody's business.
+        "user_id = ",
         f"setting_id = {setting_id}",
         f"base_id = {base_id}",
         f"updated_time = {updated_time}",
