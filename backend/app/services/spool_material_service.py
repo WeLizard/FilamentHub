@@ -20,6 +20,16 @@ from app.models.qr_identity import (
 from app.models.user_spool import UserSpool
 
 _UNSET_COMPAT_REF = object()
+# In the description an import left on a spool: the filament a person chose for
+# it, or agreed with. A link without it is the import's own guess.
+IMPORT_SETTLED_KEY = "import_resolved_filament_id"
+
+
+def settle_imported_filament(spool: UserSpool, filament_id: int) -> None:
+    """Remember that a person decided which filament an imported spool is."""
+    extra = spool.extra
+    if isinstance(extra, dict) and extra.get("import_external_ref"):
+        spool.extra = {**extra, IMPORT_SETTLED_KEY: str(filament_id)}
 
 
 def apply_spool_material_identity(
@@ -28,6 +38,8 @@ def apply_spool_material_identity(
     """Set native and transport material identity in one explicit operation."""
     if spool.filament_id != filament_id:
         spool.preferred_preset_id = None
+        if filament_id is not None:
+            settle_imported_filament(spool, filament_id)
     spool.filament_id = filament_id
     if compat_filament_ref_id is None:
         # A QR-approved replacement must not leave an old import relationship

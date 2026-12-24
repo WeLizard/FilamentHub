@@ -40,7 +40,10 @@ from app.services.catalog_match_service import (
     catalog_filament_info,
 )
 from app.services.spool_compat_resource_service import resolve_import
-from app.services.spool_material_service import set_spool_filament_with_qr_guard
+from app.services.spool_material_service import (
+    set_spool_filament_with_qr_guard,
+    settle_imported_filament,
+)
 from app.services.spool_usage_service import record_spool_usage
 
 SPOOLMANAGER_SOURCE = "octoprint_spoolmanager"
@@ -281,11 +284,8 @@ async def link_imported_spools_to_preset(
                 db, spool=spool, filament_id=target_id,
                 compat_filament_ref_id=compat_id,
             )
-            spool.extra = {
-                **spool.extra,
-                "import_draft_id": str(preset.id),
-                "import_resolved_filament_id": str(target_id),
-            }
+            spool.extra = {**spool.extra, "import_draft_id": str(preset.id)}
+            settle_imported_filament(spool, target_id)
             linked_ids.append(spool.id)
     return linked_ids
 

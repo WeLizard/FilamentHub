@@ -54,6 +54,31 @@ def test_a_description_is_matched_by_product_and_colour(filament, spool, expecte
     assert (match.certain if match is not None else None) is expected
 
 
+@pytest.mark.parametrize(
+    ("filament", "spool", "questioned"),
+    [
+        # Links the old import made that cannot be right, whatever its colour says.
+        (("PLA", "Hyper PLA", "White", "#FFFFFF"), ("PLA", "Hyper PLA - Brown", "Brown", "#795034"), True),
+        (("PLA", "PLA Basic", None, "#000000"), ("PLA", "Support for PLA/PETG Black", "Black", "#000000"), True),
+        (("PLA", "PLA Glow In The Dark", "Blue", "#24C1FF"), ("PLA", "High Speed PLA+ 2.0 Blue", "Blue", "#2556BC"), True),
+        (("PETG", "Basic PETG", None, None), ("PLA", "Silk PLA #33", "", "#FF0000"), True),
+        # Another way to write the same thing, or a card that says less.
+        (("PLA", "PLA Basic", "Светлый абрикос", "#FFCC99"), ("PLA", "PLA Basic — Light Apricot", "Light Apricot", "#FFCC99"), False),
+        (("PLA", "Matte PLA", None, None), ("PLA", "Matte PLA #28", "", "#795858"), False),
+        (("PETG", "RAPID PETG", "Black", "#000000"), ("PETG", "Spool 4", "Negro", "#000000"), False),
+        (("PETG", "PETG Red", "Red", "#FF0000"), ("PETG", "PETG Red", "", "#BC2726"), False),
+        (("PLA+", "PLA+", "Klien Blue", "#002FA7"), ("PLA+", "PLA+ - Klein Blue", "Klein Blue", ""), False),
+        (("PLA", "PLA Дерево", None, None), ("PLA", "PLA Wood", "", ""), False),
+    ],
+)
+def test_a_link_is_questioned_only_when_it_cannot_be_right(filament, spool, questioned) -> None:
+    material, name, color, hex_ = spool
+    doubt = CatalogMatcher(()).doubt(
+        SpoolDescription("Bambu Lab", material, name, color, hex_, 1.75), _filament(1, *filament)
+    )
+    assert (doubt is not None) is questioned
+
+
 def test_two_equal_filaments_are_not_chosen_between() -> None:
     twins = [_filament(number, "PLA", "PLA", "Black", None) for number in (1, 2)]
     assert CatalogMatcher(twins).find(SpoolDescription("Bambu Lab", "PLA", "PLA Black", None, None)) is None
@@ -151,3 +176,83 @@ async def test_a_material_shared_with_a_printer_is_answered_only_as_a_whole(
         assert ref.filament_id is None
         assert [spool.filament_id for spool in linked] == [target_id, None]
         assert [spool.compat_filament_ref_id for spool in linked] == [None, ref_id]
+
+
+@pytest.mark.asyncio
+async def test_a_wrong_guess_of_the_import_is_asked_about_once(
+    auth_client, auth_user, db_session: AsyncSession,
+) -> None:
+    """Only the import's own guess is questioned, and any answer settles it."""
+    brand = Brand(name="Creality", slug="creality", active=True)
+
+    def filament(color: str, hex_: str) -> Filament:
+        return Filament(
+            brand=brand, name="Hyper PLA", slug=f"hyper-pla-{color}", material_type="PLA",
+            color_name=color, color_hex=hex_, diameter=1.75, density=1.24, spool_weight=1000,
+            active=True,
+        )
+
+    white, brown = filament("White", "#FFFFFF"), filament("Brown", "#713C19")
+    draft = Preset(
+        user_id=auth_user.id, name="Imported", filament=white, active=False, extruder_temp=210, bed_temp=60,
+        orcaslicer_settings={"import_requires_review": True},
+    )
+    db_session.add_all([white, brown, draft])
+    await db_session.flush()
+
+    def spool(user_id: int = auth_user.id, state=UserSpoolState.shelf, **extra) -> UserSpool:
+        return UserSpool(
+            user_id=user_id, filament_id=white.id, initial_weight_g=1000, used_weight_g=100,
+            state=state, source="csv_import",
+            extra={
+                "import_external_ref": "row", "vendor": "Creality", "material": "PLA",
+                "display_name": "Hyper PLA Brown", "color_name": "Brown", "color_hex": "#795034",
+                **extra,
+            },
+        )
+
+    stranger = User(
+        email="stranger@example.com", username="stranger", password_hash="unused", active=True,
+        email_verified=True, **accepted_legal(),
+    )
+    db_session.add(stranger)
+    await db_session.flush()
+    kept, fixed, removed = spool(), spool(import_draft_id=str(draft.id)), spool()
+    others = [
+        spool(stranger.id), spool(state=UserSpoolState.archived),
+        spool(import_resolved_filament_id=str(white.id)),
+    ]
+    db_session.add_all([kept, fixed, removed, *others])
+    await db_session.commit()
+    ids = kept.id, fixed.id, removed.id
+    white_id, brown_id, draft_id = white.id, brown.id, draft.id
+    other_ids = [other.id for other in others]
+
+    async def questions() -> list[dict]:
+        return (await auth_client.get("/api/v1/spools/catalog-offers")).json()["questions"]
+
+    async def answer(spool_id: int, filament_id: int | None) -> list[int]:
+        response = await auth_client.post("/api/v1/spools/catalog-answers", json={
+            "spool_ids": [spool_id, *other_ids], "linked_filament_id": white_id,
+            "filament_id": filament_id,
+        })
+        assert response.status_code == 200, response.text
+        return response.json()["spool_ids"]
+
+    (question,) = await questions()
+    assert question["spool_ids"] == list(ids)
+    assert (question["filament"]["id"], question["better"]["id"]) == (white_id, brown_id)
+
+    # Nothing but what was shown can be chosen.
+    assert await answer(ids[0], brown_id + 1000) == []
+    assert await answer(ids[0], white_id) == [ids[0]]
+    assert await answer(ids[1], brown_id) == [ids[1]]
+    assert await answer(ids[2], None) == [ids[2]]
+    assert await answer(ids[2], None) == []
+    assert await questions() == []
+
+    db_session.expire_all()
+    spools = [await db_session.get(UserSpool, spool_id) for spool_id in (*ids, *other_ids)]
+    assert [item.filament_id for item in spools] == [white_id, brown_id, None, *[white_id] * 3]
+    assert {item.used_weight_g for item in spools} == {100.0}
+    assert (await db_session.get(Preset, draft_id)).filament_id == brown_id

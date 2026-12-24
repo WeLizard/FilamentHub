@@ -6,6 +6,9 @@ wrong filament is worse than none, because its presets and its colour would be
 taken for the real ones. So a filament is ``certain`` only when nothing in
 either description is left unexplained by the other, and it is offered as a
 guess only when one of them merely says less.
+
+A link that already exists is judged more softly than a new one: it is
+questioned only when the two cannot be one product.
 """
 
 from __future__ import annotations
@@ -30,6 +33,7 @@ from app.services.filament_identity import (
     plain_hex,
     tokenize,
 )
+from app.services.material_types import resolve_material_type
 
 # "Spool 12", "4348" and a machine-made id name a spool, not a product.
 _UNNAMED_RE = re.compile(r"^\s*(?:spool|катушка)?\s*[-#№]?\s*\d+\s*$", re.IGNORECASE)
@@ -40,6 +44,11 @@ _SIZE_RE = re.compile(r"\b\d+(?:[.,]\d+)?\s*(?:mm|мм|kg|кг|g|гр?)\b", re.I
 _PLUS_CLASS_RE = re.compile(r"\+\s*/\s*pro\b", re.IGNORECASE)
 _SAYS_NOTHING = frozenset({"rfid", "filament", "филамент", "пластик"})
 _LARGEST_DIAMETER_DIFFERENCE_MM = 0.3
+# A colour picker, a photo or a translucent plastic explains less than this.
+_OTHER_COLOR_DISTANCE = 2 * MATCH_COLOR_DISTANCE
+_SHADES = frozenset({"light", "dark"})
+# People write "PLA+" as "PLA" and back.
+_LOOSELY_USED = frozenset({"plus", "pro"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,8 +68,18 @@ class CatalogMatch:
 
 
 @dataclass(frozen=True, slots=True)
+class CatalogDoubt:
+    """A filament a spool is linked to and cannot be; ``better`` is the right one."""
+
+    linked: Filament
+    better: Filament | None
+
+
+@dataclass(frozen=True, slots=True)
 class _Words:
     product: frozenset[str]
+    # The product words of the name and the material, without the colour field.
+    named: frozenset[str]
     colors: frozenset[str]
     color_name: str
     color_hex: str | None
@@ -75,9 +94,11 @@ def _words(
     diameter_mm: float | None,
 ) -> _Words:
     ignored = {*tokenize(brand), brand_key(brand), *_SAYS_NOTHING}
-    found = {token for text in (*texts, color_name) for token in tokenize(text)} - ignored
+    named = {token for text in texts for token in tokenize(text)} - ignored
+    found = (named | set(tokenize(color_name))) - ignored
     return _Words(
         product=frozenset(found - COLOR_TOKENS),
+        named=frozenset(named - COLOR_TOKENS),
         colors=frozenset(found & COLOR_TOKENS),
         color_name=" ".join(tokenize(color_name)),
         color_hex=color_hex,
@@ -160,6 +181,37 @@ def _compare(spool: _Words, filament: _Words) -> bool | None:
     return False
 
 
+def _other_material(first: str | None, second: str | None) -> bool:
+    bases = {resolve_material_type(value).base for value in (first, second)}
+    return None not in bases and len(bases) == 2
+
+
+def _other_color(spool: _Words, filament: _Words) -> bool:
+    said, known = spool.colors - _SHADES, filament.colors - _SHADES
+    if said & known:
+        return False
+    distance = color_distance(spool.color_hex, filament.color_hex)
+    if distance is None:
+        return bool(said and known)
+    return distance > _OTHER_COLOR_DISTANCE
+
+
+def _other_line(spool: _Words, filament: _Words) -> bool:
+    """Each names a product line the other does not: "High Speed" and "Glow"."""
+
+    def telling(words: frozenset[str]) -> set[bool]:
+        # Words in different alphabets may well be one word, so they are only
+        # compared with words of their own.
+        return {
+            word.isascii() for word in words - _LOOSELY_USED if not word[0].isdigit()
+        }
+
+    return bool(
+        telling(spool.named - filament.product)
+        & telling(filament.named - set(filament.color_name.split()) - spool.product)
+    )
+
+
 class CatalogMatcher:
     """The catalogue filaments of a few brands, ready to be compared with spools."""
 
@@ -197,6 +249,22 @@ class CatalogMatcher:
         if spool not in self._found:
             self._found[spool] = self._find(spool)
         return self._found[spool]
+
+    def doubt(self, spool: SpoolDescription, linked: Filament) -> CatalogDoubt | None:
+        """Why the filament a spool is linked to is hardly the one it describes."""
+        described, known = _spool_words(spool), _filament_words(linked)
+        if _compare(described, known) is not False:
+            return None
+        match = self.find(spool)
+        better = match.filament if match is not None and match.certain else None
+        if (
+            better is not None
+            or _other_material(spool.material, linked.material_type)
+            or _other_color(described, known)
+            or _other_line(described, known)
+        ):
+            return CatalogDoubt(linked, better)
+        return None
 
     def _find(self, spool: SpoolDescription) -> CatalogMatch | None:
         candidates = self._by_brand.get(brand_key(spool.vendor))

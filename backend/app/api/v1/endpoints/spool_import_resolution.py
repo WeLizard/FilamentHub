@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Awaitable
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -21,13 +22,22 @@ from app.models.spool_compat_resource import SpoolCompatResource
 from app.models.user import User
 from app.models.user_spool import UserSpool
 from app.schemas.spool import (
+    SpoolCatalogAnswerRequest,
+    SpoolCatalogAnswerResponse,
     SpoolCatalogLinkRequest,
     SpoolCatalogLinkResponse,
     SpoolCatalogOffer,
     SpoolCatalogOffersResponse,
+    SpoolCatalogQuestion,
 )
 from app.services.catalog_match_service import catalog_filament_info
-from app.services.spool_catalog_link_service import catalog_offers, link_offered_spools
+from app.services.spool_catalog_link_service import (
+    EqualSpools,
+    answer_question,
+    catalog_offers,
+    catalog_questions,
+    link_offered_spools,
+)
 from app.services.spool_compat_resource_service import (
     CompatResourceForbidden,
     CompatResourceNotFound,
@@ -132,42 +142,54 @@ async def _detail(db: AsyncSession, user_id: int, resource: SpoolCompatResource)
     }
 
 
+def _described(equal: EqualSpools) -> dict:
+    return {
+        "spool_ids": [spool.id for spool in equal.spools],
+        "names": equal.names,
+        "vendor": equal.description.vendor,
+        "material": equal.description.material,
+        "color_name": equal.description.color_name,
+        "color_hex": equal.description.color_hex,
+    }
+
+
 @router.get("/catalog-offers", response_model=SpoolCatalogOffersResponse)
 async def get_catalog_offers(
     current_user: Annotated[User, Depends(get_current_active_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> SpoolCatalogOffersResponse:
-    """Imported spools that were unknown to the catalogue and are in it now."""
+    """Imported spools the catalogue has now, and links of the import to check."""
     offers = await catalog_offers(db, current_user.id)
+    questions = await catalog_questions(db, current_user.id)
     return SpoolCatalogOffersResponse(
         items=[
             SpoolCatalogOffer(
-                spool_ids=[spool.id for spool in offer.spools],
-                names=offer.names,
-                vendor=offer.description.vendor,
-                material=offer.description.material,
-                color_name=offer.description.color_name,
-                color_hex=offer.description.color_hex,
+                **_described(offer),
                 filament=catalog_filament_info(offer.match.filament),
                 certain=offer.match.certain,
             )
             for offer in offers
         ],
         spool_count=sum(len(offer.spools) for offer in offers),
+        questions=[
+            SpoolCatalogQuestion(
+                **_described(question),
+                filament=catalog_filament_info(question.doubt.linked),
+                better=(
+                    catalog_filament_info(question.doubt.better)
+                    if question.doubt.better is not None
+                    else None
+                ),
+            )
+            for question in questions
+        ],
     )
 
 
-@router.post("/catalog-links", response_model=SpoolCatalogLinkResponse)
-async def link_catalog_offers(
-    body: SpoolCatalogLinkRequest,
-    current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-) -> SpoolCatalogLinkResponse:
-    """Link the confirmed offers; what is no longer offered is left as it is."""
-    user_id = current_user.id
-    chosen = {spool_id: item.filament_id for item in body.items for spool_id in item.spool_ids}
+async def _committed(db: AsyncSession, change: Awaitable[list[int]]) -> list[int]:
+    """The spools a change reached; rows held by another change are a conflict."""
     try:
-        linked = await link_offered_spools(db, user_id, chosen)
+        spool_ids = await change
         await db.commit()
     except CompatRevisionConflict as exc:
         await db.rollback()
@@ -180,10 +202,42 @@ async def link_catalog_offers(
     except HTTPException:
         await db.rollback()
         raise
+    return spool_ids
+
+
+@router.post("/catalog-links", response_model=SpoolCatalogLinkResponse)
+async def link_catalog_offers(
+    body: SpoolCatalogLinkRequest,
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> SpoolCatalogLinkResponse:
+    """Link the confirmed offers; what is no longer offered is left as it is."""
+    user_id = current_user.id
+    chosen = {spool_id: item.filament_id for item in body.items for spool_id in item.spool_ids}
+    linked = await _committed(db, link_offered_spools(db, user_id, chosen))
     from .spool_compat import announce_spool_changes
 
     await announce_spool_changes(db, user_id=user_id, spool_ids=linked)
     return SpoolCatalogLinkResponse(linked_spool_ids=linked)
+
+
+@router.post("/catalog-answers", response_model=SpoolCatalogAnswerResponse)
+async def answer_catalog_question(
+    body: SpoolCatalogAnswerRequest,
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> SpoolCatalogAnswerResponse:
+    """Keep, correct or remove a link the person was asked about."""
+    user_id = current_user.id
+    answered = await _committed(db, answer_question(
+        db, user_id, spool_ids=body.spool_ids, linked_id=body.linked_filament_id,
+        filament_id=body.filament_id,
+    ))
+    if body.filament_id != body.linked_filament_id:
+        from .spool_compat import announce_spool_changes
+
+        await announce_spool_changes(db, user_id=user_id, spool_ids=answered)
+    return SpoolCatalogAnswerResponse(spool_ids=answered)
 
 
 @router.get("/imports/{import_id}")

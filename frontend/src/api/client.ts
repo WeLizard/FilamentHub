@@ -4497,7 +4497,8 @@ export interface SpoolManagerFilamentMatch {
 }
 
 /** Equal imported spools that the catalogue has a filament for now. */
-export interface SpoolCatalogOffer {
+/** Equal spools of one person, as they described them, beside a filament. */
+export interface SpoolCatalogPair {
   spool_ids: number[];
   names: string[];
   vendor: string | null;
@@ -4505,13 +4506,23 @@ export interface SpoolCatalogOffer {
   color_name: string | null;
   color_hex: string | null;
   filament: SpoolManagerFilamentMatch;
+}
+
+export interface SpoolCatalogOffer extends SpoolCatalogPair {
   /** False when the catalogue says more than the spool does. */
   certain: boolean;
+}
+
+/** An import linked these spools to a filament that contradicts them. */
+export interface SpoolCatalogQuestion extends SpoolCatalogPair {
+  /** The filament that does fit, when the catalogue has it. */
+  better: SpoolManagerFilamentMatch | null;
 }
 
 export interface SpoolCatalogOffers {
   items: SpoolCatalogOffer[];
   spool_count: number;
+  questions: SpoolCatalogQuestion[];
 }
 
 export interface SpoolManagerPreviewRow {
@@ -4739,6 +4750,14 @@ export const spoolsAPI = {
     items: Array<{ filament_id: number; spool_ids: number[] }>,
   ): Promise<{ linked_spool_ids: number[] }> => {
     const response = await api.post<{ linked_spool_ids: number[] }>('/spools/catalog-links', { items });
+    return response.data;
+  },
+
+  /** ``filament_id`` is the linked one to keep it, the better one, or null to unlink. */
+  answerCatalogQuestion: async (answer: {
+    spool_ids: number[]; linked_filament_id: number; filament_id: number | null;
+  }): Promise<{ spool_ids: number[] }> => {
+    const response = await api.post<{ spool_ids: number[] }>('/spools/catalog-answers', answer);
     return response.data;
   },
 

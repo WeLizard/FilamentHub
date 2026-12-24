@@ -225,8 +225,8 @@ class SpoolManagerFilamentMatch(BaseModel):
     color_hex: str | None = None
 
 
-class SpoolCatalogOffer(BaseModel):
-    """Equal unlinked spools of one person and the filament they are."""
+class SpoolCatalogPair(BaseModel):
+    """Equal spools of one person, as they described them, beside a filament."""
 
     spool_ids: list[int]
     names: list[str]
@@ -235,12 +235,26 @@ class SpoolCatalogOffer(BaseModel):
     color_name: str | None
     color_hex: str | None
     filament: SpoolManagerFilamentMatch
+
+
+class SpoolCatalogOffer(SpoolCatalogPair):
+    """Unlinked spools and the filament they are."""
+
     certain: bool = Field(description="False when the spool says less than the catalog does")
+
+
+class SpoolCatalogQuestion(SpoolCatalogPair):
+    """Spools an import linked to a filament that contradicts their description."""
+
+    better: SpoolManagerFilamentMatch | None = Field(
+        description="The filament that does fit, when the catalog has it"
+    )
 
 
 class SpoolCatalogOffersResponse(BaseModel):
     items: list[SpoolCatalogOffer]
     spool_count: int
+    questions: list[SpoolCatalogQuestion]
 
 
 class SpoolCatalogLinkItem(BaseModel):
@@ -254,6 +268,18 @@ class SpoolCatalogLinkRequest(BaseModel):
 
 class SpoolCatalogLinkResponse(BaseModel):
     linked_spool_ids: list[int]
+
+
+class SpoolCatalogAnswerRequest(BaseModel):
+    """The questioned link, and what the spools are linked to from now on."""
+
+    spool_ids: list[Annotated[int, Field(gt=0)]] = Field(min_length=1, max_length=1000)
+    linked_filament_id: int = Field(gt=0)
+    filament_id: Annotated[int, Field(gt=0)] | None
+
+
+class SpoolCatalogAnswerResponse(BaseModel):
+    spool_ids: list[int]
 
 
 class SpoolManagerPreviewRow(BaseModel):
