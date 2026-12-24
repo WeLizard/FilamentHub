@@ -24,6 +24,7 @@ import type { Notification, NotificationType } from '../types/api';
 import { DeletedPresetsModal } from './DeletedPresetsModal';
 import { FeedbackThreadView } from './FeedbackThreadView';
 import { NotificationFeedList } from './NotificationFeedList';
+import { openExternalUrlInBrowser } from '../utils/pluginBridge';
 
 interface NotificationsProps {
   floating?: boolean; // Плавающая версия для OrcaSlicer (когда нет хедера)
@@ -332,6 +333,17 @@ export const Notifications: React.FC<NotificationsProps> = ({ floating = false }
     setThreadFeedbackId(feedbackId);
   };
 
+  // В панели OrcaSlicer чужой сайт открывается в браузере: иначе он занял бы
+  // саму панель, а вернуться из неё некуда.
+  const openExternalLink = (href: string) => {
+    try {
+      if (openExternalUrlInBrowser(new URL(href))) return;
+    } catch {
+      // Ссылка записана с ошибкой — пусть с ней разбирается сам браузер.
+    }
+    window.location.href = href;
+  };
+
   const handleOpenLink = (link: string) => {
     const trimmedLink = link.trim();
     
@@ -342,8 +354,7 @@ export const Notifications: React.FC<NotificationsProps> = ({ floating = false }
     const isRelativePath = trimmedLink.startsWith('/');
     
     if (hasProtocol) {
-      // Для абсолютных URL с протоколом открываем напрямую
-      window.location.href = trimmedLink;
+      openExternalLink(trimmedLink);
     } else if (isRelativePath) {
       // Для относительных путей (начинаются с /) используем React Router
       navigate(trimmedLink);
@@ -351,7 +362,7 @@ export const Notifications: React.FC<NotificationsProps> = ({ floating = false }
     } else {
       // Для ссылок без протокола (например, mr-lizard.ru/games)
       // добавляем https:// и открываем как внешний URL
-      window.location.href = `https://${trimmedLink}`;
+      openExternalLink(`https://${trimmedLink}`);
     }
   };
 

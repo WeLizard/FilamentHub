@@ -101,7 +101,7 @@ export const ShareMenu: React.FC<ShareMenuProps> = ({
   const handleShare = (option: ShareOption) => {
     const shareUrl = option.getUrl(url, title, description);
     if (!openExternalUrlInBrowser(new URL(shareUrl))) {
-      window.open(shareUrl, '_blank', 'width=600,height=400');
+      window.open(shareUrl, '_blank', 'noopener,noreferrer,width=600,height=400');
     }
     setIsOpen(false);
   };

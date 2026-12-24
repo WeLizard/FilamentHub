@@ -8479,6 +8479,7 @@
   },
   "adminCommunications": {
     "eyebrow": "Communication center",
+    "letterFrame": "Letter text",
     "title": "Communications",
     "description": "Brand replies, user feedback, and in-app broadcasts share one workspace while keeping their own delivery channels and statuses.",
     "openItems": "Open work items: {{count}}",
@@ -8750,7 +8751,9 @@
       "analyzing": "Analyzing speed...",
       "apiKeySettings": "API Key settings",
       "saveKey": "Save",
-      "rateLimited": "Rate limited. Add an API Key to increase quota."
+      "rateLimited": "Rate limited. Add an API Key to increase quota.",
+      "checkFailed": "The speed check failed. Try again later or check the API Key.",
+      "keySaveFailed": "The key was not saved. Try again."
     }
   },
   "confirmModal": {

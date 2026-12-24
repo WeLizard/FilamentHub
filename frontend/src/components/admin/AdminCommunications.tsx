@@ -221,6 +221,7 @@ export function InboundHtmlMessage({
   messageId?: number;
   attachments?: EmailAttachment[];
 }) {
+  const { t } = useTranslation();
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(180);
   const [resolvedLetter, setResolvedLetter] = useState<{
@@ -299,7 +300,7 @@ export function InboundHtmlMessage({
       onLoad={fitToContent}
       sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
       srcDoc={inboundFrameDocument(letter)}
-      title=""
+      title={t('adminCommunications.letterFrame')}
       className="w-full rounded-lg border border-white/10 bg-white"
       style={{ height }}
     />

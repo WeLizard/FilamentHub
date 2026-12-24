@@ -8439,6 +8439,7 @@
   },
   "adminCommunications": {
     "eyebrow": "沟通中心",
+    "letterFrame": "邮件正文",
     "title": "沟通",
     "description": "品牌回复、用户反馈和站内广播集中在一个工作区中，同时保留各自的发送渠道和状态。",
     "openItems": "待处理项目：{{count}}",
@@ -8710,7 +8711,9 @@
       "analyzing": "分析速度中...",
       "apiKeySettings": "API密钥设置",
       "saveKey": "保存",
-      "rateLimited": "触发速率限制。添加API密钥以增加请求配额。"
+      "rateLimited": "触发速率限制。添加API密钥以增加请求配额。",
+      "checkFailed": "速度检测失败。请稍后重试或检查API密钥。",
+      "keySaveFailed": "密钥未保存，请重试。"
     }
   },
   "confirmModal": {

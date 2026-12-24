@@ -139,12 +139,14 @@ function PageSpeedMetric({ label, value, unit }: { label: string; value: string;
 }
 
 /* ─── PageSpeed Widget ─── */
+const PAGESPEED_RATE_LIMITED = 'rate-limited';
+
 function PageSpeedWidget({ t }: { t: (key: string) => string }) {
   const [strategy, setStrategy] = useState<'mobile' | 'desktop'>('mobile');
   const [enabled, setEnabled] = useState(false);
   const [showKeyInput, setShowKeyInput] = useState(false);
   const [keyDraft, setKeyDraft] = useState('');
-  const [error, setError] = useState('');
+  const [keySaveFailed, setKeySaveFailed] = useState(false);
 
   // Load API key from backend
   const { data: keyData } = useQuery({
@@ -157,24 +159,25 @@ function PageSpeedWidget({ t }: { t: (key: string) => string }) {
 
   const saveKey = async () => {
     const trimmed = keyDraft.trim();
-    await adminAPI.setSetting('pagespeed_api_key', trimmed);
+    setKeySaveFailed(false);
+    try {
+      await adminAPI.setSetting('pagespeed_api_key', trimmed);
+    } catch {
+      setKeySaveFailed(true);
+      return;
+    }
     setShowKeyInput(false);
-    setError('');
     queryClient.invalidateQueries({ queryKey: ['admin-setting', 'pagespeed_api_key'] });
   };
 
-  const { data, isLoading, isFetching } = useQuery({
+  const { data, error, isFetching, refetch } = useQuery({
     queryKey: ['pagespeed', strategy, apiKey],
     queryFn: async ({ signal }) => {
       let url = `https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=https://filamenthub.ru&strategy=${strategy}&category=performance`;
       if (apiKey) url += `&key=${apiKey}`;
       const res = await fetch(url, { signal });
-      if (res.status === 429) {
-        setError(t('adminStats.pagespeed.rateLimited'));
-        throw new Error('Rate limited');
-      }
-      if (!res.ok) throw new Error('PageSpeed API error');
-      setError('');
+      if (res.status === 429) throw new Error(PAGESPEED_RATE_LIMITED);
+      if (!res.ok) throw new Error(`PageSpeed API error ${res.status}`);
       return res.json();
     },
     enabled,
@@ -185,6 +188,7 @@ function PageSpeedWidget({ t }: { t: (key: string) => string }) {
   const lhr = data?.lighthouseResult;
   const score = lhr ? Math.round((lhr.categories?.performance?.score || 0) * 100) : null;
   const audits = lhr?.audits;
+  const checkFailed = Boolean(error) && !isFetching;
 
   return (
     <div className="bg-white/5 rounded-lg p-4 border border-white/10">
@@ -216,9 +220,9 @@ function PageSpeedWidget({ t }: { t: (key: string) => string }) {
               Desktop
             </button>
           </div>
-          {!enabled && (
+          {(!enabled || checkFailed) && (
             <button
-              onClick={() => setEnabled(true)}
+              onClick={() => { if (enabled) void refetch(); else setEnabled(true); }}
               className="px-3 py-1 text-xs bg-purple-600 hover:bg-purple-500 text-white rounded-lg transition-colors"
             >
               {t('adminStats.pagespeed.check')}
@@ -245,7 +249,16 @@ function PageSpeedWidget({ t }: { t: (key: string) => string }) {
         </div>
       )}
 
-      {error && <p className="text-orange-400 text-xs mb-2">{error}</p>}
+      {keySaveFailed && (
+        <p className="text-orange-400 text-xs mb-2">{t('adminStats.pagespeed.keySaveFailed')}</p>
+      )}
+      {checkFailed && (
+        <p className="text-orange-400 text-xs mb-2">
+          {error?.message === PAGESPEED_RATE_LIMITED
+            ? t('adminStats.pagespeed.rateLimited')
+            : t('adminStats.pagespeed.checkFailed')}
+        </p>
+      )}
 
       {!enabled && !showKeyInput && (
         <p className="text-gray-500 text-xs">
@@ -253,7 +266,7 @@ function PageSpeedWidget({ t }: { t: (key: string) => string }) {
         </p>
       )}
 
-      {(isLoading || isFetching) && (
+      {isFetching && (
         <div className="flex items-center justify-center py-6 gap-2">
           <Loader2 className="w-4 h-4 text-purple-400 animate-spin" />
           <span className="text-gray-400 text-sm">{t('adminStats.pagespeed.analyzing')}</span>
