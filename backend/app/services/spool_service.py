@@ -586,7 +586,7 @@ async def name_spool_owners(
     return items
 
 
-async def _lock_reachable_spool(db: AsyncSession, user: User, spool_id: int) -> UserSpool:
+async def lock_reachable_spool(db: AsyncSession, user: User, spool_id: int) -> UserSpool:
     """A spool of the person's workshop, locked for a change."""
     spool = await db.scalar(
         select(UserSpool)
@@ -599,7 +599,7 @@ async def _lock_reachable_spool(db: AsyncSession, user: User, spool_id: int) -> 
     return spool
 
 
-def _actor_meta(user: User, spool: UserSpool) -> dict:
+def actor_meta(user: User, spool: UserSpool) -> dict:
     """Names who changed a spool in its history when it was not the owner."""
     return {"actor_user_id": user.id} if user.id != spool.user_id else {}
 
@@ -799,7 +799,7 @@ async def update_spool(
     spool_id: int,
     payload: SpoolUpdateRequest,
 ) -> SpoolResponse:
-    spool = await _lock_reachable_spool(db, user, spool_id)
+    spool = await lock_reachable_spool(db, user, spool_id)
 
     if (
         payload.expected_initial_weight_g is not None
@@ -893,7 +893,7 @@ async def update_spool(
             delta_weight_g=spool.used_weight_g - previous_used_weight,
             meta={
                 "reason": "spool_edit",
-                **_actor_meta(user, spool),
+                **actor_meta(user, spool),
                 "previous_initial_weight_g": previous_initial_weight,
                 "previous_remaining_weight_g": previous_remaining_weight,
                 **(
@@ -924,10 +924,10 @@ async def use_spool(
     spool_id: int,
     delta_weight_g: float,
 ) -> SpoolResponse:
-    spool = await _lock_reachable_spool(db, user, spool_id)
+    spool = await lock_reachable_spool(db, user, spool_id)
 
     await set_spool_used_weight(
-        db, spool, spool.used_weight_g + delta_weight_g, meta=_actor_meta(user, spool) or None
+        db, spool, spool.used_weight_g + delta_weight_g, meta=actor_meta(user, spool) or None
     )
     filament = await _load_filament_info(db, spool.filament_id) if spool.filament_id else None
     await db.commit()

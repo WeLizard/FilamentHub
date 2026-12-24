@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -14,11 +15,13 @@ from app.core.errors import (
     ERR_USAGE_EVENT_ALREADY_REVERTED,
     ERR_USAGE_EVENT_NOT_FOUND,
     ERR_USAGE_EVENT_NOT_REVERTIBLE,
+    ERR_USAGE_EVENT_REVERT_LATER_FIRST,
     raise_error,
 )
 from app.models.material_slot_assignment import MaterialSlotAssignment
 from app.models.material_system import MaterialSlot, MaterialSystem
 from app.models.preset_usage_event import PresetUsageEvent, PresetUsageEventType
+from app.models.print_job import PrintJobMaterial
 from app.models.user_spool import UserSpool, UserSpoolState
 from app.schemas.spool import SpoolUsageEventResponse
 from app.services.stock_alert_service import refresh_stock_alerts
@@ -34,16 +37,19 @@ _SPOOLMAN_CHECKPOINT_WINDOW = timedelta(minutes=5)
 _SPOOLMAN_CHECKPOINT_AGGREGATION = "spoolman_delta_window"
 # Grams a print used beyond what its spool still held by calculation.
 SPOOL_SHORTAGE = "spool_shortage_g"
+# The reason of a record made by a person who said which spool a print used
+# when the printer could not.
+OWNER_PRINT_CHARGE = "print_charge"
 
 
-async def latest_spool_balance_observation(
-    db: AsyncSession, spool_id: int
-) -> datetime | None:
-    """Read the authoritative balance boundary from the existing audit ledger."""
+async def latest_spool_balance_observations(
+    db: AsyncSession, spool_ids: Iterable[int]
+) -> dict[int, datetime]:
+    """Read the authoritative balance boundaries from the existing audit ledger."""
     events = await db.scalars(
         select(PresetUsageEvent)
         .where(
-            PresetUsageEvent.spool_id == spool_id,
+            PresetUsageEvent.spool_id.in_(set(spool_ids)),
             or_(
                 PresetUsageEvent.event_type == PresetUsageEventType.reconcile_adjust,
                 and_(
@@ -53,14 +59,65 @@ async def latest_spool_balance_observation(
             ),
         )
     )
-    boundaries = []
+    boundaries: dict[int, datetime] = {}
     for event in events:
         observed = (event.meta or {}).get("balance_observed_at")
         value = datetime.fromisoformat(observed) if isinstance(observed, str) else event.created_at
-        boundaries.append(value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc))
-    # PostgreSQL created_at defaults to transaction start, which can precede a
-    # measurement committed by another writer while this transaction waited.
-    return max(boundaries, default=None)
+        value = value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+        # PostgreSQL created_at defaults to transaction start, which can precede a
+        # measurement committed by another writer while this transaction waited.
+        boundaries[event.spool_id] = max(value, boundaries.get(event.spool_id, value))
+    return boundaries
+
+
+async def latest_spool_balance_observation(db: AsyncSession, spool_id: int) -> datetime | None:
+    return (await latest_spool_balance_observations(db, [spool_id])).get(spool_id)
+
+
+def place_against_balance(
+    balance_observed_at: datetime | None,
+    *,
+    started_at: datetime | None,
+    ended_at: datetime | None,
+    start_known: bool = True,
+) -> tuple[str | None, float]:
+    """How usage relates to the last weighing of its spool, and the share still to deduct.
+
+    ``ended_at`` is None when the source did not say when the filament ran;
+    ``start_known`` is False when ``started_at`` is a guess.
+    """
+    if balance_observed_at is None:
+        return None, 1.0
+    if ended_at is None:
+        # Without a source time nothing proves the report is newer than
+        # the weighing: charging it could subtract the same grams twice.
+        return "needs_reconciliation", 1.0
+    if ended_at <= balance_observed_at:
+        return "already_in_balance", 1.0
+    if started_at is None:
+        return "needs_reconciliation", 1.0
+    if started_at >= balance_observed_at:
+        return None, 1.0
+    if not start_known:
+        # A guessed start would skew the fraction either way.
+        return "needs_reconciliation", 1.0
+    # The weighing fell inside the segment: only the part printed after it is
+    # missing from the balance, assuming steady flow.
+    return (
+        "prorated_after_balance",
+        (ended_at - balance_observed_at) / (ended_at - started_at),
+    )
+
+
+def deduct_from_balance(spool: UserSpool, weight_g: float) -> tuple[float, float]:
+    """Take grams off a locked spool; says how many it gave and how many it lacked.
+
+    The spool held more than its balance says when it lacks some: a spool is
+    never charged below zero, so its print keeps what did not fit.
+    """
+    deducted = min(weight_g, max(0.0, spool.initial_weight_g - spool.used_weight_g))
+    spool.used_weight_g += deducted
+    return deducted, weight_g - deducted
 
 
 def confirmed_event_weight(event: PresetUsageEvent) -> float:
@@ -450,6 +507,27 @@ async def list_spool_usage(
     ]
 
 
+async def _forget_owner_print_charge(db: AsyncSession, event: PresetUsageEvent) -> None:
+    """The print did not use this spool after all: its history drops it too."""
+    others = await db.scalars(
+        select(PresetUsageEvent.meta).where(
+            PresetUsageEvent.print_job_id == event.print_job_id,
+            PresetUsageEvent.id > event.id,
+        )
+    )
+    if any(
+        event.id in ((meta or {}).get("answers") or {}).get("usage_event_ids", ())
+        and not meta.get("reverted")
+        for meta in others
+    ):
+        # Another spool was charged with what this one lacked. Undone alone,
+        # this record would offer those grams for a second time.
+        raise_error(409, ERR_USAGE_EVENT_REVERT_LATER_FIRST)
+    material_id = (event.meta or {}).get("print_job_material_id")
+    if isinstance(material_id, int):
+        await db.execute(delete(PrintJobMaterial).where(PrintJobMaterial.id == material_id))
+
+
 async def revert_spool_usage(
     db: AsyncSession, *, user_id: int, spool_id: int, event_id: int
 ) -> SpoolUsageEventResponse:
@@ -483,6 +561,8 @@ async def revert_spool_usage(
     notes = dict(event.meta or {})
     if notes.get("reverted"):
         raise_error(409, ERR_USAGE_EVENT_ALREADY_REVERTED)
+    if notes.get("reason") == OWNER_PRINT_CHARGE:
+        await _forget_owner_print_charge(db, event)
 
     delta = event.delta_weight_g or 0.0
     restored = spool.used_weight_g - delta

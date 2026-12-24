@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
@@ -37,7 +39,14 @@ from app.schemas.print_job import (
     PrintJobUsageSegmentItemResponse,
     PrintJobUsageSegmentResponse,
 )
+from app.services.material_reference_service import (
+    filament_geometry,
+    load_material_reference,
+    material_reference,
+    weight_from_length,
+)
 from app.services.spool_usage_service import (
+    OWNER_PRINT_CHARGE,
     SPOOL_SHORTAGE,
     confirmed_event_weight,
     estimated_event_weight,
@@ -53,6 +62,9 @@ TERMINAL_STATUSES = {
     PrintJobStatus.cancelled,
     PrintJobStatus.failed,
 }
+# Both the mark on an uncharged entry and the reason shown for the print.
+SPOOL_DELETED = "spool_deleted"
+SPOOL_EMPTY = "spool_empty"
 # A running job is reported every few minutes while its reporter is watching;
 # a paused one sends nothing until it resumes, so it is given a day.
 TRACKING_SILENCE = {
@@ -123,7 +135,7 @@ def _job_load_options() -> tuple:
     )
 
 
-async def _load_job(db: AsyncSession, *, user_id: int, job_id: int) -> PrintJob:
+async def load_print_job(db: AsyncSession, *, user_id: int, job_id: int) -> PrintJob:
     """A job of the person's workshop: its print history is common."""
     job = await db.scalar(
         select(PrintJob)
@@ -142,11 +154,15 @@ def _material_snapshot(spool: UserSpool) -> dict:
     spool_name = " · ".join(
         part for part in (brand.name if brand is not None else None, filament_label) if part
     )
+    # A spool that is not linked to the catalog has the names it came with.
+    own = spool.extra or {}
     return {
-        "spool_name": spool_name or f"Spool #{spool.id}",
+        "spool_name": spool_name or own.get("display_name") or f"Spool #{spool.id}",
         "filament_name": filament_label,
-        "material_type": filament.material_type if filament is not None else None,
-        "color_hex": filament.color_hex if filament is not None else None,
+        "material_type": (
+            filament.material_type if filament is not None else own.get("material")
+        ),
+        "color_hex": filament.color_hex if filament is not None else own.get("color_hex"),
     }
 
 
@@ -217,6 +233,7 @@ async def _printed_after(db: AsyncSession, jobs: list[PrintJob]) -> set[int]:
 
 async def _responses(db: AsyncSession, jobs: list[PrintJob]) -> list[PrintJobResponse]:
     followed = await _printed_after(db, jobs)
+    await load_material_reference(db)
     return [_response(job, followed=job.id in followed) for job in jobs]
 
 
@@ -224,33 +241,114 @@ def _amount(value: object) -> float | None:
     return float(value) if isinstance(value, (int, float)) and value > 0 else None
 
 
-def _usage_issues(job: PrintJob) -> list[PrintJobUsageIssueResponse]:
-    issues = [
-        PrintJobUsageIssueResponse(
-            reason=str(issue["reason"]),
-            slot_index=(
-                issue.get("slot_index") if isinstance(issue.get("slot_index"), int) else None
-            ),
-            used_length_mm=_amount(issue.get("used_length_mm")),
-            used_weight_g=_amount(issue.get("used_weight_g")),
-        )
-        for event in job.events
-        for issue in (event.details or {}).get("usage_issues") or []
-        if isinstance(issue, dict) and issue.get("reason")
+@dataclass(frozen=True)
+class UsageIssue:
+    """Filament of a print that no spool was charged for, and why."""
+
+    reason: str
+    slot_index: int | None
+    used_length_mm: float | None = None
+    used_weight_g: float | None = None
+    # The charges that did not fit on their spools, where that is the reason.
+    usage_event_ids: tuple[int, ...] = ()
+    spool_ids: frozenset[int] = frozenset()
+
+
+def _slot(value: object) -> int | None:
+    return value if isinstance(value, int) else None
+
+
+def _sum(values: Iterable[float | None]) -> float | None:
+    known = [value for value in values if value is not None]
+    return sum(known) if known else None
+
+
+def open_usage_issues(job: PrintJob) -> list[UsageIssue]:
+    """What of the job is still uncharged: neither its helpers nor its owner did it.
+
+    An owner's charge names what it answers, so undoing it opens the issue again.
+    """
+    answers = [
+        meta.get("answers") or {}
+        for usage in job.usage_events
+        if (meta := usage.meta or {}).get("reason") == OWNER_PRINT_CHARGE
+        and not meta.get("reverted")
     ]
-    shortages: dict[int, float] = {}
+    settled_events = {event_id for answer in answers for event_id in answer["usage_event_ids"]}
+    settled = {
+        (answer["reason"], answer["slot_index"])
+        for answer in answers
+        if not answer["usage_event_ids"]
+    }
+
+    reported: dict[tuple[str, int | None], list[dict]] = {}
+    for event in job.events:
+        for issue in (event.details or {}).get("usage_issues") or []:
+            if isinstance(issue, dict) and issue.get("reason"):
+                key = (str(issue["reason"]), _slot(issue.get("slot_index")))
+                if key not in settled:
+                    reported.setdefault(key, []).append(issue)
+    deleted: dict[int | None, float] = {}
+    shortages: dict[int | None, list[tuple[float, PresetUsageEvent]]] = {}
     for usage in job.usage_events:
         meta = usage.meta or {}
-        slot_index = meta.get("slot_index")
+        slot_index = _slot(meta.get("slot_index"))
+        if meta.get(SPOOL_DELETED):
+            deleted[slot_index] = deleted.get(slot_index, 0.0) + (
+                _amount(meta.get("reported_weight_g")) or 0.0
+            )
         shortage = _amount(meta.get(SPOOL_SHORTAGE))
-        if shortage is not None and isinstance(slot_index, int) and not meta.get("reverted"):
-            shortages[slot_index] = shortages.get(slot_index, 0.0) + shortage
-    return issues + [
-        PrintJobUsageIssueResponse(
-            reason="spool_empty", slot_index=slot_index, used_weight_g=round(shortage, 4)
+        if shortage is not None and not meta.get("reverted") and usage.id not in settled_events:
+            shortages.setdefault(slot_index, []).append((shortage, usage))
+
+    issues = [
+        UsageIssue(
+            reason=reason,
+            slot_index=slot_index,
+            used_length_mm=_sum(_amount(entry.get("used_length_mm")) for entry in entries),
+            used_weight_g=(
+                _amount(deleted.get(slot_index))
+                if reason == SPOOL_DELETED
+                else _sum(_amount(entry.get("used_weight_g")) for entry in entries)
+            ),
         )
-        for slot_index, shortage in sorted(shortages.items())
-        if shortage >= NOTICEABLE_SHORTAGE_G
+        for (reason, slot_index), entries in reported.items()
+    ]
+    for slot_index, lacking in sorted(
+        shortages.items(), key=lambda item: -1 if item[0] is None else item[0]
+    ):
+        shortage = sum(weight for weight, _ in lacking)
+        if shortage >= NOTICEABLE_SHORTAGE_G:
+            issues.append(
+                UsageIssue(
+                    reason=SPOOL_EMPTY,
+                    slot_index=slot_index,
+                    used_weight_g=round(shortage, 4),
+                    usage_event_ids=tuple(usage.id for _, usage in lacking),
+                    spool_ids=frozenset(
+                        usage.spool_id for _, usage in lacking if usage.spool_id is not None
+                    ),
+                )
+            )
+    return issues
+
+
+def _usage_issues(job: PrintJob) -> list[PrintJobUsageIssueResponse]:
+    return [
+        PrintJobUsageIssueResponse(
+            reason=issue.reason,
+            slot_index=issue.slot_index,
+            used_length_mm=issue.used_length_mm,
+            used_weight_g=issue.used_weight_g,
+            estimated_weight_g=(
+                weight_from_length(
+                    issue.used_length_mm, *filament_geometry(None, material_reference())
+                )
+                if issue.used_weight_g is None and issue.used_length_mm is not None
+                else None
+            ),
+        )
+        for issue in open_usage_issues(job)
     ]
 
 
@@ -429,7 +527,7 @@ async def list_print_jobs(
 
 
 async def get_print_job(db: AsyncSession, *, user_id: int, job_id: int) -> PrintJobResponse:
-    job = await _load_job(db, user_id=user_id, job_id=job_id)
+    job = await load_print_job(db, user_id=user_id, job_id=job_id)
     return (await _responses(db, [job]))[0]
 
 
@@ -618,7 +716,8 @@ async def ensure_provider_job_materials(
     *,
     job: PrintJob,
     materials: list[tuple[UserSpool, str | None, int | None]],
-) -> None:
+) -> list[PrintJobMaterial]:
+    """Name these spools in the job's history; returns the ones it did not have."""
     existing = set(
         (
             await db.execute(
@@ -629,11 +728,12 @@ async def ensure_provider_job_materials(
             )
         ).all()
     )
+    added = []
     for spool, material_line_key, tool_index in materials:
         key = (spool.id, material_line_key)
         if key in existing:
             continue
-        db.add(
+        added.append(
             PrintJobMaterial(
                 print_job_id=job.id,
                 spool_id=spool.id,
@@ -643,6 +743,8 @@ async def ensure_provider_job_materials(
             )
         )
         existing.add(key)
+    db.add_all(added)
+    return added
 
 
 async def ensure_provider_job_event(

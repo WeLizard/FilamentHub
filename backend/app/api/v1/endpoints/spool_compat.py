@@ -51,7 +51,11 @@ from app.models.user_spool import UserSpool, UserSpoolState
 from app.schemas.base import BaseModel
 from app.services.contact_status_service import NATIVE_MIRROR_TRANSPORTS, NativeLease
 from app.services.material_contract_service import MAX_GATE_INDEX
-from app.services.material_reference_service import load_material_reference, material_reference
+from app.services.material_reference_service import (
+    load_material_reference,
+    material_reference,
+    weight_from_length,
+)
 from app.services.orcaslicer_preset_contract import came_from_orca, is_inherited_temperature
 from app.services.preset_slot_sync_service import (
     claim_printer_hostname,
@@ -257,14 +261,6 @@ def _length_from_weight(weight_g: float | None, density: float, diameter_mm: flo
     area_mm2 = math.pi * radius * radius
     volume_mm3 = (weight_g / density) * 1000.0
     return max(volume_mm3 / area_mm2, 0.0)
-
-
-def _weight_from_length(length_mm: float, density: float, diameter_mm: float) -> float:
-    radius = diameter_mm / 2.0
-    area_mm2 = math.pi * radius * radius
-    volume_mm3 = length_mm * area_mm2
-    volume_cm3 = volume_mm3 / 1000.0
-    return max(volume_cm3 * density, 0.0)
 
 
 def _filament_density(filament: Filament | None) -> float:
@@ -1960,7 +1956,7 @@ async def _use_spool_impl(
             density, diameter = await _material_parameters(db, spool)
         except ValueError as exc:
             return _err(status.HTTP_400_BAD_REQUEST, str(exc))
-        delta_weight = _weight_from_length(body.use_length, density, diameter)
+        delta_weight = weight_from_length(body.use_length, density, diameter)
         conversion_meta = {
             "density_g_cm3": density, "diameter_mm": diameter,
             "compat_filament_ref_id": spool.compat_filament_ref_id,

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -33,8 +32,13 @@ from app.models.printer_bridge_receipt import PrinterBridgeReceipt
 from app.models.user_spool import UserSpool
 from app.schemas.printer_usage import PrinterUsageEvent
 from app.services.material_contract_service import require_physical_printer
-from app.services.material_reference_service import load_material_reference
+from app.services.material_reference_service import (
+    filament_geometry,
+    load_material_reference,
+    weight_from_length,
+)
 from app.services.print_job_service import (
+    SPOOL_DELETED,
     TERMINAL_STATUSES,
     confirmed_consumption_for_job,
     ensure_provider_job_event,
@@ -48,18 +52,18 @@ from app.services.printer_usage_coverage_service import (
 )
 from app.services.printer_usage_route_service import identity_timestamp, resolve_usage_routes
 from app.services.spool_usage_service import (
+    OWNER_PRINT_CHARGE,
     SPOOL_SHORTAGE,
+    deduct_from_balance,
     latest_spool_balance_observation,
+    place_against_balance,
     record_spool_usage,
     resolve_assigned_preset_id,
 )
 from app.services.stock_alert_service import announce_spool_out_by_estimate
 from app.services.workshop_scope import held_spool_filter
 
-DEFAULT_DIAMETER_MM = 1.75
 USAGE_RECEIPT_KIND = "usage_event"
-# Both the mark on an uncharged entry and the reason shown for the print.
-SPOOL_DELETED = "spool_deleted"
 LEGACY_EDGE_BATCH_PAGE_SIZE = 64
 
 
@@ -158,11 +162,6 @@ def _received_source_time(value: datetime | None, received_at: datetime) -> date
     if value is None:
         return received_at
     return min(_as_utc(value), received_at)
-
-
-def _weight_from_length(length_mm: float, density: float, diameter_mm: float) -> float:
-    radius = diameter_mm / 2.0
-    return max(length_mm * math.pi * radius * radius / 1000.0 * density, 0.0)
 
 
 async def _unexplained_empty_job_issues(
@@ -428,15 +427,44 @@ def _saw_all_of(job: PrintJob, payload: PrinterUsageEvent) -> bool:
     )
 
 
-async def _forget_usage_issues(db: AsyncSession, job: PrintJob) -> None:
-    """The print was counted after all: the reasons it was not no longer hold."""
+async def _owner_charged_slots(db: AsyncSession, job: PrintJob) -> set[int | None]:
+    """The slots whose filament the owner has charged by hand; None is all of them.
+
+    The owner is asked for the spool as soon as one helper could not count the
+    print; another helper may still turn up with a report of the same filament.
+    """
+    return {
+        (meta or {}).get("slot_index")
+        for meta in await db.scalars(
+            select(PresetUsageEvent.meta).where(
+                PresetUsageEvent.print_job_id == job.id,
+                PresetUsageEvent.meta["reason"].as_string() == OWNER_PRINT_CHARGE,
+            )
+        )
+        if not (meta or {}).get("reverted")
+    }
+
+
+async def _forget_usage_issues(
+    db: AsyncSession, job: PrintJob, owner_slots: set[int | None]
+) -> None:
+    """The print was counted after all: the reasons it was not no longer hold.
+
+    Those the owner answered by hand stay: they are open again if that is undone.
+    """
+    if None in owner_slots:
+        return
     for event in await db.scalars(
         select(PrintJobEvent).where(PrintJobEvent.print_job_id == job.id)
     ):
-        issues = (event.details or {}).get("usage_issues")
-        if issues:
-            kept = {key: value for key, value in event.details.items() if key != "usage_issues"}
-            event.details = {**kept, "answered_usage_issues": issues}
+        issues = (event.details or {}).get("usage_issues") or []
+        answered = [issue for issue in issues if issue.get("slot_index") not in owner_slots]
+        if answered:
+            details = {key: value for key, value in event.details.items() if key != "usage_issues"}
+            kept = [issue for issue in issues if issue not in answered]
+            if kept:
+                details["usage_issues"] = kept
+            event.details = {**details, "answered_usage_issues": answered}
 
 
 async def process_printer_usage_event(
@@ -530,6 +558,19 @@ async def process_printer_usage_event(
             source_ref=print_job_source_ref,
         )
         reported = payload
+        owner_slots = (
+            await _owner_charged_slots(db, shared_job) if shared_job is not None else set()
+        )
+        if owner_slots:
+            payload = payload.model_copy(
+                update={
+                    "items": [
+                        item
+                        for item in payload.items
+                        if None not in owner_slots and item.slot_index not in owner_slots
+                    ]
+                }
+            )
         payload = payload.model_copy(
             update={
                 "items": await uncharged_items(
@@ -548,7 +589,7 @@ async def process_printer_usage_event(
             and _saw_all_of(shared_job, reported)
         ):
             # This helper counted all of the print the other one could not.
-            await _forget_usage_issues(db, shared_job)
+            await _forget_usage_issues(db, shared_job, owner_slots)
         if not payload.items and (
             ended or payload.event_type == "checkpoint" or (reported.items and shared_job is None)
         ):
@@ -816,16 +857,8 @@ async def process_printer_usage_event(
     for item in payload.items:
         spool = spools_by_id.get(item.spool_id)
         route = routes.get(item.slot_index)
-        filament = spool.filament if spool is not None else None
-        density = (
-            filament.density
-            if filament is not None and filament.density and filament.density > 0
-            else reference.density(filament.material_type if filament is not None else None)
-        )
-        diameter = (
-            filament.diameter
-            if filament is not None and filament.diameter and filament.diameter > 0
-            else DEFAULT_DIAMETER_MM
+        density, diameter = filament_geometry(
+            spool.filament if spool is not None else None, reference
         )
         if route is not None:
             density = route["density_g_cm3"]
@@ -833,13 +866,11 @@ async def process_printer_usage_event(
         reported_weight = (
             item.used_weight_g
             if item.used_weight_g is not None
-            else _weight_from_length(item.used_length_mm or 0.0, density, diameter)
+            else weight_from_length(item.used_length_mm or 0.0, density, diameter)
         )
         balance_observed_at = (
             await latest_spool_balance_observation(db, spool.id) if spool is not None else None
         )
-        balance_accounting = None
-        prorated_fraction = 1.0
         item_ended_at = (
             min(_as_utc(item.usage_ended_at), occurred_at)
             if item.usage_ended_at is not None else occurred_at
@@ -848,27 +879,12 @@ async def process_printer_usage_event(
             min(_as_utc(item.usage_started_at), item_ended_at)
             if item.usage_started_at is not None else segment_started_at
         )
-        if balance_observed_at is not None:
-            if payload.observed_at is None:
-                # Without a source time nothing proves the report is newer than
-                # the weighing: charging it could subtract the same grams twice.
-                balance_accounting = "needs_reconciliation"
-            elif item_ended_at <= balance_observed_at:
-                balance_accounting = "already_in_balance"
-            elif item_started_at is None:
-                balance_accounting = "needs_reconciliation"
-            elif item_started_at < balance_observed_at:
-                if item.usage_started_at is not None or segment_start_known:
-                    # The weighing fell inside the segment: only the part
-                    # printed after it is missing from the balance, assuming
-                    # steady flow.
-                    balance_accounting = "prorated_after_balance"
-                    prorated_fraction = (item_ended_at - balance_observed_at) / (
-                        item_ended_at - item_started_at
-                    )
-                else:
-                    # A guessed start would skew the fraction either way.
-                    balance_accounting = "needs_reconciliation"
+        balance_accounting, prorated_fraction = place_against_balance(
+            balance_observed_at,
+            started_at=item_started_at,
+            ended_at=item_ended_at if payload.observed_at is not None else None,
+            start_known=item.usage_started_at is not None or segment_start_known,
+        )
         meta = {
             "adapter": adapter,
             "contract_version": payload.contract_version,
@@ -928,14 +944,9 @@ async def process_printer_usage_event(
         if balance_accounting != "already_in_balance" and (
             balance_accounting != "needs_reconciliation"
         ):
-            available = max(0.0, spool.initial_weight_g - spool.used_weight_g)
-            due = reported_weight * prorated_fraction
-            consumed = min(due, available)
-            spool.used_weight_g += consumed
-            if due > consumed:
-                # The spool held more than its balance says: a spool is never
-                # charged below zero, so the print keeps what did not fit.
-                meta[SPOOL_SHORTAGE] = due - consumed
+            consumed, shortage = deduct_from_balance(spool, reported_weight * prorated_fraction)
+            if shortage > 0:
+                meta[SPOOL_SHORTAGE] = shortage
         total_consumed += consumed
         spool.last_used_at = received_at
         if spool.first_used_at is None:

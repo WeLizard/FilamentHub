@@ -503,3 +503,103 @@ async def test_the_same_kept_report_is_kept_and_charged_once(printer):
     await printer.reports_grow_old()
     await printer.settle()
     assert await printer.used() == 10
+
+
+async def _charge(printer, job, weight, *, reason="slot_without_spool", slot=0, key="web-charge-1"):
+    return await printer.client.post(
+        f"/api/v1/print-jobs/{job.id}/charges",
+        json={"idempotency_key": key, "reason": reason, "slot_index": slot,
+              "spool_id": printer.spool.id, "weight_g": weight},
+    )
+
+
+async def test_a_late_report_does_not_repeat_what_the_owner_charged(printer):
+    edge, plugin = await printer.helper(EDGE), await printer.helper(PLUGIN)
+    missed = {"reason": "slot_without_spool", "slot_index": 0, "used_weight_g": 30}
+    await edge.reports(0, 0, seen_until=30, outcome="completed", skipped=[missed])
+    job = (await printer.prints())[0]
+    # The plugin has the same print; its report is kept while Edge may still count it.
+    await plugin.reports(0, 30, outcome="completed")
+    charged = await _charge(printer, job, 30)
+    assert charged.status_code == 200, charged.text
+    assert charged.json()["job"]["usage_issues"] == []
+
+    await printer.reports_grow_old()
+    await printer.settle()
+    assert await printer.used() == 30
+    assert await printer.used_by_print() == [30]
+
+    # Undone, the print asks for its spool again.
+    history = await printer.client.get(f"/api/v1/spools/{printer.spool.id}/usage")
+    event = history.json()[0]
+    undone = await printer.client.post(
+        f"/api/v1/spools/{printer.spool.id}/usage/{event['id']}/revert"
+    )
+    assert undone.status_code == 200, undone.text
+    assert await printer.used() == 0
+    reopened = (await printer.client.get(f"/api/v1/print-jobs/{job.id}")).json()
+    assert [issue["used_weight_g"] for issue in reopened["usage_issues"]] == [30]
+    assert reopened["materials"] == []
+
+
+async def test_uncharged_filament_is_charged_once_and_only_where_it_was(printer):
+    edge = await printer.helper(EDGE)
+    missed = {"reason": "slot_without_spool", "slot_index": 0, "used_weight_g": 30}
+    await edge.reports(0, 0, seen_until=30, outcome="completed", skipped=[missed])
+    job = (await printer.prints())[0]
+
+    first = await _charge(printer, job, 30)
+    assert (await _charge(printer, job, 30)).json() == first.json()
+    assert (await _charge(printer, job, 31)).status_code == 409
+    second_tab = await _charge(printer, job, 30, key="web-charge-2")
+    assert second_tab.json()["detail"]["code"] == "ERR_PRINT_JOB_USAGE_ANSWERED"
+    assert await printer.used() == 30
+
+
+async def test_a_spool_weighed_after_the_print_is_not_charged_again(printer):
+    edge = await printer.helper(EDGE)
+    missed = {"reason": "slot_without_spool", "slot_index": 0, "used_weight_g": 30}
+    await edge.reports(0, 0, seen_until=30, outcome="completed", skipped=[missed])
+    job = (await printer.prints())[0]
+    weighed = await printer.client.patch(
+        f"/api/v1/spools/{printer.spool.id}", json={"used_weight_g": 200}
+    )
+    assert weighed.status_code == 200, weighed.text
+
+    options = await printer.client.get(
+        f"/api/v1/print-jobs/{job.id}/charge-options",
+        params={"reason": "slot_without_spool", "slot_index": 0},
+    )
+    assert options.json()["items"][0]["share_to_deduct"] == 0
+    charged = (await _charge(printer, job, 30)).json()
+    assert charged["deducted_weight_g"] == 0
+    assert charged["job"]["confirmed_consumption_g"] == 30
+    assert await printer.used() == 200
+
+
+async def test_what_does_not_fit_on_one_spool_is_offered_to_another(printer, auth_user):
+    edge = await printer.helper(EDGE)
+    missed = {"reason": "slot_without_spool", "slot_index": 0, "used_weight_g": 30}
+    await edge.reports(0, 0, seen_until=30, outcome="completed", skipped=[missed])
+    job = (await printer.prints())[0]
+    almost_empty = printer.spool
+    almost_empty.used_weight_g = 990
+    fresh = UserSpool(user_id=auth_user.id, initial_weight_g=1000, used_weight_g=0,
+                      state=UserSpoolState.shelf, source="manual")
+    printer.db.add(fresh)
+    await printer.db.commit()
+
+    lacking = (await _charge(printer, job, 30)).json()["job"]["usage_issues"]
+    assert [(issue["reason"], issue["used_weight_g"]) for issue in lacking] == [("spool_empty", 20)]
+    first_event = (
+        await printer.client.get(f"/api/v1/spools/{almost_empty.id}/usage")
+    ).json()[0]["id"]
+    printer.spool = fresh
+    rest = await _charge(printer, job, 20, reason="spool_empty", key="web-charge-2")
+    assert rest.json()["job"]["usage_issues"] == []
+    assert rest.json()["job"]["confirmed_consumption_g"] == 30
+    # The first alone would put all 30 g on offer while 20 g stay charged.
+    refused = await printer.client.post(
+        f"/api/v1/spools/{almost_empty.id}/usage/{first_event}/revert"
+    )
+    assert refused.json()["detail"]["code"] == "ERR_USAGE_EVENT_REVERT_LATER_FIRST"

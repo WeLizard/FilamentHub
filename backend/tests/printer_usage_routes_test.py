@@ -436,7 +436,7 @@ async def _send(client, bridge, event, sequence=1):
 def _issue(reason, slot_index=None, **amount):
     return {
         "reason": reason, "slot_index": slot_index,
-        "used_length_mm": None, "used_weight_g": None, **amount,
+        "used_length_mm": None, "used_weight_g": None, "estimated_weight_g": None, **amount,
     }
 
 
@@ -766,7 +766,9 @@ async def test_usage_of_a_deleted_spool_is_noted_and_the_queue_goes_on(
     job = (await auth_client.get("/api/v1/print-jobs")).json()["items"][0]
     assert job["status"] == "completed"
     assert job["confirmed_consumption_g"] == pytest.approx(expected * 2, abs=1e-3)
-    assert job["usage_issues"] == [_issue("spool_deleted", 0)]
+    assert job["usage_issues"] == [
+        _issue("spool_deleted", 0, used_weight_g=pytest.approx(expected))
+    ]
 
 
 async def test_bad_foreign_and_rebound_spool_proofs_never_fall_back(
@@ -996,7 +998,10 @@ async def test_uncounted_job_says_why_and_a_silent_running_job_is_marked(
     assert (await _send(auth_client, bridge, explained, 1)).status_code == 200
     # What went uncharged is kept: it can still be charged to the right spool.
     assert (await job_for("explained-job"))[1]["usage_issues"] == [
-        _issue("slot_without_spool", 1, used_length_mm=1200.5),
+        _issue(
+            "slot_without_spool", 1, used_length_mm=1200.5,
+            estimated_weight_g=pytest.approx(3.58, abs=0.01),
+        ),
         _issue("active_slot_unknown", used_weight_g=3.5),
     ]
 

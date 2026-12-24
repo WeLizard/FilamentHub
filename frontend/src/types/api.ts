@@ -1876,11 +1876,36 @@ export interface PrintJob {
   usage_segments: PrintJobUsageSegment[];
   usage_issues?: PrintJobUsageIssue[];
   tracking_interrupted?: boolean;
+  /** Nobody will report how it ended any more; its owner can still say. */
+  outcome_unknown?: boolean;
 }
 
 export interface PrintJobUsageIssue {
   reason: string;
   slot_index: number | null;
+  /** The filament nobody was charged for, when it is known. */
+  used_length_mm?: number | null;
+  used_weight_g?: number | null;
+  /** The length as grams of an ordinary filament, where no weight is known. */
+  estimated_weight_g?: number | null;
+}
+
+export interface PrintJobChargeOption {
+  spool: import('../api/client').UserSpool;
+  printer_name: string | null;
+  slot_index: number | null;
+  in_this_printer: boolean;
+  in_this_slot: boolean;
+  /** What the print used, weighed as this spool's filament. */
+  weight_g: number | null;
+  /** 0 when the spool was weighed after the print: its balance has it already. */
+  share_to_deduct: number;
+}
+
+export interface PrintJobChargeOptions {
+  items: PrintJobChargeOption[];
+  /** How many of the first ones stand out from the rest. */
+  likely: number;
 }
 
 export interface PrintJobListResponse {

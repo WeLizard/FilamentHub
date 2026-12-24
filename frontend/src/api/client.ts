@@ -4640,6 +4640,36 @@ export const printJobsAPI = {
     );
     return response.data;
   },
+
+  /** The spools an uncharged part of the print may have come from. */
+  chargeOptions: async (
+    jobId: number,
+    issue: { reason: string; slot_index: number | null },
+    signal?: AbortSignal,
+  ): Promise<import('../types/api').PrintJobChargeOptions> => {
+    const response = await api.get<import('../types/api').PrintJobChargeOptions>(
+      `/print-jobs/${jobId}/charge-options`,
+      { params: { reason: issue.reason, slot_index: issue.slot_index ?? undefined }, signal },
+    );
+    return response.data;
+  },
+
+  charge: async (
+    jobId: number,
+    payload: {
+      idempotency_key: string;
+      reason: string;
+      slot_index: number | null;
+      spool_id: number;
+      weight_g: number;
+    },
+  ): Promise<{ job: import('../types/api').PrintJob; deducted_weight_g: number }> => {
+    const response = await api.post<{
+      job: import('../types/api').PrintJob;
+      deducted_weight_g: number;
+    }>(`/print-jobs/${jobId}/charges`, payload);
+    return response.data;
+  },
 };
 
 export type StockAlertScope = 'all' | 'spool' | 'material';

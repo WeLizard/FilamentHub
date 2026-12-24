@@ -48,6 +48,7 @@ MIN_BRANDS = 2
 # database). Weight and length conversions and Happy Hare's gate map need a
 # number; with any catalog data the catalog median replaces these.
 EMPTY_CATALOG_DENSITY_G_CM3 = 1.24
+DEFAULT_DIAMETER_MM = 1.75
 EMPTY_CATALOG_NOZZLE_C = 210.0
 EMPTY_CATALOG_BED_C = 60.0
 
@@ -324,6 +325,28 @@ async def _compute(db: AsyncSession) -> MaterialReference:
                     _round_temperature((low + high) / 2), low, high, "reference", key
                 )
     return reference
+
+
+def filament_geometry(
+    filament: Filament | None, reference: MaterialReference
+) -> tuple[float, float]:
+    """Density and diameter to weigh a length of this filament with."""
+    density = (
+        filament.density
+        if filament is not None and filament.density and filament.density > 0
+        else reference.density(filament.material_type if filament is not None else None)
+    )
+    diameter = (
+        filament.diameter
+        if filament is not None and filament.diameter and filament.diameter > 0
+        else DEFAULT_DIAMETER_MM
+    )
+    return density, diameter
+
+
+def weight_from_length(length_mm: float, density: float, diameter_mm: float) -> float:
+    radius = diameter_mm / 2.0
+    return max(length_mm * math.pi * radius * radius / 1000.0 * density, 0.0)
 
 
 _reference = MaterialReference()

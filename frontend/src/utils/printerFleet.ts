@@ -46,7 +46,7 @@ export interface FleetAttention {
   /** The slot of this printer the note is about, when it is about one. */
   slotId?: number;
   remainingG?: number;
-  /** A reason code of `printJobs.usageIssues.reason.*`; absent when tracking was interrupted. */
+  /** A reason code of `printJobs.usageIssues.reason.*`; absent when tracking stopped before the end. */
   reason?: string;
   errorCode?: string | null;
 }
@@ -242,7 +242,10 @@ export function fleetRow(printer: PhysicalPrinter, context: FleetContext): Fleet
       attention.push({ kind: 'lost_while_printing' });
     }
   }
-  if (lastJob != null && (lastJob.tracking_interrupted || (lastJob.usage_issues?.length ?? 0) > 0)) {
+  if (
+    lastJob != null
+    && (lastJob.tracking_interrupted || lastJob.outcome_unknown || (lastJob.usage_issues?.length ?? 0) > 0)
+  ) {
     attention.push({ kind: 'usage_not_counted', reason: lastJob.usage_issues?.[0]?.reason });
   }
   if (spoolmanLinkLost(printer, now) != null) {

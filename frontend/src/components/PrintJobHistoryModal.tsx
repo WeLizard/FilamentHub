@@ -31,6 +31,7 @@ import type {
   CalculatorHistoryEntry,
   PrintJob,
   PrintJobStatus,
+  PrintJobUsageIssue,
 } from '../types/api';
 import { translateApiError } from '../utils/translateApiError';
 import { calculatorHistoryKeys } from '../utils/calculatorHistoryQueries';
@@ -42,7 +43,8 @@ import { ModalOverlay } from './ModalOverlay';
 import { toast } from './Toast';
 import { apiErrorDetail } from '../utils/apiErrorDetail';
 import { printerSlotName } from '../utils/materialSlotComparison';
-import { usageIssueText } from '../utils/usageIssues';
+import { usageGrams, usageIssueText } from '../utils/usageIssues';
+import { PrintChargeDialog } from './PrintChargeDialog';
 
 interface PrintJobHistoryModalProps {
   printer: PhysicalPrinter;
@@ -61,6 +63,13 @@ const transitions: Record<PrintJobStatus, PrintJobStatus[]> = {
   cancelled: [],
   failed: [],
 };
+
+/** A print nobody will report about any more is over: only its outcome is left to say. */
+const nextStatuses = (job: PrintJob): PrintJobStatus[] => (
+  job.outcome_unknown
+    ? transitions[job.status].filter((status) => TERMINAL.has(status))
+    : transitions[job.status]
+);
 
 const statusTone: Record<PrintJobStatus, string> = {
   prepared: 'border-slate-400/20 bg-slate-400/10 text-slate-200',
@@ -118,6 +127,7 @@ export function PrintJobHistoryModal({ printer, onClose }: PrintJobHistoryModalP
   const [selectedSpools, setSelectedSpools] = useState<Set<number>>(() => new Set());
   const [expandedJobId, setExpandedJobId] = useState<number | null>(null);
   const [page, setPage] = useState(1);
+  const [charging, setCharging] = useState<{ job: PrintJob; issue: PrintJobUsageIssue } | null>(null);
 
   const jobsQuery = useQuery({
     queryKey: ['print-jobs', printer.id, page],
@@ -529,9 +539,9 @@ export function PrintJobHistoryModal({ printer, onClose }: PrintJobHistoryModalP
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <h3 className="truncate font-medium text-white">{job.title}</h3>
-                          {job.tracking_interrupted ? (
+                          {job.tracking_interrupted || job.outcome_unknown ? (
                             <span className="rounded-full border border-amber-400/20 bg-amber-400/10 px-2 py-0.5 text-[11px] text-amber-100">
-                              {t('printJobs.trackingInterrupted')}
+                              {t(job.outcome_unknown ? 'printJobs.outcomeUnknown' : 'printJobs.trackingInterrupted')}
                             </span>
                           ) : (
                             <span className={`rounded-full border px-2 py-0.5 text-[11px] ${statusTone[job.status]}`}>
@@ -542,6 +552,9 @@ export function PrintJobHistoryModal({ printer, onClose }: PrintJobHistoryModalP
                         {job.tracking_interrupted && (
                           <p className="mt-2 text-xs text-amber-200">{t('printJobs.trackingInterruptedHint')}</p>
                         )}
+                        {job.outcome_unknown && (
+                          <p className="mt-2 text-xs text-amber-200">{t('printJobs.outcomeUnknownHint')}</p>
+                        )}
                         {(job.usage_issues?.length ?? 0) > 0 && (
                           <div className="mt-2 text-xs text-amber-200" role="note">
                             <p className="font-medium">
@@ -551,10 +564,22 @@ export function PrintJobHistoryModal({ printer, onClose }: PrintJobHistoryModalP
                                   : 'printJobs.usageIssues.nothing',
                               )}
                             </p>
-                            <ul className="mt-1 space-y-0.5">
+                            <ul className="mt-1 space-y-2.5">
                               {job.usage_issues!.map((issue) => (
                                 <li key={`${issue.reason}:${issue.slot_index ?? ''}`}>
-                                  {usageIssueText(issue, printer, t)}
+                                  <p>{usageIssueText(issue, printer, t, i18n.language)}</p>
+                                  <button
+                                    type="button"
+                                    onClick={() => setCharging({ job, issue })}
+                                    className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/45 bg-cyan-400/10 px-2.5 py-1.5 text-xs text-cyan-100 transition hover:bg-cyan-400/20"
+                                  >
+                                    <Spool className="h-3.5 w-3.5" />
+                                    {issue.used_weight_g == null
+                                      ? t('printJobs.charge.openPlain')
+                                      : t('printJobs.charge.open', {
+                                          value: usageGrams(issue.used_weight_g, i18n.language),
+                                        })}
+                                  </button>
                                 </li>
                               ))}
                             </ul>
@@ -579,9 +604,9 @@ export function PrintJobHistoryModal({ printer, onClose }: PrintJobHistoryModalP
                       </button>
                     </div>
 
-                    {!TERMINAL.has(job.status) && transitions[job.status].length > 0 && (
+                    {nextStatuses(job).length > 0 && (
                       <div className="mt-3 flex flex-wrap gap-2 border-t border-white/10 pt-3">
-                        {transitions[job.status].map((status) => {
+                        {nextStatuses(job).map((status) => {
                           const Icon = actionIcon[status];
                           const danger = status === 'failed' || status === 'cancelled';
                           return (
@@ -776,6 +801,14 @@ export function PrintJobHistoryModal({ printer, onClose }: PrintJobHistoryModalP
           )}
         </div>
       </section>
+      {charging && (
+        <PrintChargeDialog
+          printer={printer}
+          job={charging.job}
+          issue={charging.issue}
+          onClose={() => setCharging(null)}
+        />
+      )}
     </ModalOverlay>
   );
 }

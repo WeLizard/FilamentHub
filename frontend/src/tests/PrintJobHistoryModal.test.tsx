@@ -8,6 +8,8 @@ const apiMocks = vi.hoisted(() => ({
   listJobs: vi.fn(),
   listSlices: vi.fn(),
   listSpools: vi.fn(),
+  chargeOptions: vi.fn(),
+  charge: vi.fn(),
 }));
 
 const job = {
@@ -79,6 +81,8 @@ vi.mock('../api/client', () => ({
     create: vi.fn(),
     list: apiMocks.listJobs,
     transition: vi.fn(),
+    chargeOptions: apiMocks.chargeOptions,
+    charge: apiMocks.charge,
   },
   spoolsAPI: { list: apiMocks.listSpools },
 }));
@@ -118,6 +122,53 @@ beforeEach(() => {
   apiMocks.listSpools.mockResolvedValue([]);
   apiMocks.listCalculations.mockResolvedValue({ items: [], total: 0, next_cursor: null });
   apiMocks.getCalculation.mockResolvedValue({ parsed_jobs: [] });
+});
+
+describe('charging a print from the history', () => {
+  const option = (id: number, values: Record<string, unknown>) => ({
+    spool: { id, remaining_weight_g: 500, filament: { id, name: `Filament ${id}`, material_type: 'PLA' } },
+    in_this_slot: false,
+    in_this_printer: false,
+    slot_index: null,
+    printer_name: null,
+    weight_g: 24,
+    share_to_deduct: 1,
+    ...values,
+  });
+  const openDialog = async () => {
+    apiMocks.listJobs.mockResolvedValue({
+      items: [{ ...job, usage_issues: [{ reason: 'slot_without_spool', slot_index: 1, used_weight_g: 24 }] }],
+      total: 1,
+    });
+    await renderModal();
+    fireEvent.click(await screen.findByRole('button', { name: 'printJobs.charge.open:value=24' }));
+    await screen.findByText('printJobs.charge.question');
+  };
+
+  it('never picks a spool by itself unless it stood in that very slot', async () => {
+    apiMocks.chargeOptions.mockResolvedValue({ items: [option(1, {}), option(2, {})], likely: 0 });
+    await openDialog();
+    expect(screen.getByRole('button', { name: 'printJobs.charge.submitPlain' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('radio', { name: /Filament 2/ }));
+    expect(screen.getByRole('button', { name: /printJobs\.charge\.submit:/ })).toBeEnabled();
+  });
+
+  it('sends the grams of the print while the button names what will really leave the spool', async () => {
+    apiMocks.chargeOptions.mockResolvedValue({
+      items: [option(1, {}), option(2, {
+        in_this_slot: true, in_this_printer: true, slot_index: 1,
+        spool: { id: 2, remaining_weight_g: 10, filament: { id: 2, name: 'Filament 2' } },
+      })],
+      likely: 1,
+    });
+    apiMocks.charge.mockResolvedValue({ job, deducted_weight_g: 10 });
+    await openDialog();
+    fireEvent.click(screen.getByRole('button', { name: /printJobs\.charge\.submit:.*10/ }));
+    await waitFor(() => expect(apiMocks.charge).toHaveBeenCalledWith(41, expect.objectContaining({
+      reason: 'slot_without_spool', slot_index: 1, spool_id: 2, weight_g: 24,
+    })));
+    await waitFor(() => expect(screen.queryByText('printJobs.charge.question')).not.toBeInTheDocument());
+  });
 });
 
 describe('PrintJobHistoryModal usage segments', () => {

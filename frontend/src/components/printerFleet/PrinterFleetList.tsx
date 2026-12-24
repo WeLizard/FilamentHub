@@ -137,7 +137,13 @@ function attentionText(
               row.lastJob?.usage_issues?.[0] ?? { reason: item.reason, slot_index: null },
               row.printer,
               t,
+              locale,
             ),
+          }
+        : row.lastJob?.outcome_unknown
+        ? {
+            text: t('myPrinters.fleet.attention.outcomeUnknown'),
+            hint: t('printJobs.outcomeUnknownHint'),
           }
         : {
             text: t('myPrinters.fleet.attention.trackingInterrupted'),
@@ -555,7 +561,9 @@ export function PrinterFleetList({
                         {t('myPrinters.fleet.columns.lastPrint')}: <span className="text-white/65">{lastJob.title}</span>
                         {' · '}
                         {[
-                          t(`printJobs.status.${lastJob.status}`, { defaultValue: lastJob.status }),
+                          lastJob.outcome_unknown
+                            ? t('printJobs.outcomeUnknown')
+                            : t(`printJobs.status.${lastJob.status}`, { defaultValue: lastJob.status }),
                           formatLastSeen(
                             lastJob.finished_at ?? lastJob.started_at ?? lastJob.created_at,
                             t,

@@ -8,6 +8,8 @@ from typing import Literal
 from pydantic import BaseModel, Field, model_validator
 
 from app.models.print_job import PrintJobStatus
+from app.schemas.base import BaseModel as NumericModel
+from app.schemas.spool import SpoolResponse
 
 
 class PrintJobMaterialCreate(BaseModel):
@@ -45,6 +47,19 @@ class PrintJobTransitionCreate(BaseModel):
     idempotency_key: str = Field(..., min_length=8, max_length=128)
     status: PrintJobStatus
     note: str | None = Field(None, max_length=500)
+
+    model_config = {"str_strip_whitespace": True}
+
+
+class PrintJobChargeCreate(NumericModel):
+    """Which spool took filament the printer could not charge, and how much."""
+
+    idempotency_key: str = Field(..., min_length=8, max_length=128)
+    # The issue of the print this answers.
+    reason: str = Field(..., pattern=r"^[a-z][a-z0-9_]{0,47}$")
+    slot_index: int | None = Field(None, ge=0, le=1023)
+    spool_id: int = Field(..., ge=1, le=2_147_483_647)
+    weight_g: float = Field(..., gt=0, le=100_000)
 
     model_config = {"str_strip_whitespace": True}
 
@@ -99,6 +114,8 @@ class PrintJobUsageIssueResponse(BaseModel):
     # The filament that went uncharged for this reason, when it is known.
     used_length_mm: float | None = None
     used_weight_g: float | None = None
+    # The length as grams of an ordinary filament, where no weight is known.
+    estimated_weight_g: float | None = None
 
 
 class PrintJobResponse(BaseModel):
@@ -138,3 +155,30 @@ class PrintJobResponse(BaseModel):
 class PrintJobListResponse(BaseModel):
     items: list[PrintJobResponse]
     total: int
+
+
+class PrintJobChargeOption(BaseModel):
+    """A spool the print may have used."""
+
+    spool: SpoolResponse
+    # Where it is now, when it is in a printer.
+    printer_name: str | None
+    slot_index: int | None
+    in_this_printer: bool
+    in_this_slot: bool
+    # What the print used, weighed as this spool's filament.
+    weight_g: float | None
+    # 0 when the spool was weighed after the print: its balance has it already.
+    share_to_deduct: float
+
+
+class PrintJobChargeOptionsResponse(BaseModel):
+    items: list[PrintJobChargeOption]
+    # How many of the first ones stand out from the rest.
+    likely: int
+
+
+class PrintJobChargeResponse(BaseModel):
+    job: PrintJobResponse
+    # Less than asked for when the balance had it already or did not have enough.
+    deducted_weight_g: float

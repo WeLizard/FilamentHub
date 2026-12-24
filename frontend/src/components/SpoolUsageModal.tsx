@@ -93,6 +93,7 @@ export const SpoolUsageModal: React.FC<SpoolUsageModalProps> = ({ spool, isOpen,
       queryClient.invalidateQueries({ queryKey: ['spool-usage', spool.id] });
       queryClient.invalidateQueries({ queryKey: ['spools'] });
       queryClient.invalidateQueries({ queryKey: ['user-spools'] });
+      queryClient.invalidateQueries({ queryKey: ['print-jobs'] });
     },
     onError: (error: unknown) => {
       toast.error(translateApiError(t, apiErrorDetail(error), t('common.error')));
@@ -157,7 +158,9 @@ export const SpoolUsageModal: React.FC<SpoolUsageModalProps> = ({ spool, isOpen,
               const unappliedEstimate =
                 event.event_type === 'print_estimate' && event.remaining_weight_g == null;
               const isEstimatedConsumption = event.meta?.consumption_kind === 'estimated';
-              const isPrinterConsumption = event.event_type === 'printer_report';
+              // The owner said which spool a print used; its balance may have had it already.
+              const isPrintCharge = event.meta?.reason === 'print_charge';
+              const isPrinterConsumption = event.event_type === 'printer_report' || isPrintCharge;
               const balanceAccounting = event.meta?.balance_accounting;
               const isAppliedEstimatedConsumption =
                 isEstimatedConsumption
@@ -169,7 +172,8 @@ export const SpoolUsageModal: React.FC<SpoolUsageModalProps> = ({ spool, isOpen,
                 && balanceAccounting !== 'reconciled_by_measurement'
                 && !(balanceAccounting === 'already_in_balance' && delta === 0);
               const canRevert =
-                !reverted && !isReversal && !unappliedEstimate && event.event_type !== MEASUREMENT && delta > 0;
+                !reverted && !isReversal && !unappliedEstimate && event.event_type !== MEASUREMENT
+                && (delta > 0 || isPrintCharge);
               const warning = warningFor(event, t, i18n.language);
 
               return (
@@ -201,6 +205,8 @@ export const SpoolUsageModal: React.FC<SpoolUsageModalProps> = ({ spool, isOpen,
                         ? t('spoolUsage.source.reversal')
                         : event.meta?.reason === 'opening_balance'
                           ? t('spoolUsage.source.opening_balance')
+                        : isPrintCharge
+                          ? t('spoolUsage.source.printCharge', { file: event.meta?.file_name })
                         : event.event_type === 'print_estimate'
                           ? t('spoolUsage.source.print_estimate')
                         : isEstimatedConsumption
@@ -249,7 +255,9 @@ export const SpoolUsageModal: React.FC<SpoolUsageModalProps> = ({ spool, isOpen,
                   {confirming === event.id && (
                     <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2">
                       <span className="text-gray-300">
-                        {t('spoolUsage.confirmRevert', { grams: Math.abs(delta).toFixed(0) })}
+                        {delta === 0
+                          ? t('spoolUsage.confirmRevertRecord')
+                          : t('spoolUsage.confirmRevert', { grams: Math.abs(delta).toFixed(0) })}
                       </span>
                       <span className="flex gap-2">
                         <button
