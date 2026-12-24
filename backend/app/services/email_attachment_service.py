@@ -177,7 +177,7 @@ async def prepare_email_attachments(
         total_size += len(content)
         if total_size > MAX_EMAIL_ATTACHMENTS_BYTES:
             raise_error(
-                status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                status.HTTP_413_CONTENT_TOO_LARGE,
                 ERR_EMAIL_ATTACHMENTS_TOO_LARGE,
                 {"max_mb": MAX_EMAIL_ATTACHMENTS_BYTES // (1024 * 1024)},
             )

@@ -227,7 +227,7 @@ async def _replace_scope(
 async def get_brand_team(
     brand_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> BrandTeamWorkspaceResponse:
     """Return only the caller's organization; never enumerate site users."""
     brand, organization, current_membership = await _brand_workspace(
@@ -385,7 +385,7 @@ async def create_team_invite(
     brand_id: int,
     data: TeamInviteCreate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> TeamInviteResponse:
     brand, organization, _ = await _owner_workspace(
         db, brand_id=brand_id, user=current_user
@@ -442,7 +442,7 @@ async def revoke_team_invite(
     brand_id: int,
     invite_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> None:
     _, organization, _ = await _owner_workspace(
         db, brand_id=brand_id, user=current_user
@@ -469,7 +469,7 @@ async def update_team_member(
     membership_id: int,
     data: TeamMembershipUpdate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> None:
     _, organization, _ = await _owner_workspace(
         db, brand_id=brand_id, user=current_user
@@ -511,7 +511,7 @@ async def remove_team_member(
     brand_id: int,
     membership_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> None:
     _, organization, _ = await _owner_workspace(
         db, brand_id=brand_id, user=current_user
@@ -558,7 +558,7 @@ async def transfer_ownership(
     brand_id: int,
     data: OwnershipTransferRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> None:
     _, organization, current_membership = await _owner_workspace(
         db, brand_id=brand_id, user=current_user
@@ -605,7 +605,7 @@ async def decide_join_request(
     request_id: int,
     data: TeamJoinRequestDecision,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> None:
     brand, organization, _ = await _owner_workspace(
         db, brand_id=brand_id, user=current_user

@@ -60,7 +60,7 @@ from app.services.request_region_service import (
 service_router = APIRouter(prefix="/service/connect", tags=["agent-service"])
 admin_router = APIRouter(prefix="/admin/agent/connect-requests", tags=["admin", "agent"])
 Admin = Annotated[User, Depends(get_current_admin_user)]
-Database = Annotated[AsyncSession, Depends(get_db)]
+Database = Annotated[AsyncSession, Depends(get_db, scope="function")]
 
 REQUEST_LIFETIME = timedelta(minutes=10)
 POLL_INTERVAL_SECONDS = 5

@@ -192,7 +192,7 @@ def _protect_message_plugin_log(message: FeedbackMessage, plugin_log: str | None
 async def create_feedback(
     feedback_data: FeedbackCreate,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> FeedbackResponse:
     """
     Создать обратную связь.
@@ -251,7 +251,7 @@ async def create_feedback(
 async def create_feedback_with_images(
     request: Request,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> FeedbackDetailResponse:
     """Create an authenticated feedback thread with up to four screenshots."""
     form = await _parse_bounded_feedback_form(
@@ -330,7 +330,7 @@ async def create_feedback_with_images(
 @router.get("/", response_model=FeedbackListResponse)
 async def list_feedback(
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     page: int = Query(1, ge=1),
     size: int = Query(50, ge=1, le=100),
     status_filter: FeedbackStatus | None = Query(
@@ -410,7 +410,7 @@ async def list_feedback(
 async def get_feedback(
     feedback_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> FeedbackDetailResponse:
     """Get a feedback conversation for its owner or an administrator."""
     feedback = await _load_feedback_thread(db, feedback_id)
@@ -423,7 +423,7 @@ async def get_feedback(
 async def download_feedback_plugin_log(
     feedback_id: int,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> Response:
     """Return the attached plugin log as a download-only plain-text file."""
     del admin
@@ -448,7 +448,7 @@ async def download_feedback_message_plugin_log(
     feedback_id: int,
     message_id: int,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> Response:
     """Download a single message's encrypted plugin log (admin only)."""
     del admin
@@ -479,7 +479,7 @@ async def mark_feedback_read(
     feedback_id: int,
     payload: FeedbackMarkRead,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> FeedbackDetailResponse:
     """Clear only user messages already shown to the shared admin inbox."""
     del admin
@@ -667,7 +667,7 @@ async def _parse_bounded_feedback_form(
     if content_length and content_length.isdecimal() and int(content_length) > max_request_bytes:
         limit_mb = f"{max_request_bytes / (1024 * 1024):.0f}"
         raise_error(
-            status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            status.HTTP_413_CONTENT_TOO_LARGE,
             ERR_FILE_SIZE_EXCEEDED,
             {"size_mb": f">{limit_mb}", "max_mb": limit_mb},
         )
@@ -709,7 +709,7 @@ async def _parse_bounded_feedback_form(
         if too_large:
             limit_mb = f"{max_request_bytes / (1024 * 1024):.0f}"
             raise_error(
-                status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                status.HTTP_413_CONTENT_TOO_LARGE,
                 ERR_FILE_SIZE_EXCEEDED,
                 {"size_mb": f">{limit_mb}", "max_mb": limit_mb},
             )
@@ -762,7 +762,7 @@ async def update_feedback(
     feedback_id: int,
     update_data: FeedbackUpdate,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> FeedbackDetailResponse:
     """Обновить обратную связь (ответить, изменить статус) - только для админов."""
     feedback = await _load_feedback_thread(db, feedback_id, for_update=True)
@@ -794,7 +794,7 @@ async def admin_reply_with_images(
     feedback_id: int,
     request: Request,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> FeedbackDetailResponse:
     """Reply to a thread with text and/or up to four images (admin only)."""
     form = await _parse_bounded_feedback_form(
@@ -862,7 +862,7 @@ async def read_feedback_attachment(
     feedback_id: int,
     public_id: str,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> FileResponse:
     """Serve an attachment to the thread owner or an administrator."""
     if not _PUBLIC_ID_RE.fullmatch(public_id):
@@ -905,7 +905,7 @@ async def add_feedback_message(
     feedback_id: int,
     message_data: FeedbackMessageCreate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> FeedbackDetailResponse:
     """Add an owner reply while the conversation remains open."""
     feedback = await _load_feedback_thread(db, feedback_id, for_update=True)
@@ -949,7 +949,7 @@ async def add_feedback_message_with_images(
     feedback_id: int,
     request: Request,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> FeedbackDetailResponse:
     """Add an owner reply with text and/or up to four screenshots."""
     form = await _parse_bounded_feedback_form(
@@ -1037,7 +1037,7 @@ async def add_feedback_message_with_images(
 async def delete_feedback(
     feedback_id: int,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> dict:
     """Удалить обратную связь (только для админов)."""
     feedback = await db.get(Feedback, feedback_id)
@@ -1058,7 +1058,7 @@ async def delete_feedback(
 @router.get("/my/list", response_model=FeedbackListResponse)
 async def list_my_feedback(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     page: int = Query(1, ge=1),
     size: int = Query(50, ge=1, le=100),
 ) -> FeedbackListResponse:

@@ -83,7 +83,7 @@ async def _brand_for_representative_work(
 async def list_representatives(
     brand_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> list[TerritoryResponse]:
     """Кто ведёт бренд и в какой стране."""
     await _brand_for_representative_work(db, brand_id, current_user)
@@ -116,7 +116,7 @@ async def invite_representative(
     brand_id: int,
     data: TerritoryInviteCreate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> TerritoryInviteResponse:
     """Позвать компанию вести бренд в одной стране."""
     brand = await _brand_for_representative_work(db, brand_id, current_user)
@@ -175,7 +175,7 @@ async def revoke_representative(
     brand_id: int,
     grant_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> None:
     """Снять представительство."""
     brand = await _brand_for_representative_work(db, brand_id, current_user)

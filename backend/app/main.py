@@ -89,6 +89,9 @@ app = FastAPI(
     docs_url=f"{settings.API_V1_PREFIX}/docs" if settings.DEBUG else None,
     redoc_url=f"{settings.API_V1_PREFIX}/redoc" if settings.DEBUG else None,
     lifespan=_lifespan,
+    # Printers, scales and tag readers in the field do not always name the type
+    # of the JSON they send; they were accepted before and still are.
+    strict_content_type=False,
 )
 
 # Rate limiting setup

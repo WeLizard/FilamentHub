@@ -72,7 +72,7 @@ class StockAlertEventsResponse(BaseModel):
 @router.get("/rules", response_model=StockAlertRulesResponse)
 async def get_rules(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> StockAlertRulesResponse:
     rules = await list_rules(db, current_user.id)
     return StockAlertRulesResponse(
@@ -85,7 +85,7 @@ async def get_rules(
 async def put_rule(
     payload: StockAlertRuleBody,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> StockAlertRuleResponse:
     rule = await upsert_rule(
         db,
@@ -103,7 +103,7 @@ async def put_rule(
 async def remove_rule(
     rule_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> Response:
     await delete_rule(db, current_user.id, rule_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -112,7 +112,7 @@ async def remove_rule(
 @router.get("/events", response_model=StockAlertEventsResponse)
 async def get_events(
     current_user: Annotated[User, Depends(require_stock_alerts_read)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     after_id: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
 ) -> StockAlertEventsResponse:

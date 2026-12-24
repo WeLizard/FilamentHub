@@ -1,9 +1,10 @@
 """Serve one byte range at a time and ignore every other ``Range`` header.
 
-Starlette 0.46 reads the header with an expression whose time grows with the
+Starlette 0.46 read the header with an expression whose time grew with the
 square of its length, so one anonymous request to any served file could hold a
-worker for seconds. It also declares a wrong length when asked for several
-ranges at once. A server may ignore ``Range``: the whole file is sent instead.
+worker for seconds, and declared a wrong length for several ranges at once.
+The installed version is fixed; nothing we serve needs more than one range, so
+the limit stays. A server may ignore ``Range``: the whole file is sent instead.
 """
 
 from starlette.types import ASGIApp, Receive, Scope, Send

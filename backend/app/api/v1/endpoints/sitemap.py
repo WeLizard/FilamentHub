@@ -71,7 +71,7 @@ def _append_url(
 @router.get("/sitemap.xml", response_class=PlainTextResponse)
 async def sitemap_xml(
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> Response:
     """
     Генерирует sitemap.xml для поисковых роботов.

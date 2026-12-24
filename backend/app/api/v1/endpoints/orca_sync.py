@@ -1369,7 +1369,7 @@ async def _upsert_print_profile(
 @router.get("/printer-profiles", response_model=PrinterProfileListResponse)
 async def list_printer_profiles_for_sync(
     current_user: Annotated[User, Depends(require_preset_read)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     updated_since: datetime | None = Query(
         default=None,
         description="Возвращать только профили, обновленные после указанной даты (ISO 8601).",
@@ -1417,7 +1417,7 @@ async def list_printer_profiles_for_sync(
 @router.get("/print-profiles", response_model=PrintProfileListResponse)
 async def list_print_profiles_for_sync(
     current_user: Annotated[User, Depends(require_preset_read)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     updated_since: datetime | None = Query(
         default=None,
         description="Возвращать только профили, обновленные после указанной даты (ISO 8601).",
@@ -1473,7 +1473,7 @@ async def list_print_profiles_for_sync(
 async def get_preset_info_file(
     preset_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> str:
     """
     Получить .info файл для пресета FilamentHub.
@@ -1513,7 +1513,7 @@ def _require_profile_import_preference(user: User, kind: str) -> None:
 async def start_profile_snapshot(
     payload: OrcaProfileSnapshotStartRequest,
     current_user: Annotated[User, Depends(require_preset_write)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> OrcaProfileSnapshotStartResponse:
     """Open the only current snapshot for this local Orca profile collection."""
     _require_profile_import_preference(current_user, payload.kind)
@@ -1575,7 +1575,7 @@ async def start_profile_snapshot(
 async def finalize_profile_snapshot(
     payload: OrcaProfileSnapshotFinalizeRequest,
     current_user: Annotated[User, Depends(require_preset_write)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> OrcaProfileSnapshotFinalizeResponse:
     """Record presence without deleting a profile that disappeared locally."""
     _require_profile_import_preference(current_user, payload.kind)
@@ -1656,7 +1656,7 @@ async def finalize_profile_snapshot(
 async def import_printer_profiles(
     payload: PrinterProfileSyncRequest,
     current_user: Annotated[User, Depends(require_preset_write)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrinterProfileSyncResponse:
     """Import or update printer profiles submitted by OrcaSlicer."""
     # Проверяем разрешение на импорт профилей принтера
@@ -1760,7 +1760,7 @@ async def import_printer_profiles(
 async def import_print_profiles(
     payload: PrintProfileSyncRequest,
     current_user: Annotated[User, Depends(require_preset_write)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrintProfileSyncResponse:
     """Import or update print profiles submitted by OrcaSlicer."""
     # Проверяем разрешение на импорт профилей печати
@@ -3076,7 +3076,7 @@ async def _upsert_filament_preset(
 async def import_filament_presets(
     payload: FilamentPresetSyncRequest,
     current_user: Annotated[User, Depends(require_preset_write)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> FilamentPresetSyncResponse:
     """Import or update filament presets submitted by OrcaSlicer.
 
@@ -3226,7 +3226,7 @@ async def import_filament_presets(
 @router.get("/sync-prefs")
 async def get_sync_prefs(
     current_user: Annotated[User, Depends(require_preset_read)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> dict:
     """Sync preferences the plugin reads with its preset-scoped token (it never
     holds a full account session, so /auth/me is out of reach)."""
@@ -3290,7 +3290,7 @@ async def _deleted_preset_summary(
 async def report_deleted_presets(
     request: DeletedPresetsRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> DeletedPresetsResponse:
     """Append Orca-local deletions to the user's durable decision queue."""
     if not request.deleted_presets:
@@ -3436,7 +3436,7 @@ async def handle_deleted_preset_action(
     notification_id: int,
     action: DeletedPresetAction,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> DeletedPresetActionResponse:
     """Atomically resolve selected or all pending decisions in one owned queue."""
     if not action.apply_to_all and not action.preset_ids:
@@ -3515,7 +3515,7 @@ async def handle_deleted_preset_action(
 @router.post("/deleted-presets/auto-process", status_code=status.HTTP_200_OK)
 async def auto_process_deleted_presets(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> dict:
     """Resolve saved-preset decisions in old queues without loading a UI page."""
     from datetime import timedelta
@@ -3622,7 +3622,7 @@ from app.services.workshop_scope import visible_spool_clause
 async def create_sync_plan(
     request: SyncPlanRequest,
     current_user: Annotated[User, Depends(require_sync_report)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     """Генерирует план синхронизации для устройства."""
     orchestrator = SyncOrchestrator(db)
@@ -3643,7 +3643,7 @@ async def create_sync_plan(
 async def complete_sync(
     request: SyncCompleteRequest,
     current_user: Annotated[User, Depends(require_sync_report)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     """Идемпотентно принять фактический результат конкретного устройства."""
     orchestrator = SyncOrchestrator(db)
@@ -3668,7 +3668,7 @@ async def complete_sync(
 async def complete_sync_chunk(
     request: SyncReportChunkRequest,
     current_user: Annotated[User, Depends(require_sync_report)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     """Durably accept one chunk and publish only when the report is complete."""
     orchestrator = SyncOrchestrator(db)
@@ -3691,7 +3691,7 @@ async def complete_sync_chunk(
 @router.get("/sync-status", response_model=SyncStatusResponse)
 async def get_sync_status(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     device_fingerprint: Annotated[
         str | None, Query(min_length=1, max_length=255)
     ] = None,
@@ -3719,7 +3719,7 @@ async def get_sync_status(
 @router.get("/sync-history", response_model=SyncHistoryResponse)
 async def get_sync_history(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     device_fingerprint: Annotated[
         str | None, Query(min_length=1, max_length=255)
     ] = None,
@@ -3745,7 +3745,7 @@ async def get_sync_history(
 async def validate_parent(
     request: ParentPresetValidationRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     """Валидация родительского пресета OrcaSlicer."""
     result = await validate_parent_preset(
@@ -3760,7 +3760,7 @@ async def validate_parent(
 async def validate_batch(
     request: PresetBatchValidationRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     """Валидация нескольких пресетов за один запрос."""
     presets_data = [p.model_dump() for p in request.presets]
@@ -3781,7 +3781,7 @@ async def validate_batch(
 async def get_deleted_presets(
     request: SyncDeletedPresetsRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ):
     """Получить список пресетов удалённых на сервере."""
     orchestrator = SyncOrchestrator(db)
@@ -3796,7 +3796,7 @@ async def get_deleted_presets(
 @router.get("/orcaslicer/spool-preset-mapping")
 async def spool_preset_mapping(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     spool_ids: str = Query(..., description="Comma-separated spool IDs"),
 ):
     """Resolve spool IDs to OrcaSlicer preset setting_ids.
@@ -3862,7 +3862,7 @@ async def spool_preset_mapping(
 async def batch_export_presets(
     request: BatchExportRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> BatchExportResponse:
     """
     Batch-export multiple presets as OrcaSlicer JSON + .info in one request.

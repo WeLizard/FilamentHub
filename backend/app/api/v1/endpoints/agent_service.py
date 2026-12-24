@@ -71,19 +71,19 @@ from app.services.agent_access_log import note_result, set_row_count
 from app.services.agent_redaction import redact, redact_value
 
 router = APIRouter(prefix="/service", tags=["agent-service"])
-Database = Annotated[AsyncSession, Depends(get_db)]
+Database = Annotated[AsyncSession, Depends(get_db, scope="function")]
 FeedbackReader = Annotated[
-    CatalogCurationServiceAccount, Depends(require_service_scope(FEEDBACK_READ))
+    CatalogCurationServiceAccount, Depends(require_service_scope(FEEDBACK_READ), scope="function")
 ]
 CorrectionsReader = Annotated[
-    CatalogCurationServiceAccount, Depends(require_service_scope(CORRECTIONS_READ))
+    CatalogCurationServiceAccount, Depends(require_service_scope(CORRECTIONS_READ), scope="function")
 ]
 SchemaReader = Annotated[
-    CatalogCurationServiceAccount, Depends(require_service_scope(ORCA_SCHEMA_READ))
+    CatalogCurationServiceAccount, Depends(require_service_scope(ORCA_SCHEMA_READ), scope="function")
 ]
-LogsReader = Annotated[CatalogCurationServiceAccount, Depends(require_service_scope(LOGS_READ))]
+LogsReader = Annotated[CatalogCurationServiceAccount, Depends(require_service_scope(LOGS_READ), scope="function")]
 ProposalWriter = Annotated[
-    CatalogCurationServiceAccount, Depends(require_service_scope(PROPOSALS_WRITE))
+    CatalogCurationServiceAccount, Depends(require_service_scope(PROPOSALS_WRITE), scope="function")
 ]
 Offset = Annotated[int, Query(ge=0)]
 Size = Annotated[int, Query(ge=1, le=100)]

@@ -212,7 +212,7 @@ async def create_admin_confirmation(
     request: Request,
     data: AdminConfirmationRequest,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> AdminConfirmationResponse:
     return await issue_admin_confirmation(db, request=request, actor_id=admin.id, data=data)
 
@@ -223,7 +223,7 @@ async def create_admin_confirmation(
 )
 async def list_orca_schema_observations(
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     page: int = Query(1, ge=1),
     size: int = Query(25, ge=1, le=100),
     observation_status: Literal["new", "reviewed"] | None = Query(None, alias="status"),
@@ -280,7 +280,7 @@ async def update_orca_schema_observation(
     observation_id: int,
     payload: OrcaSchemaObservationUpdate,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> OrcaSchemaObservationResponse:
     """Mark one observed field as reviewed or return it to new."""
 
@@ -309,7 +309,7 @@ async def update_orca_schema_observation(
 @router.get("/brands", response_model=BrandListResponse)
 async def list_brands_admin(
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     page: int = Query(1, ge=1),
     size: int = Query(50, ge=1, le=100),
     verified: bool | None = Query(None, description="Фильтр по верификации (True/False/None=все)"),
@@ -369,7 +369,7 @@ async def list_brands_admin(
 async def verify_brand(
     brand_id: int,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> BrandResponse:
     """Верифицировать бренд (производителя)."""
     result = await db.execute(select(Brand).where(Brand.id == brand_id))
@@ -411,7 +411,7 @@ async def verify_brand(
 async def unverify_brand(
     brand_id: int,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> BrandResponse:
     """Отозвать верификацию бренда."""
     result = await db.execute(select(Brand).where(Brand.id == brand_id))
@@ -432,7 +432,7 @@ async def update_brand_admin(
     brand_id: int,
     data: BrandUpdate,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> BrandResponse:
     """Обновить бренд (только для админа)."""
     result = await db.execute(select(Brand).where(Brand.id == brand_id))
@@ -463,7 +463,7 @@ async def rename_brand_slug_admin(
     brand_id: int,
     data: BrandSlugRename,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> BrandResponse:
     """Rename a published brand URL and preserve the previous slug as an alias."""
     del admin
@@ -496,7 +496,7 @@ async def rename_brand_slug_admin(
 @router.get("/brands/duplicates", response_model=list[BrandDuplicatePair])
 async def list_brand_duplicates_admin(
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> list[BrandDuplicatePair]:
     """Brands whose names differ only by spelling, spacing or one typo."""
     del admin
@@ -507,7 +507,7 @@ async def list_brand_duplicates_admin(
 async def preview_brand_merge_admin(
     brand_id: int,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     target_id: int = Query(..., ge=1),
 ) -> BrandMergePreview:
     """Show where every filament of a duplicate brand would go."""
@@ -524,7 +524,7 @@ async def merge_brand_admin(
     brand_id: int,
     data: BrandMergeRequest,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> BrandResponse:
     """Fold a duplicate brand into the brand that stays and delete the duplicate."""
     del admin
@@ -550,7 +550,7 @@ async def upload_brand_logo(
     brand_id: int,
     file: UploadFile = File(...),
     admin: Annotated[User, Depends(get_current_admin_user)] = None,
-    db: Annotated[AsyncSession, Depends(get_db)] = None,
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")] = None,
 ) -> BrandResponse:
     """Upload brand logo image."""
     result = await db.execute(select(Brand).where(Brand.id == brand_id))
@@ -569,7 +569,7 @@ async def upload_brand_logo(
 @router.get("/communications/unread/count")
 async def count_unread_communications(
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> dict[str, int]:
     """Сколько непрочитанного в переписке и обращениях — для метки на вкладке.
 
@@ -603,7 +603,7 @@ async def count_unread_communications(
 @router.get("/presets/pending/count")
 async def count_pending_presets(
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> dict[str, int]:
     """Сколько пресетов ждёт модерации — для метки на вкладке.
 
@@ -626,7 +626,7 @@ async def count_pending_presets(
 @router.get("/presets/pending", response_model=list[PresetResponse])
 async def list_pending_presets(
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     page: int = Query(1, ge=1),
     size: int = Query(50, ge=1, le=100),
 ) -> list[PresetResponse]:
@@ -653,7 +653,7 @@ async def list_pending_presets(
 async def approve_preset(
     preset_id: int,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PresetResponse:
     """Одобрить пресет."""
     result = await db.execute(select(Preset).where(Preset.id == preset_id))
@@ -679,7 +679,7 @@ async def approve_preset(
 async def reject_preset(
     preset_id: int,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     reason: str = Query(..., description="Причина отклонения"),
 ) -> PresetResponse:
     """Отклонить пресет с указанием причины."""
@@ -707,7 +707,7 @@ async def reject_preset(
 @router.get("/users", response_model=UserListResponse)
 async def list_users(
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     page: int = Query(1, ge=1),
     size: int = Query(50, ge=1, le=100),
     role: UserRole | None = Query(None, description="Фильтр по роли (user/admin)"),
@@ -777,7 +777,7 @@ async def list_users(
 async def activate_user(
     user_id: int,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> UserResponse:
     """Активировать пользователя."""
     result = await db.execute(select(User).where(User.id == user_id))
@@ -798,7 +798,7 @@ async def deactivate_user(
     request: Request,
     user_id: int,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     confirmation: AdminConfirmationProof | None = Body(default=None, embed=True),
 ) -> UserResponse:
     """Деактивировать пользователя."""
@@ -831,7 +831,7 @@ async def promote_to_admin(
     request: Request,
     user_id: int,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     confirmation: AdminConfirmationProof | None = Body(default=None, embed=True),
 ) -> UserResponse:
     """Назначить пользователя администратором."""
@@ -864,7 +864,7 @@ async def demote_to_user(
     request: Request,
     user_id: int,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     confirmation: AdminConfirmationProof | None = Body(default=None, embed=True),
 ) -> UserResponse:
     """Изменить роль пользователя на USER."""
@@ -897,7 +897,7 @@ async def demote_to_user(
 async def link_user_to_brand(
     user_id: int,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     brand_id: int = Query(..., description="ID бренда для привязки"),
 ) -> UserResponse:
     """Привязать пользователя к бренду."""
@@ -941,7 +941,7 @@ async def link_user_to_brand(
 async def unlink_user_from_brand(
     user_id: int,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> UserResponse:
     """Отвязать пользователя от бренда."""
     result = await db.execute(select(User).where(User.id == user_id))
@@ -976,7 +976,7 @@ async def unlink_user_from_brand(
 @router.get("/stats", response_model=dict)
 async def get_admin_stats(
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     refresh: bool = False,
 ) -> dict:
     """Получить расширенную статистику для админки. refresh=true минует кэш."""
@@ -1097,7 +1097,7 @@ async def get_docker_stats(
 @router.get("/brand-requests", response_model=BrandRequestListResponse)
 async def list_brand_requests(
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     page: int = Query(1, ge=1),
     size: int = Query(50, ge=1, le=100),
     status: BrandRequestStatus | None = Query(None),
@@ -1159,7 +1159,7 @@ async def list_brand_requests(
 async def get_brand_request(
     id: int,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> BrandRequestResponse:
     """Получить заявку на верификацию бренда по ID."""
 
@@ -1202,7 +1202,7 @@ async def update_brand_request(
     id: int,
     data: BrandRequestUpdate,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> BrandRequestResponse:
     """Обновить статус заявки на верификацию бренда (одобрить/отклонить)."""
 
@@ -1438,7 +1438,7 @@ async def update_brand_request(
 async def delete_brand_request(
     id: int,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> None:
     """Удалить заявку на верификацию бренда (только для админа). Удаляет также все связанные файлы."""
 
@@ -1472,7 +1472,7 @@ async def delete_brand_request(
 async def create_printer_admin(
     data: PrinterCreate,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrinterResponse:
     """Создать принтер (admin only)."""
     # Проверяем уникальность slug
@@ -1496,7 +1496,7 @@ async def update_printer_admin(
     printer_id: int,
     data: PrinterUpdate,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrinterResponse:
     """Обновить принтер (admin only)."""
     result = await db.execute(select(Printer).where(Printer.id == printer_id))
@@ -1527,7 +1527,7 @@ async def update_printer_admin(
 async def delete_printer_admin(
     printer_id: int,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> None:
     """Удалить принтер (admin only)."""
     result = await db.execute(select(Printer).where(Printer.id == printer_id))
@@ -1546,7 +1546,7 @@ async def delete_printer_admin(
 @router.get("/printer-requests", response_model=PrinterRequestListResponse)
 async def list_printer_requests_admin(
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     page: int = Query(1, ge=1),
     size: int = Query(50, ge=1, le=100),
     status: PrinterRequestStatus | None = Query(None, description="Фильтр по статусу"),
@@ -1611,7 +1611,7 @@ async def list_printer_requests_admin(
 async def get_printer_request_admin(
     request_id: int,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrinterRequestResponse:
     """Получить запрос на добавление принтера по ID (для админа)."""
     from sqlalchemy.orm import selectinload
@@ -1642,7 +1642,7 @@ async def update_printer_request_admin(
     request_id: int,
     data: PrinterRequestUpdate,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrinterRequestResponse:
     """Обновить статус запроса на добавление принтера (approve/reject)."""
     from sqlalchemy.orm import selectinload
@@ -1712,7 +1712,7 @@ async def update_printer_request_admin(
 @router.get("/database/migrations", response_model=MigrationHistoryResponse)
 async def get_migration_history(
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> MigrationHistoryResponse:
     """Получить историю миграций Alembic."""
     history = await get_migration_history_service(db)
@@ -1722,7 +1722,7 @@ async def get_migration_history(
 @router.get("/database/stats", response_model=DatabaseStatsResponse)
 async def get_database_stats(
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> DatabaseStatsResponse:
     """Получить статистику базы данных."""
     stats = await get_database_stats_service(db)
@@ -1783,7 +1783,7 @@ async def delete_database_dump(
 async def get_table_structure(
     table_name: str,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     schema_name: str = Query("public", description="Имя схемы"),
 ) -> TableStructureResponse:
     """Получить структуру таблицы (колонки, индексы, ограничения)."""
@@ -1800,7 +1800,7 @@ async def get_table_structure(
 @router.get("/database/integrity", response_model=DatabaseIntegrityResponse)
 async def check_database_integrity(
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> DatabaseIntegrityResponse:
     """Проверить целостность базы данных."""
     is_valid, missing_tables = await validate_migration_integrity_service(db)
@@ -1823,7 +1823,7 @@ async def check_database_integrity(
 @router.get("/bad-words", response_model=BadWordListResponse)
 async def list_bad_words(
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     page: int = Query(1, ge=1),
     size: int = Query(50, ge=1, le=100),
     language: str | None = Query(None, description="Фильтр по языку (ru, en, zh)"),
@@ -1878,7 +1878,7 @@ async def list_bad_words(
 async def create_bad_word(
     data: BadWordCreate,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> BadWordResponse:
     """Добавить запрещенное слово."""
     # Ленивый импорт, чтобы не падать при отсутствии таблицы
@@ -1917,7 +1917,7 @@ async def create_bad_word(
 async def get_bad_word(
     word_id: int,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> BadWordResponse:
     # Ленивый импорт, чтобы не падать при отсутствии таблицы
     from app.models.bad_word import BadWord
@@ -1937,7 +1937,7 @@ async def update_bad_word(
     word_id: int,
     data: BadWordUpdate,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> BadWordResponse:
     """Обновить запрещенное слово."""
     # Ленивый импорт, чтобы не падать при отсутствии таблицы
@@ -1995,7 +1995,7 @@ async def update_bad_word(
 async def delete_bad_word(
     word_id: int,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> None:
     """Удалить запрещенное слово."""
     # Ленивый импорт, чтобы не падать при отсутствии таблицы
@@ -2049,7 +2049,7 @@ async def _require_achievement_user(db: AsyncSession, user_id: int) -> None:
 async def get_user_achievements(
     user_id: int,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> AdminAchievementOverviewResponse:
     """Show factual awards and the small registry of admin-grantable distinctions."""
     del admin
@@ -2065,7 +2065,7 @@ async def grant_user_achievement(
     user_id: int,
     payload: ManualAchievementGrantRequest,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> AdminAchievementOverviewResponse:
     """Grant one rare manual distinction with mandatory provenance."""
     await _require_achievement_user(db, user_id)
@@ -2093,7 +2093,7 @@ async def revoke_user_achievement(
     code: str,
     payload: ManualAchievementRevokeRequest,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> AdminAchievementOverviewResponse:
     """Revoke a manual or migrated distinction while preserving its audit trail."""
     await _require_achievement_user(db, user_id)
@@ -2165,7 +2165,7 @@ async def set_maintenance_status(
 async def preview_user_deletion(
     user_id: int,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> AccountDeletionStats:
     """Show what disappears with this account before anyone presses delete."""
     del admin
@@ -2182,7 +2182,7 @@ async def delete_user_as_admin(
     request: Request,
     user_id: int,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     delete_reviews: bool = Body(
         default=False,
         embed=True,
@@ -2242,7 +2242,7 @@ async def delete_user_as_admin(
 async def set_user_pro_access(
     user_id: int,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     grant: bool = Body(
         ..., embed=True, description="Выдать (true) / отозвать (false) комплиментарный Pro"
     ),
@@ -2278,7 +2278,7 @@ async def set_user_pro_access(
 @router.get("/calculator-settings", response_model=dict)
 async def get_calculator_settings(
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> dict:
     """Настройки калькулятора: платный доступ, длина триала (дней; null = бессрочно) + счётчики подписок."""
     # The change may have been saved through another process a moment ago.
@@ -2302,7 +2302,7 @@ async def get_calculator_settings(
 @router.get("/printer-limit", response_model=PrinterLimitSettings)
 async def get_printer_limit_settings(
     _admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrinterLimitSettings:
     """The free tier's printer boundary: its mode and its number."""
     await refresh_settings_cache(db)
@@ -2313,7 +2313,7 @@ async def get_printer_limit_settings(
 async def update_printer_limit_settings(
     payload: PrinterLimitSettings,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrinterLimitSettings:
     await set_printer_limit(db, payload.mode, payload.free_printers)
     logger.info(
@@ -2326,7 +2326,7 @@ async def update_printer_limit_settings(
 @router.post("/calculator-settings", response_model=dict)
 async def update_calculator_settings(
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     paywall_enforced_value: bool = Body(..., alias="paywall_enforced", embed=True),
     trial_days_value: int | None = Body(None, alias="trial_days", embed=True),
     profile_defaults_value: CalculatorProfileDefaults | None = Body(
@@ -2359,7 +2359,7 @@ async def update_calculator_settings(
 async def update_calculator_profile_defaults(
     profile_defaults: CalculatorProfileDefaults,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> CalculatorProfileDefaults:
     """Update only the platform defaults used to seed new calculator profiles."""
     await set_calculator_profile_defaults(db, profile_defaults)
@@ -2373,7 +2373,7 @@ async def update_calculator_profile_defaults(
 )
 async def read_calculator_country_defaults(
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> CalculatorCountryDefaultsMap:
     """Per-country overrides applied on top of the global starting economics."""
     del admin
@@ -2387,7 +2387,7 @@ async def read_calculator_country_defaults(
 async def update_calculator_country_defaults(
     country_defaults: CalculatorCountryDefaultsMap,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> CalculatorCountryDefaultsMap:
     """Replace the whole per-country table in one go."""
     saved = await set_calculator_country_defaults(db, country_defaults)
@@ -2405,7 +2405,7 @@ async def update_calculator_country_defaults(
 @router.post("/wiki/sync", response_model=dict)
 async def sync_wiki_from_files(
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> dict:
     """
     Синхронизировать Wiki из markdown файлов.
@@ -2442,7 +2442,7 @@ async def sync_wiki_from_files(
 @router.post("/wiki/export", response_model=dict)
 async def export_wiki_to_files(
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> dict:
     """
     Экспортировать все Wiki статьи из БД в .md файлы на сервере.
@@ -2465,7 +2465,7 @@ async def export_wiki_to_files(
 async def export_wiki_article(
     article_id: int,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> FileResponse:
     """Скачать одну Wiki статью как .md файл."""
     import tempfile
@@ -2492,7 +2492,7 @@ async def export_wiki_article(
 @router.post("/presets/enrich-all", response_model=dict)
 async def enrich_all_draft_presets(
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> dict:
     """Batch enrich all unenriched draft presets with material defaults."""
     from app.services.preset_enrichment_service import enrich_drafts_batch
@@ -2521,7 +2521,7 @@ _ORCA_BUNDLE_PATH = _CATALOG_SOURCES_DIR / "orca" / "bundle.zip"
 @router.get("/catalog/sources/orca/info", response_model=dict)
 async def get_catalog_source_orca_info(
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> dict:
     """Return state of the OrcaSlicer catalog source bundle and current catalog."""
     bundle_exists = _ORCA_BUNDLE_PATH.exists()
@@ -2571,7 +2571,7 @@ async def get_catalog_source_orca_info(
 @router.post("/catalog/sources/orca/import", response_model=dict)
 async def import_catalog_source_orca(
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> dict:
     """Deprecated alias — wraps BundleService for the system OrcaSlicer bundle.
 
@@ -2644,7 +2644,7 @@ async def import_catalog_source_orca(
 @router.get("/filaments/duplicates/count", response_model=dict[str, int])
 async def count_pending_filament_duplicates(
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> dict[str, int]:
     """Pairs waiting for a decision — for the tab badge."""
     del admin
@@ -2659,7 +2659,7 @@ async def count_pending_filament_duplicates(
 @router.get("/filaments/duplicates", response_model=FilamentDuplicateReviewList)
 async def list_filament_duplicates(
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     page: int = Query(1, ge=1),
     size: int = Query(20, ge=1, le=100),
 ) -> FilamentDuplicateReviewList:
@@ -2714,7 +2714,7 @@ async def list_filament_duplicates(
 @router.post("/filaments/duplicates/scan", response_model=FilamentDuplicateScanResult)
 async def scan_filament_duplicates(
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> FilamentDuplicateScanResult:
     """Queue probable duplicates already in the catalog; dismissed pairs stay dismissed."""
     del admin
@@ -2727,7 +2727,7 @@ async def scan_filament_duplicates(
 async def dismiss_filament_duplicate(
     review_id: int,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> None:
     """Mark a pair as two different products; repeating the call changes nothing."""
     review = await db.scalar(

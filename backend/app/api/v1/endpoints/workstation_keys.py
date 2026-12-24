@@ -43,7 +43,7 @@ class WorkstationKeyIssued(WorkstationKeyResponse):
 @router.get("", response_model=list[WorkstationKeyResponse])
 async def list_keys(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> list[WorkstationKeyResponse]:
     return [
         WorkstationKeyResponse.model_validate(row)
@@ -56,7 +56,7 @@ async def create_key(
     payload: WorkstationKeyCreate,
     response: Response,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> WorkstationKeyIssued:
     row, key = await issue_workstation_key(db, current_user, payload.name)
     response.headers["Cache-Control"] = "no-store"
@@ -69,7 +69,7 @@ async def create_key(
 async def revoke_key(
     key_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> Response:
     await revoke_workstation_key(db, current_user.id, key_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

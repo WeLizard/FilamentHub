@@ -66,7 +66,7 @@ async def create_connector_recovery_code(
     connector_id: int,
     request: Request,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrinterConnectionRecoveryCodeResponse:
     return await issue_printer_connection_recovery_code(
         db, user_id=current_user.id, connector_id=connector_id
@@ -78,14 +78,14 @@ async def create_connector_recovery_code(
 async def recover_connector(
     request: Request,
     payload: PrinterConnectionRecoveryRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrinterConnectionRecoveryResponse:
     return await recover_printer_connection(db, payload)
 
 
 @router.get("/identity-context")
 async def identity_context(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     bridge_token: Annotated[str | None, Header(alias="X-FilamentHub-Bridge-Token")] = None,
 ) -> dict:
     from app.services.printer_identity_service import discovery_key
@@ -101,7 +101,7 @@ async def create_pairing_code(
     physical_printer_id: int,
     material_system_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     transport: Annotated[PrinterBridgeTransport, Query()] = "orca_plugin_lan",
 ) -> PrinterBridgePairingCodeResponse:
     return await issue_printer_bridge_pairing_code(
@@ -121,7 +121,7 @@ async def connection_status(
     physical_printer_id: int,
     material_system_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     transport: Annotated[PrinterBridgeTransport, Query()] = "orca_plugin_lan",
 ) -> PrinterBridgeStatusResponse:
     return await get_printer_bridge_status(
@@ -141,7 +141,7 @@ async def revoke_owned_connection(
     physical_printer_id: int,
     material_system_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     transport: Annotated[PrinterBridgeTransport, Query()] = "orca_plugin_lan",
 ) -> None:
     await revoke_printer_bridge_for_user(
@@ -158,7 +158,7 @@ async def revoke_owned_connection(
 async def pair(
     request: Request,
     payload: PrinterBridgePairRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrinterBridgePairResponse:
     return await pair_printer_bridge(db, payload)
 
@@ -168,7 +168,7 @@ async def pair(
 async def setup_attempt(
     request: Request,
     payload: PrinterBridgeSetupAttemptRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> Response:
     """Record why a local setup with a pairing code ended without pairing.
 
@@ -184,7 +184,7 @@ async def klipper_usage_link(
     request: Request,
     payload: PrinterBridgeKlipperLinkRequest,
     current_user: Annotated[User, Depends(require_material_topology_report)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrinterBridgeKlipperLinkResponse:
     """Let one OrcaSlicer installation report the filament a Klipper printer uses.
 
@@ -214,7 +214,7 @@ async def klipper_usage_link(
 async def observed_snapshot(
     request: Request,
     payload: PrinterBridgeSnapshotRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     bridge_token: Annotated[
         str | None,
         Header(alias="X-FilamentHub-Bridge-Token"),
@@ -253,7 +253,7 @@ async def observed_snapshot(
 @limiter.limit("30/minute", key_func=adapter_token_key)
 async def desired_snapshot(
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     bridge_token: Annotated[
         str | None,
         Header(alias="X-FilamentHub-Bridge-Token"),
@@ -282,7 +282,7 @@ async def desired_snapshot(
 async def heartbeat(
     request: Request,
     payload: PrinterBridgeHeartbeatRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     bridge_token: Annotated[
         str | None,
         Header(alias="X-FilamentHub-Bridge-Token"),
@@ -298,7 +298,7 @@ async def heartbeat(
 async def usage_batch(
     request: Request,
     payload: PrinterBridgeUsageBatchRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     bridge_token: Annotated[
         str | None,
         Header(alias="X-FilamentHub-Bridge-Token"),
@@ -317,7 +317,7 @@ async def usage_batch(
 
 @router.delete("/connection", status_code=status.HTTP_204_NO_CONTENT)
 async def revoke_connection(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     bridge_token: Annotated[
         str | None,
         Header(alias="X-FilamentHub-Bridge-Token"),

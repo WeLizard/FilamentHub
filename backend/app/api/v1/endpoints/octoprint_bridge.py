@@ -50,7 +50,7 @@ async def create_pairing_code(
     physical_printer_id: int,
     material_system_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> OctoPrintPairingCodeResponse:
     return await issue_pairing_code(
         db,
@@ -68,7 +68,7 @@ async def connection_status(
     physical_printer_id: int,
     material_system_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> OctoPrintBridgeStatusResponse:
     return await get_bridge_status(
         db,
@@ -87,7 +87,7 @@ async def update_connection_routing(
     material_system_id: int,
     payload: OctoPrintBridgeRoutingUpdateRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> OctoPrintBridgeRoutingState:
     return await update_user_routing_configuration(
         db,
@@ -106,7 +106,7 @@ async def revoke_connection(
     physical_printer_id: int,
     material_system_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> None:
     await revoke_bridge(
         db,
@@ -120,7 +120,7 @@ async def revoke_connection(
 @limiter.limit("10/minute", key_func=adapter_token_key)
 async def revoke_current_connection(
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     bridge_token: Annotated[
         str | None,
         Header(alias="X-FilamentHub-Bridge-Token"),
@@ -135,7 +135,7 @@ async def revoke_current_connection(
 async def pair(
     request: Request,
     payload: OctoPrintBridgePairRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> OctoPrintBridgePairResponse:
     return await pair_bridge(db, payload)
 
@@ -146,7 +146,7 @@ async def pair(
 async def heartbeat(
     request: Request,
     payload: OctoPrintBridgeHeartbeatRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     bridge_token: Annotated[
         str | None,
         Header(alias="X-FilamentHub-Bridge-Token"),
@@ -162,7 +162,7 @@ async def heartbeat(
 async def update_current_routing(
     request: Request,
     payload: OctoPrintBridgeRoutingUpdateRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     bridge_token: Annotated[
         str | None,
         Header(alias="X-FilamentHub-Bridge-Token"),
@@ -181,7 +181,7 @@ async def update_current_routing(
 @limiter.limit("30/minute", key_func=adapter_token_key)
 async def snapshot(
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     bridge_token: Annotated[
         str | None,
         Header(alias="X-FilamentHub-Bridge-Token"),
@@ -205,7 +205,7 @@ async def snapshot(
 @limiter.limit("60/minute", key_func=adapter_token_key)
 async def spool_options(
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     bridge_token: Annotated[
         str | None,
         Header(alias="X-FilamentHub-Bridge-Token"),
@@ -234,7 +234,7 @@ async def update_spool_assignment(
     material_slot_id: int,
     request: Request,
     payload: OctoPrintBridgeSpoolAssignmentRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     bridge_token: Annotated[
         str | None,
         Header(alias="X-FilamentHub-Bridge-Token"),
@@ -255,7 +255,7 @@ async def update_spool_assignment(
 async def usage(
     request: Request,
     payload: OctoPrintBridgeUsageRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     bridge_token: Annotated[
         str | None,
         Header(alias="X-FilamentHub-Bridge-Token"),

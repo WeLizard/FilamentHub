@@ -43,7 +43,7 @@ router = APIRouter(prefix="/qr", tags=["qr"])
 async def redirect_qr_scan(
     short_code: str,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: User | None = Depends(get_current_active_user_optional),
 ) -> RedirectResponse:
     """
@@ -82,7 +82,7 @@ async def redirect_qr_scan(
 async def handle_qr_scan(
     short_code: str,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: User | None = Depends(get_current_active_user_optional),
 ) -> dict:
     """
@@ -174,7 +174,7 @@ async def handle_qr_scan(
 @router.get("/{short_code}/preset")
 async def get_qr_preset(
     short_code: str,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> dict:
     """
     Возвращает официальный пресет для материала по QR-коду.
@@ -212,7 +212,7 @@ async def claim_manufacturer_instance(
     short_code: str,
     payload: ManufacturerQrClaimRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> ManufacturerQrClaimResponse:
     """Explicitly bind one valid unbound manufacturer serial to an owned spool."""
     return await claim_manufacturer_qr(
@@ -226,7 +226,7 @@ async def claim_manufacturer_instance(
 @router.get("/{short_code}/image")
 async def render_known_qr_code(
     short_code: str,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     size: int = Query(600, ge=100, le=1200),
     image_format: Annotated[Literal["png", "svg"], Query(alias="format")] = "svg",
     branded: bool = Query(False),
@@ -266,7 +266,7 @@ async def render_known_qr_code(
 @router.get("/filaments/{filament_id}/qr-code")
 async def get_filament_qr_code(
     filament_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     size: int = Query(300, ge=100, le=1200),
     branded: bool = Query(False),
 ) -> StreamingResponse:
@@ -349,7 +349,7 @@ async def get_filament_qr_code(
 async def download_filament_qr_code(
     filament_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     size: int = Query(600, ge=300, le=1200),
     image_format: Annotated[Literal["png", "svg"], Query(alias="format")] = "png",
     branded: bool = Query(False),

@@ -40,7 +40,7 @@ from app.services.brand_logo_assets import read_logo_display
 
 router = APIRouter(prefix="/admin/agent/proposals", tags=["admin", "agent"])
 Admin = Annotated[User, Depends(get_current_admin_user)]
-Database = Annotated[AsyncSession, Depends(get_db)]
+Database = Annotated[AsyncSession, Depends(get_db, scope="function")]
 
 # target_type -> (model, column naming the target for a person)
 _LABELS = {

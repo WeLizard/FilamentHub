@@ -26,7 +26,7 @@ router = APIRouter(prefix="/admin/filament-corrections", tags=["admin", "filamen
 
 @router.get("", response_model=FilamentCorrectionRequestList)
 async def list_filament_corrections(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     _admin: Annotated[User, Depends(get_current_admin_user)],
     status: Literal["pending", "applied", "rejected"] = Query("pending"),
     offset: int = Query(0, ge=0),
@@ -51,7 +51,7 @@ async def list_filament_corrections(
 @router.get("/{request_id}", response_model=FilamentCorrectionRequestResponse)
 async def get_filament_correction(
     request_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     _admin: Annotated[User, Depends(get_current_admin_user)],
 ) -> FilamentCorrectionRequestResponse:
     """One request, for an agent's draft that points past the first page."""
@@ -65,7 +65,7 @@ async def get_filament_correction(
 async def resolve_filament_correction(
     request_id: int,
     data: FilamentCorrectionResolve,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     admin: Annotated[User, Depends(get_current_admin_user)],
 ) -> FilamentCorrectionRequestResponse:
     request = await db.scalar(

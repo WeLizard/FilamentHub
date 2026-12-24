@@ -121,7 +121,7 @@ def _to_list_item(v: PresetVersion) -> PresetVersionListItem:
 @router.get("/{preset_id}/versions", response_model=PresetVersionListResponse)
 async def list_preset_versions(
     preset_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User | None, Depends(get_current_active_user_optional)],
     labeled_only: bool = Query(False),
     limit: int = Query(settings.DEFAULT_PAGE_SIZE, ge=1, le=settings.MAX_PAGE_SIZE),
@@ -171,7 +171,7 @@ async def list_preset_versions(
 async def get_preset_version(
     preset_id: int,
     version_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User | None, Depends(get_current_active_user_optional)],
 ) -> PresetVersionDetail:
     """Fetch a single version with its full snapshot."""
@@ -214,7 +214,7 @@ async def diff_preset_versions(
     preset_id: int,
     a_id: int,
     b_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User | None, Depends(get_current_active_user_optional)],
 ) -> PresetVersionDiffResponse:
     """Human-readable diff from version a_id to version b_id."""
@@ -287,7 +287,7 @@ async def update_preset_version_label(
     preset_id: int,
     version_id: int,
     payload: PresetVersionLabelUpdate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> PresetVersionListItem:
     """Set or clear a version's label (owner/admin)."""
@@ -318,7 +318,7 @@ async def update_preset_version_label(
 async def restore_preset_version(
     preset_id: int,
     version_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> PresetVersionRestoreResponse:
     """Restore a previous version (owner/admin). Creates a new version."""

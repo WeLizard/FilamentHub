@@ -32,7 +32,7 @@ router = APIRouter(prefix="/orcaslicer/slices", tags=["orca-slices"])
 async def report_slices(
     payload: OrcaSliceReportBatch,
     current_user: Annotated[User, Depends(require_preset_write)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> OrcaSliceReportAccepted:
     """Take the figures Orca wrote into a produced G-code.
 
@@ -48,7 +48,7 @@ async def report_slices(
 @router.post("/parse", response_model=CalculatorGcodeParseResponse)
 async def parse_slice(
     current_user: Annotated[User, Depends(require_preset_write)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     file: UploadFile = File(...),
     plate_index: int | None = Query(None, ge=1),
 ) -> CalculatorGcodeParseResponse:
@@ -69,7 +69,7 @@ async def parse_slice(
 async def parse_slice_excerpts(
     request: Request,
     current_user: Annotated[User, Depends(require_preset_write)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     response: Response,
 ) -> CalculatorGcodeArtifactParseResponse:
     """Read a slice from the parts of it the plugin cut out on this computer.
@@ -85,7 +85,7 @@ async def parse_slice_excerpts(
 @router.get("", response_model=list[OrcaSliceReportResponse])
 async def get_slices(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     limit: int = Query(20, ge=1, le=100),
 ) -> list[OrcaSliceReportResponse]:
     """The newest slices, whichever printer they were made for."""
@@ -95,7 +95,7 @@ async def get_slices(
 @router.delete("/{slice_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def remove_slice(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     slice_id: Annotated[int, Path(ge=1)],
 ) -> None:
     """Forget a slice a person no longer wants in the list."""

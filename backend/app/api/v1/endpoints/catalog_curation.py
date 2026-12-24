@@ -76,9 +76,9 @@ service_router = APIRouter(
     prefix="/service/catalog/curation/proposals", tags=["catalog-curation-service"]
 )
 Admin = Annotated[User, Depends(get_current_admin_user)]
-Database = Annotated[AsyncSession, Depends(get_db)]
+Database = Annotated[AsyncSession, Depends(get_db, scope="function")]
 ServiceAccount = Annotated[
-    CatalogCurationServiceAccount, Depends(require_service_scope(CATALOG_DRAFT))
+    CatalogCurationServiceAccount, Depends(require_service_scope(CATALOG_DRAFT), scope="function")
 ]
 
 

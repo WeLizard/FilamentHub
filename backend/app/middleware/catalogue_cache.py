@@ -20,6 +20,8 @@ from collections.abc import AsyncIterator
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 
+from app.core.route_template import route_template
+
 # Named one by one rather than by a common beginning: a whole branch of the API
 # is not a safe unit to declare public. Under /brands alone sit a team roster and
 # a usage report, both of which answer differently depending on who asks — the
@@ -99,8 +101,7 @@ class CatalogueCacheMiddleware(BaseHTTPMiddleware):
         # Which endpoint answered is known only once routing has happened, and
         # the endpoint — not the address — is what decides whether the answer
         # belongs to everyone.
-        route = request.scope.get("route")
-        if getattr(route, "path", None) not in CACHEABLE_ROUTES:
+        if route_template(request) not in CACHEABLE_ROUTES:
             return response
 
         # An endpoint may own its validator or need a stricter policy for a

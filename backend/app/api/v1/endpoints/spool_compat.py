@@ -1185,7 +1185,7 @@ async def _record_ws_closed(device_id: int) -> None:
 @router.get("/v1/spool")
 @router.get("/api/v1/spool")
 async def list_spools_with_header_key(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     x_api_key: Annotated[str | None, Query(alias="api_key")] = None,
     header_api_key: Annotated[str | None, Header(alias="X-API-Key")] = None,
     printer_name: Annotated[
@@ -1236,7 +1236,7 @@ async def list_spools_with_header_key(
 @router.get("/{api_key}/api/v1/spool")
 async def list_spools(
     api_key: str,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     printer_name: Annotated[
         str | None,
         Header(alias="X-Printer-Name", max_length=200),
@@ -1366,7 +1366,7 @@ async def _get_spool_impl(
 @router.get("/api/v1/spool/{spool_id}")
 async def get_spool_with_header_key(
     spool_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     x_api_key: Annotated[str | None, Query(alias="api_key")] = None,
     header_api_key: Annotated[str | None, Header(alias="X-API-Key")] = None,
 ) -> JSONResponse:
@@ -1382,7 +1382,7 @@ async def get_spool_with_header_key(
 async def get_spool(
     api_key: str,
     spool_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> JSONResponse:
     user, _device = await _resolve_user_and_device(db, api_key)
     if user is None:
@@ -1436,7 +1436,7 @@ async def _link_tag_impl(
 async def link_tag_with_header_key(
     spool_id: int,
     body: SpoolTagBody,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     x_api_key: Annotated[str | None, Query(alias="api_key")] = None,
     header_api_key: Annotated[str | None, Header(alias="X-API-Key")] = None,
 ) -> JSONResponse:
@@ -1452,7 +1452,7 @@ async def link_tag(
     api_key: str,
     spool_id: int,
     body: SpoolTagBody,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> JSONResponse:
     user, _device = await _resolve_user_and_device(db, api_key)
     if user is None or _device is None:
@@ -1495,7 +1495,7 @@ async def _unlink_tag_impl(
 async def unlink_tag_with_header_key(
     spool_id: int,
     uid: str,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     x_api_key: Annotated[str | None, Query(alias="api_key")] = None,
     header_api_key: Annotated[str | None, Header(alias="X-API-Key")] = None,
 ) -> Response:
@@ -1511,7 +1511,7 @@ async def unlink_tag(
     api_key: str,
     spool_id: int,
     uid: str,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> Response:
     user, _device = await _resolve_user_and_device(db, api_key)
     if user is None or _device is None:
@@ -1589,7 +1589,7 @@ async def _scan_tag_impl(
 @router.post("/api/v1/tag/scan")
 async def scan_tag_with_header_key(
     body: TagScanBody,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     x_api_key: Annotated[str | None, Query(alias="api_key")] = None,
     header_api_key: Annotated[str | None, Header(alias="X-API-Key")] = None,
 ) -> JSONResponse:
@@ -1604,7 +1604,7 @@ async def scan_tag_with_header_key(
 async def scan_tag(
     api_key: str,
     body: TagScanBody,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> JSONResponse:
     user, device = await _resolve_user_and_device(db, api_key)
     if user is None or device is None:
@@ -1617,7 +1617,7 @@ async def scan_tag(
 async def create_spool(
     api_key: str,
     body: SpoolCreateBody,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> JSONResponse:
     user, _device = await _resolve_user_and_device(db, api_key)
     if user is None:
@@ -1751,7 +1751,7 @@ async def patch_spool(
     api_key: str,
     spool_id: int,
     body: SpoolPatchBody,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> JSONResponse:
     user, _device = await _resolve_user_and_device(db, api_key)
     if user is None:
@@ -2134,7 +2134,7 @@ async def _use_spool_impl(
 async def use_spool_with_header_key(
     spool_id: int,
     body: SpoolUseBody,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     x_api_key: Annotated[str | None, Query(alias="api_key")] = None,
     header_api_key: Annotated[str | None, Header(alias="X-API-Key")] = None,
     idempotency_key: Annotated[
@@ -2161,7 +2161,7 @@ async def use_spool(
     api_key: str,
     spool_id: int,
     body: SpoolUseBody,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     idempotency_key: Annotated[
         str | None,
         Header(alias="Idempotency-Key", max_length=128),
@@ -2183,7 +2183,7 @@ async def measure_spool(
     api_key: str,
     spool_id: int,
     body: SpoolMeasureBody,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> JSONResponse:
     user, _device = await _resolve_user_and_device(db, api_key)
     if user is None:
@@ -2247,7 +2247,7 @@ async def measure_spool(
 async def delete_spool(
     api_key: str,
     spool_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> JSONResponse:
     user, _device = await _resolve_user_and_device(db, api_key)
     if user is None:

@@ -102,7 +102,7 @@ def _background(image: Image.Image, *, solid_source: bool) -> str:
         return f'#{r:02x}{g:02x}{b:02x}'
     luminances = sorted(
         0.2126 * _linear(r) + 0.7152 * _linear(g) + 0.0722 * _linear(b)
-        for r, g, b, a in sample.getdata()
+        for r, g, b, a in sample.get_flattened_data()
         if a >= 96
     )
     if not luminances:

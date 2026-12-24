@@ -32,7 +32,7 @@ from app.schemas.agent_service_account import (
 
 router = APIRouter(prefix="/admin/agent/service-accounts", tags=["admin", "agent"])
 Admin = Annotated[User, Depends(get_current_admin_user)]
-Database = Annotated[AsyncSession, Depends(get_db)]
+Database = Annotated[AsyncSession, Depends(get_db, scope="function")]
 
 
 async def _account(db: AsyncSession, account_id: int) -> CatalogCurationServiceAccount:

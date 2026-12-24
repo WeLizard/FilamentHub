@@ -42,7 +42,7 @@ router = APIRouter(prefix="/printer-requests", tags=["printer-requests"])
 async def create_printer_request(
     data: PrinterRequestCreate,
     user: Annotated[User, Depends(get_current_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrinterRequestResponse:
     """Создать запрос на добавление принтера (для пользователей)."""
     # Проверяем уникальность slug
@@ -96,7 +96,7 @@ async def download_proof_file(
     request_id: int,
     file_name: str,
     user: Annotated[User, Depends(get_current_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> FileResponse:
     """Отдать proof-файл заявки (только владелец заявки или админ)."""
     result = await db.execute(
@@ -122,7 +122,7 @@ async def download_proof_file(
 async def upload_proof_file(
     request_id: int,
     user: Annotated[User, Depends(get_current_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     file: UploadFile = File(...),
 ) -> PrinterRequestResponse:
     """Загрузить файл (скриншот, изображение) для заявки на принтер."""
@@ -171,7 +171,7 @@ async def delete_proof_file_endpoint(
     request_id: int,
     file_path: str,
     user: Annotated[User, Depends(get_current_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrinterRequestResponse:
     """Удалить файл из заявки на принтер."""
 
@@ -217,7 +217,7 @@ async def delete_proof_file_endpoint(
 @router.get("/", response_model=PrinterRequestListResponse)
 async def list_printer_requests(
     user: Annotated[User, Depends(get_current_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     page: int = Query(1, ge=1),
     size: int = Query(50, ge=1, le=100),
     status: PrinterRequestStatus | None = Query(None, description="Фильтр по статусу"),
@@ -262,7 +262,7 @@ async def list_printer_requests(
 async def get_printer_request(
     request_id: int,
     user: Annotated[User, Depends(get_current_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrinterRequestResponse:
     """Получить запрос на принтер по ID (только свой запрос)."""
     result = await db.execute(

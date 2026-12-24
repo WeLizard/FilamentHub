@@ -15,7 +15,7 @@ router = APIRouter(prefix="/currencies", tags=["currencies"])
 
 @router.get("", response_model=list[CurrencyResponse])
 async def list_currencies(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> list[Currency]:
     """Active currencies, most likely first — the same list everywhere money is shown."""
     rows = await db.execute(

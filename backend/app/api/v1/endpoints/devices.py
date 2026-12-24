@@ -39,7 +39,7 @@ router = APIRouter(prefix="/devices", tags=["devices"])
 @router.get("", response_model=list[DeviceResponse])
 async def list_devices(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> list[DeviceResponse]:
     """List all printer devices registered by the current user."""
     devices = await list_user_devices(db, current_user.id)
@@ -50,7 +50,7 @@ async def list_devices(
 async def register_or_update(
     payload: DeviceRegisterRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> DeviceResponse:
     """Register a new device or update an existing one by fingerprint."""
     device = await register_or_update_device(db, current_user, payload)
@@ -62,7 +62,7 @@ async def patch_device(
     device_id: int,
     payload: DeviceUpdateRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> DeviceResponse:
     """Update device settings (name, gate_count, supports_hh)."""
     device = await update_device(db, current_user.id, device_id, payload)
@@ -73,7 +73,7 @@ async def patch_device(
 async def get_device_state(
     device_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> DeviceStateResponse:
     """Get a device with its current gate states."""
     device = await require_device(db, current_user.id, device_id)
@@ -88,7 +88,7 @@ async def get_device_state(
 async def create_device_with_key(
     payload: DeviceCreateWithKeyRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> DeviceCreateWithKeyResponse:
     """Create a new printer device and generate an API key for it."""
     new_key = generate_api_key()
@@ -117,7 +117,7 @@ async def create_device_with_key(
 async def regenerate_device_key(
     device_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> DeviceRegenerateKeyResponse:
     """Issue a replacement API key for a device.
 
@@ -144,7 +144,7 @@ async def regenerate_device_key(
 async def delete_device(
     device_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> Response:
     """Delete a printer device and all its gate states.
 

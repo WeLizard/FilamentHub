@@ -201,7 +201,7 @@ async def _revision_page(
 
 @router.get("/spaces", response_model=list[WikiSpaceResponse])
 async def list_wiki_spaces(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> list[WikiSpaceResponse]:
     result = await db.execute(select(WikiSpace).order_by(WikiSpace.order, WikiSpace.id))
     return [
@@ -222,7 +222,7 @@ async def list_wiki_spaces(
 @limiter.limit("20/hour")
 async def upload_wiki_media(
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
     file: UploadFile = File(...),
 ) -> WikiMediaUploadResponse:
@@ -272,7 +272,7 @@ async def upload_wiki_media(
 @router.get("/media/{public_id}.webp", response_class=FileResponse)
 async def read_wiki_media(
     public_id: str,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[
         User | None, Depends(get_current_active_user_optional)
     ] = None,
@@ -306,7 +306,7 @@ async def read_wiki_media(
 
 @router.get("/author/media", response_model=list[WikiMediaAssetResponse])
 async def list_own_staged_wiki_media(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> list[WikiMediaAssetResponse]:
     assets = await list_unpublished_user_wiki_media(db, current_user.id)
@@ -329,7 +329,7 @@ async def list_own_staged_wiki_media(
 )
 async def delete_own_staged_wiki_media(
     public_id: str,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> Response:
     await delete_unpublished_wiki_media_asset(
@@ -350,7 +350,7 @@ async def delete_own_staged_wiki_media(
 async def create_authored_article(
     request: Request,
     data: WikiArticleDraftCreate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> WikiRevisionResponse:
     revision = await create_article_with_revision(
@@ -371,7 +371,7 @@ async def create_authored_revision(
     request: Request,
     article_id: int,
     data: WikiRevisionCreate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> WikiRevisionResponse:
     revision = await create_revision(
@@ -385,7 +385,7 @@ async def create_authored_revision(
 
 @router.get("/author/revisions", response_model=WikiRevisionListResponse)
 async def list_own_revisions(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
     revision_status: WikiRevisionStatus | None = Query(None, alias="status"),
     page: int = Query(1, ge=1),
@@ -402,7 +402,7 @@ async def list_own_revisions(
 @router.get("/author/revisions/{revision_id}", response_model=WikiRevisionResponse)
 async def get_own_revision(
     revision_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> WikiRevisionResponse:
     revision = await load_revision(db, revision_id)
@@ -413,7 +413,7 @@ async def get_own_revision(
 
 @router.get("/revisions/reviewable", response_model=WikiRevisionListResponse)
 async def list_reviewable_revisions(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
     page: int = Query(1, ge=1),
     page_size: int = Query(10, ge=1, le=50),
@@ -443,7 +443,7 @@ async def list_reviewable_revisions(
 async def update_own_revision(
     revision_id: int,
     data: WikiRevisionUpdate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> WikiRevisionResponse:
     revision = await update_owned_draft(
@@ -463,7 +463,7 @@ async def submit_revision(
     request: Request,
     revision_id: int,
     data: WikiRevisionSubmit,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> WikiRevisionResponse:
     revision = await submit_owned_draft(
@@ -480,7 +480,7 @@ async def submit_revision(
 )
 async def withdraw_revision(
     revision_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> WikiRevisionResponse:
     revision = await withdraw_owned_revision(
@@ -496,7 +496,7 @@ async def withdraw_revision(
 async def retry_revision(
     request: Request,
     revision_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> WikiRevisionResponse:
     revision = await retry_rejected_revision(
@@ -515,7 +515,7 @@ async def review_revision(
     request: Request,
     revision_id: int,
     data: WikiRevisionReviewCreate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> WikiRevisionResponse:
     revision = await add_peer_review(
@@ -529,7 +529,7 @@ async def review_revision(
 
 @router.get("/moderation/revisions", response_model=WikiRevisionListResponse)
 async def list_moderation_queue(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     _editor: Annotated[User, Depends(get_current_wiki_editor)],
     revision_status: WikiRevisionStatus = Query(
         WikiRevisionStatus.PENDING_REVIEW, alias="status"
@@ -550,7 +550,7 @@ async def list_moderation_queue(
 )
 async def get_moderation_revision(
     revision_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     _editor: Annotated[User, Depends(get_current_wiki_editor)],
 ) -> WikiRevisionResponse:
     return _revision_response(await load_revision(db, revision_id))
@@ -563,7 +563,7 @@ async def get_moderation_revision(
 async def decide_revision(
     revision_id: int,
     data: WikiModerationDecision,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     editor: Annotated[User, Depends(get_current_wiki_editor)],
 ) -> WikiRevisionResponse:
     revision = await moderate_revision(
@@ -581,7 +581,7 @@ async def decide_revision(
 )
 async def list_public_revision_history(
     article_slug: str,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
 ) -> WikiPublicRevisionListResponse:

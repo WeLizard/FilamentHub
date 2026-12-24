@@ -37,41 +37,72 @@ async def test_shared_quote_served_with_script_blocking_csp(
     assert resp.headers["X-Content-Type-Options"] == "nosniff"
 
 
-def test_block_fetcher_blocks_ssrf_and_lfi():
-    """url_fetcher должен глушить любой внешний/локальный URL (SSRF/LFI)."""
-    from app.services.pdf_service import _block_external_resources
+def test_quote_pdf_fetches_neither_addresses_nor_files(tmp_path):
+    """A real render, not a stand-in: the guard has to survive library updates."""
+    import io
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
 
-    for hostile in (
-        "http://169.254.169.254/latest/meta-data/",
-        "https://evil.example/x.png",
-        "file:///etc/passwd",
-        "http://localhost:8000/internal",
-    ):
-        assert _block_external_resources(hostile).get("string") == b"", f"must block {hostile}"
-
-
-def test_generate_pdf_wires_blocking_fetcher(monkeypatch):
-    """generate_pdf_from_html должен подключать именно блокирующий url_fetcher."""
-    import sys
-    import types
-
-    from app.services.pdf_service import _block_external_resources
-
-    captured: dict[str, object] = {}
-
-    class FakeHTML:
-        def __init__(self, string: str, url_fetcher):
-            captured["fetcher"] = url_fetcher
-
-        def write_pdf(self) -> bytes:
-            return b"%PDF-fake"
-
-    fake_weasyprint = types.ModuleType("weasyprint")
-    fake_weasyprint.HTML = FakeHTML
-    monkeypatch.setitem(sys.modules, "weasyprint", fake_weasyprint)
+    from pypdf import PdfReader
 
     from app.services.pdf_service import generate_pdf_from_html
 
-    out = generate_pdf_from_html("<img src='http://169.254.169.254/latest/meta-data/'>")
-    assert out == b"%PDF-fake"
-    assert captured["fetcher"] is _block_external_resources
+    asked: list[str] = []
+
+    class Internal(BaseHTTPRequestHandler):
+        def do_GET(self):
+            asked.append(self.path)
+            self.send_response(200)
+            self.end_headers()
+
+        def log_message(self, *_args):
+            pass
+
+    secret = tmp_path / "secret.txt"
+    secret.write_text("server secret")
+    server = HTTPServer(("127.0.0.1", 0), Internal)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        address = f"http://127.0.0.1:{server.server_port}"
+        pdf = generate_pdf_from_html(
+            f"<link rel='stylesheet' href='{address}/style.css'>"
+            f"<link rel='attachment' href='{secret.as_uri()}'>"
+            f"<style>@import '{address}/import.css';"
+            f"body {{ background: url({address}/background.png) }}</style>"
+            f"<img src='{address}/image.png'><p>Quote 42</p>"
+        )
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    document = PdfReader(io.BytesIO(pdf))
+    assert "Quote 42" in document.pages[0].extract_text()
+    assert asked == []
+    assert not document.attachments
+
+
+def test_quote_pdf_keeps_the_running_footer_on_the_sheet():
+    """The footer says the quote is not an offer; the browser-only shift once cut it off."""
+    import io
+
+    from pypdf import PdfReader
+
+    from app.services.pdf_service import generate_pdf_from_html
+
+    pdf = generate_pdf_from_html(
+        "<style>@page { size: A4; margin: 16mm 12mm 20mm;"
+        " @bottom-center { content: element(quoteFooter); vertical-align: top; width: 100%; } }"
+        " .document-footer { position: fixed; bottom: -15mm; left: 0; right: 0; height: 12mm; }"
+        " .document-footer { position: running(quoteFooter); width: 100%; height: auto;"
+        " padding: 2mm 0 0; font-size: 9px; }</style>"
+        "<p>Quote 42</p><footer class='document-footer'><p>Not an offer</p></footer>"
+    )
+
+    heights: list[float] = []
+    PdfReader(io.BytesIO(pdf)).pages[0].extract_text(
+        visitor_text=lambda text, cm, tm, *_: heights.append(tm[5] * cm[3] + cm[5])
+        if "Not an offer" in text
+        else None
+    )
+    # Points from the bottom edge; the shift alone is 15 mm, about 42 points.
+    assert heights and 25 < heights[0] < 57

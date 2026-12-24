@@ -111,7 +111,7 @@ async def _saved_preset_response(
 
 @router.get("/", response_model=UserSavedPresetListResponse)
 async def list_saved_presets(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> UserSavedPresetListResponse:
     """Получить список сохранённых пресетов текущего пользователя."""
@@ -129,7 +129,7 @@ async def list_saved_presets(
 @router.post("/", response_model=UserSavedPresetResponse, status_code=201)
 async def save_preset(
     data: UserSavedPresetCreate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(require_preset_write)],
 ) -> UserSavedPresetResponse:
     """Сохранить пресет в профиль пользователя.
@@ -262,7 +262,7 @@ async def save_preset(
 @router.delete("/{preset_id}", status_code=204)
 async def unsave_preset(
     preset_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> None:
     """Убрать пресет из сохранённых."""
@@ -286,7 +286,7 @@ async def unsave_preset(
 @router.patch("/{preset_id}/sync", response_model=UserSavedPresetResponse)
 async def toggle_saved_preset_sync(
     preset_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(require_preset_write)],
     sync: bool = Query(..., description="Включить или выключить синхронизацию"),
 ) -> UserSavedPresetResponse:
@@ -315,7 +315,7 @@ async def toggle_saved_preset_sync(
 async def update_saved_preset_scope(
     preset_id: int,
     data: UserSavedPresetScopeUpdate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> UserSavedPresetResponse:
     """Задать набор целевых принтер-профилей библиотечного пресета.
@@ -380,7 +380,7 @@ async def update_saved_preset_scope(
 async def update_saved_preset_version(
     preset_id: int,
     data: UserSavedPresetVersionAction,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> UserSavedPresetResponse:
     """Select a version, or keep the selected one and acknowledge an update."""

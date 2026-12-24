@@ -85,7 +85,7 @@ def _notification_feed_item(notification: Notification) -> NotificationResponse:
 @router.get("/", response_model=NotificationListResponse)
 async def list_notifications(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     page: int = Query(1, ge=1),
     size: int = Query(50, ge=1, le=100),
     unread_only: bool = Query(False, description="Показать только непрочитанные"),
@@ -143,7 +143,7 @@ async def list_notifications(
 @router.get("/feed", response_model=NotificationFeedResponse)
 async def list_notification_feed(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     limit: int = Query(50, ge=1, le=100),
     cursor: int | None = Query(None, ge=1),
     unread_only: bool = Query(False, description="Показать только непрочитанные"),
@@ -179,7 +179,7 @@ async def list_notification_feed(
 @router.get("/unread-count")
 async def get_unread_count(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> dict[str, int]:
     """Получить количество непрочитанных уведомлений."""
     result = await db.execute(
@@ -202,7 +202,7 @@ async def get_unread_count(
 async def list_deleted_preset_decisions(
     notification_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     limit: int = Query(50, ge=1, le=100),
     cursor: int | None = Query(None, ge=1, le=2_147_483_647),
 ) -> DeletedPresetDecisionFeedResponse:
@@ -253,7 +253,7 @@ async def list_deleted_preset_decisions(
 async def get_notification(
     notification_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> NotificationResponse:
     """Return one notification owned by the current user."""
     notification = await db.scalar(
@@ -271,7 +271,7 @@ async def get_notification(
 async def mark_as_read(
     notification_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> NotificationResponse:
     """Отметить уведомление как прочитанное."""
     await _lock_notification_owner(db, current_user.id)
@@ -302,7 +302,7 @@ async def mark_as_read(
 @router.post("/mark-all-read")
 async def mark_all_as_read(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> dict[str, int]:
     """Отметить все уведомления пользователя как прочитанные."""
     from datetime import datetime, timezone
@@ -335,7 +335,7 @@ async def mark_all_as_read(
 @router.delete("/all")
 async def delete_all_notifications(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     read_only: bool = Query(False, description="Удалить только прочитанные уведомления"),
 ) -> dict[str, int | str]:
     """Удалить все уведомления пользователя (или только прочитанные)."""
@@ -371,7 +371,7 @@ async def delete_all_notifications(
 async def delete_notification(
     notification_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> dict[str, str]:
     """Удалить уведомление."""
     await _lock_notification_owner(db, current_user.id)

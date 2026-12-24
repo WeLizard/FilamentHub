@@ -4,7 +4,7 @@ import typing
 from decimal import Decimal
 
 import pytest
-from fastapi.routing import APIRoute
+from fastapi.routing import APIRoute, iter_route_contexts
 from pydantic import BaseModel, TypeAdapter
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -42,8 +42,8 @@ def test_no_request_model_accepts_infinity() -> None:
             yield from parameters(dependency)
 
     requests: set = set()
-    for route in app.routes:
-        if isinstance(route, APIRoute):
+    for route in iter_route_contexts(app.routes):
+        if isinstance(route.original_route, APIRoute):
             for parameter in parameters(route.dependant):
                 assert not _holds_a_float(parameter.field_info.annotation), route.path
                 _models(parameter.field_info.annotation, requests)

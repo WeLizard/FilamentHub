@@ -19,7 +19,7 @@ router = APIRouter(prefix="/achievements", tags=["achievements"])
 
 @router.get("/me", response_model=AchievementOverviewResponse)
 async def get_my_achievements(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> AchievementOverviewResponse:
     return await read_achievement_overview(db, user_id=current_user.id)
@@ -27,7 +27,7 @@ async def get_my_achievements(
 
 @router.post("/me/evaluate", response_model=AchievementOverviewResponse)
 async def evaluate_my_achievements(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> AchievementOverviewResponse:
     return await evaluate_achievement_overview(db, user_id=current_user.id)

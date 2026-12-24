@@ -68,7 +68,7 @@ router = APIRouter(prefix="/brand-requests", tags=["brand-requests"])
 async def create_brand_request(
     data: BrandRequestCreate,
     current_user: Annotated[User, Depends(get_current_verified_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> BrandRequestResponse:
     """Создать заявку на вступление в бренд или создание нового бренда."""
 
@@ -277,7 +277,7 @@ async def create_brand_request(
 @router.get("/my", response_model=list[BrandRequestResponse])
 async def get_my_brand_requests(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> list[BrandRequestResponse]:
     """Получить список моих заявок."""
     result = await db.execute(
@@ -303,7 +303,7 @@ async def get_my_brand_requests(
 async def cancel_brand_request(
     request_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> None:
     """Отозвать свою заявку (можно отозвать только pending заявки)."""
 
@@ -333,7 +333,7 @@ async def cancel_brand_request(
 async def get_brand_request(
     request_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> BrandRequestResponse:
     """Получить заявку по ID."""
 
@@ -366,7 +366,7 @@ async def verify_request_site(
     request: Request,
     request_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> BrandRequestResponse:
     """Проверить, что заявитель разместил выданный код на сайте бренда."""
     brand_request = await db.scalar(select(BrandRequest).where(BrandRequest.id == request_id))
@@ -401,7 +401,7 @@ async def download_proof_file(
     request_id: int,
     file_name: str,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> FileResponse:
     """Отдать proof-файл заявки (только владелец заявки или админ)."""
     result = await db.execute(
@@ -427,7 +427,7 @@ async def download_proof_file(
 async def upload_proof_file(
     request_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     file: UploadFile = File(...),
 ) -> BrandRequestResponse:
     """Загрузить файл доказательства для заявки."""
@@ -491,7 +491,7 @@ async def delete_proof_file_endpoint(
     request_id: int,
     file_path: str,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> BrandRequestResponse:
     """Удалить файл подтверждающего документа из заявки."""
 

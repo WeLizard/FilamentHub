@@ -432,7 +432,7 @@ async def accept_legal_documents(
     data: LegalAcceptanceRequest,
     request: Request,
     current_user: Annotated[User, Depends(get_current_user_for_legal_onboarding)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> UserResponse:
     """Record separate acceptance of the current mandatory documents."""
     expected_pack = (
@@ -474,7 +474,7 @@ async def register(
     response: Response,
     background_tasks: BackgroundTasks,
     data: RegisterRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> Token:
     """Регистрация нового пользователя.
 
@@ -688,7 +688,7 @@ async def resend_verification(
 async def reject_registration(
     request: Request,
     token: Annotated[str, Query(...)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> ResetPasswordResponse:
     """Remove an account someone opened on an address that is not theirs.
 
@@ -725,7 +725,7 @@ async def login(
     request: Request,
     response: Response,
     data: LoginRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> Token:
     """Вход пользователя (получить JWT token).
 
@@ -811,7 +811,7 @@ async def login(
 async def refresh_token(
     request: Request,
     response: Response,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     data: RefreshTokenRequest | None = Body(default=None),
 ) -> RefreshTokenResponse:
     """Обновить access token используя refresh token."""
@@ -925,7 +925,7 @@ async def logout(
     request: Request,
     response: Response,
     current_user: Annotated[User, Depends(get_current_user_for_legal_onboarding)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     data: LogoutRequest | None = Body(default=None),
 ) -> None:
     """Инвалидировать текущие access/refresh токены (server-side blacklist)."""
@@ -1012,7 +1012,7 @@ async def get_account_sessions(
     request: Request,
     response: Response,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     page: int = Query(1, ge=1, le=1_000_000),
     size: int = Query(20, ge=1, le=100),
 ) -> AccountSessionListResponse:
@@ -1025,7 +1025,7 @@ async def end_other_account_sessions(
     request: Request,
     response: Response,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> OtherSessionsRevokeResponse:
     response.headers["Cache-Control"] = "private, no-store"
     return await revoke_other_account_sessions(db, request=request, user_id=current_user.id)
@@ -1037,7 +1037,7 @@ async def end_account_session(
     response: Response,
     session_id: Annotated[str, Path(min_length=1, max_length=43)],
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> AccountSessionRevokeResponse:
     response.headers["Cache-Control"] = "private, no-store"
     return await revoke_account_session(db, request=request, user_id=current_user.id, session_id=session_id)
@@ -1055,7 +1055,7 @@ async def get_current_user_info(
 @limiter.limit("20/hour")
 async def upload_avatar(
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
     file: UploadFile = File(...),
 ) -> UserResponse:
@@ -1120,7 +1120,7 @@ async def upload_avatar(
 @router.get("/me/presets-stats", response_model=dict)
 async def get_my_presets_stats(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> dict:
     """
     Получить статистику пресетов пользователя.
@@ -1181,7 +1181,7 @@ async def get_my_presets_stats(
 @router.get("/my-presets", response_model=PresetListResponse)
 async def get_my_presets(
     current_user: Annotated[User, Depends(require_preset_read)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     updated_since: datetime | None = Query(
         None,
         description="ISO 8601 timestamp. Возвращает только пресеты, обновленные после указанного времени (инкрементальная синхронизация).",
@@ -1350,7 +1350,7 @@ async def update_current_user(
     request: Request,
     data: UserUpdate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> UserResponse:
     """Обновить профиль текущего пользователя."""
     raw_data = await request.json()
@@ -1436,7 +1436,7 @@ async def update_current_user(
 @router.get("/me/brands", response_model=list[AccessibleBrandResponse])
 async def get_accessible_brands(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> list[AccessibleBrandResponse]:
     """Return brand workspaces available to the current user."""
     rows = await list_accessible_brands(db, current_user)
@@ -1461,7 +1461,7 @@ async def get_accessible_brands(
 async def update_active_brand(
     data: ActiveBrandUpdate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> UserResponse:
     """Select a brand workspace without changing authorization grants."""
     # A workspace is one atomic pair. Partial state makes every downstream
@@ -1499,7 +1499,7 @@ async def retired_api_key_endpoint(
 @router.get("/deletion-stats", response_model=AccountDeletionStats)
 async def get_deletion_stats(
     current_user: Annotated[User, Depends(get_current_user_for_legal_onboarding)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> AccountDeletionStats:
     """Получить статистику данных пользователя перед удалением аккаунта."""
     from app.services.account_deletion import get_deletion_stats
@@ -1510,7 +1510,7 @@ async def get_deletion_stats(
 
 @router.post("/verify-email", response_model=UserResponse)
 async def verify_email(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     token: str = Body(..., embed=True),
 ) -> UserResponse:
     """
@@ -1564,7 +1564,7 @@ async def delete_account(
     request: Request,
     data: Annotated[AccountDeleteRequest, Body()],
     current_user: Annotated[User, Depends(get_current_user_for_legal_onboarding)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> None:
     """
     Удалить аккаунт текущего пользователя.
@@ -1599,7 +1599,7 @@ async def forgot_password(
     request: Request,
     background_tasks: BackgroundTasks,
     data: ForgotPasswordRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> ForgotPasswordResponse:
     """
     Запрос на восстановление пароля.
@@ -1653,7 +1653,7 @@ async def reset_password(
     request: Request,
     response: Response,
     data: ResetPasswordRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> ResetPasswordResponse:
     """
     Установка нового пароля по токену восстановления.
@@ -1700,7 +1700,7 @@ async def reset_password(
 async def update_user_settings(
     data: UserSettingsUpdate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> UserResponse:
     """Обновить настройки синхронизации текущего пользователя."""
     update_data = data.model_dump(exclude_unset=True)
@@ -1719,7 +1719,7 @@ async def update_user_settings(
 @router.get("/me/preferences", response_model=UserPreferencesResponse)
 async def get_user_preferences(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> UserPreferencesResponse:
     """Return account-wide preferences without requiring a paid entitlement."""
     currency = await db.scalar(
@@ -1734,7 +1734,7 @@ async def get_user_preferences(
 async def update_user_preferences(
     data: UserPreferencesUpdate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> UserPreferencesResponse:
     """Persist account-wide preferences independently of calculator access."""
     profile = await lock_account_economics_profile(db, current_user.id)
@@ -1769,7 +1769,7 @@ async def update_user_password(
     data: UserPasswordUpdate,
     response: Response,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> UserResponse:
     """Изменить пароль текущего пользователя."""
     expected_password_hash = current_user.password_hash
@@ -1831,7 +1831,7 @@ async def update_user_password(
 async def update_user_username(
     data: UserUsernameUpdate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> UserResponse:
     """Изменить username текущего пользователя."""
     # Проверяем уникальность нового username
@@ -1867,7 +1867,7 @@ async def create_account_email_change_challenge(
     request: Request,
     data: AccountEmailChangeChallengeRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> AccountEmailChangeChallengeResponse:
     """Send a new-address-bound code to the regular account's current email."""
     return await issue_account_email_change_challenge(
@@ -1884,7 +1884,7 @@ async def update_user_email(
     request: Request,
     data: UserEmailUpdate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> EmailChangeResponse:
     """Prove control of the current address, then send a link to the new one."""
     requested_email = normalize_email(data.new_email)
@@ -1971,7 +1971,7 @@ async def update_user_email(
 @router.post("/confirm-email-change", response_model=ConfirmEmailChangeResponse)
 async def confirm_email_change(
     token: Annotated[str, Query(...)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> ConfirmEmailChangeResponse:
     """Confirm email change via token from the confirmation email."""
     import logging
@@ -2322,7 +2322,7 @@ async def poll_plugin_oauth_flow(
     data: PluginOAuthFlowPollRequest,
     request: Request,
     response: Response,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PluginOAuthFlowPollResponse:
     """Return pending state or issue the authorized account session exactly once."""
     try:
@@ -2379,7 +2379,7 @@ async def oauth_callback(
     data: OAuthCallbackRequest,
     request: Request,
     response: Response,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> Token:
     """Exchange OAuth authorization code for JWT tokens.
 

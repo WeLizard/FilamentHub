@@ -62,7 +62,7 @@ def _raise_from_service(exc: BundleServiceError) -> None:
 @router.post("", response_model=BundleCreateResponse)
 async def upload_bundle(
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     file: Annotated[UploadFile, File(...)],
     source: Annotated[str, Form(...)],
     auto_import: Annotated[bool, Form()] = False,
@@ -84,7 +84,7 @@ async def upload_bundle(
     payload = await file.read(_MAX_BUNDLE_BYTES + 1)
     if len(payload) > _MAX_BUNDLE_BYTES:
         raise_error(
-            status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            status.HTTP_413_CONTENT_TOO_LARGE,
             ERR_BUNDLE_FILE_TOO_LARGE,
             params={
                 "size_mb": round((file.size or len(payload)) / 1024 / 1024, 2),
@@ -126,7 +126,7 @@ async def upload_bundle(
 @router.get("", response_model=BundleListResponse)
 async def list_bundles(
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     status_filter: Annotated[str | None, Query(alias="status")] = None,
     source: str | None = Query(None),
     page: int = Query(1, ge=1),
@@ -159,7 +159,7 @@ async def list_bundles(
 async def get_bundle(
     bundle_id: int,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> BundleDetail:
     """Fetch one bundle + its import audit log (most recent first)."""
     bundle = await db.get(Bundle, bundle_id)
@@ -185,7 +185,7 @@ async def get_bundle(
 async def validate_bundle(
     bundle_id: int,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> BundleSummary:
     """Re-run validation (e.g. after adapter fix without re-uploading file)."""
     service = BundleService(db)
@@ -201,7 +201,7 @@ async def validate_bundle(
 async def import_bundle(
     bundle_id: int,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> BundleImportSummary:
     """Trigger import of a validated bundle. Idempotent via content_hash dedup."""
     service = BundleService(db)
@@ -220,7 +220,7 @@ async def import_bundle(
 async def rollback_bundle(
     bundle_id: int,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> dict:
     """Detach catalog records linked to this bundle (SET NULL). Records are kept."""
     service = BundleService(db)

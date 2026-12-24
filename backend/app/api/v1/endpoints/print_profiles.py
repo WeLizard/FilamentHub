@@ -198,7 +198,7 @@ async def _load_print_profile_with_links(
 @router.get("/", response_model=PrintProfileListResponse)
 async def list_print_profiles(
     current_user: Annotated[User | None, Depends(get_current_active_user_optional)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     page: int = Query(1, ge=1),
     size: int = Query(50, ge=1, le=100),
     active_only: bool = Query(True),
@@ -249,7 +249,7 @@ async def list_print_profiles(
     if printer_profile_ids:
         configuration_ids = sorted(set(printer_profile_ids))
         if len(configuration_ids) > 100 or any(value <= 0 for value in configuration_ids):
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY)
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT)
 
         requested_configuration_ancestors = await configuration_ancestor_map(
             db,
@@ -326,7 +326,7 @@ async def list_print_profiles(
 async def get_print_profile(
     profile_id: int,
     current_user: Annotated[User | None, Depends(get_current_active_user_optional)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrintProfileResponse:
     """Get print profile by ID."""
 
@@ -340,7 +340,7 @@ async def get_print_profile(
 async def create_print_profile(
     data: PrintProfileCreate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrintProfileResponse:
     """Create a print profile."""
 
@@ -411,7 +411,7 @@ async def update_print_profile(
     profile_id: int,
     data: PrintProfileUpdate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrintProfileResponse:
     """Update a print profile."""
 
@@ -480,7 +480,7 @@ async def update_print_profile(
 async def delete_print_profile(
     profile_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> None:
     """Delete a print profile."""
 
@@ -500,7 +500,7 @@ async def delete_print_profile(
 async def export_print_profile_json(
     profile_id: int,
     current_user: Annotated[User | None, Depends(get_current_active_user_optional)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> Response:
     """
     Экспортировать профиль печати в формате OrcaSlicer (.json).

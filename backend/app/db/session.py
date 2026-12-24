@@ -50,7 +50,7 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
     Usage:
         @router.get("/")
-        async def endpoint(db: AsyncSession = Depends(get_db)):
+        async def endpoint(db: AsyncSession = Depends(get_db, scope="function")):
             ...
     """
     async with AsyncSessionLocal() as session:

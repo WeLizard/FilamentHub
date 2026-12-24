@@ -68,7 +68,7 @@ router = APIRouter(prefix="/wiki", tags=["wiki"])
 
 @router.get("/progress", response_model=WikiGuideProgressResponse)
 async def get_guide_progress(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> WikiGuideProgressResponse:
     """Return all completed guide identities for the signed-in account."""
@@ -86,7 +86,7 @@ async def get_guide_progress(
 @router.put("/progress", response_model=WikiGuideProgressResponse)
 async def merge_guide_progress(
     data: WikiGuideProgressUpdate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> WikiGuideProgressResponse:
     """Idempotently merge browser completion markers into the account."""
@@ -122,7 +122,7 @@ async def merge_guide_progress(
 
 @router.get("/categories", response_model=WikiCategoryListResponse)
 async def list_categories(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     space: str | None = Query(None, pattern="^(guides|knowledge)$"),
     language: str | None = Query(None, pattern="^(ru|en|zh)$"),
     page: int = Query(1, ge=1, description="Page number"),
@@ -195,7 +195,7 @@ async def list_categories(
 @router.get("/categories/{category_slug}", response_model=WikiCategoryResponse)
 async def get_category(
     category_slug: str,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> WikiCategoryResponse:
     """Получить категорию по slug."""
     # Получаем категорию с подсчетом опубликованных статей
@@ -233,7 +233,7 @@ async def get_category(
 @router.post("/categories", response_model=WikiCategoryResponse)
 async def create_category(
     data: WikiCategoryCreate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     _current_user: Annotated[User, Depends(get_current_admin_user)],
 ) -> WikiCategoryResponse:
     """Создать новую категорию (только для администраторов)."""
@@ -269,7 +269,7 @@ async def create_category(
 async def update_category(
     category_id: int,
     data: WikiCategoryUpdate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     _current_user: Annotated[User, Depends(get_current_admin_user)],
 ) -> WikiCategoryResponse:
     """Обновить категорию (только для администраторов)."""
@@ -328,7 +328,7 @@ async def update_category(
 @router.delete("/categories/{category_id}")
 async def delete_category(
     category_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     _current_user: Annotated[User, Depends(get_current_admin_user)],
 ) -> dict:
     """Удалить категорию (только для администраторов)."""
@@ -351,7 +351,7 @@ async def delete_category(
 @router.get("/articles", response_model=WikiArticleListResponse)
 async def list_articles(
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     category_slug: str | None = Query(None, description="Filter by category slug"),
     search: str | None = Query(None, description="Search in title, summary, and tags"),
     published_only: bool = Query(True, description="Show only published articles"),
@@ -458,7 +458,7 @@ async def list_articles(
 async def get_article(
     article_slug: str,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> WikiArticleResponse:
     """
     Получить статью по slug.
@@ -545,7 +545,7 @@ async def get_article(
 async def get_article_translation(
     article_slug: str,
     language: str,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> WikiArticleTranslationResponse:
     """Resolve the published edition of one material in another language."""
 
@@ -587,7 +587,7 @@ async def get_article_translation(
 async def record_article_view(
     article_slug: str,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> Response:
     """Count an explicit client view without mutating the article GET request."""
 
@@ -608,7 +608,7 @@ async def record_article_view(
 @router.post("/articles", response_model=WikiArticleResponse)
 async def create_article(
     data: WikiArticleCreate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     _current_user: Annotated[User, Depends(get_current_admin_user)],
 ) -> WikiArticleResponse:
     """Создать новую статью (только для администраторов)."""
@@ -674,7 +674,7 @@ async def create_article(
 async def update_article(
     article_id: int,
     data: WikiArticleUpdate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     _current_user: Annotated[User, Depends(get_current_admin_user)],
 ) -> WikiArticleResponse:
     """Обновить статью (только для администраторов)."""
@@ -773,7 +773,7 @@ async def update_article(
 @router.delete("/articles/{article_id}")
 async def delete_article(
     article_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     _current_user: Annotated[User, Depends(get_current_admin_user)],
 ) -> dict:
     """Удалить статью (только для администраторов)."""
@@ -795,7 +795,7 @@ async def delete_article(
 
 @router.get("/search", response_model=WikiArticleListResponse)
 async def search_articles(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     q: str = Query(..., min_length=2, description="Search query"),
     space: str | None = Query(None, pattern="^(guides|knowledge)$"),
     language: str | None = Query(None, pattern="^(ru|en|zh)$"),
@@ -890,7 +890,7 @@ def _get_anonymous_id(request: Request) -> str:
 async def get_article_feedback_stats(
     article_slug: str,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[Optional[User], Depends(get_current_active_user_optional)] = None,
 ) -> WikiFeedbackStats:
     """
@@ -963,7 +963,7 @@ async def create_article_feedback(
     article_slug: str,
     data: WikiFeedbackCreate,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[Optional[User], Depends(get_current_active_user_optional)] = None,
 ) -> WikiFeedbackResponse:
     """
@@ -1044,7 +1044,7 @@ async def create_article_feedback(
 async def remove_helpful_mark(
     article_slug: str,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[Optional[User], Depends(get_current_active_user_optional)] = None,
 ) -> dict:
     """
@@ -1095,7 +1095,7 @@ async def remove_helpful_mark(
 @router.get("/articles/{article_slug}/feedback", response_model=list[WikiFeedbackResponse])
 async def list_article_feedback(
     article_slug: str,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     page: int = Query(1, ge=1, description="Page number"),
     page_size: int = Query(20, ge=1, le=100, description="Items per page"),
 ) -> list[WikiFeedbackResponse]:

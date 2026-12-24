@@ -34,7 +34,7 @@ def _resolver_response(canonical_path: str | None, requested_path: str) -> Respo
 @router.get("/resolve")
 async def resolve_catalog_url(
     x_original_uri: str = Header(..., alias="X-Original-URI"),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> Response:
     """Return 204 for canonical paths and an internal redirect signal for aliases."""
     requested_path = unquote(urlsplit(x_original_uri).path)

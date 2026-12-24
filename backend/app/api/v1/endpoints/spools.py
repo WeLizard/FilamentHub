@@ -93,7 +93,7 @@ def _parse_import_mapping(value: str | None) -> SpoolImportColumnMapping | None:
 @router.get("", response_model=list[SpoolResponse])
 async def get_spools(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     filament_id: Annotated[int | None, Query(ge=1)] = None,
 ) -> list[SpoolResponse]:
     """List the current user's spools, optionally for one exact catalog variant."""
@@ -103,7 +103,7 @@ async def get_spools(
 @router.get("/feed", response_model=SpoolFeedResponse)
 async def get_spool_feed(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     limit: Annotated[int, Query(ge=1, le=100)] = 24,
     cursor: Annotated[str | None, Query(min_length=1, max_length=512)] = None,
     state: Annotated[UserSpoolState | None, Query()] = None,
@@ -132,7 +132,7 @@ async def get_spool_feed(
 @router.get("/batch-limit")
 async def get_spool_batch_limit(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> dict[str, int]:
     return {"limit": await effective_spool_batch_limit(db, current_user.id)}
 
@@ -140,7 +140,7 @@ async def get_spool_batch_limit(
 @router.get("/spending", response_model=SpoolSpendingResponse)
 async def get_spool_spending(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     months: Annotated[int, Query(ge=1, le=24)] = 12,
 ) -> SpoolSpendingResponse:
     """What the current user bought, used and has on the shelf, per currency."""
@@ -151,7 +151,7 @@ async def get_spool_spending(
 async def get_owned_spool(
     spool_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> SpoolResponse:
     return await get_spool(db, current_user.id, spool_id)
 
@@ -160,7 +160,7 @@ async def get_owned_spool(
 async def add_spool(
     payload: SpoolCreateRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> SpoolResponse:
     """Add a new spool to the user's inventory."""
     created = await create_spool(db, current_user, payload)
@@ -172,7 +172,7 @@ async def add_spool(
 async def add_spool_from_tag(
     payload: SpoolFromTagCreateRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> SpoolResponse:
     """Save one spool with its physical tag, reusing an existing tagged spool."""
     return await create_spool_from_tag(db, current_user, payload)
@@ -182,7 +182,7 @@ async def add_spool_from_tag(
 async def add_spool_batch(
     payload: SpoolBatchCreateRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> SpoolBatchResponse:
     """Add several identical spools in one idempotent operation."""
     return await create_spool_batch(db, current_user, payload)
@@ -192,7 +192,7 @@ async def add_spool_batch(
 async def preview_import_file(
     file: Annotated[UploadFile, File(...)],
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     mapping: Annotated[str | None, Form()] = None,
 ) -> SpoolImportPreviewResponse:
     """Detect a supported spool export or prepare a safe manual CSV mapping."""
@@ -215,7 +215,7 @@ async def import_file(
     file: Annotated[UploadFile, File(...)],
     selected_fingerprints: Annotated[str, Form(...)],
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     mapping: Annotated[str | None, Form()] = None,
 ) -> SpoolImportResponse:
     """Import selected rows after source detection or user-confirmed mapping."""
@@ -243,7 +243,7 @@ async def import_file(
 async def preview_spoolmanager_csv(
     file: Annotated[UploadFile, File(...)],
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> SpoolManagerPreviewResponse:
     """Validate a SpoolManager CSV and show conservative catalog matches."""
     data = await _read_spoolmanager_csv(file)
@@ -264,7 +264,7 @@ async def import_spoolmanager_file(
     file: Annotated[UploadFile, File(...)],
     selected_fingerprints: Annotated[str, Form(...)],
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> SpoolManagerImportResponse:
     """Import explicitly selected rows from a previously previewed CSV."""
     try:
@@ -288,7 +288,7 @@ async def edit_spool(
     spool_id: int,
     payload: SpoolUpdateRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> SpoolResponse:
     """Update spool details."""
     updated = await update_spool(db, current_user, spool_id, payload)
@@ -301,7 +301,7 @@ async def record_usage(
     spool_id: int,
     payload: SpoolUseRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> SpoolResponse:
     """Record filament consumption from a spool."""
     used = await use_spool(db, current_user, spool_id, payload.delta_weight_g)
@@ -313,7 +313,7 @@ async def record_usage(
 async def remove_spool(
     spool_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> None:
     """Delete a spool from inventory."""
     owner_id = await db.scalar(select(UserSpool.user_id).where(UserSpool.id == spool_id))
@@ -325,7 +325,7 @@ async def remove_spool(
 async def get_spool_usage(
     spool_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> list[SpoolUsageEventResponse]:
     """Consumption history of one spool."""
     return await list_spool_usage(db, user_id=current_user.id, spool_id=spool_id)
@@ -336,7 +336,7 @@ async def revert_spool_usage_event(
     spool_id: int,
     event_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> SpoolUsageEventResponse:
     """Give back what one consumption record took."""
     reverted = await revert_spool_usage(

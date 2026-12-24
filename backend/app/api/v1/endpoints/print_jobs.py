@@ -31,7 +31,7 @@ router = APIRouter(prefix="/print-jobs", tags=["print-jobs"])
 @router.get("", response_model=PrintJobListResponse)
 async def list_items(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     physical_printer_id: int | None = Query(None, ge=1),
     page: int = Query(1, ge=1),
     size: int = Query(20, ge=1, le=100),
@@ -49,7 +49,7 @@ async def list_items(
 async def create_item(
     payload: PrintJobCreate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrintJobResponse:
     return await create_print_job(db, user_id=current_user.id, payload=payload)
 
@@ -58,7 +58,7 @@ async def create_item(
 async def get_item(
     job_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrintJobResponse:
     return await get_print_job(db, user_id=current_user.id, job_id=job_id)
 
@@ -68,7 +68,7 @@ async def add_event(
     job_id: int,
     payload: PrintJobTransitionCreate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrintJobResponse:
     return await transition_print_job(
         db,
@@ -82,7 +82,7 @@ async def add_event(
 async def list_charge_options(
     job_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     reason: Annotated[str, Query(pattern=r"^[a-z][a-z0-9_]{0,47}$")],
     slot_index: Annotated[int | None, Query(ge=0, le=1023)] = None,
 ) -> PrintJobChargeOptionsResponse:
@@ -97,7 +97,7 @@ async def add_charge(
     job_id: int,
     payload: PrintJobChargeCreate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrintJobChargeResponse:
     """Charge an uncharged part of the print to the spool its owner names."""
     return await charge_print_job(db, user=current_user, job_id=job_id, payload=payload)

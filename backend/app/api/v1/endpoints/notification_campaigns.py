@@ -148,7 +148,7 @@ def _history_item(campaign: NotificationCampaign) -> NotificationCampaignHistory
 async def preview_notification_campaign(
     request: Request,
     data: NotificationCampaignDraft,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     admin: Annotated[User, Depends(get_current_admin_user)],
 ) -> NotificationCampaignPreviewResponse:
     """Persist an exact recipient snapshot without delivering notifications."""
@@ -216,7 +216,7 @@ async def preview_notification_campaign(
 async def confirm_notification_campaign(
     request: Request,
     data: NotificationCampaignConfirm,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     admin: Annotated[User, Depends(get_current_admin_user)],
 ) -> NotificationCampaignSendResponse:
     """Deliver one previously previewed recipient snapshot exactly once."""
@@ -324,7 +324,7 @@ async def confirm_notification_campaign(
 async def cancel_notification_campaign(
     request: Request,
     campaign_id: str,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     admin: Annotated[User, Depends(get_current_admin_user)],
 ) -> dict[str, bool]:
     """Cancel an unsent preview; delivered campaigns are immutable."""
@@ -342,7 +342,7 @@ async def cancel_notification_campaign(
 
 @router.get("", response_model=NotificationCampaignHistoryResponse)
 async def list_notification_campaigns(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     admin: Annotated[User, Depends(get_current_admin_user)],
     page: int = Query(1, ge=1),
     size: int = Query(20, ge=1, le=50),

@@ -95,7 +95,7 @@ class WordSubstituteResponse(WordSubstituteBase):
 @router.get("/word-substitutes", response_model=list[WordSubstituteResponse])
 async def list_public_word_substitutes(
     response: Response,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> list[WordSubstituteResponse]:
     """The table the site uses to show names; small and public, cached for a few minutes."""
     rows = (await db.execute(select(WordSubstitute).order_by(WordSubstitute.word))).scalars().all()
@@ -106,7 +106,7 @@ async def list_public_word_substitutes(
 @admin_router.get("/word-substitutes", response_model=list[WordSubstituteResponse])
 async def list_word_substitutes(
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> list[WordSubstituteResponse]:
     rows = (await db.execute(select(WordSubstitute).order_by(WordSubstitute.word))).scalars().all()
     return [WordSubstituteResponse.model_validate(row) for row in rows]
@@ -126,7 +126,7 @@ async def _ensure_word_free(db: AsyncSession, word: str, exclude_id: int | None 
 async def create_word_substitute(
     data: WordSubstituteBase,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> WordSubstituteResponse:
     await _ensure_word_free(db, data.word)
     row = WordSubstitute(**data.model_dump())
@@ -142,7 +142,7 @@ async def update_word_substitute(
     substitute_id: int,
     data: WordSubstituteUpdate,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> WordSubstituteResponse:
     row = await db.get(WordSubstitute, substitute_id)
     if row is None:
@@ -162,7 +162,7 @@ async def update_word_substitute(
 async def delete_word_substitute(
     substitute_id: int,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> None:
     row = await db.get(WordSubstitute, substitute_id)
     if row is None:
@@ -323,7 +323,7 @@ async def _to_items(db: AsyncSession, flags: list[TextReviewFlag]) -> list[TextR
 @admin_router.get("/text-review-flags", response_model=TextReviewFlagList)
 async def list_text_review_flags(
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     status_filter: Literal["open", "cleared", "removed"] = Query("open", alias="status"),
     page: int = Query(1, ge=1),
     size: int = Query(50, ge=1, le=100),
@@ -408,7 +408,7 @@ async def resolve_text_review_flag(
     flag_id: int,
     data: TextReviewFlagResolve,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> TextReviewFlagItem:
     """Keep the text, correct it, clear it, or hide what carries it."""
     flag = await db.get(TextReviewFlag, flag_id)

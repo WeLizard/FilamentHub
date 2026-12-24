@@ -38,7 +38,7 @@ router = APIRouter(prefix="/spools", tags=["spool-qr"])
 @router.get("/qr-codes", response_model=UserSpoolQrListResponse)
 async def list_owned_spool_qr_codes(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=100),
 ) -> UserSpoolQrListResponse:
@@ -55,7 +55,7 @@ async def list_owned_spool_qr_codes(
 async def issue_or_reprint_spool_qr(
     spool_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> UserSpoolQrResponse:
     """Issue once or return the same active code for a reprint."""
     return await issue_user_spool_qr(db, user=current_user, spool_id=spool_id)
@@ -65,7 +65,7 @@ async def issue_or_reprint_spool_qr(
 async def get_owned_spool_qr(
     spool_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> UserSpoolQrResponse:
     """Read one existing QR identity without creating it."""
     return await get_user_spool_qr(db, user=current_user, spool_id=spool_id)
@@ -76,7 +76,7 @@ async def retire_owned_spool_qr(
     spool_id: int,
     payload: QrRevisionRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> UserSpoolQrResponse:
     """Begin the explicit seven-day recovery window."""
     return await retire_user_spool_qr(
@@ -92,7 +92,7 @@ async def restore_owned_spool_qr(
     spool_id: int,
     payload: QrRevisionRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> UserSpoolQrResponse:
     """Restore the same token while its recovery window is still open."""
     return await restore_user_spool_qr(
@@ -108,7 +108,7 @@ async def rotate_owned_spool_qr(
     spool_id: int,
     payload: QrRotateRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> UserSpoolQrResponse:
     """Replace a compromised code; a repeated operation key returns the result."""
     return await rotate_user_spool_qr(
@@ -125,7 +125,7 @@ async def replace_owned_spool_qr_material(
     spool_id: int,
     payload: QrReplaceMaterialRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> UserSpoolQrResponse:
     """Atomically change material and issue the replacement QR to reprint."""
     return await replace_user_spool_qr_material(
@@ -143,7 +143,7 @@ async def replace_owned_spool_qr_material(
 async def download_owned_spool_qr(
     spool_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     size: int = Query(600, ge=100, le=1200),
     image_format: Annotated[Literal["png", "svg"], Query(alias="format")] = "svg",
     branded: bool = Query(False),

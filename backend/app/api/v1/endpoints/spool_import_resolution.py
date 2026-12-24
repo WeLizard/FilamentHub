@@ -156,7 +156,7 @@ def _described(equal: EqualSpools) -> dict:
 @router.get("/catalog-offers", response_model=SpoolCatalogOffersResponse)
 async def get_catalog_offers(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> SpoolCatalogOffersResponse:
     """Imported spools the catalogue has now, and links of the import to check."""
     offers = await catalog_offers(db, current_user.id)
@@ -209,7 +209,7 @@ async def _committed(db: AsyncSession, change: Awaitable[list[int]]) -> list[int
 async def link_catalog_offers(
     body: SpoolCatalogLinkRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> SpoolCatalogLinkResponse:
     """Link the confirmed offers; what is no longer offered is left as it is."""
     user_id = current_user.id
@@ -225,7 +225,7 @@ async def link_catalog_offers(
 async def answer_catalog_question(
     body: SpoolCatalogAnswerRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> SpoolCatalogAnswerResponse:
     """Keep, correct or remove a link the person was asked about."""
     user_id = current_user.id
@@ -244,7 +244,7 @@ async def answer_catalog_question(
 async def get_import(
     import_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> dict:
     resource = await _owned_import(db, current_user.id, import_id)
     return await _detail(db, current_user.id, resource)
@@ -255,7 +255,7 @@ async def preview_resolution(
     import_id: int,
     body: ImportTarget,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> dict:
     resource = await _owned_import(db, current_user.id, import_id)
     target = await db.scalar(
@@ -284,7 +284,7 @@ async def apply_resolution(
     import_id: int,
     body: ImportResolution,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> dict:
     try:
         resource = await _owned_import(db, current_user.id, import_id, for_update=True)

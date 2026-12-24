@@ -198,14 +198,14 @@ def _decode_printer_cursor(cursor: str) -> tuple[datetime, int]:
         TypeError,
         OverflowError,
     ):
-        raise_error(status.HTTP_422_UNPROCESSABLE_ENTITY, ERR_PHYSICAL_PRINTER_CURSOR_INVALID)
+        raise_error(status.HTTP_422_UNPROCESSABLE_CONTENT, ERR_PHYSICAL_PRINTER_CURSOR_INVALID)
 
 
 @router.post("/contact-ticket")
 async def contact_ticket(
     request: Request,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     response: Response,
 ) -> dict:
     from app.services.account_session_service import current_session_id
@@ -304,7 +304,7 @@ async def contact_events(websocket: WebSocket) -> None:
 async def merge_preview(
     physical_printer_id: int, target_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> dict:
     from app.services.printer_merge_service import preview_printer_merge
     return await preview_printer_merge(db, current_user.id, physical_printer_id, target_id)
@@ -314,7 +314,7 @@ async def merge_preview(
 async def merge_items(
     physical_printer_id: int, payload: PhysicalPrinterMergeRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> Response:
     from app.services.printer_merge_service import merge_printers
     await merge_printers(db, current_user.id, physical_printer_id, payload.target_id, payload.revision)
@@ -324,7 +324,7 @@ async def merge_items(
 @router.get("", response_model=list[PhysicalPrinterResponse])
 async def list_items(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> list[PhysicalPrinterResponse]:
     printers = await list_physical_printers(
         db, current_user.id, scope=await visible_printer_clause(db, current_user.id)
@@ -335,7 +335,7 @@ async def list_items(
 @router.get("/feed", response_model=PhysicalPrinterFeedResponse)
 async def list_feed(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     size: Annotated[int, Query(ge=1, le=50)] = 12,
     cursor: Annotated[str | None, Query(min_length=1, max_length=512)] = None,
 ) -> PhysicalPrinterFeedResponse:
@@ -361,7 +361,7 @@ async def list_feed(
 @router.get("/usage-setup", response_model=PrinterUsageSetupResponse)
 async def printer_usage_setup(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrinterUsageSetupResponse:
     """Facts the printer cards need to show the next step towards accounting."""
     has_spools = await db.scalar(
@@ -395,7 +395,7 @@ async def printer_usage_setup(
 @router.get("/duplicates", response_model=list[DuplicatePrinterPair])
 async def list_duplicates(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> list[dict]:
     """Pairs of workshop cards that look like one machine, for a merge hint."""
     return await find_duplicate_printers(db, current_user.id)
@@ -405,7 +405,7 @@ async def list_duplicates(
 async def answer_different_printers(
     payload: DifferentPrinters,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> Response:
     """The two cards are two machines: do not suggest this merge again."""
     await mark_printers_different(db, current_user.id, *payload.printer_ids)
@@ -416,7 +416,7 @@ async def answer_different_printers(
 @router.get("/suggestions", response_model=list[PhysicalPrinterSuggestion])
 async def list_suggestions(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> list[dict]:
     return await list_printer_suggestions(db, current_user.id)
 
@@ -425,7 +425,7 @@ async def list_suggestions(
 async def resolve_suggestions(
     payload: PrinterSuggestionsResolve,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> list[dict]:
     return await resolve_printer_suggestions(
         db,
@@ -438,7 +438,7 @@ async def resolve_suggestions(
 async def confirm_item(
     physical_printer_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> Response:
     await set_printer_confirmation(db, current_user.id, physical_printer_id, dismiss=False)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -448,7 +448,7 @@ async def confirm_item(
 async def dismiss_item(
     physical_printer_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> Response:
     await set_printer_confirmation(db, current_user.id, physical_printer_id, dismiss=True)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -458,7 +458,7 @@ async def dismiss_item(
 async def get_orcaslicer_recovery_plan(
     payload: OrcaPrinterRecoveryPlanRequest,
     current_user: Annotated[User, Depends(require_printer_bundle_read)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> dict:
     """Preview recoverable profiles for one exact Orca account on user action."""
 
@@ -491,7 +491,7 @@ async def get_orcaslicer_recovery_plan(
 async def create_item(
     payload: PhysicalPrinterCreate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PhysicalPrinterResponse:
     printer = await create_physical_printer(db, current_user.id, payload)
     return await _respond(db, printer, current_user)
@@ -501,7 +501,7 @@ async def create_item(
 async def get_item(
     physical_printer_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PhysicalPrinterResponse:
     owner = await printer_owner(db, current_user, physical_printer_id)
     printer = await require_physical_printer(db, owner.id, physical_printer_id)
@@ -513,7 +513,7 @@ async def setup_connection(
     physical_printer_id: int,
     payload: PhysicalPrinterConnectionSetup,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PhysicalPrinterResponse:
     from app.services.orca_import_guard import hold_account_import_lock
     from app.services.printer_setup_service import attach_setup_connection, setup_material_system
@@ -539,7 +539,7 @@ async def setup_connection(
 async def get_orcaslicer_bundle(
     physical_printer_id: int,
     current_user: Annotated[User, Depends(require_printer_bundle_read)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     archive: bool = False,
 ) -> dict | Response:
     """Build a user-requested managed Orca bundle for one physical printer."""
@@ -570,7 +570,7 @@ async def get_orcaslicer_bundle(
 async def delete_item(
     physical_printer_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> None:
     """Remove a physical printer the user no longer has.
 
@@ -588,7 +588,7 @@ async def patch_item(
     physical_printer_id: int,
     payload: PhysicalPrinterUpdate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PhysicalPrinterResponse:
     owner = await printer_owner(db, current_user, physical_printer_id, write=True)
     printer = await update_physical_printer(db, owner.id, physical_printer_id, payload)
@@ -603,7 +603,7 @@ async def replace_configurations(
     physical_printer_id: int,
     payload: PhysicalPrinterConfigurationsUpdate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PhysicalPrinterResponse:
     printer = await set_physical_printer_configurations(
         db, current_user.id, physical_printer_id, payload
@@ -620,7 +620,7 @@ async def add_material_system(
     physical_printer_id: int,
     payload: MaterialSystemCreate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PhysicalPrinterResponse:
     owner = await printer_owner(db, current_user, physical_printer_id, write=True)
     printer = await create_material_system(db, owner.id, physical_printer_id, payload)
@@ -636,7 +636,7 @@ async def patch_material_system(
     material_system_id: int,
     payload: MaterialSystemUpdate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PhysicalPrinterResponse:
     owner = await printer_owner(db, current_user, physical_printer_id, write=True)
     printer = await update_material_system(
@@ -653,7 +653,7 @@ async def remove_material_system(
     physical_printer_id: int,
     material_system_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PhysicalPrinterResponse:
     owner = await printer_owner(db, current_user, physical_printer_id, write=True)
     printer = await delete_material_system(
@@ -670,7 +670,7 @@ async def revoke_connector(
     physical_printer_id: int,
     connector_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PhysicalPrinterResponse:
     """Revoke one helper's link; the printer and its other links stay."""
     await revoke_connector_for_user(
@@ -694,7 +694,7 @@ async def reconnect_klipper_connector(
     physical_printer_id: int,
     connector_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PhysicalPrinterResponse:
     await reconnect_klipper_connector_for_user(
         db, user_id=current_user.id, physical_printer_id=physical_printer_id, connector_id=connector_id,
@@ -714,7 +714,7 @@ async def upsert_connector(
     physical_printer_id: int,
     payload: PhysicalPrinterConnectorCreate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PhysicalPrinterResponse:
     printer = await upsert_physical_printer_connector(
         db, current_user.id, physical_printer_id, payload
@@ -731,7 +731,7 @@ async def patch_material_slot_assignment(
     material_slot_id: int,
     payload: MaterialSlotAssignmentUpdate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PhysicalPrinterResponse:
     # The slot is the owner's: a member's change is made as the owner, and the
     # assignment service checks the spool against everyone the printer takes.
@@ -757,7 +757,7 @@ async def clear_material_system(
     material_system_id: int,
     payload: MaterialSystemAssignmentsClearRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PhysicalPrinterResponse:
     owner = await printer_owner(db, current_user, physical_printer_id, write=True)
     owner_id = owner.id
@@ -852,7 +852,7 @@ async def _locked_economics_printer(
 async def get_economics(
     physical_printer_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrinterEconomicsResponse:
     """What this machine costs to run, and what the calculator will charge."""
     owner = await printer_owner(db, current_user, physical_printer_id)
@@ -865,7 +865,7 @@ async def update_economics(
     physical_printer_id: int,
     payload: PrinterEconomicsUpdate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrinterEconomicsResponse:
     """Set once, change whenever. Fields left out keep their current value."""
     printer = await _locked_economics_printer(
@@ -914,7 +914,7 @@ async def apply_economics_suggestion(
     physical_printer_id: int,
     payload: PrinterEconomicsSuggestionApply,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrinterEconomicsResponse:
     """Persist only server-computed physical estimates with catalog provenance."""
     printer = await _locked_economics_printer(
@@ -938,7 +938,7 @@ async def apply_economics_suggestion(
 async def get_economics_suggestion(
     physical_printer_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     usage: str = DEFAULT_USAGE,
 ) -> PrinterEconomicsSuggestion:
     """Starting numbers, so nobody has to know their printer's wattage first."""

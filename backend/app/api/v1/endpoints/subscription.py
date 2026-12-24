@@ -20,7 +20,7 @@ router = APIRouter(prefix="/subscription", tags=["subscription"])
 @router.post("/interest", response_model=PlanInterestResponse)
 async def join_workshop_interest(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PlanInterestResponse:
     try:
         subscription = await subscription_service.join_workshop_interest(db, current_user)
@@ -35,7 +35,7 @@ async def join_workshop_interest(
 @router.delete("/interest", status_code=status.HTTP_204_NO_CONTENT)
 async def leave_workshop_interest(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> Response:
     try:
         await subscription_service.leave_workshop_interest(db, current_user)
@@ -61,7 +61,7 @@ async def _printer_limit(db: AsyncSession, user: User) -> PrinterLimitResponse:
 @router.get("/printer-limit", response_model=PrinterLimitResponse)
 async def get_printer_limit(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrinterLimitResponse:
     """How many live printers the person has against the free tier's number.
 
@@ -73,7 +73,7 @@ async def get_printer_limit(
 @router.post("/printer-limit/notice-seen", response_model=PrinterLimitResponse)
 async def mark_printer_limit_notice_seen(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrinterLimitResponse:
     """The person has read the one-time message; it is not shown again."""
     if current_user.printer_limit_notice_at is None:

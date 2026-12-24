@@ -507,7 +507,7 @@ async def _add_version(
 @router.get("/summary", response_model=CrmWorkspaceSummary)
 async def get_workspace_summary(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> CrmWorkspaceSummary:
     """Return compact business metrics for the workspace header."""
     customer_count = await db.scalar(
@@ -604,7 +604,7 @@ async def get_workspace_summary(
 @router.get("/customers", response_model=CrmCustomerListResponse)
 async def list_customers(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     search: str | None = Query(None, max_length=255),
     include_archived: bool = False,
     page: int = Query(1, ge=1),
@@ -635,7 +635,7 @@ async def list_customers(
 async def create_customer(
     payload: CrmCustomerCreate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> CrmCustomerResponse:
     customer = await _add_customer(db, current_user.id, payload)
     await db.commit()
@@ -648,7 +648,7 @@ async def update_customer(
     customer_id: int,
     payload: CrmCustomerUpdate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> CrmCustomerResponse:
     customer = await _load_customer(db, current_user.id, customer_id, for_update=True)
     _apply_customer_fields(customer, payload.model_dump(exclude_unset=True, mode="json"))
@@ -661,7 +661,7 @@ async def update_customer(
 @router.get("/quotes", response_model=CrmQuoteListResponse)
 async def list_quotes(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     status_filter: CrmQuoteStatus | None = Query(None, alias="status"),
     search: str | None = Query(None, max_length=255),
     page: int = Query(1, ge=1),
@@ -698,7 +698,7 @@ async def list_quotes(
 async def create_quote(
     payload: CrmQuoteCreate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> CrmQuoteDetailResponse:
     customer: CrmCustomer | None = None
     if payload.customer_id is not None:
@@ -760,7 +760,7 @@ async def create_quote(
 async def get_quote(
     quote_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> CrmQuoteDetailResponse:
     return _serialize_quote_detail(await _load_quote(db, current_user.id, quote_id))
 
@@ -770,7 +770,7 @@ async def update_quote(
     quote_id: int,
     payload: CrmQuoteUpdate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> CrmQuoteDetailResponse:
     quote = await _load_quote(db, current_user.id, quote_id, for_update=True)
     changes = payload.model_dump(exclude_unset=True)
@@ -798,7 +798,7 @@ async def create_quote_version(
     quote_id: int,
     payload: CrmQuoteVersionCreate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> CrmQuoteDetailResponse:
     quote = await _load_quote(db, current_user.id, quote_id, for_update=True)
     if quote.status == CrmQuoteStatus.ACCEPTED:
@@ -830,7 +830,7 @@ async def update_draft_quote(
     quote_id: int,
     payload: CrmQuoteDraftUpdate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> CrmQuoteDetailResponse:
     """Atomically replace an editable draft with a new immutable version."""
     quote = await _load_quote(db, current_user.id, quote_id, for_update=True)
@@ -842,7 +842,7 @@ async def update_draft_quote(
         raise_error(status.HTTP_409_CONFLICT, ERR_CRM_QUOTE_DRAFT_CHANGED)
     title = payload.title.strip()
     if not title:
-        raise_error(status.HTTP_422_UNPROCESSABLE_ENTITY, ERR_CRM_QUOTE_DRAFT_CHANGED)
+        raise_error(status.HTTP_422_UNPROCESSABLE_CONTENT, ERR_CRM_QUOTE_DRAFT_CHANGED)
 
     await _add_version(
         db,
@@ -862,7 +862,7 @@ async def update_quote_status(
     quote_id: int,
     payload: CrmQuoteStatusUpdate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> CrmQuoteDetailResponse:
     quote = await _load_quote(db, current_user.id, quote_id, for_update=True)
     previous = quote.status
@@ -915,7 +915,7 @@ async def update_quote_status(
 async def share_quote(
     quote_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> CrmShareQuoteResponse:
     quote = await _load_quote(db, current_user.id, quote_id, for_update=True)
     version = _current_version(quote)
@@ -952,7 +952,7 @@ async def share_quote(
 @router.get("/orders", response_model=CrmOrderListResponse)
 async def list_orders(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     status_filter: CrmOrderStatus | None = Query(None, alias="status"),
     search: str | None = Query(None, max_length=255),
     page: int = Query(1, ge=1),
@@ -995,7 +995,7 @@ async def list_orders(
 async def create_order_directly(
     payload: CrmOrderCreate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> CrmOrderResponse:
     """Book work without issuing a proposal for it.
 
@@ -1027,7 +1027,7 @@ async def update_order(
     order_id: int,
     payload: CrmOrderUpdate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> CrmOrderResponse:
     order = await _load_order(db, current_user.id, order_id, for_update=True)
     changes = payload.model_dump(exclude_unset=True)
@@ -1063,7 +1063,7 @@ async def replace_order_spool_reservations(
     order_id: int,
     payload: CrmOrderSpoolReservationReplace,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> CrmOrderResponse:
     """Replace explicit planning holds for an order without consuming stock."""
     order = await _load_order(db, current_user.id, order_id, for_update=True)

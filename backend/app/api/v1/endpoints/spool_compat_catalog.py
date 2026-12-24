@@ -542,14 +542,14 @@ async def _dispatch(db: AsyncSession, *, api_key: str | None, kind: Kind,
 
 
 def _register_kind(kind: Kind) -> None:
-    async def header_collection(request: Request, db: Annotated[AsyncSession, Depends(get_db)],
+    async def header_collection(request: Request, db: Annotated[AsyncSession, Depends(get_db, scope="function")],
                                 api_key: Annotated[str | None, Query()] = None,
                                 header_api_key: Annotated[str | None, Header(alias="X-API-Key")] = None) -> JSONResponse:
         return await _dispatch(db, api_key=api_key or header_api_key, kind=kind,
             operation="list" if request.method == "GET" else "create", request=request)
 
     async def header_item(wire_id: int, request: Request,
-                          db: Annotated[AsyncSession, Depends(get_db)],
+                          db: Annotated[AsyncSession, Depends(get_db, scope="function")],
                           api_key: Annotated[str | None, Query()] = None,
                           header_api_key: Annotated[str | None, Header(alias="X-API-Key")] = None) -> JSONResponse:
         return await _dispatch(db, api_key=api_key or header_api_key, kind=kind,
@@ -557,12 +557,12 @@ def _register_kind(kind: Kind) -> None:
             request=request, wire_id=wire_id)
 
     async def path_collection(api_key: str, request: Request,
-                              db: Annotated[AsyncSession, Depends(get_db)]) -> JSONResponse:
+                              db: Annotated[AsyncSession, Depends(get_db, scope="function")]) -> JSONResponse:
         return await _dispatch(db, api_key=api_key, kind=kind,
             operation="list" if request.method == "GET" else "create", request=request)
 
     async def path_item(api_key: str, wire_id: int, request: Request,
-                        db: Annotated[AsyncSession, Depends(get_db)]) -> JSONResponse:
+                        db: Annotated[AsyncSession, Depends(get_db, scope="function")]) -> JSONResponse:
         return await _dispatch(db, api_key=api_key, kind=kind,
             operation="get" if request.method == "GET" else "patch",
             request=request, wire_id=wire_id)

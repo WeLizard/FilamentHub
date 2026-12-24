@@ -7,7 +7,7 @@ per-endpoint 403 test would only cover the endpoints that already exist, so the
 boundary is checked over the whole route table instead.
 """
 
-from fastapi.routing import APIRoute
+from fastapi.routing import APIRoute, iter_route_contexts
 
 from app.core.dependencies import get_current_admin_user
 from app.main import app
@@ -29,8 +29,10 @@ def _dependency_calls(dependant) -> set:
 def test_no_admin_route_is_left_without_an_admin_check():
     checked = 0
     unguarded = []
-    for route in app.routes:
-        if not isinstance(route, APIRoute) or not route.path.startswith(ADMIN_PREFIX):
+    for route in iter_route_contexts(app.routes):
+        if not isinstance(route.original_route, APIRoute):
+            continue
+        if not route.path.startswith(ADMIN_PREFIX):
             continue
         if route.path in PUBLIC_ADMIN_ROUTES:
             continue

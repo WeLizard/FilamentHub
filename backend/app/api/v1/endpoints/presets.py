@@ -247,7 +247,7 @@ async def _finish_created_preset(
 
 @router.get("/", response_model=PresetListResponse)
 async def list_presets(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User | None, Depends(get_current_active_user_optional)],
     page: int = Query(1, ge=1),
     size: int = Query(50, ge=1, le=100),
@@ -440,7 +440,7 @@ def _build_recommended_items(
 
 @router.get("/draft-analyses", response_model=PresetDraftQueueResponse)
 async def get_preset_draft_queue(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
     limit: int = Query(100, ge=1, le=200),
 ) -> PresetDraftQueueResponse:
@@ -478,7 +478,7 @@ async def get_preset_draft_queue(
 @router.post("/draft-events", status_code=204)
 async def record_draft_metric(
     data: PresetDraftMetricRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     _current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> Response:
     """Record a category only: no draft, user or source payload is persisted."""
@@ -491,7 +491,7 @@ async def record_draft_metric(
 
 @router.get("/recommended-for-printer", response_model=RecommendedForPrinterResponse)
 async def recommended_for_printer(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     printer_id: int = Query(..., gt=0),
     filament_id: int | None = Query(None, gt=0),
     limit: int = Query(20, ge=1, le=100),
@@ -517,7 +517,7 @@ async def recommended_for_printer(
 
 @router.get("/recommended-for-configuration", response_model=RecommendedForPrinterResponse)
 async def recommended_for_configuration(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
     printer_profile_id: int = Query(..., gt=0),
     physical_printer_id: int | None = Query(None, gt=0),
@@ -590,7 +590,7 @@ async def recommended_for_configuration(
 @router.get("/{preset_id}", response_model=PresetResponse)
 async def get_preset(
     preset_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: User | None = Depends(get_current_active_user_optional),
 ) -> PresetResponse:
     """Получить пресет по ID."""
@@ -622,7 +622,7 @@ async def get_preset(
 @router.get("/{preset_id}/draft-analysis", response_model=PresetDraftAnalysisResponse)
 async def get_preset_draft_analysis(
     preset_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> PresetDraftAnalysisResponse:
     """Return review suggestions without changing the imported preset."""
@@ -640,7 +640,7 @@ async def get_preset_draft_analysis(
 @router.post("/", response_model=PresetResponse, status_code=201)
 async def create_preset(
     data: PresetCreate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> PresetResponse:
     """Создать новый пресет."""
@@ -707,7 +707,7 @@ async def create_preset(
 @router.post("/official", response_model=PresetResponse, status_code=201)
 async def create_official_preset(
     data: OfficialPresetCreate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> PresetResponse:
     """Create a distinct Organization-owned preset, optionally from a source."""
@@ -776,7 +776,7 @@ async def copy_preset_for_color(
     preset_id: int,
     data: PresetColorCopyRequest,
     response: Response,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> PresetResponse:
     """Make a private draft of a preset for another colour of its material.
@@ -846,7 +846,7 @@ async def copy_preset_for_color(
 async def update_preset(
     preset_id: int,
     data: PresetUpdate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> PresetResponse:
     """Обновить пресет."""
@@ -1102,7 +1102,7 @@ async def update_preset(
 @router.delete("/{preset_id}", status_code=204)
 async def delete_preset(
     preset_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> None:
     """Удалить пресет."""
@@ -1154,7 +1154,7 @@ async def delete_preset(
 async def activate_preset(
     preset_id: int,
     body: PresetActivateRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> PresetResponse:
     """Activate a draft preset by linking it to a filament."""
@@ -1259,7 +1259,7 @@ def _anonymous_export_allowed(preset: Preset) -> bool:
 @router.get("/{preset_id}/export/orcaslicer.json")
 async def export_preset_json(
     preset_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User | None, Depends(optional_preset_read)],
     version_id: int | None = Query(None, ge=1),
 ) -> Response:
@@ -1440,7 +1440,7 @@ async def export_preset_json(
 @router.get("/{preset_id}/export/orcaslicer.info")
 async def export_preset_info(
     preset_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User | None, Depends(optional_preset_read)],
 ) -> Response:
     """
@@ -1507,7 +1507,7 @@ async def export_preset_info(
 @router.get("/recommended/{filament_id}", response_model=RecommendedPresetResponse)
 async def get_recommended_preset(
     filament_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> RecommendedPresetResponse:
     """Получить взвешенный пресет для материала (weighted average всех пресетов)."""
     try:

@@ -39,7 +39,7 @@ async def create_qr_batch(
         Header(alias="Idempotency-Key", min_length=8, max_length=128),
     ],
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> ManufacturerQrBatchResponse:
     """Create one replay-safe compact SKU or serialized batch."""
     return await create_manufacturer_qr_batch(
@@ -53,7 +53,7 @@ async def create_qr_batch(
 @router.get("", response_model=ManufacturerQrBatchListResponse)
 async def list_qr_batches(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=100),
 ) -> ManufacturerQrBatchListResponse:
@@ -70,7 +70,7 @@ async def list_qr_batches(
 async def get_qr_batch(
     public_id: str,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> ManufacturerQrBatchResponse:
     """Read one immutable manifest revision in the selected workspace."""
     return await get_manufacturer_qr_batch(db, user=current_user, public_id=public_id)
@@ -80,7 +80,7 @@ async def get_qr_batch(
 async def get_qr_batch_payloads(
     public_id: str,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     offset: int = Query(0, ge=0),
     limit: int = Query(250, ge=1, le=1000),
 ) -> ManufacturerQrPayloadPage:
@@ -102,7 +102,7 @@ async def set_qr_batch_exception(
     public_id: str,
     payload: ManufacturerQrExceptionRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> ManufacturerQrExceptionResponse:
     """Record or restore sparse scrap/revoke state without expanding the batch."""
     return await set_manufacturer_qr_exception(

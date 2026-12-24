@@ -56,7 +56,7 @@ async def _to_response(db: AsyncSession, line: FilamentLine) -> FilamentLineResp
 
 @router.get("", response_model=list[FilamentLineResponse])
 async def list_filament_lines(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     brand_id: int = Query(..., gt=0),
 ) -> list[FilamentLineResponse]:
     """Линейки бренда (публично, для группировки в каталоге)."""
@@ -70,7 +70,7 @@ async def list_filament_lines(
 @router.post("", response_model=FilamentLineResponse, status_code=201)
 async def create_filament_line(
     data: FilamentLineCreate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
     brand_id: int = Query(..., gt=0),
 ) -> FilamentLineResponse:
@@ -92,7 +92,7 @@ async def create_filament_line(
 async def update_filament_line(
     line_id: int,
     data: FilamentLineUpdate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> FilamentLineResponse:
     """Переименовать линейку."""
@@ -112,7 +112,7 @@ async def update_filament_line(
 async def create_line_variants(
     line_id: int,
     data: FilamentPaletteCreate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> FilamentImportResult:
     """Создать набор цветов-вариантов в линейке: общие параметры + список цветов.
@@ -319,7 +319,7 @@ async def create_line_variants(
 @router.delete("/{line_id}", status_code=204)
 async def delete_filament_line(
     line_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> None:
     """Удалить линейку (филаменты остаются, line_id у них становится NULL)."""

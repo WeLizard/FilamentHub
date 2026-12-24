@@ -41,7 +41,7 @@ router = APIRouter(prefix="/filament-reviews", tags=["filament-reviews"])
 @router.get("/available-presets/{filament_id}")
 async def get_available_presets_for_review(
     filament_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> dict:
     """
@@ -105,7 +105,7 @@ async def get_available_presets_for_review(
 
 @router.get("/my", response_model=FilamentReviewListResponse)
 async def get_my_reviews(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_user)],
     page: int = Query(1, ge=1),
     size: int = Query(20, ge=1, le=100),
@@ -179,7 +179,7 @@ async def get_my_reviews(
 @router.get("/filament/{filament_id}", response_model=FilamentReviewListResponse)
 async def list_filament_reviews(
     filament_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     page: int = Query(1, ge=1),
     size: int = Query(20, ge=1, le=100),
     active_only: bool = Query(True),
@@ -265,7 +265,7 @@ async def list_filament_reviews(
 @router.get("/brand/{brand_id}/stats", response_model=BrandRatingStats)
 async def get_brand_rating_stats(
     brand_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> BrandRatingStats:
     """Средний рейтинг бренда по его материалам, у которых есть отзывы.
 
@@ -301,7 +301,7 @@ async def get_brand_rating_stats(
 @router.get("/filament/{filament_id}/stats", response_model=FilamentRatingStats)
 async def get_filament_rating_stats(
     filament_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     active_only: bool = Query(True),
 ) -> FilamentRatingStats:
     """Получить статистику рейтингов для материала."""
@@ -349,7 +349,7 @@ async def get_filament_rating_stats(
 @router.get("/{review_id}", response_model=FilamentReviewResponse)
 async def get_review(
     review_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> FilamentReviewResponse:
     """Получить отзыв по ID."""
     result = await db.execute(
@@ -414,7 +414,7 @@ async def _resolve_review_printer(
 
 async def create_review(
     review_data: FilamentReviewCreate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_verified_user)],
 ) -> FilamentReviewResponse:
     """Создать отзыв о материале."""
@@ -530,7 +530,7 @@ async def create_review(
 async def update_review(
     review_id: int,
     review_data: FilamentReviewUpdate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> FilamentReviewResponse:
     """Обновить отзыв."""
@@ -607,7 +607,7 @@ async def update_review(
 @router.delete("/{review_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_review(
     review_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> None:
     """Удалить отзыв (деактивация)."""

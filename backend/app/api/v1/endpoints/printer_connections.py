@@ -49,7 +49,7 @@ async def setup_context(
         min_length=16, max_length=100, pattern=r"^[A-Za-z0-9._:-]+$",
     )],
     current_user: Annotated[User, Depends(require_material_topology_read)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> dict:
     from app.services.printer_identity_service import (
         discovery_key,
@@ -101,7 +101,7 @@ async def setup_context(
 async def observe_printer_connections(
     payload: PrinterConnectionObserveRequest,
     current_user: Annotated[User, Depends(require_preset_write)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrinterConnectionObserveResponse:
     """Record observed printer connection data from the OrcaSlicer plugin, then
     reconcile it into physical printers + connection bindings."""
@@ -139,7 +139,7 @@ async def observe_printer_connections(
 @router.get("/current")
 async def get_current_printer(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> dict | None:
     """The machine selected in OrcaSlicer as of the last sync, or null."""
     return await current_printer_context(db, current_user.id)
@@ -148,7 +148,7 @@ async def get_current_printer(
 @router.get("/installed-candidates")
 async def list_installed_candidates(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> list[dict]:
     """Printer models present in the user's OrcaSlicer but not registered here.
 
@@ -160,7 +160,7 @@ async def list_installed_candidates(
 @router.get("/bindings", response_model=list[PrinterConnectionBindingResponse])
 async def list_connection_bindings(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     include_detached: bool = False,
 ) -> list[PrinterConnectionBindingResponse]:
     """Safe display view of the user's connection bindings (endpoint as a label)."""
@@ -201,7 +201,7 @@ async def assign_connection_binding(
     binding_id: int,
     payload: PrinterConnectionBindingAssignRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> Response:
     """Move one owned, observed connection to the selected physical printer."""
     await assign_user_binding(
@@ -218,7 +218,7 @@ async def detach_connection_binding(
     binding_id: int,
     physical_printer_id: Annotated[int, Query(gt=0)],
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> Response:
     await detach_user_binding(db, user_id=current_user.id, binding_id=binding_id,
                               physical_printer_id=physical_printer_id)
@@ -228,7 +228,7 @@ async def detach_connection_binding(
 @router.get("/pending")
 async def pending_connections(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> list[dict]:
     return await list_pending_connections(db, current_user.id)
 
@@ -238,7 +238,7 @@ async def resolve_connection(
     observation_id: int,
     payload: PrinterConnectionResolveRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> Response:
     await resolve_pending_connection(
         db, user_id=current_user.id, observation_id=observation_id,

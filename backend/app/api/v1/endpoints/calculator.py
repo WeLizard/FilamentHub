@@ -129,7 +129,7 @@ def _parse_gcode_bytes(file_name: str, raw_bytes: bytes, plate_index: int | None
 @router.post("/start-trial", response_model=UserResponse)
 async def start_calculator_trial(
     current_user: Annotated[User, Depends(get_current_verified_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> UserResponse:
     """Activate the current user's one-time Calculator Pro trial."""
     if not paywall_enforced():
@@ -539,7 +539,7 @@ def _decode_history_cursor(cursor: str) -> tuple[datetime, int]:
         TypeError,
         OverflowError,
     ):
-        raise_error(status.HTTP_422_UNPROCESSABLE_ENTITY, ERR_CALCULATOR_HISTORY_CURSOR_INVALID)
+        raise_error(status.HTTP_422_UNPROCESSABLE_CONTENT, ERR_CALCULATOR_HISTORY_CURSOR_INVALID)
 
 
 def _compact_history_projection() -> tuple:
@@ -571,7 +571,7 @@ def _compact_history_projection() -> tuple:
 async def estimate_cost(
     current_user: Annotated[User, Depends(get_current_active_user)],
     data: CalculatorEstimateRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> CalculatorEstimateResponse:
     """Рассчитать стоимость печати; учесть расчёт в статистике только если он удался."""
     reference = await load_material_reference(db)
@@ -584,7 +584,7 @@ async def estimate_cost(
 async def calculate_preflight(
     data: CalculatorPreflightRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> CalculatorPreflightResponse:
     """Check material readiness without reserving or consuming user inventory."""
     return await calculate_material_preflight(
@@ -1071,7 +1071,7 @@ async def parse_gcode_excerpt_request(
     try:
         upload = await read_gcode_excerpt_upload(request)
     except GcodeExcerptTooLargeError:
-        raise_error(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, ERR_GCODE_EXCERPT_TOO_LARGE)
+        raise_error(status.HTTP_413_CONTENT_TOO_LARGE, ERR_GCODE_EXCERPT_TOO_LARGE)
     except GcodeExcerptInvalidError:
         raise_error(status.HTTP_400_BAD_REQUEST, ERR_GCODE_EXCERPT_INVALID)
 
@@ -1092,7 +1092,7 @@ async def parse_gcode_excerpt_request(
 async def parse_gcode_excerpts(
     request: Request,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     response: Response,
 ) -> CalculatorGcodeArtifactParseResponse:
     """Read a quote's figures from the head and tail of a G-code cut out in the browser."""
@@ -1103,7 +1103,7 @@ async def parse_gcode_excerpts(
 @router.get("/history", response_model=CalculatorHistoryEntryListResponse)
 async def list_calculator_history(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     page: int = Query(1, ge=1),
     size: int = Query(20, ge=1, le=100),
     cursor: str | None = Query(None, min_length=1, max_length=512),
@@ -1155,7 +1155,7 @@ async def list_calculator_history(
 @router.get("/history/feed", response_model=CalculatorHistoryFeedResponse)
 async def list_calculator_history_feed(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     limit: int = Query(20, ge=1, le=100),
     cursor: str | None = Query(None, min_length=1, max_length=512),
 ) -> CalculatorHistoryFeedResponse:
@@ -1207,7 +1207,7 @@ async def list_calculator_history_feed(
 async def get_calculator_history_entry(
     entry_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> CalculatorHistoryEntryResponse:
     """Return one full Calculator Pro history entry owned by the current user."""
     entry = await db.scalar(
@@ -1227,7 +1227,7 @@ async def get_calculator_history_entry(
 async def save_calculator_history(
     data: CalculatorHistoryEntryCreate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> CalculatorHistoryEntryResponse:
     """Persist a Calculator Pro estimate to user history."""
     entry = CalculatorHistoryEntry(
@@ -1251,7 +1251,7 @@ async def save_calculator_history(
 async def delete_calculator_history(
     entry_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> None:
     """Delete one Calculator Pro history entry."""
     result = await db.execute(
@@ -1303,7 +1303,7 @@ def _profile_response(profile: UserCalculatorProfile) -> CalculatorProfileRespon
 @router.get("/profile", response_model=CalculatorProfileResponse)
 async def get_calculator_profile(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> CalculatorProfileResponse:
     """Return the current user's calculator profile (create with defaults if missing)."""
     result = await db.execute(
@@ -1333,7 +1333,7 @@ async def get_calculator_profile(
 async def update_calculator_profile(
     data: CalculatorProfileUpdate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> CalculatorProfileResponse:
     """Create or update the current user's calculator profile."""
     profile = await lock_account_economics_profile(db, current_user.id)
@@ -1376,7 +1376,7 @@ async def update_calculator_profile(
 @router.post("/profile/reset-defaults", response_model=CalculatorProfileResponse)
 async def reset_calculator_profile_defaults(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> CalculatorProfileResponse:
     """Explicitly reset only economics to the current platform defaults."""
     profile = await lock_account_economics_profile(db, current_user.id)
@@ -1421,7 +1421,7 @@ _SHARED_QUOTE_CSP = (
 async def create_shared_quote(
     data: SharedQuoteCreate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> SharedQuoteResponse:
     """Create a publicly accessible shared quote link."""
     expires_at = datetime.now(timezone.utc) + timedelta(days=SHARED_QUOTE_LIFETIME_DAYS)
@@ -1443,7 +1443,7 @@ async def create_shared_quote(
 @router.get("/quote/{uuid}")
 async def get_shared_quote(
     uuid: str,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> HTMLResponse:
     """Return a shared quote as a standalone HTML page (no auth required)."""
     result = await db.execute(select(SharedQuote).where(SharedQuote.uuid == uuid))

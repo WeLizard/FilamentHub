@@ -37,7 +37,7 @@ router = APIRouter(prefix="/edge/nodes", tags=["edge-nodes"])
 @router.get("", response_model=list[EdgeNodeResponse])
 async def my_nodes(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> list[EdgeNodeResponse]:
     return await list_edge_nodes(db, user_id=current_user.id)
 
@@ -48,7 +48,7 @@ async def create_pairing(
     request: Request,
     payload: EdgeNodePairingCreate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> EdgeNodePairingResponse:
     return await issue_edge_node_pairing(db, user_id=current_user.id, payload=payload)
 
@@ -57,7 +57,7 @@ async def create_pairing(
 async def pairing_status(
     pairing_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> EdgeNodePairingStatus:
     return await get_edge_node_pairing_status(db, user_id=current_user.id, pairing_id=pairing_id)
 
@@ -67,7 +67,7 @@ async def pairing_status(
 async def activate(
     request: Request,
     payload: EdgeNodeActivateRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> EdgeNodeActivateResponse:
     return await activate_edge_node(db, payload)
 
@@ -78,7 +78,7 @@ async def activate(
 async def heartbeat(
     request: Request,
     payload: EdgeNodeHeartbeatRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     node_token: Annotated[str | None, Header(alias="X-FilamentHub-Edge-Token")] = None,
 ) -> EdgeNodeHeartbeatResponse:
     context = await require_edge_node_token(db, node_token)
@@ -90,7 +90,7 @@ async def rename(
     node_id: int,
     payload: EdgeNodeRename,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> EdgeNodeResponse:
     return await rename_edge_node(db, user_id=current_user.id, node_id=node_id, name=payload.name)
 
@@ -99,6 +99,6 @@ async def rename(
 async def remove(
     node_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> None:
     await remove_edge_node(db, user_id=current_user.id, node_id=node_id)

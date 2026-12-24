@@ -170,13 +170,13 @@ async def _serve(db: AsyncSession, api_key: str | None, what: str) -> Response:
 
 def _register(what: str) -> None:
     async def with_header_key(
-        db: Annotated[AsyncSession, Depends(get_db)],
+        db: Annotated[AsyncSession, Depends(get_db, scope="function")],
         query_api_key: Annotated[str | None, Query(alias="api_key")] = None,
         header_api_key: Annotated[str | None, Header(alias="X-API-Key")] = None,
     ) -> Response:
         return await _serve(db, query_api_key or header_api_key, what)
 
-    async def with_path_key(api_key: str, db: Annotated[AsyncSession, Depends(get_db)]) -> Response:
+    async def with_path_key(api_key: str, db: Annotated[AsyncSession, Depends(get_db, scope="function")]) -> Response:
         return await _serve(db, api_key, what)
 
     for version in ("v1", "api/v1"):

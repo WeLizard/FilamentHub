@@ -8,6 +8,7 @@ from fastapi import Request
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.route_template import route_template
 from app.models.service_account_access_log import ServiceAccountAccessLog
 
 logger = logging.getLogger(__name__)
@@ -36,9 +37,7 @@ def noted_status(request: Request, default: int) -> int:
 
 
 def _route_template(request: Request) -> str:
-    route = request.scope.get("route")
-    template = getattr(route, "path_format", None) or getattr(route, "path", None)
-    return (template or request.url.path)[:200]
+    return (route_template(request) or request.url.path)[:200]
 
 
 def _object_ref(request: Request) -> str | None:

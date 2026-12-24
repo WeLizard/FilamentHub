@@ -33,7 +33,7 @@ router = APIRouter(prefix="/spools", tags=["spool-collections"])
 @router.get("/groups", response_model=SpoolGroupFeedResponse)
 async def get_spool_groups(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     limit: Annotated[int, Query(ge=1, le=50)] = 24,
     cursor: Annotated[str | None, Query(min_length=1, max_length=512)] = None,
     state: Annotated[UserSpoolState | None, Query()] = None,
@@ -63,7 +63,7 @@ async def get_spool_groups(
 @router.get("/collections", response_model=list[SpoolCollectionResponse])
 async def get_collections(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> list[SpoolCollectionResponse]:
     return await list_collections(db, current_user.id)
 
@@ -74,7 +74,7 @@ async def get_collections(
 async def post_collection(
     payload: SpoolCollectionName,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> SpoolCollectionResponse:
     return await create_collection(db, current_user.id, payload.name)
 
@@ -84,7 +84,7 @@ async def patch_collection(
     collection_id: int,
     payload: SpoolCollectionName,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> SpoolCollectionResponse:
     return await rename_collection(db, current_user.id, collection_id, payload.name)
 
@@ -95,7 +95,7 @@ async def patch_collection(
 async def remove_collection(
     collection_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> Response:
     await delete_collection(db, current_user.id, collection_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -106,6 +106,6 @@ async def post_collection_members(
     collection_id: int,
     payload: SpoolCollectionMembersUpdate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> SpoolCollectionResponse:
     return await update_members(db, current_user.id, collection_id, payload.add, payload.remove)

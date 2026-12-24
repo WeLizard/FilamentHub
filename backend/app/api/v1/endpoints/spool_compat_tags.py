@@ -199,7 +199,7 @@ async def _readers(db: AsyncSession, api_key: str | None) -> JSONResponse:
 @router.get("/v1/tag/reader")
 @router.get("/api/v1/tag/reader")
 async def tag_readers_with_header_key(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     query_api_key: Annotated[str | None, Query(alias="api_key")] = None,
     header_api_key: Annotated[str | None, Header(alias="X-API-Key")] = None,
 ) -> JSONResponse:
@@ -211,7 +211,7 @@ async def tag_readers_with_header_key(
 @router.get("/{api_key}/api/v1/tag/reader")
 async def tag_readers(
     api_key: str,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> JSONResponse:
     """List this account's tag readers that reported a scan recently."""
     return await _readers(db, api_key)

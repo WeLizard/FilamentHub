@@ -497,7 +497,7 @@ async def _execute_import_plan(
 
 @router.post("/preview", response_model=FilamentImportPreviewResult)
 async def preview_filaments(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
     brand_id: int = Query(..., gt=0),
     country: str | None = Query(None, pattern=r"^[A-Za-z]{2}$"),
@@ -549,7 +549,7 @@ async def preview_filaments(
 
 @router.post("", response_model=FilamentImportResult)
 async def import_filaments(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
     brand_id: int = Query(..., gt=0),
     country: str | None = Query(None, pattern=r"^[A-Za-z]{2}$"),

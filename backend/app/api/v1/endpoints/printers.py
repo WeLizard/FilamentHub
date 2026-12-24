@@ -24,7 +24,7 @@ router = APIRouter(prefix="/printers", tags=["printers"])
 
 @router.get("/", response_model=PrinterListResponse)
 async def list_printers(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     page: int = Query(1, ge=1),
     size: int = Query(50, ge=1, le=100),
     active_only: bool = Query(True),
@@ -100,7 +100,7 @@ async def list_printers(
 @router.get("/{printer_id}", response_model=PrinterResponse)
 async def get_printer(
     printer_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrinterResponse:
     """Получить принтер по ID."""
     result = await db.execute(select(Printer).where(Printer.id == printer_id))
@@ -116,7 +116,7 @@ async def get_printer(
 async def create_printer(
     data: PrinterCreate,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrinterResponse:
     """Создать принтер (admin only)."""
     # Проверяем уникальность slug
@@ -140,7 +140,7 @@ async def update_printer(
     printer_id: int,
     data: PrinterUpdate,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrinterResponse:
     """Обновить принтер (admin only)."""
     result = await db.execute(select(Printer).where(Printer.id == printer_id))
@@ -172,7 +172,7 @@ async def update_printer(
 async def delete_printer(
     printer_id: int,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> None:
     """Удалить принтер (admin only)."""
     result = await db.execute(select(Printer).where(Printer.id == printer_id))

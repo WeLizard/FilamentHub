@@ -60,7 +60,7 @@ router = APIRouter(
 async def get_plugin_material_topology_context(
     source_instance_id: Annotated[str, Query(min_length=16, max_length=100)],
     current_user: Annotated[User, Depends(require_material_topology_read)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PluginMaterialTopologyContextResponse:
     """Minimal owned topology for the calling Orca plugin installation."""
     return await build_plugin_material_topology_context(
@@ -74,7 +74,7 @@ async def get_plugin_material_topology_context(
 async def device_heartbeat(
     payload: HeartbeatRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> HeartbeatResponse:
     """Register or update device presence. Called on Orca startup / printer connect."""
     device = await handle_heartbeat(
@@ -92,7 +92,7 @@ async def device_heartbeat(
 async def hh_snapshot(
     payload: HHSnapshotRequest,
     current_user: Annotated[User, Depends(require_material_topology_report)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> HHSnapshotResponse:
     """Upload a Happy Hare gate snapshot from OrcaSlicer."""
     device, updated, mismatches = await handle_hh_snapshot(db, current_user, payload)
@@ -107,7 +107,7 @@ async def hh_snapshot(
 async def moonraker_slots_snapshot(
     payload: MoonrakerSlotsSnapshotRequest,
     current_user: Annotated[User, Depends(require_material_topology_report)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> MoonrakerSlotsSnapshotResponse:
     """Upload slots (e.g. QIDI Box) read through Moonraker by the OrcaSlicer plugin."""
     device, seen = await handle_moonraker_slots_snapshot(db, current_user, payload)
@@ -121,7 +121,7 @@ async def moonraker_slots_snapshot(
 async def hh_reconciliation_preview(
     payload: HHReconciliationRequest,
     current_user: Annotated[User, Depends(require_material_topology_read)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> HHReconciliationResponse:
     """Preview both safe directions without changing desired assignments."""
     return await build_hh_reconciliation_preview(db, current_user, payload)
@@ -134,7 +134,7 @@ async def hh_reconciliation_preview(
 async def hh_reconciliation_adopt(
     payload: HHReconciliationRequest,
     current_user: Annotated[User, Depends(require_material_topology_write)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> HHReconciliationResponse:
     """Accept the provider map after an explicit, current user preview."""
     return await adopt_hh_reconciliation(db, current_user, payload)
@@ -144,7 +144,7 @@ async def hh_reconciliation_adopt(
 async def manual_assignment(
     payload: ManualAssignmentRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> ManualAssignmentResponse:
     """Manually assign a preset to a gate from OrcaSlicer."""
     state = await handle_manual_assignment(
@@ -157,7 +157,7 @@ async def manual_assignment(
 async def usage_estimate(
     payload: UsageEstimateRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> UsageEstimateResponse:
     """Submit filament usage estimate after a print job."""
     event = await handle_usage_estimate(db, current_user, payload)
@@ -168,7 +168,7 @@ async def usage_estimate(
 async def get_slot_state(
     device_fingerprint: Annotated[str, Query(max_length=200)],
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> SlotStateResponse:
     """Get current slot map for a device (called by Orca on open/refresh)."""
     device = await get_device_by_fingerprint(db, current_user.id, device_fingerprint)

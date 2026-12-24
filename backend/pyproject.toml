@@ -7,7 +7,7 @@ authors = [
 ]
 requires-python = ">=3.11"
 dependencies = [
-    "fastapi~=0.115.0",
+    "fastapi~=0.168.4",
     "uvicorn[standard]~=0.40.0",
     "sqlalchemy[asyncio]~=2.0.35",
     "asyncpg~=0.30.0",
@@ -15,7 +15,7 @@ dependencies = [
     "pydantic~=2.10.0",
     "pydantic-settings~=2.7.0",
     "email-validator~=2.2.0",
-    "PyJWT[crypto]~=2.12.0",
+    "PyJWT[crypto]~=2.15.1",
     "argon2-cffi~=25.1.0",
     # Kept to read passwords hashed before the move to Argon2id; they are
     # rewritten the next time their owner signs in.
@@ -24,11 +24,11 @@ dependencies = [
     "redis~=5.2.0",
     "httpx~=0.28.0",
     "geoip2~=5.2.0",
-    "python-dotenv~=1.0.0",
+    "python-dotenv~=1.2.4",
     "slowapi~=0.1.9",
     "qrcode[pil]~=7.4.2",  # Генерация QR-кодов
-    "pillow~=12.3.0",  # Label rendering and raster export
-    "weasyprint~=63.0",  # HTML-to-PDF for quote generation
+    "pillow~=13.0.0",  # Label rendering and raster export
+    "weasyprint~=70.0",  # HTML-to-PDF for quote generation
     "CairoSVG~=2.9.0",  # Physical labels: one SVG scene for PNG/PDF
     "fonttools>=4.59,<5",  # Bundled Unicode font metrics and vector outlines
     "cryptography>=46.0.5",  # CVE-2026-26007
@@ -36,22 +36,22 @@ dependencies = [
     "nh3~=0.3.6",  # Allowlist-based sanitization for admin-authored email HTML
     "urllib3>=2.6.0",  # CVE-2025-66418, CVE-2026-21441
     "openpyxl~=3.1.5",  # Human-editable catalog master-import workbooks
-    "pypdf~=6.21.0",  # Text of manufacturer PDF datasheets for quote verification
+    "pypdf~=7.4.2",  # Text of manufacturer PDF datasheets for quote verification
 ]
 
 [project.optional-dependencies]
 dev = [
-    "pytest~=8.3.0",
-    "pytest-asyncio~=0.24.0",
-    "pytest-cov~=6.0.0",
-    "pytest-xdist~=3.6.0",  # Parallel test run (-n auto) in CI and locally
+    "pytest~=9.2.0",
+    "pytest-asyncio~=1.5.0",
+    "pytest-cov~=7.1.0",
+    "pytest-xdist~=3.9.0",  # Parallel test run (-n auto) in CI and locally
     "aiosqlite~=0.20.0",  # For async SQLite tests (in-memory)
     # Читает наши же QR обратно: без декодера проверка печатного кода сводится
     # к «выглядит похоже». В production-образ не входит.
     "opencv-python-headless~=4.10.0",
     "ruff~=0.8.0",
     "mypy~=1.13.0",
-    "black~=26.3.0",
+    "black~=26.12.0",
 ]
 
 [tool.ruff]

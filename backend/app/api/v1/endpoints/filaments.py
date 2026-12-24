@@ -617,7 +617,7 @@ async def _material_group_counts(
 
 @router.get("/", response_model=FilamentListResponse)
 async def list_filaments(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     page: int = Query(1, ge=1),
     size: int = Query(50, ge=1, le=100),
     active_only: bool = Query(True),
@@ -843,7 +843,7 @@ async def list_filaments(
 
 @router.get("/material-types")
 async def get_material_types(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     active_only: bool = Query(True),
 ) -> list[str]:
     """
@@ -880,7 +880,7 @@ async def get_material_types(
 
 @router.get("/material-types/typical", response_model=TypicalMaterialValues)
 async def get_typical_material_values(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     response: Response,
     material_type: str = Query(..., min_length=1, max_length=100),
 ) -> TypicalMaterialValues:
@@ -906,7 +906,7 @@ async def get_typical_material_values(
 
 @router.get("/material-types/groups", response_model=list[MaterialTypeGroup])
 async def get_material_type_groups(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     active_only: bool = Query(True),
     include_reference: bool = Query(
         True, description="Добавить подтипы справочника, даже если материалов с ними нет"
@@ -982,7 +982,7 @@ async def _serialize_filament_detail(
 async def get_filament_by_slug(
     brand_slug: str,
     filament_slug: str,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     country: str | None = Query(
         None,
         pattern=r"^[A-Za-z]{2}$",
@@ -1009,7 +1009,7 @@ async def get_filament_by_slug(
 @router.get("/{filament_id}", response_model=FilamentResponse)
 async def get_filament(
     filament_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     country: str | None = Query(
         None,
         pattern=r"^[A-Za-z]{2}$",
@@ -1031,7 +1031,7 @@ async def get_filament(
 @router.get("/{filament_id}/color-variants", response_model=list[FilamentColorVariant])
 async def list_filament_color_variants(
     filament_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> list[FilamentColorVariant]:
     """Other colours of the same material, for a preset copy or a spool choice."""
     from app.services.material_variants import list_color_variants
@@ -1046,7 +1046,7 @@ async def list_filament_color_variants(
 @router.get("/{filament_id}/presets")
 async def get_filament_presets(
     filament_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     page: int = Query(1, ge=1),
     size: int = Query(50, ge=1, le=100),
     is_official: bool | None = Query(None),
@@ -1160,7 +1160,7 @@ async def get_filament_presets(
 @router.post("/", response_model=FilamentResponse, status_code=201)
 async def create_filament(
     data: FilamentCreate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> FilamentResponse:
     """Создать материал."""
@@ -1404,7 +1404,7 @@ async def request_filament_common_edit(
     request: Request,
     filament_id: int,
     data: FilamentCommonEditRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_verified_user)],
 ) -> FilamentCommonEditRequestResponse:
     """Route brand-team requests internally and community suggestions to moderation."""
@@ -1511,7 +1511,7 @@ async def request_filament_common_edit(
 async def update_filament(
     filament_id: int,
     data: FilamentUpdate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> FilamentResponse:
     """Обновить материал."""
@@ -1663,7 +1663,7 @@ async def _mergeable_filament(
 @router.get("/{filament_id}/merge-candidates", response_model=FilamentMergeCandidatesResponse)
 async def get_filament_merge_candidates(
     filament_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_user)],
     include: Annotated[int | None, Query(ge=1)] = None,
 ) -> FilamentMergeCandidatesResponse:
@@ -1768,7 +1768,7 @@ async def _correct_kept_filament(
 async def merge_filament(
     filament_id: int,
     data: FilamentMergeRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> FilamentResponse:
     """Fold a duplicate into another filament of the same brand.
@@ -1806,7 +1806,7 @@ async def merge_filament(
 @router.delete("/{filament_id}", status_code=204)
 async def delete_filament(
     filament_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> None:
     """Удалить материал."""

@@ -94,7 +94,7 @@ async def _resolve_user_id(db: AsyncSession, api_key: str | None) -> int | None:
 @router.get("/{api_key}/api/v1/field/{entity_type}")
 async def get_fields(
     entity_type: EntityType,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     api_key: str | None = None,
     header_api_key: Annotated[str | None, Header(alias="X-API-Key")] = None,
 ) -> list[dict]:
@@ -111,7 +111,7 @@ async def add_or_update_field(
     entity_type: EntityType,
     key: Annotated[str, Path(min_length=1, max_length=64, pattern="^[a-z0-9_]+$")],
     body: ExtraFieldParams,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     api_key: str | None = None,
     header_api_key: Annotated[str | None, Header(alias="X-API-Key")] = None,
 ) -> list[dict]:
@@ -156,7 +156,7 @@ async def add_or_update_field(
 async def delete_field(
     entity_type: EntityType,
     key: Annotated[str, Path(min_length=1, max_length=64, pattern="^[a-z0-9_]+$")],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     api_key: str | None = None,
     header_api_key: Annotated[str | None, Header(alias="X-API-Key")] = None,
 ) -> list[dict]:

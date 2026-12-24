@@ -79,7 +79,7 @@ async def _require_filament(db: AsyncSession, filament_id: int) -> Filament:
 @router.get("/brands/{brand_id}/country-cells", response_model=list[BrandCountryCellResponse])
 async def list_brand_country_cells(
     brand_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     viewer: Annotated[User | None, Depends(get_current_active_user_optional)] = None,
     country: str | None = Query(None, pattern=r"^[A-Za-z]{2}$"),
 ) -> list[BrandCountryCellResponse]:
@@ -107,7 +107,7 @@ async def create_brand_country_cell(
     brand_id: int,
     data: BrandCountryCellCreate,
     actor: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> BrandCountryCellResponse:
     """Завести ячейку бренда в стране."""
     await _require_brand(db, brand_id)
@@ -139,7 +139,7 @@ async def update_brand_country_cell(
     country: str,
     data: BrandCountryCellUpdate,
     actor: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> BrandCountryCellResponse:
     """Изменить ячейку бренда."""
     if not await can_manage_brand_country(db, actor, brand_id, country):
@@ -167,7 +167,7 @@ async def delete_brand_country_cell(
     brand_id: int,
     country: str,
     actor: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> None:
     """Убрать ячейку. Бренд и его общие данные не затрагиваются."""
     if not await can_manage_brand_country(db, actor, brand_id, country):
@@ -192,7 +192,7 @@ async def delete_brand_country_cell(
 )
 async def list_filament_country_cells(
     filament_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     viewer: Annotated[User | None, Depends(get_current_active_user_optional)] = None,
     country: str | None = Query(None, pattern=r"^[A-Za-z]{2}$"),
 ) -> list[FilamentCountryCellResponse]:
@@ -220,7 +220,7 @@ async def create_filament_country_cell(
     filament_id: int,
     data: FilamentCountryCellCreate,
     actor: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> FilamentCountryCellResponse:
     """Завести ячейку филамента в стране."""
     filament = await _require_filament(db, filament_id)
@@ -257,7 +257,7 @@ async def update_filament_country_cell(
     country: str,
     data: FilamentCountryCellUpdate,
     actor: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> FilamentCountryCellResponse:
     """Изменить ячейку филамента."""
     filament = await _require_filament(db, filament_id)
@@ -301,7 +301,7 @@ async def delete_filament_country_cell(
     filament_id: int,
     country: str,
     actor: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> None:
     """Убрать ячейку. Сам товар и его общие данные не затрагиваются."""
     filament = await _require_filament(db, filament_id)
@@ -325,7 +325,7 @@ async def delete_filament_country_cell(
 async def my_territories(
     brand_id: int,
     actor: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> dict:
     """Что человек ведёт в этом бренде и кто ведёт общий слой.
 

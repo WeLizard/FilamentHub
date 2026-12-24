@@ -92,7 +92,7 @@ async def download_template(
 @router.post("/preview", response_model=CatalogImportPreview)
 async def preview_workbook(
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     file: Annotated[UploadFile, File(...)],
 ) -> CatalogImportPreview:
     payload = await file.read(MAX_WORKBOOK_BYTES + 1)
@@ -107,7 +107,7 @@ async def preview_workbook(
 async def preview_edited_draft(
     draft: CatalogImportDraft,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> CatalogImportPreview:
     return await _preview(db, draft, admin.id)
 
@@ -116,7 +116,7 @@ async def preview_edited_draft(
 async def apply_master_import(
     request: CatalogImportApplyRequest,
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> CatalogImportApplyResponse:
     try:
         plan = await build_plan(db, request.draft, admin_user_id=admin.id)
@@ -155,7 +155,7 @@ async def apply_master_import(
 @router.get("/history", response_model=CatalogImportHistoryResponse)
 async def import_history(
     admin: Annotated[User, Depends(get_current_admin_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     size: int = Query(20, ge=1, le=100),
 ) -> CatalogImportHistoryResponse:
     del admin

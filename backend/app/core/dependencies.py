@@ -85,7 +85,7 @@ async def is_token_revoked(token: str, db: AsyncSession) -> bool:
 async def get_current_user_for_legal_onboarding(
     request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> User:
     """Authenticate an active account without requiring legal onboarding.
 
@@ -263,7 +263,7 @@ async def _get_current_user_or_plugin_scope(
 async def require_preset_read(
     request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> User:
     return await _get_current_user_or_plugin_scope(
         request=request,
@@ -276,7 +276,7 @@ async def require_preset_read(
 async def optional_preset_read(
     request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> User | None:
     """``require_preset_read`` for callers that may also be anonymous.
 
@@ -301,7 +301,7 @@ async def optional_preset_read(
 async def require_preset_write(
     request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> User:
     return await _get_current_user_or_plugin_scope(
         request=request,
@@ -314,7 +314,7 @@ async def require_preset_write(
 async def require_sync_report(
     request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> User:
     """Allow a browser session or the plugin to report device-scoped sync facts."""
     return await _get_current_user_or_plugin_scope(
@@ -328,7 +328,7 @@ async def require_sync_report(
 async def require_printer_bundle_read(
     request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> User:
     """Allow a browser session or the plugin to read one owned printer bundle."""
     return await _get_current_user_or_plugin_scope(
@@ -342,7 +342,7 @@ async def require_printer_bundle_read(
 async def require_stock_alerts_read(
     request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> User:
     """Read the account's low-stock alerts (site session, plugin capability or workstation key)."""
     return await _get_current_user_or_plugin_scope(
@@ -356,7 +356,7 @@ async def require_stock_alerts_read(
 async def require_material_topology_read(
     request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> User:
     """Read the owned printer/slot binding needed by a local adapter."""
     return await _get_current_user_or_plugin_scope(
@@ -370,7 +370,7 @@ async def require_material_topology_read(
 async def require_material_topology_report(
     request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> User:
     """Accept an owned material-topology observation from a local adapter."""
     return await _get_current_user_or_plugin_scope(
@@ -384,7 +384,7 @@ async def require_material_topology_report(
 async def require_material_topology_write(
     request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> User:
     """Apply a user-confirmed material assignment through the local plugin."""
     return await _get_current_user_or_plugin_scope(
@@ -420,7 +420,7 @@ async def get_current_verified_user(
 
 async def get_current_active_user_optional(
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> User | None:
     """Get current active user if authenticated, otherwise return None."""
     authorization = request.headers.get("Authorization")
@@ -473,7 +473,7 @@ async def get_current_active_user_optional(
 
 async def get_current_brand_user(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> User:
     """Get a user with an authorized active brand workspace."""
     if not current_user.brand_id:
@@ -555,7 +555,7 @@ def require_service_scope(scope: str):
     async def dependency(
         request: Request,
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
-        db: Annotated[AsyncSession, Depends(get_db)],
+        db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     ) -> AsyncIterator[CatalogCurationServiceAccount]:
         from app.services.agent_access_log import noted_status, record_service_access
 
@@ -591,7 +591,7 @@ def require_service_scope(scope: str):
             status_code, failed = exc.status_code, True
             raise
         except RequestValidationError:
-            status_code, failed = status.HTTP_422_UNPROCESSABLE_ENTITY, True
+            status_code, failed = status.HTTP_422_UNPROCESSABLE_CONTENT, True
             raise
         except Exception:
             status_code, failed = status.HTTP_500_INTERNAL_SERVER_ERROR, True
@@ -608,6 +608,6 @@ def require_service_scope(scope: str):
 # scoped to their adapter endpoints.
 
 
-async def warm_material_reference(db: Annotated[AsyncSession, Depends(get_db)]) -> None:
+async def warm_material_reference(db: Annotated[AsyncSession, Depends(get_db, scope="function")]) -> None:
     """Load typical material values before a router's synchronous payload builders read them."""
     await load_material_reference(db)

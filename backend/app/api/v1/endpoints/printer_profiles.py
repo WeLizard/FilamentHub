@@ -59,7 +59,7 @@ def _can_read_profile(profile: PrinterProfile, current_user: User | None) -> boo
 @router.get("/", response_model=PrinterProfileListResponse)
 async def list_printer_profiles(
     current_user: Annotated[User | None, Depends(get_current_active_user_optional)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     page: int = Query(1, ge=1),
     size: int = Query(50, ge=1, le=100),
     active_only: bool = Query(True),
@@ -137,7 +137,7 @@ async def list_printer_profiles(
 async def get_printer_profile(
     profile_id: int,
     current_user: Annotated[User | None, Depends(get_current_active_user_optional)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrinterProfileResponse:
     """Get printer profile by ID."""
 
@@ -171,7 +171,7 @@ async def get_printer_profile(
 async def create_printer_profile(
     data: PrinterProfileCreate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrinterProfileResponse:
     """Create a printer profile."""
 
@@ -235,7 +235,7 @@ async def update_printer_profile(
     profile_id: int,
     data: PrinterProfileUpdate,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> PrinterProfileResponse:
     """Update a printer profile."""
 
@@ -293,7 +293,7 @@ async def update_printer_profile(
 async def delete_printer_profile(
     profile_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> None:
     """Delete a printer profile."""
 
@@ -316,7 +316,7 @@ async def delete_printer_profile(
 async def export_printer_profile_json(
     profile_id: int,
     current_user: Annotated[User | None, Depends(get_current_active_user_optional)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> Response:
     """
     Экспортировать профиль принтера в формате OrcaSlicer (.json).

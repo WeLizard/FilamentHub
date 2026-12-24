@@ -56,7 +56,7 @@ async def default_label_preset(
     request: Request,
     response: Response,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> LabelPresetResponse | None:
     response.headers["Cache-Control"] = "private, no-store"
     return await get_default_label_preset(db, user_id=current_user.id)
@@ -69,7 +69,7 @@ async def update_default_label_preset(
     response: Response,
     payload: LabelPresetSave,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> LabelPresetResponse:
     response.headers["Cache-Control"] = "private, no-store"
     return await save_default_label_preset(
@@ -107,7 +107,7 @@ async def organization_default_label_preset(
     organization_id: int,
     brand_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> LabelPresetResponse | None:
     await _require_organization_label_workspace(
         db,
@@ -135,7 +135,7 @@ async def update_organization_default_label_preset(
     brand_id: int,
     payload: LabelPresetSave,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> LabelPresetResponse:
     await _require_organization_label_workspace(
         db,
@@ -188,7 +188,7 @@ async def _spool_label_context(
 @router.get("/filaments/{filament_id}")
 async def label_metadata(
     filament_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     locale: Literal["ru", "en", "zh"] = Query("ru"),
 ) -> dict:
     filament = await public_label_filament(db, filament_id)
@@ -199,7 +199,7 @@ async def label_metadata(
 async def spool_label_metadata(
     spool_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     locale: Literal["ru", "en", "zh"] = Query("ru"),
 ) -> dict:
     filament, _data = await _spool_label_context(db, current_user, spool_id, locale)
@@ -239,7 +239,7 @@ async def label_preview(
     request: Request,
     filament_id: int,
     options: LabelExportOptions,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     page: int = Query(1, ge=1, le=50),
 ) -> dict:
     filament = await public_label_filament(db, filament_id)
@@ -260,7 +260,7 @@ async def spool_label_preview(
     spool_id: int,
     options: LabelExportOptions,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     page: int = Query(1, ge=1, le=50),
 ) -> dict:
     filament, data = await _spool_label_context(db, current_user, spool_id, options.label.locale)
@@ -280,7 +280,7 @@ async def label_export(
     request: Request,
     filament_id: int,
     options: LabelExportOptions,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> Response:
     filament = await public_label_filament(db, filament_id)
     content = await label_gate.run(
@@ -308,7 +308,7 @@ async def spool_label_export(
     spool_id: int,
     options: LabelExportOptions,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> Response:
     filament, data = await _spool_label_context(db, current_user, spool_id, options.label.locale)
     content = await label_gate.run(

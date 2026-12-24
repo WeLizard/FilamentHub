@@ -42,7 +42,7 @@ router = APIRouter(prefix="/spool-tags", tags=["spool-tags"])
 @router.get("", response_model=list[SpoolTagResponse])
 async def get_spool_tags(
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     spool_id: Annotated[int | None, Query(ge=1)] = None,
 ) -> list[SpoolTagResponse]:
     tags = await list_spool_tags(
@@ -57,7 +57,7 @@ async def get_spool_tags(
 async def resolve_spool_tag(
     uid: Annotated[str, Query(min_length=1, max_length=128)],
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> SpoolTagResolutionResponse:
     try:
         normalized = normalize_tag_uid(uid)
@@ -75,7 +75,7 @@ async def resolve_spool_tag(
 async def identify_spool_tag(
     payload: SpoolTagIdentifyRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> SpoolTagIdentifyResponse:
     """Say whose spool a tag marks; for a free tag, what its contents describe.
 
@@ -122,7 +122,7 @@ async def add_spool_tag(
     spool_id: int,
     payload: SpoolTagCreateRequest,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> SpoolTagResponse:
     try:
         tag = await link_spool_tag(
@@ -152,7 +152,7 @@ async def remove_spool_tag(
     spool_id: int,
     uid: str,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> None:
     try:
         removed = await unlink_spool_tag(

@@ -67,7 +67,7 @@ router = APIRouter(prefix="/brands", tags=["brands"])
 
 @router.get("/", response_model=BrandListResponse)
 async def list_brands(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     page: int = Query(1, ge=1),
     size: int = Query(50, ge=1, le=100),
     active_only: bool = Query(True),
@@ -116,7 +116,7 @@ async def list_brands(
 
 @router.get("/slug-suggestion", response_model=BrandSlugSuggestionResponse)
 async def get_brand_slug_suggestion(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     name: str = Query(..., min_length=1, max_length=100),
 ) -> BrandSlugSuggestionResponse:
     """Suggest a canonical, currently available slug for a new brand."""
@@ -126,7 +126,7 @@ async def get_brand_slug_suggestion(
 @router.get("/{identifier}", response_model=BrandResponse)
 async def get_brand(
     identifier: str,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     include_employees_count: bool = Query(False, description="Включить количество сотрудников"),
     country: str | None = Query(None, pattern=r"^[A-Za-z]{2}$"),
 ) -> BrandResponse:
@@ -182,7 +182,7 @@ async def _analytics_global_scope(db: AsyncSession, user: User, brand_id: int) -
 async def get_brand_analytics(
     brand_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> BrandAnalyticsResponse:
     """Return the fixed monthly release without country or filament breakdowns."""
     is_global = await _analytics_global_scope(db, current_user, brand_id)
@@ -198,7 +198,7 @@ async def get_brand_analytics(
 async def get_brand_usage(
     brand_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> BrandUsageResponse:
     """Return public catalog coverage and the shared monthly inventory release."""
     is_global = await _analytics_global_scope(db, current_user, brand_id)
@@ -229,7 +229,7 @@ async def get_brand_usage(
 async def backfill_brand_qr(
     brand_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> dict[str, int]:
     """Сгенерировать QR-коды для материалов бренда, у которых их ещё нет.
 
@@ -255,7 +255,7 @@ async def backfill_brand_qr(
 @router.post("/", response_model=BrandResponse, status_code=201)
 async def create_brand(
     data: BrandCreate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_user)],
     confirm_similar: bool = Query(
         False, description="Создать, даже если похожий бренд уже есть в каталоге"
@@ -330,7 +330,7 @@ async def create_brand(
 async def update_brand(
     brand_id: int,
     data: BrandUpdate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> BrandResponse:
     """Обновить производителя."""
@@ -426,7 +426,7 @@ async def upload_brand_logo(
     brand_id: int,
     file: UploadFile = File(...),
     current_user: Annotated[User, Depends(get_current_user)] = None,
-    db: Annotated[AsyncSession, Depends(get_db)] = None,
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")] = None,
 ) -> BrandResponse:
     """Upload brand logo. Allowed for brand employees and admins."""
     result = await db.execute(select(Brand).where(Brand.id == brand_id))
@@ -459,7 +459,7 @@ async def upload_brand_logo(
 @router.delete("/{brand_id}", status_code=204)
 async def delete_brand(
     brand_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_admin_user)],
 ) -> None:
     """Удалить производителя."""

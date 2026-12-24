@@ -422,7 +422,7 @@ def _admin_response(invite: BrandInvite) -> BrandInviteAdminResponse:
 @router.get("/{token}", response_model=BrandInvitePublicResponse)
 async def get_brand_invite(
     token: str,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> BrandInvitePublicResponse:
     """Проверить приглашение по токену (для страницы принятия)."""
     invite = await db.scalar(select(BrandInvite).where(BrandInvite.token == token))
@@ -529,7 +529,7 @@ async def _accept_as_representative(
 async def accept_brand_invite(
     token: str,
     data: BrandInviteAccept,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> BrandInviteAcceptResponse:
     """Accept an administrator-approved invitation with its server-owned scope."""
@@ -768,7 +768,7 @@ async def accept_brand_invite(
 async def create_brand_invite(
     request: Request,
     data: BrandInviteCreate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     admin: Annotated[User, Depends(get_current_admin_user)],
 ) -> BrandInviteAdminResponse:
     """Create one independently trackable manufacturer invitation."""
@@ -802,7 +802,7 @@ async def create_brand_invite(
 async def preview_brand_invite_batch(
     request: Request,
     data: BrandInviteBatchPreviewCreate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     admin: Annotated[User, Depends(get_current_admin_user)],
 ) -> BrandInviteBatchPreviewResponse:
     """Normalize and validate pasted recipients without sending email."""
@@ -866,7 +866,7 @@ async def preview_brand_invite_batch(
 async def create_brand_invite_batch(
     request: Request,
     data: BrandInviteBatchCreate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     admin: Annotated[User, Depends(get_current_admin_user)],
 ) -> BrandInviteBatchSendResponse:
     """Send a previewed batch once; retries return the original batch."""
@@ -979,7 +979,7 @@ async def create_brand_invite_batch(
 
 @admin_router.get("", response_model=list[BrandInviteAdminResponse])
 async def list_brand_invites(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     admin: Annotated[User, Depends(get_current_admin_user)],
     limit: int = Query(100, ge=1, le=200),
     offset: int = Query(0, ge=0),
@@ -1003,7 +1003,7 @@ async def list_brand_invites(
 async def delete_brand_invite(
     request: Request,
     invite_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     admin: Annotated[User, Depends(get_current_admin_user)],
 ) -> None:
     """Revoke an unaccepted invitation while preserving its audit record."""

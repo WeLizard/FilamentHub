@@ -2,6 +2,7 @@
 
 import pytest
 from fastapi import FastAPI
+from fastapi.routing import iter_route_contexts
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.responses import JSONResponse, Response, StreamingResponse
@@ -296,8 +297,8 @@ def test_nothing_shared_depends_on_who_is_asking():
         name = getattr(call, "__qualname__", type(call).__qualname__)
         return f"{module}.{name}"
 
-    for route in app.routes:
-        path = getattr(route, "path", None)
+    for route in iter_route_contexts(app.routes):
+        path = route.path
         if path not in CACHEABLE_ROUTES or "GET" not in (getattr(route, "methods", None) or ()):
             continue
         matched.add(path)

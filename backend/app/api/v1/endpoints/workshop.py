@@ -23,7 +23,7 @@ from app.services import workshop_service
 router = APIRouter(prefix="/workshop", tags=["workshop"])
 
 CurrentUser = Annotated[User, Depends(get_current_active_user)]
-Db = Annotated[AsyncSession, Depends(get_db)]
+Db = Annotated[AsyncSession, Depends(get_db, scope="function")]
 
 
 @router.get("", response_model=WorkshopOverviewResponse)

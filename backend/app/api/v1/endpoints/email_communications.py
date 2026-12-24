@@ -553,7 +553,7 @@ async def ingest_inbound_email(db: AsyncSession, data: InboundEmailData) -> None
 
 @admin_router.get("/email-threads", response_model=EmailThreadListResponse)
 async def list_email_threads(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     admin: Annotated[User, Depends(get_current_admin_user)],
     page: int = Query(1, ge=1),
     size: int = Query(25, ge=1, le=50),
@@ -604,7 +604,7 @@ async def list_email_threads(
 @limiter.limit("60/hour")
 async def create_email_thread(
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     admin: Annotated[User, Depends(get_current_admin_user)],
 ) -> EmailThreadDetailResponse:
     """Start an external email conversation from the administrative mailbox."""
@@ -729,7 +729,7 @@ async def create_email_thread(
 @admin_router.get("/email-threads/{thread_id}", response_model=EmailThreadDetailResponse)
 async def get_email_thread(
     thread_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     admin: Annotated[User, Depends(get_current_admin_user)],
 ) -> EmailThreadDetailResponse:
     del admin
@@ -740,7 +740,7 @@ async def get_email_thread(
 @admin_router.post("/email-threads/{thread_id}/read", response_model=EmailThreadDetailResponse)
 async def mark_email_thread_read(
     thread_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     admin: Annotated[User, Depends(get_current_admin_user)],
     data: Annotated[EmailThreadReadRequest | None, Body()] = None,
 ) -> EmailThreadDetailResponse:
@@ -784,7 +784,7 @@ async def mark_email_thread_read(
 async def update_email_thread(
     thread_id: int,
     data: EmailThreadStatusUpdate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     admin: Annotated[User, Depends(get_current_admin_user)],
 ) -> EmailThreadDetailResponse:
     del admin
@@ -799,7 +799,7 @@ async def update_email_thread(
 async def delete_email_thread(
     request: Request,
     thread_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     admin: Annotated[User, Depends(get_current_admin_user)],
 ) -> dict[str, bool]:
     """Permanently delete an administrative email thread and all of its messages."""
@@ -836,7 +836,7 @@ async def download_email_attachment(
     thread_id: int,
     message_id: int,
     attachment_index: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     admin: Annotated[User, Depends(get_current_admin_user)],
     preview: bool = False,
 ) -> Response:
@@ -894,7 +894,7 @@ async def download_email_attachment(
 async def reply_to_email_thread(
     request: Request,
     thread_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     admin: Annotated[User, Depends(get_current_admin_user)],
 ) -> EmailMessageResponse:
     """Reply through the configured SMTP relay while preserving the email thread."""

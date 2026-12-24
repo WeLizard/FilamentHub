@@ -14,7 +14,7 @@ router = APIRouter(prefix="/public-pages", tags=["seo"])
 
 @router.get("/render", include_in_schema=False)
 async def render_page(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_db, scope="function")],
     x_original_uri: Annotated[str, Header(alias="X-Original-URI")],
     accept_language: Annotated[str | None, Header(alias="Accept-Language")] = None,
 ) -> Response:
