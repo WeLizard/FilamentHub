@@ -46,7 +46,7 @@ pytestmark = [pytest.mark.asyncio, pytest.mark.skipif(
 async def test_accepted_bridge_report_holds_credential_until_transaction_ends() -> None:
     """An owner rotation and an accepted report have a defined commit order."""
     engine = create_async_engine(POSTGRES_URL)
-    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    sessions = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
     suffix = uuid4().hex
     token = f"fhpb_qa_{suffix}"
     try:

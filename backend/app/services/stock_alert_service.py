@@ -90,8 +90,8 @@ async def refresh_stock_alerts(
     db: AsyncSession, spool: UserSpool, *, announce: bool = True
 ) -> None:
     """Recompute this spool's alert and its material's shelf alert after stock changed."""
-    if spool.id is None:
-        await db.flush()
+    # The shelf is counted by a query, so the change being reported must be in it.
+    await db.flush()
     key = material_key(spool)
     peers = await workshop_peer_ids(db, spool.user_id)
     rules = (

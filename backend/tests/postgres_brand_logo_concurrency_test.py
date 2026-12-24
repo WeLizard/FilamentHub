@@ -24,7 +24,7 @@ pytestmark = [pytest.mark.asyncio, pytest.mark.skipif(not POSTGRES_URL, reason='
 async def test_two_regional_grantees_observe_one_logo_winner(monkeypatch, tmp_path):
     engine = create_async_engine(POSTGRES_URL)
     assert engine.dialect.name == 'postgresql'
-    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    sessions = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
     nonce = uuid4().hex[:10]
     try:
         async with sessions() as session:

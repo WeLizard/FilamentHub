@@ -318,7 +318,7 @@ async def test_concurrent_requests_coalesce_to_one_job(tmp_path) -> None:
     database = tmp_path / "weighted-coalescing.sqlite3"
     create_database_file(str(database))
     engine = create_async_engine(f"sqlite+aiosqlite:///{database}")
-    factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False, autoflush=False)
     async with factory() as seed:
         first, _ = await _catalog(seed, "concurrent")
         filament_id = first.id

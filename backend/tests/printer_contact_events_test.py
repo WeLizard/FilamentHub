@@ -209,7 +209,7 @@ async def test_spoolman_ws_only_contact_publishes_without_http_get(
     await db_session.commit()
     # Exercise the independent session used by the real producer, not get_db.
     monkeypatch.setattr(spool_compat, "AsyncSessionLocal", async_sessionmaker(
-        db_session.bind, expire_on_commit=False,
+        db_session.bind, expire_on_commit=False, autoflush=False,
     ))
     publish = AsyncMock()
     monkeypatch.setattr(contacts.broker, "publish", publish)
@@ -260,7 +260,7 @@ async def test_spoolman_ws_failed_auth_or_commit_does_not_publish(
             raise RuntimeError("Contact commit failed")
 
     monkeypatch.setattr(spool_compat, "AsyncSessionLocal", async_sessionmaker(
-        db_session.bind, expire_on_commit=False,
+        db_session.bind, expire_on_commit=False, autoflush=False,
         class_=FailingCommitSession if failure == "commit-failure" else AsyncSession,
     ))
     publish = AsyncMock()
@@ -300,7 +300,7 @@ async def test_durable_auth_closes_other_worker_after_lost_publish(db_session, a
     other_user = User(email="contact-control@example.com", username="contactcontrol", password_hash="!", active=True)
     db_session.add(other_user)
     await db_session.commit()
-    monkeypatch.setattr(sessions, "AsyncSessionLocal", async_sessionmaker(db_session.bind, expire_on_commit=False))
+    monkeypatch.setattr(sessions, "AsyncSessionLocal", async_sessionmaker(db_session.bind, expire_on_commit=False, autoflush=False))
     target = contacts.ContactSubscription(owner_id, "a" * 64)
     other_token = contacts.ContactSubscription(owner_id, "b" * 64)
     control = contacts.ContactSubscription(other_user.id, "c" * 64)
@@ -491,7 +491,7 @@ async def test_session_bound_contacts_close_only_revoked_family_after_lost_publi
     first = contacts.ContactSubscription(auth_user.id, token_fingerprint(access_a), session_id=sid_a)
     second = contacts.ContactSubscription(auth_user.id, token_fingerprint(access_b), session_id=sid_b)
     missing = contacts.ContactSubscription(auth_user.id, "not-a-real-family-token", session_id="missing")
-    monkeypatch.setattr(sessions, "AsyncSessionLocal", async_sessionmaker(db_session.bind, expire_on_commit=False))
+    monkeypatch.setattr(sessions, "AsyncSessionLocal", async_sessionmaker(db_session.bind, expire_on_commit=False, autoflush=False))
     reader = contacts.PrinterContactBroker()
     await reader._refresh_authorizations([first, second, missing])
     assert first.can_deliver() and second.can_deliver() and not missing.can_deliver()

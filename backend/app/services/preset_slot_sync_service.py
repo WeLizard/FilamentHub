@@ -637,6 +637,8 @@ async def handle_hh_snapshot(
         ),
         commit=False,
     )
+    # This very report may have just made the connector the one that decides.
+    await db.flush()
     owns_topology = await db.scalar(
         select(PhysicalPrinterConnector.topology_authority).where(
             PhysicalPrinterConnector.id == bridge_result.connector_id
@@ -651,7 +653,6 @@ async def handle_hh_snapshot(
     # gate row.  Establish and lock the complete topology first so an HH
     # observation cannot deadlock with a concurrent user assignment while it
     # updates the observation fields on that same legacy row.
-    await db.flush()
     locked_indices = set(range(payload.gate_count))
     if reported_routes is not None:
         locked_indices.add(HAPPY_HARE_BYPASS_PROVIDER_INDEX)

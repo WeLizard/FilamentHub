@@ -1496,6 +1496,9 @@ async def ingest_printer_bridge_snapshot(
             printer.supports_hh = True
             printer.gate_count = len(gates)
             system.kind = "mmu"
+            # The topology is locked and read again there: what this report just
+            # changed in the slots would be replaced by the old rows.
+            await db.flush()
             await ensure_material_topology(
                 db,
                 printer,
@@ -1713,6 +1716,10 @@ async def ensure_material_topology(
         if slot.id in prior and (kind_changed or prior[slot.id] != (slot.kind, slot.active)):
             slot.assignment_revision += 1
 
+    if topology_changes:
+        # Mirroring reads every slot again under a lock, which would bring back a
+        # slot that has just been retired. The slots are already locked here.
+        await db.flush()
     if slots_by_index:
         states_result = await db.execute(
             select(PresetGateState).where(

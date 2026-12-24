@@ -449,7 +449,7 @@ async def test_a_print_that_cannot_be_charged_does_not_hold_up_the_others(printe
         return await charge(db, connector_id, job_id)
 
     monkeypatch.setattr(printer_bridge_usage_service, "charge_waiting_print", failing)
-    sessions = async_sessionmaker(printer.db.bind, expire_on_commit=False)
+    sessions = async_sessionmaker(printer.db.bind, expire_on_commit=False, autoflush=False)
     assert await sweep_waiting_usage(sessions) == 2
     assert await printer.used() == 10
     assert await sweep_waiting_usage(sessions) == 0

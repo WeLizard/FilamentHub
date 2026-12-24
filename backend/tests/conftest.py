@@ -91,9 +91,11 @@ async def db_session() -> AsyncGenerator[AsyncSession, None]:
         TEST_DATABASE_URL, async_creator=_connect, poolclass=StaticPool, echo=False
     )
 
-    # Create session
+    # The same settings as app.db.session. Autoflush in particular: with it on, a
+    # query quietly saves pending changes first, and a test passes where the site
+    # reads the old row.
     async_session = async_sessionmaker(
-        engine, class_=AsyncSession, expire_on_commit=False
+        engine, class_=AsyncSession, expire_on_commit=False, autoflush=False
     )
 
     async with async_session() as session:

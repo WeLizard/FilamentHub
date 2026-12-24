@@ -419,7 +419,7 @@ async def test_handle_qr_scan_concurrent_requests_create_no_product_state(tmp_pa
         f"sqlite+aiosqlite:///{database_path}",
         connect_args={"timeout": 30},
     )
-    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+    session_factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
     had_db_override = get_db in app.dependency_overrides
     previous_db_override = app.dependency_overrides.get(get_db)
     limiter_was_enabled = app.state.limiter.enabled

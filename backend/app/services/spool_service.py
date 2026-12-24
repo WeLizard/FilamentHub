@@ -177,6 +177,9 @@ async def material_slot_ids_for_gate(
 
 async def shelf_spool_if_unassigned(db: AsyncSession, spool: UserSpool) -> None:
     """Return a spool to the shelf once it has no current slot binding."""
+    # The binding was usually cleared a moment ago and is not saved yet: the query
+    # below would still find it and leave the spool "in the printer" for good.
+    await db.flush()
     if await spool_has_gate_assignment(db, spool.id):
         return
     clear_spool_location_projection(spool)

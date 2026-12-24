@@ -30,7 +30,7 @@ async def test_scan_lock_excludes_a_second_linux_process(tmp_path):
 @pytest.mark.skipif(sys.platform != 'linux', reason='Worker uses a shared Linux filesystem lock')
 @pytest.mark.asyncio
 async def test_failed_image_does_not_stop_scan_and_stale_url_is_not_published(db_session, tmp_path, monkeypatch, caplog):
-    session_factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
+    session_factory = async_sessionmaker(db_session.bind, expire_on_commit=False, autoflush=False)
     urls = [f'https://brand.example/{index}.png' for index in range(3)]
     brands = [Brand(name=f'Scan {index}', slug=f'scan-{index}', logo_url=url) for index, url in enumerate(urls)]
     db_session.add_all(brands)

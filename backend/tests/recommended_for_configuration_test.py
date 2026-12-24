@@ -488,6 +488,9 @@ async def test_concurrent_explicit_save_is_idempotent_and_keeps_sync_off(tmp_pat
         f"sqlite+aiosqlite:///{database_path}",
         connect_args={"timeout": 30},
     )
+    # Autoflush stays on here, unlike on the site: SQLite has no row locks, and the
+    # early write is what makes the second request wait where PostgreSQL waits for
+    # the locked preset.
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
     had_db_override = get_db in app.dependency_overrides
     previous_db_override = app.dependency_overrides.get(get_db)

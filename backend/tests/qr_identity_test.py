@@ -337,7 +337,7 @@ async def test_retire_and_restore_return_loaded_responses_with_expire_on_commit(
     sessions = async_sessionmaker(
         db_session.bind,
         class_=AsyncSession,
-        expire_on_commit=True,
+        expire_on_commit=True, autoflush=False,
     )
 
     async with sessions() as session:
