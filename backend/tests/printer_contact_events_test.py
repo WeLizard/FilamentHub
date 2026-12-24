@@ -95,7 +95,6 @@ async def test_ticket_authenticates_and_releases_database(auth_client, client, d
     assert response.status_code == 200
     assert "no-store" in response.headers["cache-control"]
     assert response.json() == {"ticket": "a" * 43}
-    client.headers.pop("Authorization")
     denied = await client.post("/api/v1/physical-printers/contact-ticket")
     assert denied.status_code == 401
     assert issue.await_count == 1

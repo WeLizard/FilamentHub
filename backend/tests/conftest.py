@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import os
+import sqlite3
+from functools import lru_cache
 from typing import TYPE_CHECKING, AsyncGenerator
 
+import aiosqlite
 import pytest
 import pytest_asyncio
 from fastapi.testclient import TestClient
-from httpx import AsyncClient
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import create_engine
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
@@ -30,6 +34,42 @@ from app.services.currency_service import ensure_currency_reference
 TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
 
 
+@lru_cache(maxsize=1)
+def _empty_database() -> sqlite3.Connection:
+    """The schema, created once per run: building it takes half a second."""
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(engine)
+    return engine.raw_connection().driver_connection
+
+
+def _new_database(path: str = ":memory:") -> sqlite3.Connection:
+    connection = sqlite3.connect(path, check_same_thread=False)
+    _empty_database().backup(connection)
+    # SQLite ignores foreign keys unless asked, and the real database never does:
+    # without this a test happily deletes a row that others still point to.
+    connection.execute("PRAGMA foreign_keys=ON")
+    return connection
+
+
+def create_database_file(path: str) -> None:
+    """A database file for tests that need several connections at once.
+
+    Creating the tables one by one in a file waits for the disk hundreds of times.
+    """
+    _new_database(path).close()
+
+
+def _connect() -> aiosqlite.Connection:
+    connection = aiosqlite.Connection(_new_database, iter_chunk_size=64)
+    # As SQLAlchemy does for its own connections: a test that failed halfway must
+    # not keep the finished run waiting for its thread. Newer versions of
+    # aiosqlite hold the thread instead of being one.
+    getattr(connection, "_thread", connection).daemon = True
+    return connection
+
+
 @pytest.fixture(autouse=True)
 def _fresh_material_reference():
     """Each test reads typical material values from its own catalog only."""
@@ -47,17 +87,9 @@ async def db_session() -> AsyncGenerator[AsyncSession, None]:
     Uses in-memory SQLite for fast, isolated tests.
     Each test gets a fresh database that doesn't affect others.
     """
-    # Create async engine with in-memory SQLite
     engine = create_async_engine(
-        TEST_DATABASE_URL,
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-        echo=False,
+        TEST_DATABASE_URL, async_creator=_connect, poolclass=StaticPool, echo=False
     )
-
-    # Create all tables
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
 
     # Create session
     async_session = async_sessionmaker(
@@ -70,10 +102,7 @@ async def db_session() -> AsyncGenerator[AsyncSession, None]:
         await ensure_currency_reference(session)
         yield session
 
-    # Drop all tables after test
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all)
-
+    # The database lives in memory and goes away with its only connection.
     await engine.dispose()
 
 
@@ -110,14 +139,23 @@ async def client(
     # Disable rate limiting in tests to keep flows deterministic.
     app.state.limiter.enabled = False
 
-    from httpx import ASGITransport
-    transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         yield ac
 
     # Clean up
     app.state.limiter.enabled = True
     app.dependency_overrides.clear()
+
+
+def _signed_in(user: "User") -> AsyncClient:
+    """A browser of its own: the anonymous ``client`` stays anonymous next to it."""
+    from app.core.security import create_access_token
+
+    return AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+        headers={"Authorization": f"Bearer {create_access_token({'sub': user.email})}"},
+    )
 
 
 @pytest_asyncio.fixture(scope="function")
@@ -149,13 +187,12 @@ async def auth_user(db_session: AsyncSession) -> "User":
 
 
 @pytest_asyncio.fixture(scope="function")
-async def auth_client(client: AsyncClient, auth_user: "User") -> AsyncClient:
+async def auth_client(
+    client: AsyncClient, auth_user: "User"
+) -> AsyncGenerator[AsyncClient, None]:
     """HTTP client pre-authenticated as a regular user (Bearer token)."""
-    from app.core.security import create_access_token
-
-    token = create_access_token({"sub": auth_user.email})
-    client.headers["Authorization"] = f"Bearer {token}"
-    return client
+    async with _signed_in(auth_user) as ac:
+        yield ac
 
 
 @pytest_asyncio.fixture(scope="function")
@@ -184,13 +221,12 @@ async def admin_user(db_session: AsyncSession) -> "User":
 
 
 @pytest_asyncio.fixture(scope="function")
-async def admin_client(client: AsyncClient, admin_user: "User") -> AsyncClient:
+async def admin_client(
+    client: AsyncClient, admin_user: "User"
+) -> AsyncGenerator[AsyncClient, None]:
     """HTTP client pre-authenticated as an admin (Bearer token)."""
-    from app.core.security import create_access_token
-
-    token = create_access_token({"sub": admin_user.email})
-    client.headers["Authorization"] = f"Bearer {token}"
-    return client
+    async with _signed_in(admin_user) as ac:
+        yield ac
 
 
 @pytest.fixture

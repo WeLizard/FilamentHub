@@ -11,13 +11,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.endpoints.calculator import get_shared_quote
 from app.models.shared_quote import SharedQuote
+from app.models.user import User
 
 
 @pytest.mark.asyncio
-async def test_shared_quote_served_with_script_blocking_csp(db_session: AsyncSession):
+async def test_shared_quote_served_with_script_blocking_csp(
+    db_session: AsyncSession, auth_user: User
+):
     """get_shared_quote должен отдавать CSP без script-src (→ default-src 'none') + nosniff."""
     quote = SharedQuote(
-        user_id=1,
+        user_id=auth_user.id,
         title="Q",
         html_content="<script>alert(1)</script><p>hi</p>",
     )

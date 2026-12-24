@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.material_slot_assignment import MaterialSlotAssignment
 from app.models.material_system import MaterialSlot, MaterialSystem
+from app.models.preset import Preset
 from app.models.preset_gate_state import PresetGateState, PresetGateStateSource
 from app.models.printer_bridge_observation import MaterialSlotObservation
 from app.models.user import User
@@ -56,6 +57,8 @@ async def _seed_user_device(db: AsyncSession) -> tuple[User, UserPrinterDevice]:
 async def _seed_gate_states(
     db: AsyncSession, user: User, device: UserPrinterDevice, ts: datetime
 ) -> list[PresetGateState]:
+    db.add(Preset(id=101, name="Assigned preset", extruder_temp=200, bed_temp=60))
+    await db.flush()
     states = [
         PresetGateState(
             user_id=user.id,

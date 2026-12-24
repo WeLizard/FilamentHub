@@ -14,7 +14,7 @@ from app.models.material_slot_assignment import MaterialSlotAssignment
 from app.models.preset import Preset, PresetModerationStatus
 from app.models.user_saved_preset import UserSavedPreset
 from app.models.user_spool import UserSpool
-from tests.conftest import accepted_legal, registration_payload
+from tests.conftest import accepted_legal, create_database_file, registration_payload
 
 
 async def _register_and_login(client: AsyncClient, suffix: str) -> tuple[dict, int]:
@@ -409,12 +409,12 @@ async def test_handle_qr_scan_concurrent_requests_create_no_product_state(tmp_pa
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
     from app.core.security import create_access_token
-    from app.db.base import Base
     from app.db.session import get_db
     from app.main import app
     from app.models.user import User
 
     database_path = (tmp_path / "qr-concurrent.db").as_posix()
+    create_database_file(database_path)
     engine = create_async_engine(
         f"sqlite+aiosqlite:///{database_path}",
         connect_args={"timeout": 30},
@@ -425,9 +425,6 @@ async def test_handle_qr_scan_concurrent_requests_create_no_product_state(tmp_pa
     limiter_was_enabled = app.state.limiter.enabled
 
     try:
-        async with engine.begin() as connection:
-            await connection.run_sync(Base.metadata.create_all)
-
         async with session_factory() as setup_db:
             user = User(
                 email="qr-concurrent@example.com",

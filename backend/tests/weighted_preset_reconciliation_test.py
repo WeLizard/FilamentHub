@@ -9,7 +9,6 @@ from httpx import AsyncClient
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from app.db.base import Base
 from app.models.brand import Brand
 from app.models.filament import Filament
 from app.models.preset import Preset, PresetModerationStatus
@@ -19,6 +18,7 @@ from app.services.weighted_preset_reconciliation import (
     enqueue_weighted_preset_refreshes,
     take_committed_weighted_refresh_ids,
 )
+from tests.conftest import create_database_file
 
 
 async def _catalog(db: AsyncSession, suffix: str) -> tuple[Filament, Filament]:
@@ -316,10 +316,9 @@ async def test_transaction_rollback_removes_refresh_request(
 @pytest.mark.asyncio
 async def test_concurrent_requests_coalesce_to_one_job(tmp_path) -> None:
     database = tmp_path / "weighted-coalescing.sqlite3"
+    create_database_file(str(database))
     engine = create_async_engine(f"sqlite+aiosqlite:///{database}")
     factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
-    async with engine.begin() as connection:
-        await connection.run_sync(Base.metadata.create_all)
     async with factory() as seed:
         first, _ = await _catalog(seed, "concurrent")
         filament_id = first.id

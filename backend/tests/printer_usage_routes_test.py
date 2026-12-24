@@ -752,7 +752,9 @@ async def test_usage_of_a_deleted_spool_is_noted_and_the_queue_goes_on(
     assert replayed.status_code == 200
     assert replayed.json()["deduplicated"] is True
 
-    await _assign(auth_client, bridge.printer_id, bridge.slot, bridge.spool_b_id, bridge.preset_id)
+    # The database has already let the slot go of the deleted spool.
+    slot = {**bridge.slot, "assignment": None}
+    await _assign(auth_client, bridge.printer_id, slot, bridge.spool_b_id, bridge.preset_id)
     proof_b = (await _snapshot(auth_client, bridge)).json()["slots"][0]["usage_route_proof"]
     ending = segment(
         3, bridge.spool_b_id, proof_b, event_type="terminal", outcome="completed"

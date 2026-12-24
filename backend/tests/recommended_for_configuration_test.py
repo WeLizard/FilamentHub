@@ -21,7 +21,7 @@ from app.models.printer_profile import PrinterProfile
 from app.models.user import User
 from app.models.user_printer_device import UserPrinterDevice
 from app.models.user_saved_preset import UserSavedPreset
-from tests.conftest import accepted_legal
+from tests.conftest import accepted_legal, create_database_file
 
 URL = "/api/v1/presets/recommended-for-configuration"
 
@@ -479,11 +479,11 @@ async def test_concurrent_explicit_save_is_idempotent_and_keeps_sync_off(tmp_pat
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
     from app.core.security import create_access_token
-    from app.db.base import Base
     from app.db.session import get_db
     from app.main import app
 
     database_path = (tmp_path / "recommendation-save.db").as_posix()
+    create_database_file(database_path)
     engine = create_async_engine(
         f"sqlite+aiosqlite:///{database_path}",
         connect_args={"timeout": 30},
@@ -494,9 +494,6 @@ async def test_concurrent_explicit_save_is_idempotent_and_keeps_sync_off(tmp_pat
     limiter_was_enabled = app.state.limiter.enabled
 
     try:
-        async with engine.begin() as connection:
-            await connection.run_sync(Base.metadata.create_all)
-
         async with session_factory() as setup_db:
             user = User(
                 email="recommendation-save@example.com",

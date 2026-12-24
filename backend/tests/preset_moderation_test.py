@@ -6,12 +6,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.brand import Brand
 from app.models.filament import Filament
 from app.models.preset import Preset, PresetModerationStatus
+from app.models.user import User
 from app.services.preset_moderation import moderate_preset
 
 
 @pytest.mark.asyncio
 async def test_moderation_can_return_pending_when_manual_review_enabled(
     db_session: AsyncSession,
+    auth_user: User,
 ):
     """Soft-risk signals should produce PENDING when manual review is enabled."""
     brand = Brand(name="Moderation Brand", slug="moderation-brand", active=True)
@@ -32,7 +34,7 @@ async def test_moderation_can_return_pending_when_manual_review_enabled(
 
     existing = Preset(
         filament_id=filament.id,
-        user_id=1,
+        user_id=auth_user.id,
         name="Duplicate Risk Preset",
         is_official=False,
         extruder_temp=240.0,
@@ -49,7 +51,7 @@ async def test_moderation_can_return_pending_when_manual_review_enabled(
 
     candidate = Preset(
         filament_id=filament.id,
-        user_id=1,
+        user_id=auth_user.id,
         name="Duplicate Risk Preset",
         is_official=False,
         extruder_temp=260.0,  # PLA soft_max=250 => soft warning
@@ -77,6 +79,7 @@ async def test_moderation_can_return_pending_when_manual_review_enabled(
 @pytest.mark.asyncio
 async def test_moderation_auto_approves_when_manual_review_disabled(
     db_session: AsyncSession,
+    auth_user: User,
 ):
     """The same soft-risk profile should be approved when manual review is disabled."""
     brand = Brand(name="Auto Brand", slug="auto-brand", active=True)
@@ -97,7 +100,7 @@ async def test_moderation_auto_approves_when_manual_review_disabled(
 
     existing = Preset(
         filament_id=filament.id,
-        user_id=2,
+        user_id=auth_user.id,
         name="Auto Duplicate Preset",
         is_official=False,
         extruder_temp=240.0,
@@ -114,7 +117,7 @@ async def test_moderation_auto_approves_when_manual_review_disabled(
 
     candidate = Preset(
         filament_id=filament.id,
-        user_id=2,
+        user_id=auth_user.id,
         name="Auto Duplicate Preset",
         is_official=False,
         extruder_temp=260.0,
