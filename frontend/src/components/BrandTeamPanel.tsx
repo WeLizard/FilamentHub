@@ -149,6 +149,7 @@ export function BrandTeamPanel({ brandId }: BrandTeamPanelProps) {
               className="min-w-0 rounded-xl border border-white/15 bg-slate-950/45 px-4 py-3 text-white outline-none transition placeholder:text-gray-500 focus:border-cyan-300/60"
             />
             <select
+              aria-label={t('brandTeam.role')}
               value={role}
               onChange={(event) => setRole(event.target.value as BrandTeamRole)}
               className="rounded-xl border border-white/15 bg-slate-950 px-3 py-3 text-white outline-none focus:border-cyan-300/60"

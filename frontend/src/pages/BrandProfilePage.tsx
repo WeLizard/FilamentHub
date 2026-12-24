@@ -170,6 +170,7 @@ function ClaimScopeSelector({
             {t('brandProfile.claimCountry')}
           </label>
           <select
+            aria-label={t('brandProfile.claimCountry')}
             value={country}
             onChange={(event) => onCountryChange(event.target.value)}
             className="w-full rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-white sm:max-w-xs"
@@ -1031,6 +1032,7 @@ export const BrandProfilePage: React.FC<BrandProfilePageProps> = ({
               <div className="flex flex-wrap items-center justify-center gap-2 md:justify-end">
                 {scopeCountry && managedCountries.length > 1 && (
                   <select
+                    aria-label={t('settings.country')}
                     value={scopeCountry}
                     onChange={(event) => setWorkspaceCountry(event.target.value)}
                     className="rounded-lg border border-emerald-400/20 bg-emerald-500/10 px-3 py-1.5 text-sm text-emerald-200 outline-none"
@@ -1587,6 +1589,7 @@ export const BrandProfilePage: React.FC<BrandProfilePageProps> = ({
                       <PresetSyncToggle preset={preset} size="sm" className="p-1" />
                       {canEditPreset(preset) && (
                           <button
+                            aria-label={t('brandProfile.edit')}
                             onClick={(e) => {
                               e.stopPropagation();
                               handleEditPreset(preset);
@@ -2014,6 +2017,7 @@ export const BrandProfilePage: React.FC<BrandProfilePageProps> = ({
                 <h2 className="text-2xl font-bold text-white">{t('brandProfile.addColorsTitle', { name: addColorsFilament.name })}</h2>
               </div>
               <button
+                aria-label={t('common.close')}
                 onClick={() => setAddColorsFilament(null)}
                 className="p-2 hover:bg-white/10 rounded-lg text-white transition-all"
               >
@@ -2043,7 +2047,7 @@ export const BrandProfilePage: React.FC<BrandProfilePageProps> = ({
                 <Edit className="w-6 h-6 text-purple-400" />
                 <h2 className="text-2xl font-bold text-white">{t('brandProfile.editProfile')}</h2>
               </div>
-              <button onClick={() => setIsEditingProfile(false)} className="text-gray-400 hover:text-white transition-colors">
+              <button aria-label={t('common.close')} onClick={() => setIsEditingProfile(false)} className="text-gray-400 hover:text-white transition-colors">
                 <X className="w-6 h-6" />
               </button>
             </div>
@@ -2060,6 +2064,7 @@ export const BrandProfilePage: React.FC<BrandProfilePageProps> = ({
                 <div className="rounded-xl border border-cyan-400/20 bg-cyan-400/5 p-4">
                   <label className="block text-gray-200 mb-2 text-sm font-medium">{t('brandProfile.officialNameLabel')}</label>
                   <input
+                    aria-label={t('brandProfile.officialNameLabel')}
                     type="text"
                     value={profileName}
                     maxLength={100}
@@ -2072,6 +2077,7 @@ export const BrandProfilePage: React.FC<BrandProfilePageProps> = ({
               <div>
                 <label className="block text-gray-300 mb-2 text-sm font-medium">{t('brandProfile.descriptionLabel')}</label>
                 <textarea
+                  aria-label={t('brandProfile.descriptionLabel')}
                   value={profileDescription}
                   onChange={(e) => setProfileDescription(e.target.value)}
                   rows={3}
@@ -2082,6 +2088,7 @@ export const BrandProfilePage: React.FC<BrandProfilePageProps> = ({
               <div>
                 <label className="block text-gray-300 mb-2 text-sm font-medium">{t('brandProfile.websiteLabel')}</label>
                 <input
+                  aria-label={t('brandProfile.websiteLabel')}
                   type="url"
                   value={profileWebsite}
                   onChange={(e) => setProfileWebsite(e.target.value)}
@@ -2094,6 +2101,7 @@ export const BrandProfilePage: React.FC<BrandProfilePageProps> = ({
               <div>
                 <label className="block text-gray-300 mb-2 text-sm font-medium">{t('brandProfile.currencyLabel')}</label>
                 <select
+                  aria-label={t('brandProfile.currencyLabel')}
                   value={profileCurrency}
                   onChange={(e) => setProfileCurrency(e.target.value)}
                   className="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
@@ -2194,12 +2202,13 @@ export const BrandProfilePage: React.FC<BrandProfilePageProps> = ({
                       </span>
                       <input
                         type="url"
+                        aria-label={t('brandProfile.socialMediaLabel')}
                         value={url}
                         onChange={(e) => setProfileSocialUrls(profileSocialUrls.map((u, j) => (j === i ? e.target.value : u)))}
                         placeholder="https://..."
                         className="flex-1 px-4 py-2.5 bg-white/10 border border-white/20 rounded-xl text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500"
                       />
-                      <button type="button" onClick={() => setProfileSocialUrls(profileSocialUrls.filter((_, j) => j !== i))} className="px-3 bg-white/10 hover:bg-red-500/20 rounded-xl text-gray-300 transition-all">
+                      <button aria-label={t('common.remove')} type="button" onClick={() => setProfileSocialUrls(profileSocialUrls.filter((_, j) => j !== i))} className="px-3 bg-white/10 hover:bg-red-500/20 rounded-xl text-gray-300 transition-all">
                         <X className="w-4 h-4" />
                       </button>
                     </div>
@@ -2224,12 +2233,13 @@ export const BrandProfilePage: React.FC<BrandProfilePageProps> = ({
                       />
                       <input
                         type="url"
+                        aria-label={t('brandProfile.shopLinksLabel')}
                         value={link.url}
                         onChange={(e) => setProfileShopLinks(profileShopLinks.map((l, j) => (j === i ? { ...l, url: e.target.value } : l)))}
                         placeholder="https://..."
                         className="flex-1 px-4 py-2.5 bg-white/10 border border-white/20 rounded-xl text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500"
                       />
-                      <button type="button" onClick={() => setProfileShopLinks(profileShopLinks.filter((_, j) => j !== i))} className="px-3 bg-white/10 hover:bg-red-500/20 rounded-xl text-gray-300 transition-all">
+                      <button aria-label={t('common.remove')} type="button" onClick={() => setProfileShopLinks(profileShopLinks.filter((_, j) => j !== i))} className="px-3 bg-white/10 hover:bg-red-500/20 rounded-xl text-gray-300 transition-all">
                         <X className="w-4 h-4" />
                       </button>
                     </div>
@@ -3092,6 +3102,7 @@ const BrandSelectionForm: React.FC<BrandSelectionFormProps> = ({ onClose, initia
               {t('brandProfile.createNewBrand')}
             </h2>
             <button
+              aria-label={t('common.close')}
               onClick={() => {
                 setIsCreatingNew(false);
                 setError(null);
@@ -3134,6 +3145,7 @@ const BrandSelectionForm: React.FC<BrandSelectionFormProps> = ({ onClose, initia
                 {t('brandProfile.brandName')} *
               </label>
               <input
+                aria-label={t('brandProfile.brandName')}
                 type="text"
                 value={newBrandName}
                 onChange={(e) => {
@@ -3151,6 +3163,7 @@ const BrandSelectionForm: React.FC<BrandSelectionFormProps> = ({ onClose, initia
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('brandProfile.slugLabel')}</label>
               <input
+                aria-label={t('brandProfile.slugLabel')}
                 type="text"
                 value={newBrandSlug}
                 onChange={(e) => {
@@ -3176,6 +3189,7 @@ const BrandSelectionForm: React.FC<BrandSelectionFormProps> = ({ onClose, initia
                 {t('brandProfile.descriptionOptional')}
               </label>
               <textarea
+                aria-label={t('brandProfile.descriptionOptional')}
                 value={newBrandDescription}
                 onChange={(e) => setNewBrandDescription(e.target.value)}
                 rows={3}
@@ -3193,6 +3207,7 @@ const BrandSelectionForm: React.FC<BrandSelectionFormProps> = ({ onClose, initia
                   </label>
                   <div className="space-y-1">
                     <input
+                      aria-label={t('brandProfile.companyEmail')}
                       type="email"
                       value={companyEmail}
                       onChange={(e) => setCompanyEmail(e.target.value)}
@@ -3223,6 +3238,7 @@ const BrandSelectionForm: React.FC<BrandSelectionFormProps> = ({ onClose, initia
                     {t('brandProfile.companyWebsite')}
                   </label>
                   <input
+                    aria-label={t('brandProfile.companyWebsite')}
                     type="text"
                     value={companyWebsite}
                     onChange={(e) => setCompanyWebsite(e.target.value)}
@@ -3239,6 +3255,7 @@ const BrandSelectionForm: React.FC<BrandSelectionFormProps> = ({ onClose, initia
                 <div className="space-y-2">
                   <div className="flex space-x-2">
                     <input
+                      aria-label={t('brandProfile.brandSocialMedia')}
                       type="url"
                       value={socialMediaInput}
                       onChange={(e) => setSocialMediaInput(e.target.value)}
@@ -3276,6 +3293,7 @@ const BrandSelectionForm: React.FC<BrandSelectionFormProps> = ({ onClose, initia
                         >
                           <span className="text-white text-xs truncate max-w-[200px]">{url}</span>
                           <button
+                            aria-label={t('common.remove')}
                             type="button"
                             onClick={() => {
                               setSocialMediaUrls(socialMediaUrls.filter((_, i) => i !== index));
@@ -3307,6 +3325,7 @@ const BrandSelectionForm: React.FC<BrandSelectionFormProps> = ({ onClose, initia
               </label>
               <p className="mb-2 text-xs leading-4 text-gray-400">{t('brandProfile.proofDocsHint')}</p>
               <textarea
+                aria-label={t('brandProfile.proofDocsLabel')}
                 value={proofText}
                 onChange={(e) => setProofText(e.target.value)}
                 required={(() => {
@@ -3399,6 +3418,7 @@ const BrandSelectionForm: React.FC<BrandSelectionFormProps> = ({ onClose, initia
                           <span className="text-gray-400 text-xs">({(file.size / 1024 / 1024).toFixed(2)} MB)</span>
                         </div>
                         <button
+                          aria-label={t('common.remove')}
                           type="button"
                           onClick={() => {
                             setLocalFiles(localFiles.filter((_, i) => i !== index));
@@ -3419,6 +3439,7 @@ const BrandSelectionForm: React.FC<BrandSelectionFormProps> = ({ onClose, initia
                 {t('brandProfile.additionalMessage')} <span className="text-gray-400 text-xs">({t('brandProfile.optional')})</span>
               </label>
               <textarea
+                aria-label={t('brandProfile.additionalMessage')}
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 rows={2}
@@ -3705,6 +3726,7 @@ const BrandSelectionForm: React.FC<BrandSelectionFormProps> = ({ onClose, initia
                   </label>
                     <div className="space-y-1">
                   <input
+                    aria-label={t('brandProfile.companyEmail')}
                     type="email"
                     value={companyEmail}
                     onChange={(e) => setCompanyEmail(e.target.value)}
@@ -3735,6 +3757,7 @@ const BrandSelectionForm: React.FC<BrandSelectionFormProps> = ({ onClose, initia
                       {t('brandProfile.companyWebsite')}
                   </label>
                   <input
+                    aria-label={t('brandProfile.companyWebsite')}
                     type="text"
                     value={companyWebsite}
                     onChange={(e) => setCompanyWebsite(e.target.value)}
@@ -3751,6 +3774,7 @@ const BrandSelectionForm: React.FC<BrandSelectionFormProps> = ({ onClose, initia
                 <div className="space-y-2">
                   <div className="flex space-x-2">
                     <input
+                      aria-label={t('brandProfile.brandSocialMedia')}
                       type="url"
                       value={socialMediaInput}
                       onChange={(e) => setSocialMediaInput(e.target.value)}
@@ -3788,6 +3812,7 @@ const BrandSelectionForm: React.FC<BrandSelectionFormProps> = ({ onClose, initia
                         >
                           <span className="text-white text-xs truncate max-w-[200px]">{url}</span>
                           <button
+                            aria-label={t('common.remove')}
                             type="button"
                             onClick={() => {
                               setSocialMediaUrls(socialMediaUrls.filter((_, i) => i !== index));
@@ -3822,6 +3847,7 @@ const BrandSelectionForm: React.FC<BrandSelectionFormProps> = ({ onClose, initia
                     </label>
                     <p className="mb-2 text-xs leading-4 text-gray-400">{t('brandProfile.proofDocsHint')}</p>
                     <textarea
+                      aria-label={t('brandProfile.proofDocsLabel')}
                       value={proofText}
                       onChange={(e) => setProofText(e.target.value)}
                       required={(() => {
@@ -3906,6 +3932,7 @@ const BrandSelectionForm: React.FC<BrandSelectionFormProps> = ({ onClose, initia
                                 <span className="text-gray-400 text-xs">({(file.size / 1024 / 1024).toFixed(2)} MB)</span>
                               </div>
                               <button
+                                aria-label={t('common.remove')}
                                 type="button"
                                 onClick={() => {
                                   setLocalFiles(localFiles.filter((_, i) => i !== index));
@@ -3928,6 +3955,7 @@ const BrandSelectionForm: React.FC<BrandSelectionFormProps> = ({ onClose, initia
                   {t('brandProfile.additionalMessage')} <span className="text-gray-400 text-xs">({t('brandProfile.optional')})</span>
                 </label>
                 <textarea
+                  aria-label={t('brandProfile.additionalMessage')}
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   rows={2}

@@ -5415,6 +5415,7 @@ const CalculatorView: React.FC<CalculatorViewProps> = ({
         <div className="flex flex-wrap items-end gap-3">
         <div className="flex w-full min-w-0 flex-col gap-2 sm:w-[24rem]">
         <select
+          aria-label={tc('selectMaterialSource')}
           className={`${inputClass} min-h-11 min-w-0 py-1.5 text-xs`}
           value={line.selectionValue}
           onChange={(event) => {
@@ -7966,6 +7967,7 @@ const QuoteModal: React.FC<QuoteModalProps> = ({
               <p className="mt-1 max-w-2xl text-sm leading-5 text-slate-300">{tc('quoteBuilderDescription')}</p>
             </div>
             <button
+              aria-label={t('common.close')}
               type="button"
               onClick={onClose}
               className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-slate-300 transition-all hover:bg-white/10 hover:text-white"
@@ -8184,6 +8186,7 @@ const QuoteModal: React.FC<QuoteModalProps> = ({
                           </p>
                         </div>
                         <button
+                          aria-label={t('common.remove')}
                           type="button"
                           onClick={() => onRemoveFromQuote(qi.id)}
                           className="mt-0.5 shrink-0 text-slate-500 transition-colors hover:text-red-400"

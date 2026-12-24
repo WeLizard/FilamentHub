@@ -2014,7 +2014,7 @@ export const ProfilePage: React.FC = () => {
                 </div>
                 <h2 className="text-lg font-bold text-white">{t('profilePage.help.title')}</h2>
               </div>
-              <button onClick={() => setShowHelpModal(false)} className="p-2 hover:bg-white/10 rounded-lg transition-colors">
+              <button aria-label={t('common.close')} onClick={() => setShowHelpModal(false)} className="p-2 hover:bg-white/10 rounded-lg transition-colors">
                 <X className="w-5 h-5 text-gray-400" />
               </button>
             </div>
@@ -3734,6 +3734,7 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
             <div>
               <label className={labelCls}>{t('profilePage.spoolGateStep.systemLabel')}</label>
               <select
+                aria-label={t('profilePage.spoolGateStep.systemLabel')}
                 value={selectedTargetKey}
                 onChange={(e) => { setSelectedTargetKey(e.target.value); setSelectedSlotId(''); }}
                 className={inputCls}
@@ -4176,7 +4177,7 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         <div>
           <label className={labelCls}>{t('profilePage.spoolAddModal.initialWeight')}</label>
-          <input type="text" inputMode="decimal" pattern="[0-9]+([.,][0-9]+)?" value={initialWeight}
+          <input aria-label={t('profilePage.spoolAddModal.initialWeight')} type="text" inputMode="decimal" pattern="[0-9]+([.,][0-9]+)?" value={initialWeight}
             onChange={e => {
               initialWeightEditedRef.current = true;
               setInitialWeight(e.target.value);
@@ -4212,7 +4213,7 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
               </span>
             )}
           </div>
-          <input type="text" inputMode="decimal" pattern="[0-9]+([.,][0-9]+)?" value={usedWeight}
+          <input aria-label={t('profilePage.spoolAddModal.usedWeight')} type="text" inputMode="decimal" pattern="[0-9]+([.,][0-9]+)?" value={usedWeight}
             onChange={e => {
               usedWeightEditedRef.current = true;
               setUsedWeight(e.target.value);
@@ -4228,7 +4229,7 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
         {mode === 'edit' && (
           <div>
             <label className={labelCls}>{t('profilePage.spoolAddModal.state')}</label>
-            <select value={state} onChange={e => setState(e.target.value as SpoolState)} className={inputCls}>
+            <select aria-label={t('profilePage.spoolAddModal.state')} value={state} onChange={e => setState(e.target.value as SpoolState)} className={inputCls}>
               {(['shelf', 'active', 'archived', 'empty'] as const).map(s => (
                 <option key={s} value={s}>{t(`profilePage.spoolState.${s}`)}</option>
               ))}
@@ -4240,7 +4241,7 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
           {mode === 'create' && !slotTag && (
             <div className="w-28">
               <label className={labelCls}>{t('profilePage.spoolAddModal.quantity')}</label>
-              <input type="number" min="1" max={batchLimit} step="1" value={quantity}
+              <input aria-label={t('profilePage.spoolAddModal.quantity')} type="number" min="1" max={batchLimit} step="1" value={quantity}
                 onChange={e => setQuantity(e.target.value)} className={inputCls} />
             </div>
           )}
@@ -4260,7 +4261,7 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
                 </div>
               )}
             </div>
-            <input type="number" min="0" step={priceStep} value={price}
+            <input aria-label={t('profilePage.spoolAddModal.price', { currency: priceCurrency })} type="number" min="0" step={priceStep} value={price}
               onChange={e => setPrice(e.target.value)}
               placeholder={t('profilePage.spoolAddModal.pricePlaceholder')} className={inputCls} />
           </div>
@@ -4277,12 +4278,12 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         <div>
           <label className={labelCls}>{t('profilePage.spoolAddModal.lotNr')}</label>
-          <input type="text" value={lotNr} onChange={e => setLotNr(e.target.value)}
+          <input aria-label={t('profilePage.spoolAddModal.lotNr')} type="text" value={lotNr} onChange={e => setLotNr(e.target.value)}
             placeholder={t('profilePage.spoolAddModal.optional')} className={inputCls} />
         </div>
         <div>
           <label className={labelCls}>{t('profilePage.spoolAddModal.comment')}</label>
-          <input type="text" value={comment} onChange={e => setComment(e.target.value)}
+          <input aria-label={t('profilePage.spoolAddModal.comment')} type="text" value={comment} onChange={e => setComment(e.target.value)}
             placeholder={t('profilePage.spoolAddModal.optional')} className={inputCls} />
         </div>
       </div>
@@ -4399,6 +4400,7 @@ const UseSpoolForm: React.FC<UseSpoolFormProps> = ({ spool, onSaved, onCancel })
       <div>
         <label className={labelCls}>{t('profilePage.spoolUseModal.deltaLabel')}</label>
         <input
+          aria-label={t('profilePage.spoolUseModal.deltaLabel')}
           type="number"
           min="1"
           max={Math.max(1, Math.floor(spool.remaining_weight_g))}
@@ -5701,6 +5703,7 @@ const PrinterProfileModal: React.FC<PrinterProfileModalProps> = ({ profile, onCl
             <p className="text-sm text-gray-300">Slug: {profile.slug}</p>
           </div>
           <button
+            aria-label={t('common.close')}
             type="button"
             className="text-gray-300 hover:text-white transition-colors"
             onClick={onClose}
@@ -5795,6 +5798,7 @@ const PrintProfileModal: React.FC<PrintProfileModalProps> = ({ profile, onClose,
             <p className="text-sm text-gray-300">Slug: {profile.slug}</p>
           </div>
           <button
+            aria-label={t('common.close')}
             type="button"
             className="text-gray-300 hover:text-white transition-colors"
             onClick={onClose}

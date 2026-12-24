@@ -132,6 +132,7 @@ export function AdminMaintenance() {
             {t('adminMaintenance.messageLabel')}
           </label>
           <textarea
+            aria-label={t('adminMaintenance.messageLabel')}
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             placeholder={t('adminMaintenance.messagePlaceholder')}

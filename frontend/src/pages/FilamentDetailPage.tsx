@@ -1409,6 +1409,7 @@ export const FilamentDetailPage: React.FC = () => {
                     ))}
                     {myPrinters.length > 0 && (
                       <select
+                        aria-label={t('profilePage.printer')}
                         value={presetPrinterId ?? ''}
                         onChange={(event) =>
                           setPresetPrinterId(event.target.value ? Number(event.target.value) : null)

@@ -98,6 +98,7 @@ export function CreatePrinterRequestModal({ isOpen, onClose }: CreatePrinterRequ
             <h3 className="text-2xl font-bold text-white">{t('printerRequest.title')}</h3>
           </div>
           <button
+            aria-label={t('common.close')}
             onClick={onClose}
             className="text-gray-400 hover:text-white"
           >
@@ -116,6 +117,7 @@ export function CreatePrinterRequestModal({ isOpen, onClose }: CreatePrinterRequ
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('printerRequest.printerName')} *</label>
               <input
+                aria-label={t('printerRequest.printerName')}
                 type="text"
                 value={formData.name}
                 onChange={(e) => {
@@ -143,6 +145,7 @@ export function CreatePrinterRequestModal({ isOpen, onClose }: CreatePrinterRequ
               <div>
                 <label className="block text-gray-300 mb-2 text-sm font-medium">{t('printerRequest.manufacturer')} *</label>
                 <input
+                  aria-label={t('printerRequest.manufacturer')}
                   type="text"
                   value={formData.manufacturer}
                   onChange={(e) => setFormData({ ...formData, manufacturer: e.target.value })}
@@ -154,6 +157,7 @@ export function CreatePrinterRequestModal({ isOpen, onClose }: CreatePrinterRequ
               <div>
                 <label className="block text-gray-300 mb-2 text-sm font-medium">{t('printerRequest.model')} *</label>
                 <input
+                  aria-label={t('printerRequest.model')}
                   type="text"
                   value={formData.model}
                   onChange={(e) => setFormData({ ...formData, model: e.target.value })}
@@ -167,6 +171,7 @@ export function CreatePrinterRequestModal({ isOpen, onClose }: CreatePrinterRequ
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">Slug *</label>
               <input
+                aria-label="Slug"
                 type="text"
                 value={formData.slug}
                 onChange={(e) => setFormData({ ...formData, slug: e.target.value })}
@@ -183,6 +188,7 @@ export function CreatePrinterRequestModal({ isOpen, onClose }: CreatePrinterRequ
           <div>
             <label className="block text-gray-300 mb-2 text-sm font-medium">{t('printerRequest.description')}</label>
             <textarea
+              aria-label={t('printerRequest.description')}
               value={formData.description}
               onChange={(e) => setFormData({ ...formData, description: e.target.value })}
               rows={3}
@@ -195,6 +201,7 @@ export function CreatePrinterRequestModal({ isOpen, onClose }: CreatePrinterRequ
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('printerRequest.volumeX')}</label>
               <input
+                aria-label={t('printerRequest.volumeX')}
                 type="number"
                 step="0.1"
                 value={formData.build_volume_x}
@@ -206,6 +213,7 @@ export function CreatePrinterRequestModal({ isOpen, onClose }: CreatePrinterRequ
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('printerRequest.volumeY')}</label>
               <input
+                aria-label={t('printerRequest.volumeY')}
                 type="number"
                 step="0.1"
                 value={formData.build_volume_y}
@@ -217,6 +225,7 @@ export function CreatePrinterRequestModal({ isOpen, onClose }: CreatePrinterRequ
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('printerRequest.volumeZ')}</label>
               <input
+                aria-label={t('printerRequest.volumeZ')}
                 type="number"
                 step="0.1"
                 value={formData.build_volume_z}
@@ -231,6 +240,7 @@ export function CreatePrinterRequestModal({ isOpen, onClose }: CreatePrinterRequ
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('printerRequest.nozzleDiameter')}</label>
               <input
+                aria-label={t('printerRequest.nozzleDiameter')}
                 type="number"
                 step="0.1"
                 value={formData.nozzle_diameter}
@@ -242,6 +252,7 @@ export function CreatePrinterRequestModal({ isOpen, onClose }: CreatePrinterRequ
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('printerRequest.maxExtruderTemp')}</label>
               <input
+                aria-label={t('printerRequest.maxExtruderTemp')}
                 type="number"
                 value={formData.max_extruder_temp}
                 onChange={(e) => setFormData({ ...formData, max_extruder_temp: e.target.value })}
@@ -252,6 +263,7 @@ export function CreatePrinterRequestModal({ isOpen, onClose }: CreatePrinterRequ
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('printerRequest.maxBedTemp')}</label>
               <input
+                aria-label={t('printerRequest.maxBedTemp')}
                 type="number"
                 value={formData.max_bed_temp}
                 onChange={(e) => setFormData({ ...formData, max_bed_temp: e.target.value })}
@@ -264,6 +276,7 @@ export function CreatePrinterRequestModal({ isOpen, onClose }: CreatePrinterRequ
           <div>
             <label className="block text-gray-300 mb-2 text-sm font-medium">{t('printerRequest.imageUrl')}</label>
             <input
+              aria-label={t('printerRequest.imageUrl')}
               type="url"
               value={formData.image_url}
               onChange={(e) => setFormData({ ...formData, image_url: e.target.value })}
@@ -275,6 +288,7 @@ export function CreatePrinterRequestModal({ isOpen, onClose }: CreatePrinterRequ
           <div>
             <label className="block text-gray-300 mb-2 text-sm font-medium">{t('printerRequest.additionalInfo')}</label>
             <textarea
+              aria-label={t('printerRequest.additionalInfo')}
               value={formData.message}
               onChange={(e) => setFormData({ ...formData, message: e.target.value })}
               rows={3}

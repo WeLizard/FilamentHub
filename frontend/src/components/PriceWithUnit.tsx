@@ -55,6 +55,9 @@ export function PriceWithUnit({
         </div>
       </div>
       <input
+        aria-label={priceMode === 'per_kg'
+            ? t('createFilament.pricePerKgLabel', { currency: currencySymbol })
+            : t('createFilament.pricePerSpoolLabel', { currency: currencySymbol })}
         type="number"
         disabled={disabled}
         value={value || ''}

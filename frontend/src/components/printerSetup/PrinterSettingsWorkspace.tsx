@@ -546,6 +546,7 @@ export function PrinterSettingsWorkspace({
                       {t('printerWorkspace.connection.nameLabel')}
                     </label>
                     <input
+                      aria-label={t('printerWorkspace.connection.nameLabel')}
                       type="text"
                       value={nameInput}
                       onChange={(e) => setNameInput(e.target.value)}
@@ -810,6 +811,7 @@ export function PrinterSettingsWorkspace({
                       {t('printerWorkspace.profiles.diameter')}
                     </label>
                     <select
+                      aria-label={t('printerWorkspace.profiles.diameter')}
                       value={selectedNozzle}
                       onChange={(e) => setSelectedNozzle(e.target.value)}
                       className="w-full rounded-xl border border-white/15 bg-black/25 px-3.5 py-2 text-sm text-white focus:border-purple-400 focus:outline-none"

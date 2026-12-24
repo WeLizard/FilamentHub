@@ -2587,6 +2587,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
             }
           </h2>
           <button
+            aria-label={t('common.close')}
             onClick={requestClose}
             className="p-2 hover:bg-white/10 rounded-lg transition-all text-gray-300 hover:text-white"
           >
@@ -2843,6 +2844,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                   )}
                   <div className="flex items-center space-x-2">
                     <input
+                      aria-label={t('presetModal.filament')}
                       type="text"
                       value={filamentSearch}
                       onChange={(e) => {
@@ -3011,6 +3013,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                         // Если передан brandId - показываем как read-only поле
                         <div className="flex items-center space-x-2">
                           <input
+                            aria-label={t('presetModal.brand')}
                             type="text"
                             value={currentBrandData.name}
                             disabled
@@ -3172,6 +3175,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                   <div>
                     <label className="block text-gray-300 mb-2 text-sm font-medium">{t('presetModal.filamentName')} *</label>
                     <input
+                      aria-label={t('presetModal.filamentName')}
                       type="text"
                       value={filamentName}
                       onChange={(e) => { setFilamentName(e.target.value); }}
@@ -3373,6 +3377,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                                   {/* HEX-инпут под значком — дублирует цвет, двусторонняя привязка */}
                                   <input
                                     type="text"
+                                    aria-label={`HEX ${idx + 1}`}
                                     value={currentColor}
                                     onChange={(e) => {
                                       const hex = e.target.value;
@@ -3498,6 +3503,12 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                           </div>
                         </div>
                         <input
+                          aria-label={t(
+                              filamentPriceUnit === 'per_spool'
+                                ? 'presetModal.pricePerSpool'
+                                : 'presetModal.pricePerKg',
+                              { currency: filamentPriceCurrency },
+                            )}
                           type="number"
                           value={filamentPricePerKg}
                           onChange={(e) => { setFilamentPricePerKg(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -3510,6 +3521,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                       <div>
                         <label className="block text-gray-300 mb-2 text-sm font-medium">{t('presetModal.spoolWeight')}</label>
                         <input
+                          aria-label={t('presetModal.spoolWeight')}
                           type="number"
                           value={filamentSpoolWeight}
                           onChange={(e) => { setFilamentSpoolWeight(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -3538,6 +3550,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                   <div>
                     <label className="block text-gray-300 mb-2 text-sm font-medium">{t('presetModal.filamentDescription')}</label>
                     <textarea
+                      aria-label={t('presetModal.filamentDescription')}
                       value={filamentDescription}
                       onChange={(e) => { setFilamentDescription(e.target.value); }}
                       rows={3}
@@ -3557,6 +3570,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('presetModal.presetName')} *</label>
               <input
+                aria-label={t('presetModal.presetName')}
                 type="text"
                 value={name}
                 onChange={(e) => { setName(e.target.value); }}
@@ -3612,6 +3626,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                   >
                     {printer.name}
                     <button
+                      aria-label={t('common.remove')}
                       type="button"
                       onClick={() => setSelectedPrinterIds(selectedPrinterIds.filter((id) => id !== printerId))}
                       className="hover:text-red-400 transition-colors"
@@ -3638,6 +3653,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
           <div>
             <label className="block text-gray-300 mb-2 text-sm font-medium">{t('presetModal.description')}</label>
             <textarea
+              aria-label={t('presetModal.description')}
               value={description}
               onChange={(e) => { setDescription(e.target.value); }}
               rows={3}
@@ -3664,6 +3680,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                 {t('presetModal.nozzleTemp')} *
               </label>
               <input
+                aria-label={t('presetModal.nozzleTemp')}
                 type="number"
                 value={extruderTemp}
                 onChange={(e) => { setExtruderTemp(Number(e.target.value)); }}
@@ -3684,6 +3701,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                 {t('presetModal.bedTemp')} *
               </label>
               <input
+                aria-label={t('presetModal.bedTemp')}
                 type="number"
                 value={bedTemp}
                 onChange={(e) => {
@@ -3712,6 +3730,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('presetModal.flowRate')} <InfoHint text={t('paramHints.flow')} /></label>
               <input
+                aria-label={t('presetModal.flowRate')}
                 type="number"
                 value={flowRate}
                 onChange={(e) => { setFlowRate(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -3725,6 +3744,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('presetModal.fanSpeed')} <InfoHint text={t('paramHints.fanSpeed')} /></label>
               <input
+                aria-label={t('presetModal.fanSpeed')}
                 type="number"
                 value={fanSpeed}
                 onChange={(e) => {
@@ -3889,6 +3909,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                     <div className={showAtMode('filament_adhesiveness_category') ? '' : 'hidden'}>
                       <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('filament_adhesiveness_category')}</label>
                       <input
+                        aria-label={orcaText('filament_adhesiveness_category').label}
                         type="number"
                         value={filamentAdhesivenessCategory}
                         onChange={(e) => { setFilamentAdhesivenessCategory(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -3904,6 +3925,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                       <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('filament_change_length')}</label>
                       <div className="relative">
                         <input
+                          aria-label={orcaText('filament_change_length').label}
                           type="number"
                           value={filamentChangeLength}
                           onChange={(e) => { setFilamentChangeLength(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -3926,6 +3948,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                             style={{ backgroundColor: shownFilamentColour || '#000000' }}
                           />
                           <input
+                            aria-label={orcaText('default_filament_colour').label}
                             type="text"
                             value={shownFilamentColour}
                             readOnly
@@ -3963,6 +3986,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                             style={{ backgroundColor: defaultFilamentColour || filamentColorHex || '#000000' }}
                           />
                           <input
+                            aria-label={orcaText('default_filament_colour').label}
                             type="text"
                             value={defaultFilamentColour || filamentColorHex || ''}
                             readOnly
@@ -3987,6 +4011,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                             style={{ backgroundColor: selectedFilament.color_hex }}
                           />
                           <input
+                            aria-label={orcaText('default_filament_colour').label}
                             type="text"
                             value={defaultFilamentColour || selectedFilament.color_hex || ''}
                             readOnly
@@ -4006,6 +4031,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                       <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('filament_shrink')}</label>
                       <div className="relative">
                         <input
+                          aria-label={orcaText('filament_shrink').label}
                           type="text"
                           value={filamentShrink || ''}
                           onChange={(e) => { setFilamentShrink(e.target.value); }}
@@ -4021,6 +4047,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                       <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('filament_shrinkage_compensation_z')}</label>
                       <div className="relative">
                         <input
+                          aria-label={orcaText('filament_shrinkage_compensation_z').label}
                           type="text"
                           value={filamentShrinkageCompensationZ || ''}
                           onChange={(e) => { setFilamentShrinkageCompensationZ(e.target.value); }}
@@ -4036,6 +4063,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                       <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('temperature_vitrification')}</label>
                       <div className="relative">
                         <input
+                          aria-label={orcaText('temperature_vitrification').label}
                           type="number"
                           value={softeningTemperature !== '' ? softeningTemperature : ''}
                           onChange={(e) => { setSofteningTemperature(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -4054,6 +4082,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                       <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('idle_temperature')}</label>
                       <div className="relative">
                         <input
+                          aria-label={orcaText('idle_temperature').label}
                           type="number"
                           value={idleTemperature !== '' ? idleTemperature : ''}
                           onChange={(e) => { setIdleTemperature(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -4128,6 +4157,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                       <div>
                         <label className="block text-gray-400 mb-1 text-xs">{orcaText('nozzle_temperature_range_low').label} ({orcaUnit('nozzle_temperature_range_low')})</label>
                         <input
+                          aria-label={orcaText('nozzle_temperature_range_low').label}
                           type="number"
                           value={tempRangeLow !== '' ? tempRangeLow : (cardNozzleRangeMin ?? '')}
                           onChange={(e) => { setTempRangeLow(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -4141,6 +4171,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                       <div>
                         <label className="block text-gray-400 mb-1 text-xs">{orcaText('nozzle_temperature_range_high').label} ({orcaUnit('nozzle_temperature_range_high')})</label>
                         <input
+                          aria-label={orcaText('nozzle_temperature_range_high').label}
                           type="number"
                           value={tempRangeHigh !== '' ? tempRangeHigh : (cardNozzleRangeMax ?? '')}
                           onChange={(e) => { setTempRangeHigh(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -4163,6 +4194,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                     <div className={showAtMode('filament_flow_ratio') ? '' : 'hidden'}>
                       <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('filament_flow_ratio')}</label>
                       <input
+                        aria-label={orcaText('filament_flow_ratio').label}
                         type="number"
                         value={flowRate === '' ? '' : parseFloat((flowRate / 100).toFixed(6))}
                         onChange={(e) => { setFlowRate(e.target.value === '' ? '' : parseFloat((Number(e.target.value) * 100).toFixed(6))); }}
@@ -4194,6 +4226,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                       <div>
                         <label className="block text-gray-300 mb-1 text-sm">{orcaText('pressure_advance').label}</label>
                         <input
+                          aria-label={orcaText('pressure_advance').label}
                           type="number"
                           value={pressureAdvance}
                           onChange={(e) => { setPressureAdvance(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -4241,6 +4274,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                       <div>
                         <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('adaptive_pressure_advance_bridges')}</label>
                         <input
+                          aria-label={orcaText('adaptive_pressure_advance_bridges').label}
                           type="number"
                           value={adaptivePABridges}
                           onChange={(e) => { setAdaptivePABridges(e.target.value ? Number(e.target.value) : ''); }}
@@ -4258,6 +4292,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                       <div>
                         <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('adaptive_pressure_advance_model')}</label>
                         <textarea
+                          aria-label={orcaText('adaptive_pressure_advance_model').label}
                           value={adaptivePressureAdvanceModel}
                           onChange={(e) => { setAdaptivePressureAdvanceModel(e.target.value); }}
                           rows={3}
@@ -4277,6 +4312,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                       <label className="block text-gray-300 mb-1 text-sm">{orcaEntryLabel('chamber_temperature')}</label>
                       <div className="relative">
                         <input
+                          aria-label={orcaEntryLabel('chamber_temperature')}
                           type="number"
                           value={chamberTemp}
                           onChange={(e) => { setChamberTemp(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -4297,6 +4333,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                       </label>
                       <div className="relative">
                         <input
+                          aria-label={orcaEntryLabel('chamber_minimal_temperature')}
                           type="number"
                           value={chamberMinimalTemp}
                           onChange={(e) => { setChamberMinimalTemp(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -4339,6 +4376,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                           <label className="block text-gray-400 mb-1 text-xs">{orcaLabel('nozzle_temperature_initial_layer')}</label>
                           <div className="relative">
                             <input
+                              aria-label={orcaText('nozzle_temperature_initial_layer').label}
                               type="number"
                               value={nozzleTempInitialLayer !== '' ? nozzleTempInitialLayer : extruderTemp}
                               onChange={(e) => { setNozzleTempInitialLayer(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -4428,6 +4466,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                       <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('filament_max_volumetric_speed')}</label>
                       <div className="relative">
                         <input
+                          aria-label={orcaText('filament_max_volumetric_speed').label}
                           type="number"
                           value={volumetricSpeed}
                           onChange={(e) => { setVolumetricSpeed(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -4457,6 +4496,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                         <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('close_fan_the_first_x_layers')}</label>
                         <div className="relative">
                           <input
+                            aria-label={orcaText('close_fan_the_first_x_layers').label}
                             type="number"
                             value={closeFanFirstXLayers}
                             onChange={(e) => { setCloseFanFirstXLayers(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -4475,6 +4515,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                         </label>
                         <div className="relative">
                           <input
+                            aria-label={orcaText('initial_layer_fan_speed').label}
                             type="number"
                             value={Number(closeFanFirstXLayers) > 0 ? -1 : initialLayerFanSpeed}
                             onChange={(e) => { setInitialLayerFanSpeed(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -4494,6 +4535,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                         <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('full_fan_speed_layer')}</label>
                         <div className="relative">
                           <input
+                            aria-label={orcaText('full_fan_speed_layer').label}
                             type="number"
                             value={fullFanSpeedLayer}
                             onChange={(e) => { setFullFanSpeedLayer(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -4521,6 +4563,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                             <label className="block text-gray-400 mb-1 text-xs">{orcaText('fan_min_speed').label}</label>
                             <div className="relative">
                               <input
+                                aria-label={orcaText('fan_min_speed').label}
                                 type="number"
                                 value={fanMinSpeed}
                                 onChange={(e) => {
@@ -4541,6 +4584,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                             <label className="block text-gray-400 mb-1 text-xs">{orcaText('fan_cooling_layer_time').label}</label>
                             <div className="relative">
                               <input
+                                aria-label={orcaText('fan_cooling_layer_time').label}
                                 type="number"
                                 value={fanCoolingLayerTime}
                                 onChange={(e) => { setFanCoolingLayerTime(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -4563,6 +4607,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                             <label className="block text-gray-400 mb-1 text-xs">{orcaText('fan_max_speed').label}</label>
                             <div className="relative">
                               <input
+                                aria-label={orcaText('fan_max_speed').label}
                                 type="number"
                                 value={fanMaxSpeed}
                                 onChange={(e) => { setFanMaxSpeed(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -4579,6 +4624,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                             <label className="block text-gray-400 mb-1 text-xs">{orcaText('slow_down_layer_time').label}</label>
                             <div className="relative">
                                 <input
+                                aria-label={orcaText('slow_down_layer_time').label}
                                 type="number"
                                 value={fanMaxSpeedLayerTime}
                                 onChange={(e) => { setFanMaxSpeedLayerTime(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -4643,6 +4689,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                         <div>
                           <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('slow_down_min_speed')}</label>
                           <input
+                            aria-label={orcaText('slow_down_min_speed').label}
                             type="number"
                             value={slowDownMinSpeed}
                             onChange={(e) => { setSlowDownMinSpeed(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -4676,6 +4723,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                           <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('overhang_fan_threshold')}</label>
                           <div className="relative">
                             <input
+                              aria-label={orcaText('overhang_fan_threshold').label}
                               type="text"
                               value={overhangFanThreshold}
                               onChange={(e) => { setOverhangFanThreshold(e.target.value); }}
@@ -4693,6 +4741,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                           <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('overhang_fan_speed')}</label>
                           <div className="relative">
                             <input
+                              aria-label={orcaText('overhang_fan_speed').label}
                               type="number"
                               value={overhangFanSpeed}
                               onChange={(e) => { setOverhangFanSpeed(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -4714,6 +4763,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                           <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('internal_bridge_fan_speed')}</label>
                           <div className="relative">
                             <input
+                              aria-label={orcaText('internal_bridge_fan_speed').label}
                               type="number"
                               value={internalBridgeFanSpeed}
                               onChange={(e) => { setInternalBridgeFanSpeed(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -4735,6 +4785,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                           <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('support_material_interface_fan_speed')}</label>
                           <div className="relative">
                             <input
+                              aria-label={orcaText('support_material_interface_fan_speed').label}
                               type="number"
                               value={supportMaterialInterfaceFanSpeed}
                               onChange={(e) => { setSupportMaterialInterfaceFanSpeed(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -4755,6 +4806,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                         <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('ironing_fan_speed')}</label>
                         <div className="relative">
                           <input
+                            aria-label={orcaText('ironing_fan_speed').label}
                             type="number"
                             value={ironingFanSpeed}
                             onChange={(e) => { setIroningFanSpeed(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -4779,6 +4831,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                       <label className="block text-gray-300 mb-1 text-sm">{orcaText('additional_cooling_fan_speed').label}</label>
                       <div className="relative">
                         <input
+                          aria-label={orcaText('additional_cooling_fan_speed').label}
                           type="number"
                           value={additionalCoolingFanSpeed}
                           onChange={(e) => { setAdditionalCoolingFanSpeed(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -4828,6 +4881,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                               <div className="relative">
                                 <input
                                   type="number"
+                                  aria-label={orcaText('during_print_exhaust_fan_speed').label}
                                   value={duringPrintExhaustFanSpeed}
                                   onChange={(e) => { setDuringPrintExhaustFanSpeed(e.target.value === '' ? '' : Number(e.target.value)); }}
                                   min={0}
@@ -4854,6 +4908,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                               <div className="relative">
                                 <input
                                   type="number"
+                                  aria-label={orcaText('complete_print_exhaust_fan_speed').label}
                                   value={completePrintExhaustFanSpeed}
                                   onChange={(e) => { setCompletePrintExhaustFanSpeed(e.target.value === '' ? '' : Number(e.target.value)); }}
                                   min={0}
@@ -4888,6 +4943,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                           <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('filament_retraction_length')}</label>
                           <div className="relative">
                             <input
+                              aria-label={orcaText('filament_retraction_length').label}
                               type="number"
                               value={retractionLength}
                               onChange={(e) => { setRetractionLength(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -4904,6 +4960,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                           <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('filament_retraction_speed')}</label>
                           <div className="relative">
                             <input
+                              aria-label={orcaText('filament_retraction_speed').label}
                               type="number"
                               value={retractionSpeed}
                               onChange={(e) => { setRetractionSpeed(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -4924,6 +4981,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                           <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('filament_z_hop')}</label>
                           <div className="relative">
                             <input
+                              aria-label={orcaText('filament_z_hop').label}
                               type="number"
                               value={filamentZHop}
                               onChange={(e) => { setFilamentZHop(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -4940,6 +4998,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                           <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('filament_deretraction_speed')}</label>
                           <div className="relative">
                             <input
+                              aria-label={orcaText('filament_deretraction_speed').label}
                               type="number"
                               value={deretractionSpeed}
                               onChange={(e) => { setDeretractionSpeed(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -4959,6 +5018,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                         <div className={showAtMode('filament_z_hop_types') ? '' : 'hidden'}>
                           <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('filament_z_hop_types')}</label>
                           <CustomSelect
+                            aria-label={orcaText('filament_z_hop_types').label}
                             value={filamentZHopTypes || null}
                             onChange={(value: string | number | null) => {  setFilamentZHopTypes(value as string || ''); }}
                             options={[
@@ -4971,6 +5031,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                         <div className={showAtMode('filament_retract_lift_enforce') ? '' : 'hidden'}>
                           <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('filament_retract_lift_enforce')}</label>
                           <CustomSelect
+                            aria-label={orcaText('filament_retract_lift_enforce').label}
                             value={retractLiftEnforce || null}
                             onChange={(value: string | number | null) => {  setRetractLiftEnforce(value as string || ''); }}
                             options={[
@@ -4988,6 +5049,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                           <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('filament_retract_lift_above')}</label>
                           <div className="relative">
                             <input
+                              aria-label={orcaText('filament_retract_lift_above').label}
                               type="number"
                               value={retractLiftAbove}
                               onChange={(e) => { setRetractLiftAbove(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -5003,6 +5065,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                           <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('filament_retract_lift_below')}</label>
                           <div className="relative">
                             <input
+                              aria-label={orcaText('filament_retract_lift_below').label}
                               type="number"
                               value={retractLiftBelow}
                               onChange={(e) => { setRetractLiftBelow(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -5022,6 +5085,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                           <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('filament_retract_restart_extra')}</label>
                           <div className="relative">
                             <input
+                              aria-label={orcaText('filament_retract_restart_extra').label}
                               type="number"
                               value={retractRestartExtra}
                               onChange={(e) => { setRetractRestartExtra(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -5037,6 +5101,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                           <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('filament_retraction_minimum_travel')}</label>
                           <div className="relative">
                             <input
+                              aria-label={orcaText('filament_retraction_minimum_travel').label}
                               type="number"
                               value={retractionMinimumTravel}
                               onChange={(e) => { setRetractionMinimumTravel(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -5087,6 +5152,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                             <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('filament_wipe_distance')}</label>
                             <div className="relative">
                               <input
+                                aria-label={orcaText('filament_wipe_distance').label}
                                 type="number"
                                 value={filamentWipeDistance}
                                 onChange={(e) => { setFilamentWipeDistance(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -5102,6 +5168,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                             <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('filament_retract_before_wipe')}</label>
                             <div className="relative">
                               <input
+                                aria-label={orcaText('filament_retract_before_wipe').label}
                                 type="text"
                                 value={retractBeforeWipe}
                                 onChange={(e) => { setRetractBeforeWipe(e.target.value); }}
@@ -5117,6 +5184,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                             </label>
                             <div className="relative">
                               <input
+                                aria-label={orcaText('filament_retract_after_wipe').label}
                                 type="number"
                                 value={retractAfterWipe}
                                 onChange={(e) => { setRetractAfterWipe(e.target.value); }}
@@ -5145,6 +5213,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                         </label>
                         <div className="relative">
                           <input
+                            aria-label={orcaText('filament_retract_length_toolchange').label}
                             type="number"
                             value={retractLengthToolchange}
                             onChange={(e) => { setRetractLengthToolchange(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -5162,6 +5231,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                         </label>
                         <div className="relative">
                           <input
+                            aria-label={orcaText('filament_retract_restart_extra_toolchange').label}
                             type="number"
                             value={retractRestartExtraToolchange}
                             onChange={(e) => { setRetractRestartExtraToolchange(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -5185,6 +5255,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                         <div>
                           <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('filament_retraction_distances_when_cut')}</label>
                           <input
+                            aria-label={orcaText('filament_retraction_distances_when_cut').label}
                             type="text"
                             value={retractionDistancesWhenCut}
                             onChange={(e) => { setRetractionDistancesWhenCut(e.target.value); }}
@@ -5196,6 +5267,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                         <div>
                           <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('filament_long_retractions_when_cut')}</label>
                           <input
+                            aria-label={orcaText('filament_long_retractions_when_cut').label}
                             type="text"
                             value={longRetractionsWhenCut}
                             onChange={(e) => { setLongRetractionsWhenCut(e.target.value); }}
@@ -5226,6 +5298,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                           <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('retraction_distances_when_ec')}</label>
                           <div className="relative">
                             <input
+                              aria-label={orcaText('retraction_distances_when_ec').label}
                               type="number"
                               value={retractionDistancesWhenEC}
                               onChange={(e) => { setRetractionDistancesWhenEC(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -5270,6 +5343,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                     >
                       <textarea
                         id="filament-start-gcode"
+                        aria-label={orcaGroup('Advanced', 'Filament start G-code')}
                         value={filamentStartGcode}
                         onChange={(e) => { setFilamentStartGcode(e.target.value); }}
                         placeholder="; Filament gcode"
@@ -5321,6 +5395,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                     >
                       <textarea
                         id="filament-change-extrusion-role-gcode"
+                        aria-label={orcaGroup('Advanced', 'Change extrusion role G-code')}
                         value={filamentChangeExtrusionRoleGcode}
                         onChange={(e) => { setFilamentChangeExtrusionRoleGcode(e.target.value); }}
                         placeholder="; G-code for extrusion role change"
@@ -5420,6 +5495,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                       <div>
                         <label className="block text-gray-300 mb-1 text-sm">{t('presetModal.extruderVariant')}</label>
                         <input
+                          aria-label={t('presetModal.extruderVariant')}
                           type="text"
                           value={filamentExtruderVariant}
                           onChange={(e) => { setFilamentExtruderVariant(e.target.value); }}
@@ -5440,6 +5516,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                         <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('filament_minimal_purge_on_wipe_tower')}</label>
                         <div className="relative">
                           <input
+                            aria-label={orcaText('filament_minimal_purge_on_wipe_tower').label}
                             type="number"
                             value={filamentMinimalPurgeOnWipeTower}
                             onChange={(e) => { setFilamentMinimalPurgeOnWipeTower(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -5466,6 +5543,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                           <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('filament_loading_speed_start')}</label>
                           <div className="relative">
                             <input
+                              aria-label={orcaText('filament_loading_speed_start').label}
                               type="number"
                               value={filamentLoadingSpeedStart}
                               onChange={(e) => { setFilamentLoadingSpeedStart(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -5482,6 +5560,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                           <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('filament_loading_speed')}</label>
                           <div className="relative">
                             <input
+                              aria-label={orcaText('filament_loading_speed').label}
                               type="number"
                               value={filamentLoadingSpeed}
                               onChange={(e) => { setFilamentLoadingSpeed(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -5501,6 +5580,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                           <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('filament_unloading_speed_start')}</label>
                           <div className="relative">
                             <input
+                              aria-label={orcaText('filament_unloading_speed_start').label}
                               type="number"
                               value={filamentUnloadingSpeedStart}
                               onChange={(e) => { setFilamentUnloadingSpeedStart(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -5517,6 +5597,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                           <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('filament_unloading_speed')}</label>
                           <div className="relative">
                             <input
+                              aria-label={orcaText('filament_unloading_speed').label}
                               type="number"
                               value={filamentUnloadingSpeed}
                               onChange={(e) => { setFilamentUnloadingSpeed(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -5536,6 +5617,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                           <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('filament_toolchange_delay')}</label>
                           <div className="relative">
                             <input
+                              aria-label={orcaText('filament_toolchange_delay').label}
                               type="number"
                               value={filamentToolchangeDelay}
                               onChange={(e) => { setFilamentToolchangeDelay(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -5551,6 +5633,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                         <div>
                           <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('filament_cooling_moves')}</label>
                           <input
+                            aria-label={orcaText('filament_cooling_moves').label}
                             type="number"
                             value={filamentCoolingMoves}
                             onChange={(e) => { setFilamentCoolingMoves(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -5568,6 +5651,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                           <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('filament_cooling_initial_speed')}</label>
                           <div className="relative">
                             <input
+                              aria-label={orcaText('filament_cooling_initial_speed').label}
                               type="number"
                               value={filamentCoolingInitialSpeed}
                               onChange={(e) => { setFilamentCoolingInitialSpeed(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -5584,6 +5668,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                           <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('filament_cooling_final_speed')}</label>
                           <div className="relative">
                             <input
+                              aria-label={orcaText('filament_cooling_final_speed').label}
                               type="number"
                               value={filamentCoolingFinalSpeed}
                               onChange={(e) => { setFilamentCoolingFinalSpeed(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -5603,6 +5688,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                           <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('filament_stamping_loading_speed')}</label>
                           <div className="relative">
                             <input
+                              aria-label={orcaText('filament_stamping_loading_speed').label}
                               type="number"
                               value={filamentStampingLoadingSpeed}
                               onChange={(e) => { setFilamentStampingLoadingSpeed(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -5619,6 +5705,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                           <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('filament_stamping_distance')}</label>
                           <div className="relative">
                             <input
+                              aria-label={orcaText('filament_stamping_distance').label}
                               type="number"
                               value={filamentStampingDistance}
                               onChange={(e) => { setFilamentStampingDistance(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -5662,6 +5749,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                           <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('filament_multitool_ramming_volume')}</label>
                           <div className="relative">
                             <input
+                              aria-label={orcaText('filament_multitool_ramming_volume').label}
                               type="number"
                               value={filamentMultitoolRammingVolume}
                               onChange={(e) => { setFilamentMultitoolRammingVolume(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -5678,6 +5766,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                           <label className="block text-gray-300 mb-1 text-sm">{orcaLabel('filament_multitool_ramming_flow')}</label>
                           <div className="relative">
                             <input
+                              aria-label={orcaText('filament_multitool_ramming_flow').label}
                               type="number"
                               value={filamentMultitoolRammingFlow}
                               onChange={(e) => { setFilamentMultitoolRammingFlow(e.target.value === '' ? '' : Number(e.target.value)); }}
@@ -5702,6 +5791,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                       <div>
                         <label className="block text-gray-300 mb-1 text-sm">{orcaText('pellet_flow_coefficient').label}</label>
                         <input
+                          aria-label={orcaText('pellet_flow_coefficient').label}
                           type="number"
                           value={pelletFlowCoefficient}
                           onChange={(e) => { setPelletFlowCoefficient(e.target.value === '' ? '' : Number(e.target.value)); }}

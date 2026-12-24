@@ -4072,6 +4072,7 @@
     "errorGeneric": "Failed to accept the invitation"
   },
   "brandTeam": {
+    "role": "Role",
     "organization": "Company",
     "roles": {
       "admin": "FilamentHub administrator",
@@ -5859,6 +5860,7 @@
       "advancedMapping": "Additional material and purchase fields",
       "notMapped": "Do not use",
       "sampleValue": "Example: {{value}}",
+      "unit": "Unit",
       "weightRequiredHint": "Initial or remaining weight is required",
       "mappingFields": {
         "spool_name": "Spool name",
@@ -8910,7 +8912,13 @@
     "gridView": "Grid",
     "listView": "List",
     "unitGram": "g",
-    "unitKilogram": "kg"
+    "unitKilogram": "kg",
+    "remove": "Remove",
+    "clear": "Clear",
+    "back": "Back",
+    "open": "Open",
+    "showPassword": "Show password",
+    "starsOfFive": "Rating {{value}} of 5"
   },
   "presetVersions": {
     "title": "Version history",
@@ -9391,6 +9399,9 @@
     "saveError": "Failed to save preset"
   },
   "colorMaterial": {
+    "hue": "Hue",
+    "saturation": "Saturation",
+    "lightness": "Lightness",
     "sectionLabel": "Material color",
     "colorName": "Color name",
     "pickColor": "Pick color",

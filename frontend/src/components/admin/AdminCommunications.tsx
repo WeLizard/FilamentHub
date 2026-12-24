@@ -874,6 +874,7 @@ function AdminEmailInbox() {
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex min-w-0 items-start gap-3">
                     <button
+                      aria-label={t('common.back')}
                       type="button"
                       onClick={() => setSelectedThreadId(null)}
                       className="mt-0.5 rounded-lg p-1.5 text-gray-400 hover:bg-white/10 hover:text-white lg:hidden"
@@ -1052,6 +1053,7 @@ function AdminEmailInbox() {
                     {t('adminCommunications.replyLabel')}
                   </label>
                   <select
+                    aria-label={t('adminCommunications.replyLabel')}
                     value={senderProfile}
                     onChange={(event) => setSenderProfile(event.target.value as EmailSenderProfile)}
                     className="rounded-lg border border-white/10 bg-[#19172d] px-2.5 py-1.5 text-xs text-gray-200 focus:outline-none focus:ring-2 focus:ring-cyan-400/40"

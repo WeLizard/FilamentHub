@@ -62,6 +62,7 @@ export function PriceUnitField({
             <label className="block text-gray-300 text-sm font-medium">{t('createFilament.spoolWeightLabel')}</label>
           </div>
           <input
+            aria-label={t('createFilament.spoolWeightLabel')}
             type="number"
             disabled={spoolWeightDisabled}
             value={spoolWeight || ''}
@@ -77,6 +78,7 @@ export function PriceUnitField({
             <label className="block text-gray-300 text-sm font-medium">{t('createFilament.emptySpoolWeightLabel')}</label>
           </div>
           <input
+            aria-label={t('createFilament.emptySpoolWeightLabel')}
             type="number"
             disabled={emptySpoolWeightDisabled}
             value={emptySpoolWeight ?? ''}

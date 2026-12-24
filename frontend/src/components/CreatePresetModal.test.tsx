@@ -517,8 +517,8 @@ describe('CreatePresetModal bed temperature per plate', () => {
     renderEditor(plateSettings());
     const textured = await screen.findByLabelText(TEXTURED_OTHER);
 
-    const topBed = screen.getAllByDisplayValue('95').find((input) => !input.hasAttribute('aria-label'));
-    fireEvent.change(topBed!, { target: { value: '70' } });
+    const topBed = screen.getByLabelText('presetModal.bedTemp');
+    fireEvent.change(topBed, { target: { value: '70' } });
 
     expect(textured).toHaveValue(70);
     expect(screen.getByLabelText('Cool Plate First layer')).toHaveValue(35);

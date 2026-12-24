@@ -337,6 +337,7 @@ export function AdminPrinterRequests() {
                 <div>
                   <label className="block text-gray-300 mb-2">{t('adminPrinterRequests.rejectionReasonLabel')}</label>
                   <textarea
+                    aria-label={t('adminPrinterRequests.rejectionReasonLabel')}
                     value={rejectionReason}
                     onChange={(e) => setRejectionReason(e.target.value)}
                     placeholder={t('adminPrinterRequests.rejectionPlaceholder')}

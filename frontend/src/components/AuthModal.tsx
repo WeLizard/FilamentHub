@@ -299,6 +299,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthent
         <div className="relative p-4 sm:p-8 pb-0 flex-shrink-0">
           {/* Close Button */}
           <button
+            aria-label={t('common.close')}
             onClick={() => {
               // Закрываем модалку только если не идет загрузка
               if (!isLoading) {
@@ -374,6 +375,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthent
               <div className="relative">
                 <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5 pointer-events-none" />
                 <input
+                  aria-label={authMode === 'login' ? t('authModal.label_email_or_login') : t('authModal.label_email')}
                   type={authMode === 'login' ? 'text' : 'email'}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -396,6 +398,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthent
                 <div className="relative">
                   <User className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
                   <input
+                    aria-label={t('authModal.label_username')}
                     type="text"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
@@ -438,6 +441,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthent
               <div className="relative">
                 <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
                 <input
+                  aria-label={t('authModal.label_password')}
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -446,6 +450,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthent
                   placeholder={t('authModal.placeholder_password')}
                 />
                 <button
+                  aria-label={t('common.showPassword')}
+                  aria-pressed={showPassword}
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-white transition-colors"
@@ -487,6 +493,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthent
                 <div className="relative">
                   <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
                   <input
+                    aria-label={t('authModal.label_confirm_password')}
                     type={showConfirmPassword ? 'text' : 'password'}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
@@ -501,6 +508,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthent
                     placeholder={t('authModal.placeholder_password')}
                   />
                   <button
+                    aria-label={t('common.showPassword')}
+                    aria-pressed={showConfirmPassword}
                     type="button"
                     onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                     className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-white transition-colors"
@@ -521,6 +530,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthent
               <>
                 <div className="flex items-start space-x-2">
                   <button
+                    aria-label={`${t('authModal.accept_terms')} ${t('authModal.agree_terms_user_agreement')}`}
                     type="button"
                     role="checkbox"
                     aria-checked={termsAccepted}
@@ -547,6 +557,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthent
                 </div>
                 <div className="flex items-start space-x-2">
                   <button
+                    aria-label={`${t('authModal.accept_personal_data')} ${t('authModal.agree_terms_personal_data')}`}
                     type="button"
                     role="checkbox"
                     aria-checked={personalDataConsent}

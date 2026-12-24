@@ -184,6 +184,7 @@ export const HSLColorPicker: React.FC<HSLColorPickerProps> = ({
               type="range"
               min="0"
               max="360"
+              aria-label={t('colorMaterial.hue')}
               value={h}
               onChange={(e) => handleHChange(Number(e.target.value))}
               className="w-full h-full appearance-none bg-transparent cursor-pointer slider-thumb z-10"
@@ -197,6 +198,7 @@ export const HSLColorPicker: React.FC<HSLColorPickerProps> = ({
               type="range"
               min="0"
               max="100"
+              aria-label={t('colorMaterial.saturation')}
               value={s}
               onChange={(e) => handleSChange(Number(e.target.value))}
               className="w-full h-full appearance-none bg-transparent cursor-pointer slider-thumb z-10"
@@ -210,6 +212,7 @@ export const HSLColorPicker: React.FC<HSLColorPickerProps> = ({
               type="range"
               min="0"
               max="100"
+              aria-label={t('colorMaterial.lightness')}
               value={l}
               onChange={(e) => handleLChange(Number(e.target.value))}
               className="w-full h-full appearance-none bg-transparent cursor-pointer slider-thumb z-10"

@@ -110,6 +110,7 @@ export const WikiFeedbackModal: React.FC<WikiFeedbackModalProps> = ({
               </p>
             </div>
             <button
+              aria-label={t('common.close')}
               type="button"
               onClick={onClose}
               className="text-gray-400 hover:text-white transition-colors p-2 -mt-1 md:-mt-2 -mr-1 md:-mr-2"

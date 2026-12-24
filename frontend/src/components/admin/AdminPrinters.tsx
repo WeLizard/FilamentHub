@@ -723,6 +723,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.fields.name')} *</label>
               <input
+                aria-label={t('adminPrinters.fields.name')}
                 type="text"
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
@@ -733,6 +734,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.fields.manufacturer')} *</label>
               <input
+                aria-label={t('adminPrinters.fields.manufacturer')}
                 type="text"
                 value={formData.manufacturer}
                 onChange={(e) => {
@@ -751,6 +753,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.fields.model')} *</label>
               <input
+                aria-label={t('adminPrinters.fields.model')}
                 type="text"
                 value={formData.model}
                 onChange={(e) => setFormData({ ...formData, model: e.target.value })}
@@ -762,6 +765,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
               <label className="block text-gray-300 mb-2 text-sm font-medium">Slug *</label>
             <div className="flex gap-2">
               <input
+                aria-label="Slug"
                 type="text"
                 value={formData.slug}
                 onChange={(e) => setFormData({ ...formData, slug: e.target.value })}
@@ -801,6 +805,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
               <div>
                 <label className="block text-gray-300 mb-2 text-sm font-medium">Model ID</label>
                 <input
+                  aria-label="Model ID"
                   type="text"
                   value={formData.model_id}
                   onChange={(e) => setFormData({ ...formData, model_id: e.target.value })}
@@ -812,6 +817,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.fields.family')}</label>
               <input
+                aria-label={t('adminPrinters.fields.family')}
                 type="text"
                 value={formData.family}
                 onChange={(e) => setFormData({ ...formData, family: e.target.value })}
@@ -822,6 +828,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.fields.technology')}</label>
               <input
+                aria-label={t('adminPrinters.fields.technology')}
                 type="text"
                 value={formData.technology}
                 onChange={(e) => setFormData({ ...formData, technology: e.target.value })}
@@ -844,6 +851,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
             <div>
             <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.fields.widthX')}</label>
               <input
+                aria-label={t('adminPrinters.fields.widthX')}
                 type="number"
                 step="0.1"
                 value={formData.build_volume_x}
@@ -854,6 +862,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
             <div>
             <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.fields.depthY')}</label>
               <input
+                aria-label={t('adminPrinters.fields.depthY')}
                 type="number"
                 step="0.1"
                 value={formData.build_volume_y}
@@ -864,6 +873,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
             <div>
             <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.fields.heightZ')}</label>
               <input
+                aria-label={t('adminPrinters.fields.heightZ')}
                 type="number"
                 step="0.1"
                 value={formData.build_volume_z}
@@ -911,6 +921,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
           </div>
           <div className="flex gap-2">
             <input
+              aria-label={t('adminPrinters.fields.defaultMaterials')}
               type="text"
               value={newMaterial}
               onChange={(e) => setNewMaterial(e.target.value)}
@@ -933,6 +944,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
         <div>
           <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.fields.imageUrl')}</label>
           <input
+            aria-label={t('adminPrinters.fields.imageUrl')}
             type="url"
             value={formData.image_url}
             onChange={(e) => setFormData({ ...formData, image_url: e.target.value })}
@@ -944,6 +956,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
           <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.fields.extraMetadata')}</label>
           <div className="flex flex-col md:flex-row md:items-start gap-2 mb-2">
             <textarea
+              aria-label={t('adminPrinters.fields.extraMetadata')}
               value={formData.extra_metadata}
               onChange={(e) => {
                 setFormData({ ...formData, extra_metadata: e.target.value });
@@ -1000,6 +1013,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
               <div>
                 <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.orca.printerStructure')}</label>
                 <CustomSelect
+                  aria-label={t('adminPrinters.orca.printerStructure')}
                   value={getMetadataString('printer_structure') || null}
                   onChange={(value) => handleMetadataStringChange('printer_structure', (value as string) || '')}
                   options={printerStructureOptions.map((option) => ({ value: option, label: option }))}
@@ -1011,6 +1025,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
               <div>
                 <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.orca.gcodeFlavor')}</label>
                 <CustomSelect
+                  aria-label={t('adminPrinters.orca.gcodeFlavor')}
                   value={getMetadataString('gcode_flavor') || null}
                   onChange={(value) => handleMetadataStringChange('gcode_flavor', (value as string) || '')}
                   options={gcodeFlavorOptions.map((option) => ({ value: option, label: option }))}
@@ -1022,6 +1037,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
               <div>
                 <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.orca.printTechnology')}</label>
                 <CustomSelect
+                  aria-label={t('adminPrinters.orca.printTechnology')}
                   value={getMetadataString('printer_technology') || null}
                   onChange={(value) => handleMetadataStringChange('printer_technology', (value as string) || '')}
                   options={printerTechnologyOptions.map((option) => ({ value: option, label: option }))}
@@ -1032,6 +1048,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
               <div>
                 <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.orca.defaultBedType')}</label>
                 <CustomSelect
+                  aria-label={t('adminPrinters.orca.defaultBedType')}
                   value={getMetadataString('default_bed_type') || null}
                   onChange={(value) => handleMetadataStringChange('default_bed_type', (value as string) || '')}
                   options={defaultBedTypeOptions.map((option) => ({ value: option, label: option }))}
@@ -1065,6 +1082,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
               <div>
                 <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.orca.hotend')}</label>
                 <input
+                  aria-label={t('adminPrinters.orca.hotend')}
                   type="text"
                   value={getMetadataString('hotend_model')}
                   onChange={(e) => handleMetadataStringChange('hotend_model', e.target.value)}
@@ -1099,6 +1117,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
               <div>
                 <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.orca.timeCost')}</label>
                 <input
+                  aria-label={t('adminPrinters.orca.timeCost')}
                   type="text"
                   value={getMetadataString('time_cost')}
                   onChange={(e) => handleMetadataStringChange('time_cost', e.target.value)}
@@ -1109,6 +1128,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
               <div>
                 <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.orca.defaultFilamentProfile')}</label>
                 <input
+                  aria-label={t('adminPrinters.orca.defaultFilamentProfile')}
                   type="text"
                   value={getMetadataListString('default_filament_profile')}
                   onChange={(e) => handleMetadataListChange('default_filament_profile', e.target.value)}
@@ -1120,6 +1140,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
               <div>
                 <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.orca.printerVariant')}</label>
                 <input
+                  aria-label={t('adminPrinters.orca.printerVariant')}
                   type="text"
                   value={getMetadataListString('printer_variant')}
                   onChange={(e) => handleMetadataListChange('printer_variant', e.target.value)}
@@ -1137,6 +1158,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
                   <div key={field.key}>
                     <label className="block text-gray-300 mb-2 text-sm font-medium">{field.label}</label>
                     <input
+                      aria-label={field.label}
                       type="text"
                       value={
                         field.isList
@@ -1190,6 +1212,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
                     <label className="block min-h-[38px] text-gray-300 text-sm font-medium leading-tight flex items-end">{field.label}</label>
                     <div className="relative">
                       <input
+                        aria-label={field.label}
                         type="text"
                         value={getMetadataString(field.key)}
                         onChange={(e) => handleMetadataStringChange(field.key, e.target.value)}
@@ -1215,6 +1238,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
                     <label className="block min-h-[38px] text-gray-300 text-sm font-medium leading-tight flex items-end">{field.label}</label>
                     <div className="relative">
                       <input
+                        aria-label={field.label}
                         type="text"
                         value={getMetadataString(field.key)}
                         onChange={(e) => handleMetadataStringChange(field.key, e.target.value)}
@@ -1239,6 +1263,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
                   <div key={field.key}>
                     <label className="block text-gray-300 mb-2 text-sm font-medium">{field.label}</label>
                     <input
+                      aria-label={field.label}
                       type="text"
                       value={getMetadataListString(field.key)}
                       onChange={(e) => handleMetadataListChange(field.key, e.target.value)}
@@ -1257,6 +1282,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
                   <div key={field.key}>
                     <label className="block text-gray-300 mb-2 text-sm font-medium">{field.label}</label>
                     <input
+                      aria-label={field.label}
                       type="text"
                       value={getMetadataString(field.key)}
                       onChange={(e) => handleMetadataStringChange(field.key, e.target.value)}
@@ -1296,6 +1322,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.extruder.nozzleDiameter')}</label>
               <div className="relative">
               <input
+                aria-label={t('adminPrinters.extruder.nozzleDiameter')}
                 type="number"
                 step="0.1"
                 value={formData.nozzle_diameter}
@@ -1310,6 +1337,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.extruder.maxNozzleTemp')}</label>
               <div className="relative">
               <input
+                aria-label={t('adminPrinters.extruder.maxNozzleTemp')}
                 type="number"
                 value={formData.max_extruder_temp}
                 onChange={(e) => setFormData({ ...formData, max_extruder_temp: e.target.value })}
@@ -1323,6 +1351,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.extruder.maxBedTemp')}</label>
               <div className="relative">
               <input
+                aria-label={t('adminPrinters.extruder.maxBedTemp')}
                 type="number"
                 value={formData.max_bed_temp}
                 onChange={(e) => setFormData({ ...formData, max_bed_temp: e.target.value })}
@@ -1364,6 +1393,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
           </div>
           <div className="flex gap-2">
             <input
+              aria-label={t('adminPrinters.extruder.extraNozzles')}
               type="number"
               step="0.1"
               value={newNozzleOption}
@@ -1392,6 +1422,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.extruder.type')}</label>
               <CustomSelect
+                aria-label={t('adminPrinters.extruder.type')}
                 value={getMetadataString('extruder_type') || null}
                 onChange={(value) => handleMetadataStringChange('extruder_type', (value as string) || '')}
                 options={extruderTypeOptions.map((option) => ({ value: option, label: option }))}
@@ -1401,6 +1432,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.extruder.variants')}</label>
               <input
+                aria-label={t('adminPrinters.extruder.variants')}
                 type="text"
                 value={getMetadataListString('extruder_variant_list')}
                 onChange={(e) => handleMetadataListChange('extruder_variant_list', e.target.value)}
@@ -1411,6 +1443,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.extruder.nozzleType')}</label>
               <CustomSelect
+                aria-label={t('adminPrinters.extruder.nozzleType')}
                 value={selectedNozzleType || null}
                 onChange={(value) => handleMetadataSelectFromOptions('nozzle_type', (value as string) || null)}
                 options={nozzleTypeOptions.map((option) => ({ value: option, label: option }))}
@@ -1421,6 +1454,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.extruder.nozzleVolume')}</label>
               <div className="relative">
                 <input
+                  aria-label={t('adminPrinters.extruder.nozzleVolume')}
                   type="text"
                   value={getMetadataListString('nozzle_volume')}
                   onChange={(e) => handleMetadataListChange('nozzle_volume', e.target.value)}
@@ -1434,6 +1468,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.extruder.clearanceToLid')}</label>
               <div className="relative">
                 <input
+                  aria-label={t('adminPrinters.extruder.clearanceToLid')}
                   type="text"
                   value={getMetadataString('extruder_clearance_height_to_lid')}
                   onChange={(e) => handleMetadataStringChange('extruder_clearance_height_to_lid', e.target.value)}
@@ -1447,6 +1482,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.extruder.maxClearanceRadius')}</label>
               <div className="relative">
                 <input
+                  aria-label={t('adminPrinters.extruder.maxClearanceRadius')}
                   type="text"
                   value={getMetadataString('extruder_clearance_max_radius')}
                   onChange={(e) => handleMetadataStringChange('extruder_clearance_max_radius', e.target.value)}
@@ -1459,6 +1495,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.extruder.printerId')}</label>
               <input
+                aria-label={t('adminPrinters.extruder.printerId')}
                 type="text"
                 value={getMetadataListString('printer_extruder_id')}
                 onChange={(e) => handleMetadataListChange('printer_extruder_id', e.target.value)}
@@ -1470,6 +1507,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.extruder.printerVariant')}</label>
               <input
+                aria-label={t('adminPrinters.extruder.printerVariant')}
                 type="text"
                 value={getMetadataListString('printer_extruder_variant')}
                 onChange={(e) => handleMetadataListChange('printer_extruder_variant', e.target.value)}
@@ -1481,6 +1519,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.extruder.physicalMap')}</label>
               <input
+                aria-label={t('adminPrinters.extruder.physicalMap')}
                 type="text"
                 value={getMetadataListString('physical_extruder_map')}
                 onChange={(e) => handleMetadataListChange('physical_extruder_map', e.target.value)}
@@ -1492,6 +1531,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.extruder.maxLayerHeight')}</label>
               <input
+                aria-label={t('adminPrinters.extruder.maxLayerHeight')}
                 type="text"
                 value={getMetadataString('max_layer_height')}
                 onChange={(e) => handleMetadataStringChange('max_layer_height', e.target.value)}
@@ -1502,6 +1542,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.extruder.minLayerHeight')}</label>
               <input
+                aria-label={t('adminPrinters.extruder.minLayerHeight')}
                 type="text"
                 value={getMetadataString('min_layer_height')}
                 onChange={(e) => handleMetadataStringChange('min_layer_height', e.target.value)}
@@ -1527,6 +1568,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
           <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.retraction.length')}</label>
             <input
+                aria-label={t('adminPrinters.retraction.length')}
                 type="text"
                 value={getMetadataListString('retraction_length')}
                 onChange={(e) => handleMetadataListChange('retraction_length', e.target.value)}
@@ -1537,6 +1579,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.retraction.speed')}</label>
               <input
+                aria-label={t('adminPrinters.retraction.speed')}
                 type="text"
                 value={getMetadataListString('retraction_speed')}
                 onChange={(e) => handleMetadataListChange('retraction_speed', e.target.value)}
@@ -1547,6 +1590,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.retraction.deretractionSpeed')}</label>
               <input
+                aria-label={t('adminPrinters.retraction.deretractionSpeed')}
                 type="text"
                 value={getMetadataListString('deretraction_speed')}
                 onChange={(e) => handleMetadataListChange('deretraction_speed', e.target.value)}
@@ -1557,6 +1601,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.retraction.minTravel')}</label>
               <input
+                aria-label={t('adminPrinters.retraction.minTravel')}
                 type="text"
                 value={getMetadataListString('retraction_minimum_travel')}
                 onChange={(e) => handleMetadataListChange('retraction_minimum_travel', e.target.value)}
@@ -1567,6 +1612,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.retraction.beforeWipe')}</label>
               <input
+                aria-label={t('adminPrinters.retraction.beforeWipe')}
                 type="text"
                 value={getMetadataListString('retract_before_wipe')}
                 onChange={(e) => handleMetadataListChange('retract_before_wipe', e.target.value)}
@@ -1577,6 +1623,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.retraction.wipeDistance')}</label>
               <input
+                aria-label={t('adminPrinters.retraction.wipeDistance')}
                 type="text"
                 value={getMetadataListString('wipe_distance')}
                 onChange={(e) => handleMetadataListChange('wipe_distance', e.target.value)}
@@ -1587,6 +1634,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.retraction.zHop')}</label>
               <input
+                aria-label={t('adminPrinters.retraction.zHop')}
                 type="text"
                 value={getMetadataListString('z_hop')}
                 onChange={(e) => handleMetadataListChange('z_hop', e.target.value)}
@@ -1597,6 +1645,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.retraction.zHopType')}</label>
               <input
+                aria-label={t('adminPrinters.retraction.zHopType')}
                 type="text"
                 value={getMetadataListString('z_hop_types')}
                 onChange={(e) => handleMetadataListChange('z_hop_types', e.target.value)}
@@ -1607,6 +1656,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.retraction.toolchange')}</label>
               <input
+                aria-label={t('adminPrinters.retraction.toolchange')}
                 type="text"
                 value={getMetadataListString('retract_length_toolchange')}
                 onChange={(e) => handleMetadataListChange('retract_length_toolchange', e.target.value)}
@@ -1657,6 +1707,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
                 <div key={key}>
                   <label className="block text-gray-300 mb-2 text-sm font-medium">{key.replace('machine_max_speed_', '').toUpperCase()}</label>
                   <input
+                    aria-label={key.replace('machine_max_speed_', '').toUpperCase()}
                     type="text"
                     value={getMetadataListString(key)}
                     onChange={(e) => handleMetadataListChange(key, e.target.value)}
@@ -1682,6 +1733,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
                 <div key={key}>
                   <label className="block text-gray-300 mb-2 text-sm font-medium">{key.replace('machine_max_acceleration_', '').toUpperCase()}</label>
                   <input
+                    aria-label={key.replace('machine_max_acceleration_', '').toUpperCase()}
                     type="text"
                     value={getMetadataListString(key)}
                     onChange={(e) => handleMetadataListChange(key, e.target.value)}
@@ -1702,6 +1754,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
                 <div key={key}>
                   <label className="block text-gray-300 mb-2 text-sm font-medium">{label}</label>
                   <input
+                    aria-label={label}
                     type="text"
                     value={getMetadataListString(key)}
                     onChange={(e) => handleMetadataListChange(key, e.target.value)}
@@ -1727,6 +1780,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
                 <div key={key}>
                   <label className="block text-gray-300 mb-2 text-sm font-medium">{key.replace('machine_max_jerk_', '').toUpperCase()}</label>
                   <input
+                    aria-label={key.replace('machine_max_jerk_', '').toUpperCase()}
                     type="text"
                     value={getMetadataListString(key)}
                     onChange={(e) => handleMetadataListChange(key, e.target.value)}
@@ -1744,6 +1798,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
               <div>
                 <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.motion.minExtrusionRate')}</label>
                 <input
+                  aria-label={t('adminPrinters.motion.minExtrusionRate')}
                   type="text"
                   value={getMetadataListString('machine_min_extruding_rate')}
                   onChange={(e) => handleMetadataListChange('machine_min_extruding_rate', e.target.value)}
@@ -1754,6 +1809,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
               <div>
                 <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.motion.minTravelRate')}</label>
                 <input
+                  aria-label={t('adminPrinters.motion.minTravelRate')}
                   type="text"
                   value={getMetadataListString('machine_min_travel_rate')}
                   onChange={(e) => handleMetadataListChange('machine_min_travel_rate', e.target.value)}
@@ -1837,6 +1893,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.multimaterial.loadTime')}</label>
               <input
+                aria-label={t('adminPrinters.multimaterial.loadTime')}
                 type="text"
                 value={getMetadataString('machine_load_filament_time')}
                 onChange={(e) => handleMetadataStringChange('machine_load_filament_time', e.target.value)}
@@ -1847,6 +1904,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.multimaterial.unloadTime')}</label>
               <input
+                aria-label={t('adminPrinters.multimaterial.unloadTime')}
                 type="text"
                 value={getMetadataString('machine_unload_filament_time')}
                 onChange={(e) => handleMetadataStringChange('machine_unload_filament_time', e.target.value)}
@@ -1857,6 +1915,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.multimaterial.switchTime')}</label>
               <input
+                aria-label={t('adminPrinters.multimaterial.switchTime')}
                 type="text"
                 value={getMetadataString('machine_switch_extruder_time')}
                 onChange={(e) => handleMetadataStringChange('machine_switch_extruder_time', e.target.value)}
@@ -1867,6 +1926,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.multimaterial.parkingRetraction')}</label>
               <input
+                aria-label={t('adminPrinters.multimaterial.parkingRetraction')}
                 type="text"
                 value={getMetadataString('parking_pos_retraction')}
                 onChange={(e) => handleMetadataStringChange('parking_pos_retraction', e.target.value)}
@@ -1877,6 +1937,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.multimaterial.coolingTubeRetraction')}</label>
               <input
+                aria-label={t('adminPrinters.multimaterial.coolingTubeRetraction')}
                 type="text"
                 value={getMetadataString('cooling_tube_retraction')}
                 onChange={(e) => handleMetadataStringChange('cooling_tube_retraction', e.target.value)}
@@ -1887,6 +1948,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.multimaterial.coolingTubeLength')}</label>
               <input
+                aria-label={t('adminPrinters.multimaterial.coolingTubeLength')}
                 type="text"
                 value={getMetadataString('cooling_tube_length')}
                 onChange={(e) => handleMetadataStringChange('cooling_tube_length', e.target.value)}
@@ -1897,6 +1959,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('adminPrinters.multimaterial.extraLoadingMove')}</label>
               <input
+                aria-label={t('adminPrinters.multimaterial.extraLoadingMove')}
                 type="text"
                 value={getMetadataString('extra_loading_move')}
                 onChange={(e) => handleMetadataStringChange('extra_loading_move', e.target.value)}
@@ -1907,6 +1970,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
             <div>
               <label className="block text-gray-300 mb-2 text-sm font-medium">High current on swap</label>
               <input
+                aria-label="High current on swap"
                 type="text"
                 value={getMetadataString('high_current_on_filament_swap')}
                 onChange={(e) => handleMetadataStringChange('high_current_on_filament_swap', e.target.value)}
@@ -1953,6 +2017,7 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
                   onMouseDown={(e) => e.stopPropagation()}
                 >
                   <textarea
+                    aria-label={label}
                     id={textareaId}
                     value={value}
                     onChange={(e) => handleMetadataStringChange(key, e.target.value)}

@@ -68,7 +68,7 @@ function ModerationModal({ revision, onClose }: { revision: WikiRevision; onClos
               <span>{t(`wikiAuthoring.authorship.${revision.authorship}`)}</span>
             </div>
           </div>
-          <button type="button" onClick={onClose} disabled={decisionMutation.isPending} className="rounded-xl p-2 text-slate-400 hover:bg-white/10 hover:text-white disabled:opacity-40"><X className="h-5 w-5" /></button>
+          <button aria-label={t('common.close')} type="button" onClick={onClose} disabled={decisionMutation.isPending} className="rounded-xl p-2 text-slate-400 hover:bg-white/10 hover:text-white disabled:opacity-40"><X className="h-5 w-5" /></button>
         </header>
 
         <div className="max-h-[calc(94vh-210px)] overflow-y-auto p-5 md:p-7">

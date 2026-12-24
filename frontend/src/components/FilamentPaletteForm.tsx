@@ -338,6 +338,7 @@ export function FilamentPaletteForm({
           </div>
         ) : sourceFilament ? (
           <input
+            aria-label={t('palette.lineLabel')}
             type="text"
             value={newLineName}
             onChange={(e) => setNewLineName(e.target.value)}
@@ -348,6 +349,7 @@ export function FilamentPaletteForm({
         ) : (
           <div className="flex flex-col sm:flex-row gap-2">
             <select
+              aria-label={t('palette.lineLabel')}
               value={lineId === '' ? '' : String(lineId)}
               onChange={(e) => setLineId(e.target.value === '' ? '' : Number(e.target.value))}
               className={inputClass + ' sm:flex-1'}
@@ -433,6 +435,7 @@ export function FilamentPaletteForm({
                 {t('filamentMarket.currency')}
               </label>
               <select
+                aria-label={t('filamentMarket.currency')}
                 value={marketCurrency}
                 onChange={(event) => setMarketCurrency(event.target.value)}
                 className={inputClass}

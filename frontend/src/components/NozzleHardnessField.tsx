@@ -81,6 +81,7 @@ export const NozzleHardnessField: React.FC<{
         <p className="mb-2 text-xs text-amber-200/90">{t('nozzleHardness.abrasiveRecommend')}</p>
       )}
       <CustomSelect
+        aria-label={t('nozzleHardness.label')}
         value={value === null ? 'none' : String(value)}
         onChange={(v) => onChange(v === 'none' || v === null ? null : Number(v))}
         options={options}

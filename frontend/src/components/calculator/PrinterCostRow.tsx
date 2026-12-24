@@ -46,6 +46,7 @@ export const PrinterCostRow: React.FC<PrinterCostRowProps> = ({
           {t('printerCost.rowLabel')}
         </span>
         <select
+          aria-label={t('printerCost.rowLabel')}
           className={selectClass}
           value={selectedPrinterId === '' ? '' : String(selectedPrinterId)}
           onChange={(event) => onSelect(event.target.value ? Number(event.target.value) : '')}

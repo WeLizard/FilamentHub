@@ -4051,6 +4051,7 @@
     "errorGeneric": "接受邀请失败"
   },
   "brandTeam": {
+    "role": "角色",
     "organization": "公司",
     "roles": {
       "admin": "FilamentHub 管理员",
@@ -5829,6 +5830,7 @@
       "advancedMapping": "其他材料和购买字段",
       "notMapped": "不使用",
       "sampleValue": "示例：{{value}}",
+      "unit": "单位",
       "weightRequiredHint": "必须提供初始重量或剩余重量",
       "mappingFields": {
         "spool_name": "线轴名称",
@@ -8870,7 +8872,13 @@
     "gridView": "网格",
     "listView": "列表",
     "unitGram": "克",
-    "unitKilogram": "千克"
+    "unitKilogram": "千克",
+    "remove": "移除",
+    "clear": "清除",
+    "back": "返回",
+    "open": "打开",
+    "showPassword": "显示密码",
+    "starsOfFive": "{{value}} 分（满分 5 分）"
   },
   "presetVersions": {
     "title": "版本历史",
@@ -9350,6 +9358,9 @@
     "saveError": "保存预设失败"
   },
   "colorMaterial": {
+    "hue": "色相",
+    "saturation": "饱和度",
+    "lightness": "明度",
     "sectionLabel": "材料颜色",
     "colorName": "颜色名称",
     "pickColor": "选择颜色",

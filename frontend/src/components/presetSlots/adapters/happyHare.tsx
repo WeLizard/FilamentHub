@@ -50,6 +50,7 @@ function HostnameField({ printer }: { printer: AdapterViewContext['printer'] }) 
         <span className="flex items-center gap-1.5">
           <input
             type="text"
+            aria-label={t('presetSlots.happyHare.hostname')}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') void save(); }}

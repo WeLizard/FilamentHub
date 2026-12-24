@@ -105,6 +105,7 @@ export const PrinterEconomicsColumn: React.FC<PrinterEconomicsColumnProps> = ({
       </div>
 
       <select
+        aria-label={t('printerCost.columnTitle')}
         className={`${selectClass} mt-3`}
         value={editedPrinterId === '' ? '' : String(editedPrinterId)}
         onChange={(event) => onEditedPrinterChange(event.target.value ? Number(event.target.value) : '')}

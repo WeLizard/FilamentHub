@@ -264,6 +264,7 @@ export function WikiPage() {
           />
           {searchQuery && (
             <button
+              aria-label={t('wikiPage.clearSearch')}
               type="button"
               onClick={clearSearch}
               className="absolute right-4 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-white transition-colors"

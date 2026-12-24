@@ -651,6 +651,7 @@ export function AdminBrands() {
                     <div className="flex flex-col gap-2 sm:flex-row">
                       <input
                         id="edit-slug"
+                        aria-label="Slug"
                         type="text"
                         value={editSlug}
                         onChange={(e) => setEditSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
@@ -778,12 +779,14 @@ export function AdminBrands() {
                   <div className="flex items-center gap-2">
                     <input
                       type="color"
+                      aria-label={t('brandProfile.logoBgLabel')}
                       value={editLogoBg || '#ffffff'}
                       onChange={(e) => setEditLogoBg(e.target.value)}
                       className="h-9 w-10 shrink-0 rounded border border-white/20 bg-white/10 cursor-pointer"
                     />
                     <input
                       type="text"
+                      aria-label={`${t('brandProfile.logoBgLabel')}: HEX`}
                       value={editLogoBg}
                       onChange={(e) => setEditLogoBg(e.target.value)}
                       placeholder="#FFFFFF"
@@ -844,7 +847,7 @@ export function AdminBrands() {
                 <History className="h-5 w-5 text-purple-300" />
                 <h3 className="text-xl font-bold text-white">{t('adminBrands.inviteHistoryTitle')}</h3>
               </div>
-              <button onClick={() => setShowInviteHistory(false)} className="text-gray-400 transition-colors hover:text-white">
+              <button aria-label={t('common.close')} onClick={() => setShowInviteHistory(false)} className="text-gray-400 transition-colors hover:text-white">
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -941,7 +944,7 @@ export function AdminBrands() {
                 </div>
                 <p className="mt-1 text-sm text-gray-400">{rightsBrand.name}</p>
               </div>
-              <button onClick={() => setRightsBrand(null)} className="text-gray-400 transition-colors hover:text-white">
+              <button aria-label={t('common.close')} onClick={() => setRightsBrand(null)} className="text-gray-400 transition-colors hover:text-white">
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -1007,7 +1010,7 @@ export function AdminBrands() {
                 <Send className="w-5 h-5 text-purple-400" />
                 <h3 className="text-xl font-bold text-white">{t('adminBrands.inviteTitle')}</h3>
               </div>
-              <button onClick={closeInvite} className="text-gray-400 hover:text-white transition-colors">
+              <button aria-label={t('common.close')} onClick={closeInvite} className="text-gray-400 hover:text-white transition-colors">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -1065,6 +1068,7 @@ export function AdminBrands() {
                 <div>
                   <label className="block text-sm font-medium text-gray-300 mb-2">{t('adminBrands.inviteEmail')}</label>
                   <textarea
+                    aria-label={t('adminBrands.inviteEmail')}
                     required
                     rows={4}
                     value={inviteRecipients}
@@ -1083,6 +1087,7 @@ export function AdminBrands() {
                     <div className="relative">
                       <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
                       <input
+                        aria-label={t('adminBrands.inviteBrandName')}
                         type="text"
                         required
                         value={inviteBrandName}
@@ -1173,6 +1178,7 @@ export function AdminBrands() {
                   </div>
                   {inviteScope === 'country' && (
                     <select
+                      aria-label={t('adminBrands.inviteScope')}
                       required
                       value={inviteCountry}
                       onChange={(event) => {
@@ -1194,6 +1200,7 @@ export function AdminBrands() {
                 <div>
                   <label className="block text-sm font-medium text-gray-300 mb-2">{t('adminBrands.inviteSender')}</label>
                   <select
+                    aria-label={t('adminBrands.inviteSender')}
                     value={inviteSenderProfile}
                     onChange={(e) => {
                       setInviteSenderProfile(e.target.value as 'partnerships' | 'pr' | 'transactional');
@@ -1209,6 +1216,7 @@ export function AdminBrands() {
                 <div>
                   <label className="block text-sm font-medium text-gray-300 mb-2">{t('adminBrands.inviteLanguage')}</label>
                   <select
+                    aria-label={t('adminBrands.inviteLanguage')}
                     value={inviteLanguage}
                     onChange={(e) => setInviteLanguage(e.target.value as EmailLanguage)}
                     className="w-full rounded-lg border border-white/20 bg-gray-900 px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-purple-500"

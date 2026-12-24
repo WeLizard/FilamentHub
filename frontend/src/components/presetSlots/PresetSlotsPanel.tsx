@@ -356,6 +356,7 @@ function MaterialSystemSection({ view, open, onOpenChange, printer, system, pres
             min={1}
             max={256}
             value={slotCountDraft}
+            aria-label={t('presetSlots.slotCount.placeholder')}
             onChange={(e) => setSlotCountDraft(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') void handleConfirmSlotCount(Number(slotCountDraft)); }}
             autoFocus

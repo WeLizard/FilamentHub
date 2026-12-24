@@ -217,6 +217,7 @@ export const EconomicsFields: React.FC<EconomicsFieldsProps> = ({
             type="number"
             min="0"
             inputMode="decimal"
+            aria-label={t('printerCost.rateLabel')}
             className={inputClass}
             value={inputValue('rate')}
             placeholder="0"

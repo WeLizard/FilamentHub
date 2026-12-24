@@ -90,6 +90,7 @@ export const QuoteDisclosureSettings: React.FC<QuoteDisclosureSettingsProps> = (
       {byWork && byWorkAvailable && (
         <Row label={tc('quoteBreakdownNoteLabel')}>
           <textarea
+            aria-label={tc('quoteBreakdownNoteLabel')}
             className={`${textareaClass} min-h-16 resize-y`}
             value={note}
             onChange={(event) => onNoteChange(event.target.value)}
@@ -129,7 +130,7 @@ export const QuoteDisclosureSettings: React.FC<QuoteDisclosureSettingsProps> = (
         )}
       </Row>
       <Row label={tc('quoteCustomerDeliveryLabel')}>
-        <InputWithSuffix value={delivery} onChange={(value) => onDeliveryChange(Math.max(0, value))} placeholder="0" suffix={currencySymbol} step="0.01" />
+        <InputWithSuffix label={tc('quoteCustomerDeliveryLabel')} value={delivery} onChange={(value) => onDeliveryChange(Math.max(0, value))} placeholder="0" suffix={currencySymbol} step="0.01" />
         <p className="mt-1.5 text-xs leading-5 text-slate-400">{tc('quoteCustomerDeliveryHint')}</p>
       </Row>
       {children}

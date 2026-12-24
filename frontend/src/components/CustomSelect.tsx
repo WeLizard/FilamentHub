@@ -18,6 +18,8 @@ interface CustomSelectProps {
   placeholder?: string;
   className?: string;
   disabled?: boolean;
+  /** Name of the field for screen readers; the chosen option is added to it. */
+  'aria-label'?: string;
 }
 
 interface DropdownPosition {
@@ -68,6 +70,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
   placeholder: placeholderProp,
   className = '',
   disabled = false,
+  'aria-label': label,
 }) => {
   const { t } = useTranslation();
   const placeholder = placeholderProp ?? t('common.select');
@@ -135,6 +138,8 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
           type="button"
           onClick={() => { if (!disabled) setIsOpen(!isOpen); }}
           disabled={disabled}
+          aria-label={label && `${label}: ${selectedOption?.label ?? placeholder}`}
+          aria-expanded={isOpen}
           className={`w-full px-4 py-3 bg-white/10 border border-white/20 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all flex items-center justify-between ${disabled ? 'opacity-60 cursor-not-allowed' : ''}`}
         >
           <span className={selectedOption ? 'text-white' : 'text-gray-400'}>

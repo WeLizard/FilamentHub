@@ -397,6 +397,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ user, onUserUpdate }) 
           <div>
             <label className="block text-xs text-gray-400 mb-1.5">{t('settings.currency')}</label>
             <select
+              aria-label={t('settings.currency')}
               value={currency}
               onChange={(e) => updateCurrencyMutation.mutate(e.target.value)}
               disabled={updateCurrencyMutation.isPending}
@@ -410,6 +411,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ user, onUserUpdate }) 
           <div>
             <label className="block text-xs text-gray-400 mb-1.5">{t('settings.country')}</label>
             <select
+              aria-label={t('settings.country')}
               value={user?.country ?? ''}
               onChange={(e) => updateCountryMutation.mutate(e.target.value)}
               disabled={updateCountryMutation.isPending}
@@ -714,6 +716,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ user, onUserUpdate }) 
               <label className="block text-gray-300 mb-1.5 text-xs font-medium">{t('settings.currentPassword')}</label>
               <div className="relative">
                 <input
+                  aria-label={t('settings.currentPassword')}
                   type={showPasswords.current ? "text" : "password"}
                   value={passwordForm.current_password}
                   onChange={(e) => setPasswordForm({ ...passwordForm, current_password: e.target.value })}
@@ -722,6 +725,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ user, onUserUpdate }) 
                   placeholder={t('settings.currentPasswordPlaceholder')}
                 />
                 <button
+                  aria-label={t('common.showPassword')}
+                  aria-pressed={showPasswords.current}
                   type="button"
                   onClick={() => setShowPasswords({ ...showPasswords, current: !showPasswords.current })}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-300 transition-colors"
@@ -740,6 +745,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ user, onUserUpdate }) 
               <label className="block text-gray-300 mb-1.5 text-xs font-medium">{t('settings.newPassword')}</label>
               <div className="relative">
                 <input
+                  aria-label={t('settings.newPassword')}
                   type={showPasswords.new ? "text" : "password"}
                   value={passwordForm.new_password}
                   onChange={(e) => setPasswordForm({ ...passwordForm, new_password: e.target.value })}
@@ -749,6 +755,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ user, onUserUpdate }) 
                   placeholder={t('settings.minCharsPlaceholder')}
                 />
                 <button
+                  aria-label={t('common.showPassword')}
+                  aria-pressed={showPasswords.new}
                   type="button"
                   onClick={() => setShowPasswords({ ...showPasswords, new: !showPasswords.new })}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-300 transition-colors"
@@ -766,6 +774,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ user, onUserUpdate }) 
               <label className="block text-gray-300 mb-1.5 text-xs font-medium">{t('settings.confirmPassword')}</label>
               <div className="relative">
                 <input
+                  aria-label={t('settings.confirmPassword')}
                   type={showPasswords.confirm ? "text" : "password"}
                   value={passwordForm.confirm_password}
                   onChange={(e) => setPasswordForm({ ...passwordForm, confirm_password: e.target.value })}
@@ -775,6 +784,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ user, onUserUpdate }) 
                   placeholder={t('settings.repeatPasswordPlaceholder')}
                 />
                 <button
+                  aria-label={t('common.showPassword')}
+                  aria-pressed={showPasswords.confirm}
                   type="button"
                   onClick={() => setShowPasswords({ ...showPasswords, confirm: !showPasswords.confirm })}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-300 transition-colors"

@@ -1,6 +1,7 @@
 /** Компонент для выбора рейтинга звёздами */
 
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { Star } from 'lucide-react';
 
 interface StarRatingProps {
@@ -16,6 +17,7 @@ export const StarRating: React.FC<StarRatingProps> = ({
   readonly = false,
   size = 'md',
 }) => {
+  const { t } = useTranslation();
   const sizeClasses = {
     sm: 'w-4 h-4',
     md: 'w-5 h-5',
@@ -44,6 +46,7 @@ export const StarRating: React.FC<StarRatingProps> = ({
           <button
             key={value}
             type="button"
+            aria-label={t('common.starsOfFive', { value })}
             onClick={() => handleClick(value)}
             onMouseEnter={() => handleMouseEnter()}
             className={`${readonly ? 'cursor-default' : 'cursor-pointer hover:scale-110'} transition-transform ${sizeClasses[size]}`}

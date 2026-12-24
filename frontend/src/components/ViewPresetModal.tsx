@@ -117,6 +117,7 @@ export const ViewPresetModal: React.FC<ViewPresetModalProps> = ({
         <div className="flex items-center justify-between p-6 border-b border-white/10">
           <h2 className="text-2xl font-bold text-white">{t('viewPreset.title')}</h2>
           <button
+            aria-label={t('common.close')}
             onClick={close}
             className="p-2 hover:bg-white/10 rounded-lg transition-colors"
           >

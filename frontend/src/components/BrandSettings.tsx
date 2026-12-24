@@ -40,6 +40,7 @@ function LinkRow({
   children: React.ReactNode;
   onRemove: () => void;
 }) {
+  const { t } = useTranslation();
   return (
     <div className="flex items-center gap-2">
       <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-gray-300">
@@ -47,6 +48,7 @@ function LinkRow({
       </span>
       {children}
       <button
+        aria-label={t('common.remove')}
         type="button"
         onClick={onRemove}
         className="rounded-xl bg-white/10 px-3 py-3 text-gray-300 transition-all hover:bg-red-500/20"
@@ -255,6 +257,7 @@ export const BrandSettings: React.FC<BrandSettingsProps> = ({ brand }) => {
               <div className="rounded-xl border border-cyan-400/20 bg-cyan-400/5 p-4">
                 <label className={LABEL}>{t('brandProfile.officialNameLabel')}</label>
                 <input
+                  aria-label={t('brandProfile.officialNameLabel')}
                   type="text"
                   value={brandName}
                   maxLength={100}
@@ -357,6 +360,7 @@ export const BrandSettings: React.FC<BrandSettingsProps> = ({ brand }) => {
             ))}
             {hasGlobalGrant && (
               <select
+                aria-label={t('brandSettings.addCountry')}
                 value=""
                 onChange={(event) => event.target.value && setScope(event.target.value)}
                 className="rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-sm text-white"
@@ -391,6 +395,7 @@ export const BrandSettings: React.FC<BrandSettingsProps> = ({ brand }) => {
               <label className={LABEL}>{t('brandProfile.websiteLabel')}</label>
               {canEditField(brand.website) ? (
                 <input
+                  aria-label={t('brandProfile.websiteLabel')}
                   type="url"
                   value={website}
                   onChange={(event) => setWebsite(event.target.value)}
@@ -411,6 +416,7 @@ export const BrandSettings: React.FC<BrandSettingsProps> = ({ brand }) => {
               <div>
                 <label className={LABEL}>{t('brandSettings.marketCurrency')}</label>
                 <select
+                  aria-label={t('brandSettings.marketCurrency')}
                   value={marketCurrency}
                   onChange={(event) => setMarketCurrency(event.target.value)}
                   className={`${FIELD} sm:max-w-xs`}
@@ -429,6 +435,7 @@ export const BrandSettings: React.FC<BrandSettingsProps> = ({ brand }) => {
               <label className={LABEL}>{t('brandProfile.descriptionLabel')}</label>
               {canEditField(brand.description) ? (
                 <textarea
+                  aria-label={t('brandProfile.descriptionLabel')}
                   value={description}
                   rows={3}
                   onChange={(event) => setDescription(event.target.value)}
@@ -471,6 +478,7 @@ export const BrandSettings: React.FC<BrandSettingsProps> = ({ brand }) => {
                     >
                       <input
                         type="url"
+                        aria-label={t('brandProfile.socialMediaLabel')}
                         value={url}
                         onChange={(event) =>
                           setSocials(
@@ -538,6 +546,7 @@ export const BrandSettings: React.FC<BrandSettingsProps> = ({ brand }) => {
                       />
                       <input
                         type="url"
+                        aria-label={t('brandProfile.shopLinksLabel')}
                         value={link.url}
                         onChange={(event) =>
                           setShops(

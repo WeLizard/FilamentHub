@@ -8,10 +8,13 @@ export const InputWithSuffix: React.FC<{
   placeholder: string;
   suffix: string;
   step?: string;
-}> = ({ value, onChange, placeholder, suffix, step }) => (
+  /** Name for screen readers where no <label> wraps the field. */
+  label?: string;
+}> = ({ value, onChange, placeholder, suffix, step, label }) => (
   <div className="flex w-full items-center gap-2 rounded-2xl border border-white/10 bg-slate-950/60 pr-3 transition-all focus-within:border-transparent focus-within:ring-2 focus-within:ring-cyan-400/60 sm:max-w-[15rem]">
     <input
       type="number"
+      aria-label={label}
       className={`${numberInputResetClass} w-full min-w-0 bg-transparent px-4 py-3 text-white placeholder:text-slate-500 focus:outline-none`}
       value={value || ''}
       placeholder={placeholder}

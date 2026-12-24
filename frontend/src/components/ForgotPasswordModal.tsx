@@ -74,6 +74,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
         {/* Header */}
         <div className="relative p-8 pb-0">
           <button
+            aria-label={t('common.close')}
             onClick={handleClose}
             disabled={isLoading}
             className="absolute top-4 right-4 p-2 text-gray-400 hover:text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
@@ -129,6 +130,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                   <div className="relative">
                     <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5 pointer-events-none" />
                     <input
+                      aria-label={t('forgotPasswordModal.label_email')}
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}

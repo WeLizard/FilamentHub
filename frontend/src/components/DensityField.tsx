@@ -28,6 +28,7 @@ export function DensityField({ value, onChange, locked = false, label, typical }
     <div>
       <label className="block text-gray-300 mb-2 text-sm font-medium">{label ?? t('createFilament.densityLabel')} <InfoHint text={t('paramHints.density')} /></label>
       <input
+        aria-label={label ?? t('createFilament.densityLabel')}
         type="number"
         value={value}
         onChange={(e) => onChange(e.target.value === '' ? '' : Number(e.target.value))}

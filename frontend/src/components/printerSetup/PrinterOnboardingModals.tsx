@@ -284,6 +284,7 @@ export function ClarifyCandidateModal({
             {t('printerWizard.clarify.bindLabel')}
           </label>
           <select
+            aria-label={t('printerWizard.clarify.bindLabel')}
             value={bindTargetId}
             onChange={(e) => setBindTargetId(e.target.value)}
             className={SELECT_CLS}
@@ -305,6 +306,7 @@ export function ClarifyCandidateModal({
               {t('printerSetup.name')} <span className="text-purple-300">*</span>
             </label>
             <input
+              aria-label={t('printerSetup.name')}
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -318,6 +320,7 @@ export function ClarifyCandidateModal({
               {t('printerWizard.common.model')}
             </label>
             <select
+              aria-label={t('printerWizard.common.model')}
               value={modelName}
               onChange={(e) => handleModelChange(e.target.value)}
               className={SELECT_CLS}
@@ -336,6 +339,7 @@ export function ClarifyCandidateModal({
               {t('printerWizard.clarify.firmwareLabel')}
             </label>
             <select
+              aria-label={t('printerWizard.clarify.firmwareLabel')}
               value={connection}
               onChange={(e) => setConnection(e.target.value as OnboardingConnectionId)}
               className={SELECT_CLS}
@@ -581,6 +585,7 @@ export function ManualPrinterModal({
               {t('printerSetup.name')} <span className="text-purple-300">*</span>
             </label>
             <input
+              aria-label={t('printerSetup.name')}
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -595,6 +600,7 @@ export function ManualPrinterModal({
               {t('printerWizard.common.model')}
             </label>
             <select
+              aria-label={t('printerWizard.common.model')}
               value={modelName}
               onChange={(e) => handleModelChange(e.target.value)}
               className={SELECT_CLS}
@@ -625,6 +631,7 @@ export function ManualPrinterModal({
               {t(askMake ? 'printerWizard.manual.makeLabel' : 'printerWizard.manual.connectionLabel')}
             </label>
             <select
+              aria-label={t(askMake ? 'printerWizard.manual.makeLabel' : 'printerWizard.manual.connectionLabel')}
               value={picked ?? ''}
               disabled={makeSettled}
               onChange={(e) =>
@@ -694,6 +701,7 @@ export function ManualPrinterModal({
                 {addressRequired && <span className="text-purple-300"> *</span>}
               </label>
               <input
+                aria-label={t('printerWizard.manual.addressLabel')}
                 type="text"
                 value={endpoint}
                 onChange={(e) => setEndpoint(e.target.value)}
@@ -820,6 +828,7 @@ export function FeedTopologyModal({
             {t(meta.countLabelKey)}
           </label>
           <input
+            aria-label={t(meta.countLabelKey)}
             type="number"
             min={1}
             max={32}

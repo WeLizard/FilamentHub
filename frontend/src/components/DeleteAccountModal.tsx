@@ -107,6 +107,7 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({ isOpen, 
             </div>
           </div>
           <button
+            aria-label={t('common.close')}
             onClick={onClose}
             className="p-2 text-gray-400 hover:text-white transition-colors"
           >
@@ -255,6 +256,7 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({ isOpen, 
                 {t('deleteAccount.confirmPassword')}
               </label>
               <input
+                aria-label={t('deleteAccount.confirmPassword')}
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -271,6 +273,7 @@ export const DeleteAccountModal: React.FC<DeleteAccountModalProps> = ({ isOpen, 
                 {t('deleteAccount.confirmTextLabel')}
               </label>
               <input
+                aria-label={t('deleteAccount.confirmTextLabel')}
                 type="text"
                 value={confirmText}
                 onChange={(e) => setConfirmText(e.target.value)}

@@ -808,6 +808,7 @@ export function AdminUsers() {
                     {t('adminUsers.grantAchievementDescription')}
                   </p>
                   <select
+                    aria-label={t('adminUsers.selectAchievement')}
                     value={selectedAchievementCode}
                     onChange={(event) => setSelectedAchievementCode(event.target.value as AchievementCode | '')}
                     className="mt-3 w-full rounded-lg border border-white/10 bg-gray-800 px-3 py-2 text-sm text-white"

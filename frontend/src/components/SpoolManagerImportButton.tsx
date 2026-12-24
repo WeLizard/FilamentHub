@@ -462,6 +462,7 @@ const MappingEditor: React.FC<{
         </div>
         <div className="min-w-0">
           <select
+            aria-label={t(`profilePage.spoolManagerImport.mappingFields.${field}`)}
             value={column}
             onChange={(event) => updateField(field, event.target.value)}
             className="w-full rounded-lg border border-white/15 bg-slate-900 px-3 py-2 text-sm text-gray-100 outline-none transition focus:border-purple-400/60"
@@ -490,6 +491,7 @@ const MappingEditor: React.FC<{
         </div>
         {(isWeight || isLength) && column ? (
           <select
+            aria-label={`${t(`profilePage.spoolManagerImport.mappingFields.${field}`)}: ${t('profilePage.spoolManagerImport.unit')}`}
             value={mapping.units[field] ?? (isWeight ? 'g' : 'mm')}
             onChange={(event) =>
               updateUnit(field, event.target.value as SpoolImportUnit)

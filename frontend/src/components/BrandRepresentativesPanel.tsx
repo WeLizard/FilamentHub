@@ -91,6 +91,7 @@ export function BrandRepresentativesPanel({ brandId }: BrandRepresentativesPanel
           className="min-w-0 rounded-xl border border-white/15 bg-slate-950/45 px-4 py-3 text-white outline-none transition placeholder:text-gray-500 focus:border-emerald-300/60"
         />
         <select
+          aria-label={t('brandReps.countryPlaceholder')}
           value={country}
           onChange={(event) => setCountry(event.target.value)}
           className="rounded-xl border border-white/15 bg-white/10 px-3 py-3 text-white outline-none focus:border-emerald-300/60"

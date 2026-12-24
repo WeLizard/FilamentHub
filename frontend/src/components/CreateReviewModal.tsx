@@ -142,6 +142,7 @@ export const CreateReviewModal: React.FC<CreateReviewModalProps> = ({
             {isEdit ? t('createReview.editTitle') : t('createReview.createTitle')}
           </h2>
           <button
+            aria-label={t('common.close')}
             onClick={onClose}
             className="p-2 text-gray-400 hover:text-white transition-colors rounded-lg hover:bg-white/10"
           >
@@ -262,6 +263,7 @@ export const CreateReviewModal: React.FC<CreateReviewModalProps> = ({
               {t('createReview.printerModel')}
             </label>
             <input
+              aria-label={t('createReview.printerModel')}
               type="text"
               value={printerModel}
               onChange={(e) => setPrinterModel(e.target.value)}

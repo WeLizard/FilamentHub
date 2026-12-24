@@ -136,6 +136,7 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({
         {/* Header */}
         <div className="relative p-8 pb-0">
           <button
+            aria-label={t('common.close')}
             onClick={handleClose}
             disabled={isLoading || isSuccess}
             className="absolute top-4 right-4 p-2 text-gray-400 hover:text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
@@ -182,6 +183,7 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({
                   <div className="relative">
                     <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
                     <input
+                      aria-label={t('resetPasswordModal.label_new_password')}
                       type={showPassword ? 'text' : 'password'}
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
@@ -191,6 +193,8 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({
                       placeholder="••••••••"
                     />
                     <button
+                      aria-label={t('common.showPassword')}
+                      aria-pressed={showPassword}
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
                       className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-white transition-colors"
@@ -230,6 +234,7 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({
                   <div className="relative">
                     <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
                     <input
+                      aria-label={t('resetPasswordModal.label_confirm_password')}
                       type={showConfirmPassword ? 'text' : 'password'}
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
@@ -245,6 +250,8 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({
                       placeholder="••••••••"
                     />
                     <button
+                      aria-label={t('common.showPassword')}
+                      aria-pressed={showConfirmPassword}
                       type="button"
                       onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                       className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-white transition-colors"

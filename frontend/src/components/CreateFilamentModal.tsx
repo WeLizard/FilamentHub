@@ -862,6 +862,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
             </h2>
             {scopeCountry && managedCountries.length > 1 ? (
               <select
+                aria-label={t('settings.country')}
                 value={scopeCountry}
                 onChange={(event) => setSelectedCountry(event.target.value)}
                 className="rounded-lg border border-emerald-400/20 bg-emerald-500/15 px-2.5 py-1 text-xs text-emerald-200 outline-none"
@@ -879,6 +880,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
             ) : null}
           </div>
           <button
+            aria-label={t('common.close')}
             onClick={requestClose}
             className="p-2 hover:bg-white/10 rounded-lg transition-all text-gray-300 hover:text-white"
           >
@@ -1007,6 +1009,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
             <div className="flex-1">
               <label className="block text-gray-300 mb-2 text-sm font-medium">{t('createFilament.nameLabel')} *</label>
               <input
+                aria-label={t('createFilament.nameLabel')}
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -1073,6 +1076,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
                   />
                 </div>
                 <input
+                  aria-label={t('createFilament.lineLabel')}
                   type="text"
                   value={newLineName}
                   onChange={(e) => setNewLineName(e.target.value)}
@@ -1329,6 +1333,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
                           {/* HEX-инпут под значком — дублирует цвет, двусторонняя привязка */}
                           <input
                             type="text"
+                            aria-label={`HEX ${idx + 1}`}
                             value={currentColor}
                             onChange={(e) => {
                               touchCommonGap('visual_settings');
@@ -1482,6 +1487,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
                   </label>
                 </div>
                 <select
+                  aria-label={t('filamentMarket.currency')}
                   value={marketCurrency}
                   onChange={(event) => setMarketCurrency(event.target.value)}
                   className="w-full rounded-xl border border-white/20 bg-white/10 px-3 py-3 text-white outline-none focus:ring-2 focus:ring-purple-500"
@@ -1538,6 +1544,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
                   {t('filamentMarket.productUrl')}
                 </label>
                 <input
+                  aria-label={t('filamentMarket.productUrl')}
                   type="url"
                   value={marketProductUrl}
                   onChange={(event) => setMarketProductUrl(event.target.value)}
@@ -1554,6 +1561,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
               {scopeCountry ? t('filamentMarket.note') : t('createFilament.descriptionLabel')}
             </label>
             <textarea
+              aria-label={scopeCountry ? t('filamentMarket.note') : t('createFilament.descriptionLabel')}
               value={scopeCountry ? marketNote : description}
               onChange={(e) => scopeCountry ? setMarketNote(e.target.value) : setDescription(e.target.value)}
               disabled={commonLocked && !scopeCountry}

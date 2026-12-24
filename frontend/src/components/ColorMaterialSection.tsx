@@ -131,6 +131,7 @@ export const ColorMaterialSection: React.FC<ColorMaterialSectionProps> = ({
           <label className="block text-gray-400 mb-1 text-xs font-medium">{t('colorMaterial.colorName')}</label>
           {isEditMode ? (
             <input
+              aria-label={t('colorMaterial.colorName')}
               type="text"
               value={colorName}
               onChange={(e) => onColorNameChange?.(e.target.value)}
@@ -251,6 +252,7 @@ export const ColorMaterialSection: React.FC<ColorMaterialSectionProps> = ({
           <label className="mb-1 block text-xs font-medium text-gray-400">{t('colorMaterial.ralCode')}</label>
           {isEditMode ? (
             <input
+              aria-label={t('colorMaterial.ralCode')}
               type="text"
               value={ralCode}
               disabled={colorAppearanceDisabled}

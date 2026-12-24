@@ -353,7 +353,7 @@ function DockerSection({ t }: { t: (key: string) => string }) {
         </h3>
         <div className="flex items-center gap-2">
           {enabled && (
-            <button onClick={() => refetch()}
+            <button aria-label={t('adminStats.refresh')} onClick={() => refetch()}
               className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-gray-400 hover:text-white transition-colors"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? 'animate-spin' : ''}`} />

@@ -1559,6 +1559,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
             {t('printerProfile.name')} <span className="text-red-400">*</span>
           </label>
           <input
+            aria-label={t('printerProfile.name')}
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -1573,6 +1574,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
             {t('printerProfile.slug')} <span className="text-red-400">*</span>
           </label>
           <input
+            aria-label={t('printerProfile.slug')}
             type="text"
             value={slug}
             onChange={(e) => setSlug(e.target.value)}
@@ -1648,6 +1650,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
             {t('printerProfile.vendor')}
           </label>
           <input
+            aria-label={t('printerProfile.vendor')}
             type="text"
             value={vendor}
             onChange={(e) => setVendor(e.target.value)}
@@ -1683,6 +1686,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
             )}
             <div className="flex gap-2">
               <input
+                aria-label={t('printerProfile.nozzleDiameters')}
                 type="number"
                 step="0.1"
                 min="0.1"
@@ -1720,6 +1724,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                 <div>
                   <label className="block text-xs text-gray-400 mb-1">{t('printerProfile.widthX')}</label>
                   <input
+                    aria-label={t('printerProfile.widthX')}
                     type="number"
                     step="0.1"
                     value={printableAreaX}
@@ -1731,6 +1736,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                 <div>
                   <label className="block text-xs text-gray-400 mb-1">{t('printerProfile.depthY')}</label>
                   <input
+                    aria-label={t('printerProfile.depthY')}
                     type="number"
                     step="0.1"
                     value={printableAreaY}
@@ -1742,6 +1748,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                 <div>
                   <label className="block text-xs text-gray-400 mb-1">{t('printerProfile.heightZ')}</label>
                   <input
+                    aria-label={t('printerProfile.heightZ')}
                     type="number"
                     step="0.1"
                     value={printableHeightMm}
@@ -1754,6 +1761,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
               <div className="mt-4">
                 <label className="block text-sm font-medium text-gray-300 mb-2">{t('printerProfile.printAreaPolygon')}</label>
                 <textarea
+                  aria-label={t('printerProfile.printAreaPolygon')}
                   value={printableAreaPolygon}
                   onChange={(e) => {
                     setPrintableAreaPolygon(e.target.value);
@@ -1788,6 +1796,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                     <label className="block text-gray-300 mb-2 text-sm font-medium">{t(field.labelKey)}</label>
                     <div className="relative">
                       <input
+                        aria-label={t(field.labelKey)}
                         type="text"
                         value={
                           field.isList
@@ -1843,6 +1852,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                         className="mb-2 inline-flex items-center gap-1.5 text-sm font-medium text-gray-300"
                       />
                       <CustomSelect
+                        aria-label={t('printerProfile.bed.collisionVolumeMode')}
                         value={collisionVolumeMode}
                         onChange={(value) => handleMetadataStringChange('bed_exclude_volume_mode', (value as string) || '')}
                         options={buildTranslatedOptions(ORCA_COLLISION_VOLUME_MODE_OPTIONS, collisionVolumeMode)}
@@ -1863,6 +1873,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                       <div key={field.key}>
                         <label className="block text-gray-300 mb-2 text-sm font-medium">{t(field.labelKey)}</label>
                         <input
+                          aria-label={t(field.labelKey)}
                           type="text"
                           value={getMetadataString(field.key)}
                           onChange={(e) => handleMetadataStringChange(field.key, e.target.value)}
@@ -1886,6 +1897,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                         <label className="block text-gray-300 mb-2 text-sm font-medium">{t(field.labelKey)}</label>
                         <div className="relative">
                           <input
+                            aria-label={t(field.labelKey)}
                             type="text"
                             value={
                               field.isList
@@ -1919,6 +1931,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                 <div>
                   <label className="block text-gray-300 mb-2 text-sm font-medium">{t('printerProfile.printerStructure')}</label>
                   <CustomSelect
+                    aria-label={t('printerProfile.printerStructure')}
                     value={selectedPrinterStructure}
                     onChange={(value) => handleMetadataStringChange('printer_structure', (value as string) || '')}
                     options={buildTranslatedOptions(ORCA_PRINTER_STRUCTURE_OPTIONS, selectedPrinterStructure)}
@@ -1928,6 +1941,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                 <div>
                   <label className="block text-gray-300 mb-2 text-sm font-medium">{t('printerProfile.gcodeFlavor')}</label>
                   <CustomSelect
+                    aria-label={t('printerProfile.gcodeFlavor')}
                     value={selectedGcodeFlavor}
                     onChange={(value) => handleMetadataStringChange('gcode_flavor', (value as string) || '')}
                     options={buildTranslatedOptions(ORCA_GCODE_FLAVOR_OPTIONS, selectedGcodeFlavor)}
@@ -1937,6 +1951,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                 <div>
                   <label className="block text-gray-300 mb-2 text-sm font-medium">{t('printerProfile.powerLossRecovery')}</label>
                   <CustomSelect
+                    aria-label={t('printerProfile.powerLossRecovery')}
                     value={selectedPowerLossRecovery}
                     onChange={(value) => handleMetadataStringChange('enable_power_loss_recovery', (value as string) || '')}
                     options={buildTranslatedOptions(ORCA_POWER_LOSS_RECOVERY_OPTIONS, selectedPowerLossRecovery)}
@@ -1946,6 +1961,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                 <div>
                   <label className="block text-gray-300 mb-2 text-sm font-medium">{t('printerProfile.timeCost')}</label>
                   <input
+                    aria-label={t('printerProfile.timeCost')}
                     type="text"
                     value={getMetadataString('time_cost')}
                     onChange={(e) => handleMetadataStringChange('time_cost', e.target.value)}
@@ -1983,6 +1999,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                     <div>
                       <label className="block text-gray-300 mb-2 text-sm font-medium">{t('printerProfile.printTechnology')}</label>
                       <CustomSelect
+                        aria-label={t('printerProfile.printTechnology')}
                         value={selectedPrinterTechnology}
                         onChange={(value) => handleMetadataStringChange('printer_technology', (value as string) || '')}
                         options={buildTranslatedOptions(ORCA_PRINTER_TECHNOLOGY_OPTIONS, selectedPrinterTechnology)}
@@ -1992,6 +2009,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                     <div>
                       <label className="block text-gray-300 mb-2 text-sm font-medium">{t('printerProfile.defaultBedType')}</label>
                       <CustomSelect
+                        aria-label={t('printerProfile.defaultBedType')}
                         value={selectedDefaultBedType}
                         onChange={(value) => handleMetadataStringChange('default_bed_type', (value as string) || '')}
                         options={buildTranslatedOptions(ORCA_DEFAULT_BED_TYPE_OPTIONS, selectedDefaultBedType)}
@@ -2001,6 +2019,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                     <div>
                       <label className="block text-gray-300 mb-2 text-sm font-medium">{t('printerProfile.hotend')}</label>
                       <CustomSelect
+                        aria-label={t('printerProfile.hotend')}
                         value={getMetadataString('hotend_model') || null}
                         onChange={(value) => handleMetadataStringChange('hotend_model', (value as string) || '')}
                         options={buildTranslatedOptions(HOTEND_OPTIONS, getMetadataString('hotend_model') || null)}
@@ -2010,6 +2029,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                     <div>
                       <label className="block text-gray-300 mb-2 text-sm font-medium">{t('printerProfile.defaultFilamentProfile')}</label>
                       <input
+                        aria-label={t('printerProfile.defaultFilamentProfile')}
                         type="text"
                         value={getMetadataListString('default_filament_profile')}
                         onChange={(e) => handleMetadataListChange('default_filament_profile', e.target.value)}
@@ -2020,6 +2040,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                     <div>
                       <label className="block text-gray-300 mb-2 text-sm font-medium">{t('printerProfile.printerVariant')}</label>
                       <input
+                        aria-label={t('printerProfile.printerVariant')}
                         type="text"
                         value={getMetadataString('printer_variant')}
                         onChange={(e) => handlePrinterVariantChange(e.target.value)}
@@ -2041,6 +2062,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                       <div key={field.key}>
                         <label className="block text-gray-300 mb-2 text-sm font-medium">{t(field.labelKey)}</label>
                         <input
+                          aria-label={t(field.labelKey)}
                           type="text"
                           value={getMetadataString(field.key)}
                           onChange={(e) => handleMetadataStringChange(field.key, e.target.value)}
@@ -2062,6 +2084,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                     <label className="block min-h-[38px] text-gray-300 text-sm font-medium leading-tight flex items-end">{t(field.labelKey)}</label>
                     <div className="relative">
                       <input
+                        aria-label={t(field.labelKey)}
                         type="text"
                         value={getMetadataString(field.key)}
                         onChange={(e) => handleMetadataStringChange(field.key, e.target.value)}
@@ -2102,6 +2125,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                     <label className="block min-h-[38px] text-gray-300 text-sm font-medium leading-tight flex items-end">{t(field.labelKey)}</label>
                     <div className="relative">
                       <input
+                        aria-label={t(field.labelKey)}
                         type="text"
                         value={getMetadataString(field.key)}
                         onChange={(e) => handleMetadataStringChange(field.key, e.target.value)}
@@ -2126,6 +2150,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                   <div key={field.key}>
                     <label className="block text-gray-300 mb-2 text-sm font-medium">{t(field.labelKey)}</label>
                     <input
+                      aria-label={t(field.labelKey)}
                       type="text"
                       value={field.isList ? getMetadataListString(field.key) : getMetadataString(field.key)}
                       onChange={(e) =>
@@ -2147,6 +2172,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                 <div>
                   <label className="block text-gray-300 mb-2 text-sm font-medium">{t('printerProfile.nozzleHrc')}</label>
                   <input
+                    aria-label={t('printerProfile.nozzleHrc')}
                     type="text"
                     value={getMetadataString('nozzle_hrc')}
                     onChange={(e) => handleMetadataStringChange('nozzle_hrc', e.target.value)}
@@ -2181,6 +2207,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
           </label>
           <div className="flex flex-col md:flex-row md:items-start gap-2 mb-2">
             <textarea
+              aria-label={t('printerProfile.extraMetadata')}
               value={extraMetadata}
               onChange={(e) => {
                 setExtraMetadata(e.target.value);
@@ -2277,6 +2304,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                     <div key={field.key}>
                       <label className="block text-gray-300 mb-2 text-sm font-medium">{t(field.labelKey)}</label>
                       <input
+                        aria-label={t(field.labelKey)}
                         type="text"
                         value={getMetadataString(field.key)}
                         onChange={(e) => handleMetadataStringChange(field.key, e.target.value)}
@@ -2309,6 +2337,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                   <div>
                     <label className="mb-2 block text-sm font-medium text-gray-300">{t('printerProfile.motion.inputShapingType')}</label>
                     <CustomSelect
+                      aria-label={t('printerProfile.motion.inputShapingType')}
                       value={selectedInputShapingType}
                       onChange={(value) => handleMetadataStringChange('input_shaping_type', (value as string) || '')}
                       options={buildTranslatedOptions(ORCA_INPUT_SHAPING_TYPE_OPTIONS, selectedInputShapingType)}
@@ -2325,6 +2354,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                       <label className="mb-2 block text-sm font-medium text-gray-300">{field.label}</label>
                       <div className="relative">
                         <input
+                          aria-label={field.label}
                           type="number"
                           min="0"
                           max={field.key.includes('damp') ? '1' : '1000'}
@@ -2352,6 +2382,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                     <div key={key}>
                       <label className="block text-gray-400 mb-1 text-xs text-center">{key.replace('machine_max_speed_', '').toUpperCase()}</label>
                       <input
+                        aria-label={key.replace('machine_max_speed_', '').toUpperCase()}
                         type="text"
                         value={getMetadataListString(key)}
                         onChange={(e) => handleMetadataListChange(key, e.target.value)}
@@ -2369,6 +2400,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                     <div key={key}>
                       <label className="block text-gray-400 mb-1 text-xs text-center">{key.replace('machine_max_acceleration_', '').toUpperCase()}</label>
                       <input
+                        aria-label={key.replace('machine_max_acceleration_', '').toUpperCase()}
                         type="text"
                         value={getMetadataListString(key)}
                         onChange={(e) => handleMetadataListChange(key, e.target.value)}
@@ -2390,6 +2422,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                   <div key={key}>
                     <label className="block text-gray-300 mb-2 text-sm font-medium">{label}</label>
                     <input
+                      aria-label={label}
                       type="text"
                       value={getMetadataListString(key)}
                       onChange={(e) => handleMetadataListChange(key, e.target.value)}
@@ -2409,6 +2442,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                     <div key={key}>
                       <label className="block text-gray-400 mb-1 text-xs text-center">{key.replace('machine_max_jerk_', '').toUpperCase()}</label>
                       <input
+                        aria-label={key.replace('machine_max_jerk_', '').toUpperCase()}
                         type="text"
                         value={getMetadataListString(key)}
                         onChange={(e) => handleMetadataListChange(key, e.target.value)}
@@ -2425,6 +2459,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                   tooltipText={t('printerProfile.help.tooltips.junctionDeviation')}
                 />
                 <input
+                  aria-label={t('printerProfile.motion.junctionDeviation')}
                   type="text"
                   value={getMetadataListString('machine_max_junction_deviation')}
                   onChange={(e) => handleMetadataListChange('machine_max_junction_deviation', e.target.value)}
@@ -2440,6 +2475,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                 <div>
                   <label className="block text-gray-300 mb-2 text-sm font-medium">{t('printerProfile.motion.minExtrudingRate')}</label>
                   <input
+                    aria-label={t('printerProfile.motion.minExtrudingRate')}
                     type="text"
                     value={getMetadataListString('machine_min_extruding_rate')}
                     onChange={(e) => handleMetadataListChange('machine_min_extruding_rate', e.target.value)}
@@ -2450,6 +2486,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                 <div>
                   <label className="block text-gray-300 mb-2 text-sm font-medium">{t('printerProfile.motion.minTravelRate')}</label>
                   <input
+                    aria-label={t('printerProfile.motion.minTravelRate')}
                     type="text"
                     value={getMetadataListString('machine_min_travel_rate')}
                     onChange={(e) => handleMetadataListChange('machine_min_travel_rate', e.target.value)}
@@ -2550,6 +2587,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
           <label className="block text-gray-300 text-sm font-medium">{t(field.labelKey)}</label>
           {field.rows ? (
             <textarea
+              aria-label={t(field.labelKey)}
               value={value}
               onChange={(e) => handleChange(e.target.value)}
               rows={field.rows}
@@ -2559,6 +2597,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
           ) : (
             <div className="relative">
               <input
+                aria-label={t(field.labelKey)}
                 type="text"
                 value={value}
                 onChange={(e) => handleChange(e.target.value)}
@@ -2619,6 +2658,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                 <div key={`${key}-${index}`} className="space-y-1">
                   {extruderSlotsCount > 1 && <span className="block text-xs text-gray-500">#{index + 1}</span>}
                   <CustomSelect
+                    aria-label={extruderSlotsCount > 1 ? `${t(labelKey)} #${index + 1}` : t(labelKey)}
                     value={currentValue}
                     onChange={(value) => handleSelectChange(index, (value as string) || null)}
                     options={buildTranslatedOptions(options, currentValue)}
@@ -2855,6 +2895,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                   <div className="space-y-2">
                     <label className="block text-gray-300 text-sm font-medium">{t('printerProfile.retraction.enableLongRetractionWhenCut')}</label>
                     <CustomSelect
+                      aria-label={t('printerProfile.retraction.enableLongRetractionWhenCut')}
                       value={longRetractionLevel}
                       onChange={(value) => handleMetadataStringChange('enable_long_retraction_when_cut', (value as string) || '0')}
                       options={buildTranslatedOptions(ORCA_LONG_RETRACTION_LEVEL_OPTIONS, longRetractionLevel)}
@@ -2950,6 +2991,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                 <div>
                   <label className="block text-gray-300 mb-2 text-sm font-medium">{t('printerProfile.multi.extrudersCount')}</label>
                   <input
+                    aria-label={t('printerProfile.multi.extrudersCount')}
                     type="text"
                     value={getMetadataString('extruders_count')}
                     onChange={(e) => handleMetadataStringChange('extruders_count', e.target.value)}
@@ -2964,6 +3006,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                     className="mb-2 inline-flex items-center gap-1.5 text-sm font-medium text-gray-300"
                   />
                   <CustomSelect
+                    aria-label={t('printerProfile.multi.bedTemperatureFormula')}
                     value={selectedBedTemperatureFormula}
                     onChange={(value) => handleMetadataStringChange('bed_temperature_formula', (value as string) || '')}
                     options={buildTranslatedOptions(ORCA_BED_TEMPERATURE_FORMULA_OPTIONS, selectedBedTemperatureFormula)}
@@ -3040,6 +3083,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                     className="mb-2 inline-flex items-center gap-1.5 text-sm font-medium text-gray-300"
                   />
                   <input
+                    aria-label={t('printerProfile.multi.parkingRetraction')}
                     type="text"
                     value={getMetadataString('parking_pos_retraction')}
                     onChange={(e) => handleMetadataStringChange('parking_pos_retraction', e.target.value)}
@@ -3054,6 +3098,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                     className="mb-2 inline-flex items-center gap-1.5 text-sm font-medium text-gray-300"
                   />
                   <input
+                    aria-label={t('printerProfile.multi.coolingTubeRetraction')}
                     type="text"
                     value={getMetadataString('cooling_tube_retraction')}
                     onChange={(e) => handleMetadataStringChange('cooling_tube_retraction', e.target.value)}
@@ -3068,6 +3113,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                     className="mb-2 inline-flex items-center gap-1.5 text-sm font-medium text-gray-300"
                   />
                   <input
+                    aria-label={t('printerProfile.multi.coolingTubeLength')}
                     type="text"
                     value={getMetadataString('cooling_tube_length')}
                     onChange={(e) => handleMetadataStringChange('cooling_tube_length', e.target.value)}
@@ -3082,6 +3128,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                     className="mb-2 inline-flex items-center gap-1.5 text-sm font-medium text-gray-300"
                   />
                   <input
+                    aria-label={t('printerProfile.multi.extraLoadingMove')}
                     type="text"
                     value={getMetadataString('extra_loading_move')}
                     onChange={(e) => handleMetadataStringChange('extra_loading_move', e.target.value)}
@@ -3110,6 +3157,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                 <div>
                   <label className="block text-gray-300 mb-2 text-sm font-medium">{t('printerProfile.multi.loadTime')}</label>
                   <input
+                    aria-label={t('printerProfile.multi.loadTime')}
                     type="text"
                     value={getMetadataString('machine_load_filament_time')}
                     onChange={(e) => handleMetadataStringChange('machine_load_filament_time', e.target.value)}
@@ -3120,6 +3168,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                 <div>
                   <label className="block text-gray-300 mb-2 text-sm font-medium">{t('printerProfile.multi.unloadTime')}</label>
                   <input
+                    aria-label={t('printerProfile.multi.unloadTime')}
                     type="text"
                     value={getMetadataString('machine_unload_filament_time')}
                     onChange={(e) => handleMetadataStringChange('machine_unload_filament_time', e.target.value)}
@@ -3134,6 +3183,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                     className="mb-2 inline-flex items-center gap-1.5 text-sm font-medium text-gray-300"
                   />
                   <input
+                    aria-label={t('printerProfile.multi.machineToolChangeTime')}
                     type="text"
                     value={getMetadataStringWithAliases('machine_tool_change_time', ['machine_switch_extruder_time'])}
                     onChange={(e) => handleMetadataStringChange('machine_tool_change_time', e.target.value, ['machine_switch_extruder_time'])}
@@ -3193,6 +3243,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                       className="mb-2 inline-flex items-center gap-1.5 text-sm font-medium text-gray-300"
                     />
                     <CustomSelect
+                      aria-label={t('printerProfile.imex.toolLayout')}
                       value={imexToolLayout}
                       onChange={(value) => handleMetadataStringChange('imex_tool_layout', (value as string) || '')}
                       options={buildTranslatedOptions(
@@ -3206,6 +3257,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                   <div>
                     <label className="mb-2 block text-sm font-medium text-gray-300">{t('printerProfile.imex.vizTheme')}</label>
                     <CustomSelect
+                      aria-label={t('printerProfile.imex.vizTheme')}
                       value={imexVizTheme}
                       onChange={(value) => handleMetadataStringChange('imex_viz_theme', (value as string) || '')}
                       options={buildTranslatedOptions(ORCA_IMEX_VIZ_THEME_OPTIONS, imexVizTheme)}
@@ -3260,6 +3312,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                 </div>
                 <div className="relative flex min-w-0 flex-col items-stretch gap-3 md:flex-row md:items-start">
                   <textarea
+                    aria-label={label}
                     id={textareaId}
                     value={value}
                     onChange={(e) => handleMetadataStringChange(key, e.target.value)}
@@ -3315,6 +3368,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                 </div>
                 <div className="relative flex min-w-0 flex-col items-stretch gap-3 md:flex-row md:items-start">
                   <textarea
+                    aria-label={label}
                     id={textareaId}
                     value={value}
                     onChange={(e) => handleMetadataStringChange(key, e.target.value)}
@@ -3369,6 +3423,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
             </h2>
           </div>
           <button
+            aria-label={t('common.close')}
             onClick={onClose}
             className="p-2 hover:bg-white/10 rounded-lg text-gray-400 hover:text-white transition-all"
           >
@@ -3467,6 +3522,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
                   {t('printerProfile.notesLabel')}
                 </label>
                 <textarea
+                  aria-label={t('printerProfile.notesLabel')}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   rows={10}

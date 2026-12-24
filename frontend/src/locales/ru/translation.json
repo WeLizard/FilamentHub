@@ -4274,6 +4274,7 @@
     "errorGeneric": "Не удалось принять приглашение"
   },
   "brandTeam": {
+    "role": "Роль",
     "organization": "Компания",
     "roles": {
       "admin": "Администратор FilamentHub",
@@ -5419,6 +5420,7 @@
       "advancedMapping": "Дополнительные параметры материала и покупки",
       "notMapped": "Не использовать",
       "sampleValue": "Пример: {{value}}",
+      "unit": "Единица измерения",
       "weightRequiredHint": "Нужен начальный вес или остаток",
       "mappingFields": {
         "spool_name": "Название катушки",
@@ -9148,7 +9150,13 @@
     "gridView": "Сетка",
     "listView": "Список",
     "unitGram": "г",
-    "unitKilogram": "кг"
+    "unitKilogram": "кг",
+    "remove": "Убрать",
+    "clear": "Очистить",
+    "back": "Назад",
+    "open": "Открыть",
+    "showPassword": "Показать пароль",
+    "starsOfFive": "Оценка {{value}} из 5"
   },
   "presetVersions": {
     "title": "История версий",
@@ -9631,6 +9639,9 @@
     "saveError": "Не удалось сохранить пресет"
   },
   "colorMaterial": {
+    "hue": "Оттенок",
+    "saturation": "Насыщенность",
+    "lightness": "Светлота",
     "sectionLabel": "Цвет материала",
     "colorName": "Название цвета",
     "pickColor": "Выбрать цвет",

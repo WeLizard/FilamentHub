@@ -53,6 +53,7 @@ export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
             <h3 className="text-xl font-bold text-white">{title}</h3>
           </div>
           <button
+            aria-label={t('common.close')}
             onClick={onClose}
             disabled={isLoading}
             className="text-gray-400 hover:text-white transition-colors disabled:opacity-50"

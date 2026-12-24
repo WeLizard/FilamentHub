@@ -94,7 +94,7 @@ function ArticleModal({
           <h3 className="text-xl font-bold text-white">
             {isNew ? t('adminWiki.createArticle') : t('adminWiki.editArticle')}
           </h3>
-          <button onClick={onClose} className="text-gray-400 hover:text-white">
+          <button aria-label={t('common.close')} onClick={onClose} className="text-gray-400 hover:text-white">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -104,6 +104,7 @@ function ArticleModal({
             <div>
               <label className="block text-sm text-gray-400 mb-1">{t('adminWiki.fieldTitle')}</label>
               <input
+                aria-label={t('adminWiki.fieldTitle')}
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
@@ -114,6 +115,7 @@ function ArticleModal({
             <div>
               <label className="block text-sm text-gray-400 mb-1">{t('adminWiki.fieldSlug')}</label>
               <input
+                aria-label={t('adminWiki.fieldSlug')}
                 type="text"
                 value={slug}
                 onChange={(e) => setSlug(e.target.value)}
@@ -136,6 +138,7 @@ function ArticleModal({
             <div>
               <label className="block text-sm text-gray-400 mb-1">{t('adminWiki.fieldTags')}</label>
               <input
+                aria-label={t('adminWiki.fieldTags')}
                 type="text"
                 value={tags}
                 onChange={(e) => setTags(e.target.value)}
@@ -148,6 +151,7 @@ function ArticleModal({
           <div>
             <label className="block text-sm text-gray-400 mb-1">{t('adminWiki.fieldSummary')}</label>
             <textarea
+              aria-label={t('adminWiki.fieldSummary')}
               value={summary}
               onChange={(e) => setSummary(e.target.value)}
               required
@@ -159,6 +163,7 @@ function ArticleModal({
           <div>
             <label className="block text-sm text-gray-400 mb-1">{t('adminWiki.fieldContent')}</label>
             <textarea
+              aria-label={t('adminWiki.fieldContent')}
               value={content}
               onChange={(e) => setContent(e.target.value)}
               required
@@ -242,7 +247,7 @@ function CategoryModal({
           <h3 className="text-xl font-bold text-white">
             {isNew ? t('adminWiki.createCategory') : t('adminWiki.editCategory')}
           </h3>
-          <button onClick={onClose} className="text-gray-400 hover:text-white">
+          <button aria-label={t('common.close')} onClick={onClose} className="text-gray-400 hover:text-white">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -251,6 +256,7 @@ function CategoryModal({
           <div>
             <label className="block text-sm text-gray-400 mb-1">{t('adminWiki.fieldName')}</label>
             <input
+              aria-label={t('adminWiki.fieldName')}
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -261,6 +267,7 @@ function CategoryModal({
           <div>
             <label className="block text-sm text-gray-400 mb-1">{t('adminWiki.fieldSlug')}</label>
             <input
+              aria-label={t('adminWiki.fieldSlug')}
               type="text"
               value={slug}
               onChange={(e) => setSlug(e.target.value)}
@@ -272,6 +279,7 @@ function CategoryModal({
           <div>
             <label className="block text-sm text-gray-400 mb-1">{t('adminWiki.fieldDescription')}</label>
             <textarea
+              aria-label={t('adminWiki.fieldDescription')}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               required
@@ -283,6 +291,7 @@ function CategoryModal({
             <div>
               <label className="block text-sm text-gray-400 mb-1">{t('adminWiki.fieldIcon')}</label>
               <input
+                aria-label={t('adminWiki.fieldIcon')}
                 type="text"
                 value={icon}
                 onChange={(e) => setIcon(e.target.value)}
@@ -293,6 +302,7 @@ function CategoryModal({
             <div>
               <label className="block text-sm text-gray-400 mb-1">{t('adminWiki.fieldOrder')}</label>
               <input
+                aria-label={t('adminWiki.fieldOrder')}
                 type="number"
                 value={order}
                 onChange={(e) => setOrder(Number(e.target.value))}
@@ -855,6 +865,7 @@ export function AdminWiki() {
                   {operationResult.type === 'sync' ? t('adminWiki.syncResult') : t('adminWiki.exportResult')}
                 </h3>
                 <button
+                  aria-label={t('common.close')}
                   onClick={() => setOperationResult(null)}
                   className="ml-auto text-gray-400 hover:text-white"
                 >

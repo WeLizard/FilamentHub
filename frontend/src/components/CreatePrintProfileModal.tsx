@@ -1,6 +1,6 @@
 /** Modal for creating and editing Orca process profiles. */
 
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { cloneElement, isValidElement, useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X, Save, Loader2, Layers } from 'lucide-react';
 import { toast } from './Toast';
@@ -517,16 +517,26 @@ const FormField: React.FC<FormFieldProps> = ({
   hint,
   className = '',
   labelMinHeightClassName = 'min-h-[3rem]',
-}) => (
-  <div className={className}>
-    <div className={`mb-2 flex items-end ${labelMinHeightClassName}`}>
-      <label className="block text-sm font-medium leading-5 text-gray-300">
-        {label} {required && <span className="text-red-400">*</span>}
-      </label>
+}) => {
+  const fieldId = useId();
+  return (
+    <div className={className}>
+      <div className={`mb-2 flex items-end ${labelMinHeightClassName}`}>
+        <label htmlFor={fieldId} className="block text-sm font-medium leading-5 text-gray-300">
+          {label} {required && <span className="text-red-400">*</span>}
+        </label>
+      </div>
+      {isValidElement<{ id?: string }>(children) ? cloneElement(children, { id: fieldId }) : children}
+      {hint ? <p className="mt-1 text-xs text-gray-500">{hint}</p> : null}
     </div>
-    {children}
-    {hint ? <p className="mt-1 text-xs text-gray-500">{hint}</p> : null}
-  </div>
+  );
+};
+
+/** Locks one field of the slicer list; the label's id goes to the control inside. */
+const LockableField: React.FC<{ id?: string; enabled: boolean; children: ReactNode }> = ({ id, enabled, children }) => (
+  <fieldset disabled={!enabled} className="min-w-0">
+    {isValidElement<{ id?: string }>(children) ? cloneElement(children, { id }) : children}
+  </fieldset>
 );
 
 interface SectionCardProps {
@@ -1383,9 +1393,7 @@ export const CreatePrintProfileModal: React.FC<CreatePrintProfileModalProps> = (
         labelMinHeightClassName="min-h-0 sm:min-h-[3rem]"
         className="min-w-0"
       >
-        <fieldset disabled={!enabled} aria-label={label} className="min-w-0">
-          {control}
-        </fieldset>
+        <LockableField enabled={enabled}>{control}</LockableField>
       </FormField>
     );
   };
@@ -1921,6 +1929,7 @@ export const CreatePrintProfileModal: React.FC<CreatePrintProfileModalProps> = (
             </h2>
           </div>
           <button
+            aria-label={t('common.close')}
             onClick={onClose}
             className="rounded-lg p-2 text-gray-400 transition-all hover:bg-white/10 hover:text-white"
           >
