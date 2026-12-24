@@ -76,6 +76,8 @@ backend/static/uploads/*
 *.dockerignore
 !backend/.dockerignore
 !frontend/Dockerfile.dev.dockerignore
+!frontend/Dockerfile.prod.dockerignore
+!edge-agent/.dockerignore
 
 # Temporary files
 *.tmp

@@ -1,0 +1,10 @@
+node_modules
+.npm-cache
+.pytest_cache
+.ruff_cache
+dist
+dist-ssr
+.tmp
+coverage
+*.log
+*.tsbuildinfo

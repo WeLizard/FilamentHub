@@ -26,6 +26,9 @@ def select_components(paths: list[str]) -> set[str]:
             # read the backend's shared G-code parity fixtures.
             if path.startswith("backend/tests/fixtures/"):
                 selected.update(("frontend", "plugins"))
+            # The website checks that it has a text for every error code.
+            elif path == "backend/app/core/errors.py":
+                selected.add("frontend")
         elif path.startswith("frontend/"):
             selected.add("frontend")
             # The label-renderer contract compares its mark with the website's SVG,
@@ -44,9 +47,15 @@ def select_components(paths: list[str]) -> set[str]:
                 selected.add("plugins")
         elif path.startswith("edge-agent/") or path == "repository.yaml":
             selected.add("edge")
-            # The backend contract imports the Edge QIDI Box parser, and both the
-            # backend and the plugin tests read its captured printer responses.
-            if path.startswith("edge-agent/src/filamenthub_edge/providers/qidi_box."):
+            # The backend contract imports the Edge QIDI Box parser with the module it
+            # stands on, and both the backend and the plugin tests read its captured
+            # printer responses.
+            if path.startswith(
+                (
+                    "edge-agent/src/filamenthub_edge/providers/qidi_box.",
+                    "edge-agent/src/filamenthub_edge/providers/_moonraker.",
+                )
+            ):
                 selected.add("backend")
             elif path.startswith("edge-agent/tests/fixtures/qidi_box/"):
                 selected.update(("backend", "plugins"))
