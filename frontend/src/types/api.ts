@@ -876,18 +876,6 @@ export interface RecommendedForPrinterResponse {
   items: RecommendedPresetItem[];
 }
 
-export interface RecommendedPreset {
-  filament_id: number;
-  extruder_temp: number;
-  bed_temp: number;
-  flow_rate: number | null;
-  fan_speed: number | null;
-  retraction_length: number | null;
-  retraction_speed: number | null;
-  presets_count: number; // Количество пресетов, использованных для расчета
-  avg_rating: number | null;
-}
-
 export interface User {
   // Sync settings (разрешения на импорт/экспорт профилей)
   allow_filament_presets_import?: boolean;
@@ -1718,15 +1706,6 @@ export interface Notification {
   read: boolean;
   read_at: string | null;
   created_at: string;
-}
-
-export interface NotificationListResponse {
-  items: Notification[];
-  total: number;
-  page: number;
-  size: number;
-  pages: number;
-  unread_count: number;
 }
 
 export interface NotificationFeedResponse {
@@ -2879,12 +2858,6 @@ export type WikiRevisionStatus = 'draft' | 'pending_review' | 'published' | 'rej
 export type WikiRevisionAuthorship = 'editorial' | 'community';
 export type WikiReviewVerdict = 'support' | 'needs_changes';
 
-export interface WikiSpace {
-  key: WikiSpaceKey;
-  order: number;
-  allows_community_authors: boolean;
-}
-
 export interface WikiRevisionReview {
   id: number;
   reviewer_id: number | null;
@@ -2954,30 +2927,6 @@ export interface WikiGuideProgressResponse {
 
 export interface WikiRevisionListResponse {
   items: WikiRevision[];
-  total: number;
-  page: number;
-  page_size: number;
-  total_pages: number;
-}
-
-export interface WikiPublicRevision {
-  id: number;
-  revision_number: number;
-  base_revision_id: number | null;
-  created_by_username: string | null;
-  authorship: WikiRevisionAuthorship;
-  title: string;
-  summary: string;
-  content: string;
-  tags: string[] | null;
-  edit_summary: string | null;
-  published_at: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface WikiPublicRevisionListResponse {
-  items: WikiPublicRevision[];
   total: number;
   page: number;
   page_size: number;

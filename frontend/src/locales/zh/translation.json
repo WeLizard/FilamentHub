@@ -9313,16 +9313,6 @@
     "disabled": "个人设置中已关闭接收打印机配置。",
     "onlyInOrca": "仅在 OrcaSlicer 内可用"
   },
-  "exportPrintProfiles": {
-    "title": "从 OrcaSlicer 导出打印配置到 FilamentHub",
-    "button": "从 OrcaSlicer",
-    "exporting": "导出中...",
-    "done": "完成",
-    "error": "错误",
-    "exportError": "导出打印配置出错。请查看日志了解详情。",
-    "disabled": "打印配置导出已在设置中禁用。请在配置文件设置中启用。",
-    "onlyInOrca": "导出仅在 OrcaSlicer 内部可用"
-  },
   "presetSync": {
     "enabledTitle": "同步已启用。点击以禁用。",
     "disabledTitle": "同步已禁用。点击以启用。",

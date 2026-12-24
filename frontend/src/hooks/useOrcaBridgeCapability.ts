@@ -6,7 +6,7 @@ import {
   subscribeToPluginCapabilities,
 } from '../utils/pluginBridge';
 
-export type OrcaBridgeCapability = 'exportFilamentPresets' | 'exportPrinterProfiles' | 'exportPrintProfiles';
+export type OrcaBridgeCapability = 'exportFilamentPresets' | 'exportPrinterProfiles';
 
 const hasLegacyCapability = (capability: OrcaBridgeCapability): boolean => (
   typeof window !== 'undefined'

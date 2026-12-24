@@ -50,11 +50,6 @@ if ($LASTEXITCODE -ne 0) {
     Write-Host "Или используйте pgAdmin для выполнения SQL скрипта" -ForegroundColor Yellow
 }
 
-# Загрузка тестовых данных
-Write-Host ""
-Write-Host "📥 Загрузка тестовых данных..." -ForegroundColor Yellow
-.\venv\Scripts\python.exe app\db\init_data.py
-
 # Запуск приложения
 Write-Host ""
 Write-Host "🚀 Запуск приложения..." -ForegroundColor Yellow

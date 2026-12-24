@@ -97,21 +97,21 @@ describe('OrcaExportButton', () => {
 
   it('honours a disabled sync direction without invoking the bridge', () => {
     const exporter = vi.fn().mockResolvedValue({});
-    window.filamenthub = { exportPrintProfiles: exporter };
+    window.filamenthub = { exportPrinterProfiles: exporter };
 
     render(
       <OrcaExportButton
-        capability="exportPrintProfiles"
-        translationPrefix="exportPrintProfiles"
+        capability="exportPrinterProfiles"
+        translationPrefix="exportPrinterProfiles"
         successLabel="done"
-        errorContext="Print profiles"
+        errorContext="Printer profiles"
         disabled
       />,
     );
 
-    const button = screen.getByRole('button', { name: 'exportPrintProfiles.button' });
+    const button = screen.getByRole('button', { name: 'exportPrinterProfiles.button' });
     expect(button).toBeDisabled();
-    expect(button).toHaveAttribute('title', 'exportPrintProfiles.disabled');
+    expect(button).toHaveAttribute('title', 'exportPrinterProfiles.disabled');
     fireEvent.click(button);
     expect(exporter).not.toHaveBeenCalled();
   });

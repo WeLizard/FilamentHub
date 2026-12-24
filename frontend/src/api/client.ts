@@ -9,7 +9,7 @@ import type { AdminAchievementOverview } from '../types/api';
 import type { FilamentColorVariant } from '../types/api';
 import type { FilamentCorrectionList, FilamentCorrectionResolution, FilamentCorrectionRequest, FilamentCorrectionStatus } from '../types/api';
 import type { CatalogCurationInput, CatalogCurationList, CatalogQuoteCheckReport, CatalogCurationPreview, CatalogCurationProposal, AgentAccessLogList, AgentConnectRequestList, AgentProposal, AgentProposalBatchResult, AgentProposalKind, AgentProposalList, AgentProposalStatus, AgentServiceAccount, AgentServiceAccountCreated, AgentServiceAccountList } from '../types/api';
-import type { AccessibleBrand, AdminUserListResponse, AuthMethods, Brand, BrandDuplicatePair, BrandMergePreview, BrandRatingStats, FilamentMergeCandidatesResponse, FilamentDuplicateReviewList, BrandUsage, BrandCountryCell, BrandRepresentative, BrandRepresentativeInvite, BrandRequest, BrandRequestStatus, BrandTeamInvite, BrandTeamRole, BrandTeamWorkspace, Filament, FilamentAdditive, FilamentPackaging, FilamentPropertyClaim, FilamentLine, FilamentImportPreviewResult, FilamentImportResult, FilamentListResponse, FilamentPalettePayload, BrandInvitePublic, BrandInviteAdmin, BrandInviteAcceptResult, BrandInviteBatchPreview, BrandInviteBatchSendResult, FilamentAvailability, CountryAvailability, FilamentCountryCell, FilamentVisualSettings, FilamentReview, FilamentRatingStats, Notification, NotificationFeedResponse, NotificationListResponse, DeletedPresetDecisionFeedResponse, Preset, RecommendedPreset, RecommendedForPrinterResponse, Printer, PrinterProfile, PrintProfile, PrinterRequest, User, Token, RefreshTokenRequest, RefreshTokenResponse, ListResponse, AccountDeletionStats, UserSavedPreset, CalculatorEstimateRequest, CalculatorEstimateResponse, CalculatorProfileResponse, CalculatorProfileUpdate, Feedback, FeedbackDetail, FeedbackListResponse, FeedbackType, PluginDownloadsResponse, WikiCategory, WikiCategoryListResponse, WikiArticle, WikiArticleListResponse, WikiArticleTranslation, WikiFeedbackStats, WikiFeedbackCreate, WikiFeedback, WikiGuideProgressResponse, WikiLanguage, WikiMediaAsset, WikiReviewVerdict, WikiRevision, WikiRevisionListResponse, WikiPublicRevisionListResponse, WikiRevisionStatus, WikiSpace, WikiSpaceKey, EmailThreadDetail, EmailThreadListResponse, EmailThreadStatus, EmailMessage, EmailSenderProfile, EmailLanguage, NotificationCampaignAudience, NotificationCampaignHistoryResponse, NotificationCampaignPreview, NotificationCampaignSendResult, LegalAcceptancePayload, LegalDocument, LegalDocumentType, LegalPack, LegalRequirements, RegistrationPayload, SpoolUsageEvent, OrcaSliceReport, OrcaSliceReportAccepted, OrcaSliceReportInput, OrcaPresetScope, OrcaSchemaObservation, OrcaSchemaObservationListResponse, OrcaSchemaObservationStatus, UnreadCommunicationsCount, CatalogImportDraft, CatalogImportPreview, CatalogImportApplyResponse, CatalogImportHistory } from '../types/api';
+import type { AccessibleBrand, AdminUserListResponse, AuthMethods, Brand, BrandDuplicatePair, BrandMergePreview, BrandRatingStats, FilamentMergeCandidatesResponse, FilamentDuplicateReviewList, BrandUsage, BrandCountryCell, BrandRepresentative, BrandRepresentativeInvite, BrandRequest, BrandRequestStatus, BrandTeamInvite, BrandTeamRole, BrandTeamWorkspace, Filament, FilamentAdditive, FilamentPackaging, FilamentPropertyClaim, FilamentLine, FilamentImportPreviewResult, FilamentImportResult, FilamentListResponse, FilamentPalettePayload, BrandInvitePublic, BrandInviteAdmin, BrandInviteAcceptResult, BrandInviteBatchPreview, BrandInviteBatchSendResult, FilamentAvailability, CountryAvailability, FilamentCountryCell, FilamentVisualSettings, FilamentReview, FilamentRatingStats, Notification, NotificationFeedResponse, DeletedPresetDecisionFeedResponse, Preset, RecommendedForPrinterResponse, Printer, PrinterProfile, PrintProfile, PrinterRequest, User, Token, RefreshTokenRequest, RefreshTokenResponse, ListResponse, AccountDeletionStats, UserSavedPreset, CalculatorEstimateRequest, CalculatorEstimateResponse, CalculatorProfileResponse, CalculatorProfileUpdate, Feedback, FeedbackDetail, FeedbackListResponse, FeedbackType, PluginDownloadsResponse, WikiCategory, WikiCategoryListResponse, WikiArticle, WikiArticleListResponse, WikiArticleTranslation, WikiFeedbackStats, WikiFeedbackCreate, WikiFeedback, WikiGuideProgressResponse, WikiLanguage, WikiMediaAsset, WikiReviewVerdict, WikiRevision, WikiRevisionListResponse, WikiRevisionStatus, WikiSpaceKey, EmailThreadDetail, EmailThreadListResponse, EmailThreadStatus, EmailMessage, EmailSenderProfile, EmailLanguage, NotificationCampaignAudience, NotificationCampaignHistoryResponse, NotificationCampaignPreview, NotificationCampaignSendResult, LegalAcceptancePayload, LegalDocument, LegalDocumentType, LegalPack, LegalRequirements, RegistrationPayload, SpoolUsageEvent, OrcaSliceReport, OrcaSliceReportAccepted, OrcaSliceReportInput, OrcaPresetScope, OrcaSchemaObservationListResponse, OrcaSchemaObservationStatus, UnreadCommunicationsCount, CatalogImportDraft, CatalogImportPreview, CatalogImportApplyResponse, CatalogImportHistory } from '../types/api';
 import { clearLogoutPending, getCsrfToken, getRefreshToken, getToken, isCookieAuthMode, isJwtAuthMode, isLogoutPending, isOrcaEmbedded, markLogoutPending, removeToken, setRefreshToken, setToken, shouldPersistTokensLocally } from '../utils/auth';
 import { isPluginEmbed, reportPluginSessionToPlugin } from '../utils/pluginBridge';
 import { downloadBlob } from '../utils/download';
@@ -1378,10 +1378,6 @@ export const filamentsAPI = {
     return response.data;
   },
 
-  deleteCountryCell: async (filamentId: number, country: string) => {
-    await api.delete(`/filaments/${filamentId}/country-cells/${country}`);
-  },
-
   requestCommonEdit: async (filamentId: number, message: string) => {
     const response = await api.post<{ recipients: number; request_id?: number }>(
       `/filaments/${filamentId}/common-edit-request`,
@@ -1579,17 +1575,6 @@ export const filamentsAPI = {
   delete: async (id: number) => {
     await api.delete(`/filaments/${id}`);
   },
-
-  // Reviews
-  getReviews: async (id: number, params?: { page?: number; size?: number; active_only?: boolean }) => {
-    const response = await api.get<ListResponse<FilamentReview>>(`/filament-reviews/filament/${id}`, { params });
-    return response.data;
-  },
-
-  getRatingStats: async (id: number) => {
-    const response = await api.get<FilamentRatingStats>(`/filament-reviews/filament/${id}/stats`);
-    return response.data;
-  },
 };
 
 // Filament Lines API (группировка вариантов-цвета бренда)
@@ -1600,10 +1585,6 @@ export const filamentLinesAPI = {
   },
   create: async (brandId: number, name: string): Promise<FilamentLine> => {
     const response = await api.post<FilamentLine>('/filament-lines', { name }, { params: { brand_id: brandId } });
-    return response.data;
-  },
-  update: async (id: number, name: string): Promise<FilamentLine> => {
-    const response = await api.patch<FilamentLine>(`/filament-lines/${id}`, { name });
     return response.data;
   },
   remove: async (id: number): Promise<void> => {
@@ -1623,21 +1604,6 @@ export const brandInvitesAPI = {
   },
   accept: async (token: string): Promise<BrandInviteAcceptResult> => {
     const response = await api.post<BrandInviteAcceptResult>(`/brand-invites/${token}/accept`, {});
-    return response.data;
-  },
-
-  adminCreate: async (payload: {
-    email: string;
-    target_type: 'new' | 'existing';
-    brand_id?: number | null;
-    brand_name?: string | null;
-    country?: string | null;
-    member_role?: 'owner' | 'editor';
-    sender_profile?: 'partnerships' | 'pr' | 'transactional';
-    language?: EmailLanguage;
-    expires_days?: number;
-  }): Promise<BrandInviteAdmin> => {
-    const response = await api.post<BrandInviteAdmin>('/admin/brand-invites', payload);
     return response.data;
   },
   adminPreviewBatch: async (payload: {
@@ -1722,11 +1688,6 @@ export const filamentReviewsAPI = {
     order_desc?: boolean;
   }) => {
     const response = await api.get<ListResponse<FilamentReview>>(`/filament-reviews/filament/${filamentId}`, { params });
-    return response.data;
-  },
-
-  get: async (reviewId: number) => {
-    const response = await api.get<FilamentReview>(`/filament-reviews/${reviewId}`);
     return response.data;
   },
 
@@ -1969,18 +1930,6 @@ export const presetsAPI = {
     await api.post('/presets/draft-events', { event_type });
   },
 
-  getRecommended: async (filament_id: number) => {
-    const response = await api.get<RecommendedPreset>(`/presets/recommended/${filament_id}`);
-    return response.data;
-  },
-
-  getRecommendedForPrinter: async (printer_id: number, filament_id?: number, limit = 20) => {
-    const response = await api.get<RecommendedForPrinterResponse>('/presets/recommended-for-printer', {
-      params: { printer_id, filament_id, limit },
-    });
-    return response.data;
-  },
-
   // Recommendations resolved through the printer→configuration chain. The
   // backend derives the catalog model from the configuration; a physical
   // printer, if given, must belong to the user and be linked to the config.
@@ -2063,11 +2012,6 @@ export const presetsAPI = {
 
   delete: async (id: number) => {
     await api.delete(`/presets/${id}`);
-  },
-
-  activate: async (id: number, filament_id: number) => {
-    const response = await api.post<Preset>(`/presets/${id}/activate`, { filament_id });
-    return response.data;
   },
 
   /** A private draft with the same settings for another colour of the material. */
@@ -2160,11 +2104,6 @@ export type PresetVersionListItem = {
   created_by: PresetVersionAuthor | null;
 };
 
-export type PresetVersionDetail = PresetVersionListItem & {
-  snapshot_orcaslicer_settings: Record<string, unknown> | null;
-  snapshot_structured: Record<string, unknown>;
-};
-
 export type PresetVersionDiffChange = {
   key: string;
   label: string;
@@ -2194,11 +2133,6 @@ export const presetVersionsAPI = {
       `/presets/${presetId}/versions`,
       { params },
     );
-    return response.data;
-  },
-
-  get: async (presetId: number, versionId: number) => {
-    const response = await api.get<PresetVersionDetail>(`/presets/${presetId}/versions/${versionId}`);
     return response.data;
   },
 
@@ -2365,11 +2299,6 @@ export const printProfilesAPI = {
     return response.data;
   },
 
-  get: async (id: number) => {
-    const response = await api.get<PrintProfile>(`/print-profiles/${id}`);
-    return response.data;
-  },
-
   create: async (data: CreatePrintProfilePayload) => {
     const response = await api.post<PrintProfile>('/print-profiles/', data);
     return response.data;
@@ -2378,10 +2307,6 @@ export const printProfilesAPI = {
   update: async (id: number, data: Partial<CreatePrintProfilePayload>) => {
     const response = await api.patch<PrintProfile>(`/print-profiles/${id}`, data);
     return response.data;
-  },
-
-  delete: async (id: number) => {
-    await api.delete(`/print-profiles/${id}`);
   },
 
   exportOrcaSlicer: async (id: number): Promise<Blob> => {
@@ -2682,11 +2607,6 @@ export const crmAPI = {
     return response.data;
   },
 
-  createQuoteVersion: async (quoteId: number, data: import('../types/api').CrmQuoteVersionPayload) => {
-    const response = await api.post<import('../types/api').CrmQuoteDetail>(`/crm/quotes/${quoteId}/versions`, data);
-    return response.data;
-  },
-
   updateDraftQuote: async (quoteId: number, data: import('../types/api').CrmDraftQuoteUpdate) => {
     const response = await api.put<import('../types/api').CrmQuoteDetail>(`/crm/quotes/${quoteId}/draft`, data);
     return response.data;
@@ -2792,17 +2712,6 @@ export const adminAPI = {
     return response.data;
   },
 
-  updateOrcaSchemaObservation: async (
-    observationId: number,
-    status: OrcaSchemaObservationStatus,
-  ): Promise<OrcaSchemaObservation> => {
-    const response = await api.patch<OrcaSchemaObservation>(
-      `/admin/orca-schema-observations/${observationId}`,
-      { status },
-    );
-    return response.data;
-  },
-
   // Printer catalog: data sources (OrcaSlicer is one source; PrusaSlicer/Cura/Bambu may follow)
   getCatalogSourceOrcaInfo: async (): Promise<{
     bundle: {
@@ -2836,11 +2745,6 @@ export const adminAPI = {
   // Brand Requests
   listBrandRequests: async (params?: { page?: number; size?: number; status?: BrandRequestStatus }): Promise<ListResponse<BrandRequest>> => {
     const response = await api.get<ListResponse<BrandRequest>>('/admin/brand-requests', { params });
-    return response.data;
-  },
-  
-  getBrandRequest: async (id: number): Promise<BrandRequest> => {
-    const response = await api.get<BrandRequest>(`/admin/brand-requests/${id}`);
     return response.data;
   },
   
@@ -2982,11 +2886,6 @@ export const adminAPI = {
     status?: 'pending' | 'approved' | 'rejected';
   }): Promise<{ items: PrinterRequest[]; total: number }> => {
     const response = await api.get<{ items: PrinterRequest[]; total: number }>('/admin/printer-requests', { params });
-    return response.data;
-  },
-
-  getPrinterRequest: async (id: number): Promise<PrinterRequest> => {
-    const response = await api.get<PrinterRequest>(`/admin/printer-requests/${id}`);
     return response.data;
   },
 
@@ -3183,17 +3082,6 @@ export const adminAPI = {
     return response.data;
   },
 
-  // Notifications
-  sendNotification: async (data: {
-    user_ids: number[];
-    title: string;
-    message: string;
-    link?: string | null;
-  }): Promise<{ success: boolean; message: string; count: number; sent_to: number[] }> => {
-    const response = await api.post('/admin/notifications/send', data);
-    return response.data;
-  },
-
   // Stats
   getStats: async (refresh?: boolean): Promise<{
     users: {
@@ -3375,25 +3263,9 @@ export const adminAPI = {
 
 // Notifications API
 export const notificationsAPI = {
-  // Получить список уведомлений
-  list: async (params?: { page?: number; size?: number; unread_only?: boolean }, signal?: AbortSignal): Promise<NotificationListResponse> => {
-    const response = await api.get('/notifications/', { params, signal });
-    return response.data;
-  },
 
   listFeed: async (params?: { limit?: number; cursor?: number; unread_only?: boolean }, signal?: AbortSignal): Promise<NotificationFeedResponse> => {
     const response = await api.get('/notifications/feed', { params, signal });
-    return response.data;
-  },
-
-  get: async (notificationId: number, signal?: AbortSignal): Promise<Notification> => {
-    const response = await api.get(`/notifications/${notificationId}`, { signal });
-    return response.data;
-  },
-
-  // Получить количество непрочитанных уведомлений
-  getUnreadCount: async (): Promise<{ unread_count: number }> => {
-    const response = await api.get('/notifications/unread-count');
     return response.data;
   },
 
@@ -3437,24 +3309,6 @@ export const orcaslicerDeletedPresetsAPI = {
     const response = await api.get(`/notifications/${notificationId}/deleted-presets`, { params, signal });
     return response.data;
   },
-  // Сообщить об удалённых пресетах
-  reportDeletedPresets: async (data: {
-    deleted_presets: Array<{
-      preset_id: number;
-      preset_name: string;
-      bundle_preset_name?: string | null;
-    }>;
-  }): Promise<{
-    message: string;
-    notification_id?: number | null;
-    preset_count?: number | null;
-    created_count?: number | null;
-    saved_count?: number | null;
-    rule?: string | null;
-  }> => {
-    const response = await api.post('/orcaslicer/deleted-presets', data);
-    return response.data;
-  },
 
   // Обработать действие пользователя для удалённого пресета
   handleAction: async (
@@ -3472,16 +3326,6 @@ export const orcaslicerDeletedPresetsAPI = {
     total_count: number;
   }> => {
     const response = await api.post(`/orcaslicer/deleted-presets/${notificationId}/action`, data);
-    return response.data;
-  },
-
-  // Автоматически обработать удалённые уведомления
-  autoProcess: async (): Promise<{
-    message: string;
-    processed_count: number;
-    notifications_processed: number;
-  }> => {
-    const response = await api.post('/orcaslicer/deleted-presets/auto-process');
     return response.data;
   },
 };
@@ -3567,8 +3411,6 @@ export const feedbackAPI = {
     );
     return response.data;
   },
-
-  getAttachmentBlob: getProtectedImageBlob,
 };
 
 export const adminCatalogCurationAPI = {
@@ -3941,11 +3783,6 @@ export const wikiAPI = {
     return response.data;
   },
   
-  getCategory: async (slug: string): Promise<WikiCategory> => {
-    const response = await api.get(`/wiki/categories/${slug}`);
-    return response.data;
-  },
-  
   // Articles
   listArticles: async (params?: {
     page?: number;
@@ -3994,16 +3831,6 @@ export const wikiAPI = {
     await api.delete(`/wiki/articles/${articleSlug}/feedback/helpful`);
   },
 
-  listFeedback: async (articleSlug: string, params?: { page?: number; page_size?: number }): Promise<WikiFeedback[]> => {
-    const response = await api.get(`/wiki/articles/${articleSlug}/feedback`, { params });
-    return response.data;
-  },
-
-  listSpaces: async (): Promise<WikiSpace[]> => {
-    const response = await api.get('/wiki/spaces');
-    return response.data;
-  },
-
   uploadMedia: async (file: File): Promise<{
     id: string;
     url: string;
@@ -4028,8 +3855,6 @@ export const wikiAPI = {
   deleteStagedMedia: async (publicId: string): Promise<void> => {
     await api.delete(`/wiki/author/media/${publicId}`);
   },
-
-  getMediaBlob: getProtectedImageBlob,
 
   createAuthoredArticle: async (data: {
     category_id: number;
@@ -4124,14 +3949,6 @@ export const wikiAPI = {
     data: { decision: 'publish' | 'reject'; review_note?: string | null },
   ): Promise<WikiRevision> => {
     const response = await api.post(`/wiki/moderation/revisions/${revisionId}/decision`, data);
-    return response.data;
-  },
-
-  listRevisionHistory: async (
-    articleSlug: string,
-    params?: { page?: number; page_size?: number },
-  ): Promise<WikiPublicRevisionListResponse> => {
-    const response = await api.get(`/wiki/articles/${articleSlug}/history`, { params });
     return response.data;
   },
 
@@ -4785,11 +4602,6 @@ export const spoolsAPI = {
     return response.data;
   },
 
-  listForFilament: async (filament_id: number): Promise<UserSpool[]> => {
-    const response = await api.get<UserSpool[]>('/spools', { params: { filament_id } });
-    return response.data;
-  },
-
   feed: async (params: SpoolFeedParams, signal?: AbortSignal): Promise<SpoolFeedResponse> => {
     const response = await api.get<SpoolFeedResponse>('/spools/feed', { params, signal });
     return response.data;
@@ -4917,32 +4729,6 @@ export const spoolsAPI = {
     );
     return response.data;
   },
-
-  previewSpoolManager: async (file: File): Promise<SpoolManagerPreviewResponse> => {
-    const form = new FormData();
-    form.append('file', file);
-    const response = await api.post<SpoolManagerPreviewResponse>(
-      '/spools/import/spoolmanager/preview',
-      form,
-      { headers: { 'Content-Type': 'multipart/form-data' } },
-    );
-    return response.data;
-  },
-
-  importSpoolManager: async (
-    file: File,
-    fingerprints: string[],
-  ): Promise<SpoolManagerImportResponse> => {
-    const form = new FormData();
-    form.append('file', file);
-    form.append('selected_fingerprints', JSON.stringify(fingerprints));
-    const response = await api.post<SpoolManagerImportResponse>(
-      '/spools/import/spoolmanager',
-      form,
-      { headers: { 'Content-Type': 'multipart/form-data' } },
-    );
-    return response.data;
-  },
 };
 
 export const spoolQrAPI = {
@@ -4996,15 +4782,6 @@ export const spoolTagsAPI = {
     await api.delete(`/spool-tags/${spoolId}/${encodeURIComponent(uid)}`);
   },
 
-  resolve: async (uid: string): Promise<{
-    uid: string;
-    status: 'matched' | 'unlinked';
-    spool_id: number | null;
-  }> => {
-    const response = await api.get('/spool-tags/resolve', { params: { uid } });
-    return response.data;
-  },
-
   /** Whose spool a read tag marks or, for a free tag, what filament its memory describes. */
   identify: async (tag: { uid: string; chip?: string | null; data?: string | null }): Promise<SpoolTagIdentity> => {
     const response = await api.post<SpoolTagIdentity>('/spool-tags/identify', {
@@ -5034,11 +4811,6 @@ export interface UserPrinterDevice {
   updated_at: string;
 }
 
-export interface DeviceCreateWithKeyResponse {
-  device: UserPrinterDevice;
-  api_key: string;
-}
-
 export interface DeviceRegenerateKeyResponse {
   api_key: string;
 }
@@ -5056,19 +4828,6 @@ export interface GateState {
   source_ts: string;
   is_active: boolean;
   updated_at: string;
-}
-
-export interface DeviceStateResponse {
-  device: UserPrinterDevice;
-  gates: GateState[];
-}
-
-export interface DeviceRegisterPayload {
-  device_fingerprint: string;
-  name: string;
-  printer_id?: number | null;
-  supports_hh?: boolean;
-  gate_count?: number | null;
 }
 
 export interface SlotAssignPayload {
@@ -5460,46 +5219,15 @@ export interface DeviceUpdatePayload {
 }
 
 export const devicesAPI = {
-  list: async (): Promise<UserPrinterDevice[]> => {
-    const response = await api.get<UserPrinterDevice[]>('/devices');
-    return response.data;
-  },
-
-  register: async (payload: DeviceRegisterPayload): Promise<UserPrinterDevice> => {
-    const response = await api.post<UserPrinterDevice>('/devices/register-or-update', payload);
-    return response.data;
-  },
 
   update: async (id: number, payload: DeviceUpdatePayload): Promise<UserPrinterDevice> => {
     const response = await api.patch<UserPrinterDevice>(`/devices/${id}`, payload);
     return response.data;
   },
 
-  getState: async (id: number): Promise<DeviceStateResponse> => {
-    const response = await api.get<DeviceStateResponse>(`/devices/${id}/state`);
-    return response.data;
-  },
-
-  createWithKey: async (
-    name: string,
-    printerId?: number,
-    gateCount?: number,
-  ): Promise<DeviceCreateWithKeyResponse> => {
-    const response = await api.post<DeviceCreateWithKeyResponse>('/devices/create-with-key', {
-      name,
-      ...(printerId ? { printer_id: printerId } : {}),
-      ...(gateCount ? { gate_count: gateCount } : {}),
-    });
-    return response.data;
-  },
-
   regenerateKey: async (id: number): Promise<DeviceRegenerateKeyResponse> => {
     const response = await api.post<DeviceRegenerateKeyResponse>(`/devices/${id}/regenerate-key`);
     return response.data;
-  },
-
-  remove: async (id: number): Promise<void> => {
-    await api.delete(`/devices/${id}`);
   },
 };
 
@@ -5600,12 +5328,6 @@ export const physicalPrintersAPI = {
   ): Promise<Array<{ id: number; status: 'confirmed' | 'dismissed' | 'not_found' }>> => (
     await api.post('/physical-printers/suggestions/resolve', { items })
   ).data,
-  confirm: async (id: number): Promise<void> => {
-    await api.post(`/physical-printers/${id}/confirm`);
-  },
-  dismiss: async (id: number): Promise<void> => {
-    await api.post(`/physical-printers/${id}/dismiss`);
-  },
   previewMerge: async (sourceId: number, targetId: number): Promise<PrinterMergePreview> => (
     await api.get<PrinterMergePreview>(`/physical-printers/${sourceId}/merge-preview`, {
       params: { target_id: targetId },
@@ -5827,23 +5549,6 @@ export const physicalPrintersAPI = {
   ): Promise<PhysicalPrinter> => {
     const response = await api.patch<PhysicalPrinter>(
       `/physical-printers/${physicalPrinterId}/material-systems/${materialSystemId}`,
-      payload,
-    );
-    return response.data;
-  },
-
-  createSystem: async (
-    physicalPrinterId: number,
-    payload: {
-      name: string;
-      kind: string;
-      provider: string;
-      capabilities: Array<'read' | 'write' | 'presence' | 'spool_identity' | 'consumption' | 'local_command'>;
-      slot_count?: number;
-    },
-  ): Promise<PhysicalPrinter> => {
-    const response = await api.post<PhysicalPrinter>(
-      `/physical-printers/${physicalPrinterId}/material-systems`,
       payload,
     );
     return response.data;

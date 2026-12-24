@@ -6,7 +6,6 @@ import { AdminOrcaSchemaObservations } from './AdminOrcaSchemaObservations';
 
 const mocks = vi.hoisted(() => ({
   list: vi.fn(),
-  update: vi.fn(),
   writeText: vi.fn(),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
@@ -22,7 +21,6 @@ vi.mock('react-i18next', () => ({
 vi.mock('../../api/client', () => ({
   adminAPI: {
     listOrcaSchemaObservations: (...args: unknown[]) => mocks.list(...args),
-    updateOrcaSchemaObservation: (...args: unknown[]) => mocks.update(...args),
   },
 }));
 
@@ -142,7 +140,6 @@ describe('AdminOrcaSchemaObservations', () => {
     });
     expect(mocks.list.mock.calls.filter(([params]) => params.size === 100).map(([params]) => params.page)).toEqual([1, 2]);
     expect(mocks.toastSuccess).toHaveBeenCalledWith('adminOrcaSchema.listCopied');
-    expect(mocks.update).not.toHaveBeenCalled();
     expect(JSON.stringify(copied)).not.toContain('reviewed_by_user_id');
     expect(JSON.stringify(copied)).not.toContain('"id"');
     expect(screen.queryByRole('button', { name: 'adminOrcaSchema.copyData' })).not.toBeInTheDocument();
@@ -181,7 +178,6 @@ describe('AdminOrcaSchemaObservations', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('adminOrcaSchema.copyListLoadError');
     expect(mocks.writeText).not.toHaveBeenCalled();
     expect(mocks.toastSuccess).not.toHaveBeenCalled();
-    expect(mocks.update).not.toHaveBeenCalled();
   });
 
   it('rejects a duplicate across pages without copying a partial list', async () => {
@@ -224,7 +220,6 @@ describe('AdminOrcaSchemaObservations', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'adminOrcaSchema.copyList' })).toBeEnabled());
     expect(mocks.writeText).not.toHaveBeenCalled();
     expect(mocks.toastSuccess).not.toHaveBeenCalled();
-    expect(mocks.update).not.toHaveBeenCalled();
   });
 
   it('offers complete read-only text for manual copy when clipboard rejects', async () => {
@@ -238,7 +233,6 @@ describe('AdminOrcaSchemaObservations', () => {
     expect(JSON.parse((textarea as HTMLTextAreaElement).value).count).toBe(1);
     expect(screen.getByText('adminOrcaSchema.manualCopyHint')).toBeInTheDocument();
     expect(mocks.toastSuccess).not.toHaveBeenCalled();
-    expect(mocks.update).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'adminOrcaSchema.close' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
@@ -250,7 +244,6 @@ describe('AdminOrcaSchemaObservations', () => {
     await clickCopyList();
     expect(await screen.findByRole('textbox', { name: 'adminOrcaSchema.manualCopyTitle' })).toHaveAttribute('readonly');
     expect(mocks.toastSuccess).not.toHaveBeenCalled();
-    expect(mocks.update).not.toHaveBeenCalled();
   });
 
   it('labels pagination and disables copy when a refresh fails with stale data', async () => {
@@ -268,6 +261,5 @@ describe('AdminOrcaSchemaObservations', () => {
     expect(copyButton).toBeDisabled();
     fireEvent.click(copyButton);
     expect(mocks.writeText).not.toHaveBeenCalled();
-    expect(mocks.update).not.toHaveBeenCalled();
   });
 });

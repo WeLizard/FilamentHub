@@ -22,19 +22,5 @@ export const printerRequestsAPI = {
     const response = await api.post<PrinterRequest>('/printer-requests/', data);
     return response.data;
   },
-
-  listMy: async (params?: { 
-    page?: number; 
-    size?: number; 
-    status?: 'pending' | 'approved' | 'rejected';
-  }): Promise<{ items: PrinterRequest[]; total: number }> => {
-    const response = await api.get<{ items: PrinterRequest[]; total: number }>('/printer-requests/', { params });
-    return response.data;
-  },
-
-  get: async (id: number): Promise<PrinterRequest> => {
-    const response = await api.get<PrinterRequest>(`/printer-requests/${id}`);
-    return response.data;
-  },
 };
 

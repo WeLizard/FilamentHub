@@ -15,7 +15,7 @@ export interface OrcaExportResult {
 
 interface OrcaExportButtonProps {
   capability: OrcaBridgeCapability;
-  translationPrefix: 'exportOrcaSlicer' | 'exportPrinterProfiles' | 'exportPrintProfiles';
+  translationPrefix: 'exportOrcaSlicer' | 'exportPrinterProfiles';
   successLabel: 'started' | 'done';
   onExportComplete?: (result: OrcaExportResult) => void;
   disabled?: boolean;
@@ -26,10 +26,9 @@ interface OrcaExportButtonProps {
 
 type ExportStatus = 'idle' | 'success' | 'error';
 
-const pluginSyncScope: Record<OrcaBridgeCapability, 'filament' | 'machine' | 'process'> = {
+const pluginSyncScope: Record<OrcaBridgeCapability, 'filament' | 'machine'> = {
   exportFilamentPresets: 'filament',
   exportPrinterProfiles: 'machine',
-  exportPrintProfiles: 'process',
 };
 
 const compactClasses = {

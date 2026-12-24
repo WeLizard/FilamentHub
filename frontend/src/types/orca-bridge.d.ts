@@ -12,7 +12,6 @@ declare global {
       navigate?: (path: string) => void;
       exportFilamentPresets?: () => Promise<{ message?: string }>;
       exportPrinterProfiles?: () => Promise<{ message?: string }>;
-      exportPrintProfiles?: () => Promise<{ message?: string }>;
       sendLoginSuccess?: (accessToken: string, userId: number, refreshToken: string) => void;
       scanOrphanedPresets?: () => Promise<void>;
     };

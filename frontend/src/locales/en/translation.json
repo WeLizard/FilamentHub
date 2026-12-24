@@ -9354,16 +9354,6 @@
     "disabled": "Receiving printer configurations is switched off in profile settings.",
     "onlyInOrca": "Available only inside OrcaSlicer"
   },
-  "exportPrintProfiles": {
-    "title": "Export print profiles from OrcaSlicer to FilamentHub",
-    "button": "From OrcaSlicer",
-    "exporting": "Exporting...",
-    "done": "Done",
-    "error": "Error",
-    "exportError": "Error exporting print profiles. Check logs for details.",
-    "disabled": "Print profiles export is disabled in settings. Enable it in Profile Settings.",
-    "onlyInOrca": "Export is only available inside OrcaSlicer"
-  },
   "presetSync": {
     "enabledTitle": "Sync enabled. Click to disable.",
     "disabledTitle": "Sync disabled. Click to enable.",
