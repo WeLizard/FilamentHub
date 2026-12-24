@@ -464,6 +464,19 @@ class DuplicatePrinterPair(BaseModel):
     shared_prints: int
 
 
+class DifferentPrinters(BaseModel):
+    """The person's answer that two cards are two machines."""
+
+    printer_ids: list[int] = Field(min_length=2, max_length=2)
+
+    @field_validator("printer_ids")
+    @classmethod
+    def two_cards(cls, value: list[int]) -> list[int]:
+        if value[0] == value[1]:
+            raise ValueError("two different cards are required")
+        return value
+
+
 class PhysicalPrinterSuggestion(BaseModel):
     id: int
     name: str

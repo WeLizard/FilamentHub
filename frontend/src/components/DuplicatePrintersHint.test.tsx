@@ -9,6 +9,7 @@ const api = vi.hoisted(() => ({
   list: vi.fn(),
   previewMerge: vi.fn(),
   merge: vi.fn(),
+  answerDifferent: vi.fn(),
 }));
 
 vi.mock('../api/client', () => ({ physicalPrintersAPI: api }));
@@ -35,7 +36,6 @@ function show() {
 describe('DuplicatePrintersHint', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    window.localStorage.clear();
     api.listDuplicates.mockResolvedValue([{ printer_ids: [147, 2342], shared_prints: 9 }]);
     api.list.mockResolvedValue([
       { id: 147, name: 'Bambu Lab P2S', is_mine: true },
@@ -59,11 +59,16 @@ describe('DuplicatePrintersHint', () => {
     expect(api.previewMerge).toHaveBeenCalledWith(2342, 147);
   });
 
-  it('stays hidden once the person says the printers differ', async () => {
+  // An answer kept only in the browser was asked again on the next computer.
+  it('keeps "different printers" on the server and stays while that failed', async () => {
+    api.answerDifferent.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined);
     show();
     fireEvent.click(await screen.findByText('printerDuplicates.different'));
+    expect(await screen.findByText('printerConnections.failed')).toBeInTheDocument();
+    expect(screen.getByText('printerDuplicates.title')).toBeInTheDocument();
 
-    expect(screen.queryByText('printerDuplicates.title')).toBeNull();
-    expect(window.localStorage.getItem('fh.printerDuplicates.dismissed')).toBe('["147-2342"]');
+    fireEvent.click(screen.getByText('printerDuplicates.different'));
+    await waitFor(() => expect(screen.queryByText('printerDuplicates.title')).toBeNull());
+    expect(api.answerDifferent).toHaveBeenLastCalledWith([147, 2342]);
   });
 });

@@ -13,27 +13,17 @@ import {
 import { translateApiError } from '../utils/translateApiError';
 import { ConfirmModal } from './ConfirmModal';
 
-const DISMISSED_KEY = 'fh.printerDuplicates.dismissed';
 const pairKey = (pair: DuplicatePrinterPair) => pair.printer_ids.join('-');
-
-function readDismissed(): Set<string> {
-  try {
-    const raw = window.localStorage.getItem(DISMISSED_KEY);
-    return new Set(raw ? (JSON.parse(raw) as string[]) : []);
-  } catch {
-    return new Set();
-  }
-}
 
 /**
  * Two cards of the workshop that recorded the same prints at the same time are
  * most likely one machine set up twice. The person picks the card to keep; the
- * other one is merged into it after the usual preview.
+ * other one is merged into it after the usual preview. "Different printers" is
+ * kept on the server: nobody in the workshop is asked about the pair again.
  */
 export function DuplicatePrintersHint({ userId }: { userId: number | null | undefined }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const [dismissed, setDismissed] = useState<Set<string>>(readDismissed);
   const [preview, setPreview] = useState<PrinterMergePreview | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busyPair, setBusyPair] = useState<string | null>(null);
@@ -44,7 +34,7 @@ export function DuplicatePrintersHint({ userId }: { userId: number | null | unde
     enabled: userId != null,
     staleTime: 60_000,
   });
-  const pairs = (duplicates.data ?? []).filter((pair) => !dismissed.has(pairKey(pair)));
+  const pairs = duplicates.data ?? [];
   const printers = useQuery({
     queryKey: ['physical-printers'],
     queryFn: ({ signal }) => physicalPrintersAPI.list(signal),
@@ -88,6 +78,18 @@ export function DuplicatePrintersHint({ userId }: { userId: number | null | unde
       fail(`${Math.min(result.source_id, result.target_id)}-${Math.max(result.source_id, result.target_id)}`, err);
     },
   });
+  const differ = useMutation({
+    mutationFn: (pair: DuplicatePrinterPair) => physicalPrintersAPI.answerDifferent(pair.printer_ids),
+    onSuccess: async (_, pair) => {
+      const queryKey = ['printer-duplicates', userId];
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData<DuplicatePrinterPair[]>(queryKey, (current) => (
+        current?.filter((item) => pairKey(item) !== pairKey(pair))
+      ));
+    },
+    onError: (err: AxiosError<{ detail: unknown }>, pair) => fail(pairKey(pair), err),
+  });
+  const busy = busyPair !== null || merge.isPending || differ.isPending;
 
   if (pairs.length === 0 || !printers.data) return null;
   const byId = new Map<number, PhysicalPrinter>(printers.data.map((printer) => [printer.id, printer]));
@@ -96,15 +98,6 @@ export function DuplicatePrintersHint({ userId }: { userId: number | null | unde
       ? t('printerDuplicates.cardOf', { name: printer.name, owner: printer.owner_name })
       : t('printerDuplicates.card', { name: printer.name })
   );
-  const differ = (key: string) => {
-    const next = new Set(dismissed).add(key);
-    setDismissed(next);
-    try {
-      window.localStorage.setItem(DISMISSED_KEY, JSON.stringify([...next]));
-    } catch {
-      // A private window keeps the choice for this visit only.
-    }
-  };
 
   return (
     <>
@@ -138,7 +131,7 @@ export function DuplicatePrintersHint({ userId }: { userId: number | null | unde
                   <button
                     key={keep.id}
                     type="button"
-                    disabled={busyPair !== null || merge.isPending}
+                    disabled={busy}
                     onClick={() => check.mutate({ keep: keep.id, drop: drop.id, key })}
                     className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/15 px-3 text-xs font-medium text-white transition-colors hover:bg-white/10 disabled:opacity-50"
                   >
@@ -151,8 +144,9 @@ export function DuplicatePrintersHint({ userId }: { userId: number | null | unde
               })}
               <button
                 type="button"
-                onClick={() => differ(key)}
-                className="h-8 rounded-lg px-3 text-xs text-white/60 transition-colors hover:bg-white/10 hover:text-white"
+                disabled={busy}
+                onClick={() => differ.mutate(pair)}
+                className="h-8 rounded-lg px-3 text-xs text-white/60 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-50"
               >
                 {t('printerDuplicates.different')}
               </button>

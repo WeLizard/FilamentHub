@@ -5618,6 +5618,9 @@ export const physicalPrintersAPI = {
   listDuplicates: async (signal?: AbortSignal): Promise<DuplicatePrinterPair[]> => (
     await api.get<DuplicatePrinterPair[]>('/physical-printers/duplicates', { signal })
   ).data,
+  answerDifferent: async (printerIds: number[]): Promise<void> => {
+    await api.post('/physical-printers/duplicates/different', { printer_ids: printerIds });
+  },
   list: async (signal?: AbortSignal): Promise<PhysicalPrinter[]> => {
     const response = await api.get<PhysicalPrinter[]>('/physical-printers', { signal });
     return response.data;

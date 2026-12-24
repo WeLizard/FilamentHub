@@ -104,6 +104,7 @@ from app.models.printer_bridge_observation import (
 from app.models.printer_bridge_receipt import PrinterBridgeReceipt
 from app.models.printer_connection_binding import PrinterConnectionBinding
 from app.models.printer_connection_recovery import PrinterConnectionRecovery
+from app.models.printer_distinct_pair import PrinterDistinctPair
 from app.models.printer_identity import PrinterIdentity, WorkshopPrinterIdentity
 from app.models.printer_profile import PrinterProfile
 from app.models.printer_request import PrinterRequest, PrinterRequestStatus
@@ -254,6 +255,7 @@ __all__ = [
     "EdgeNodePairing",
     "PrinterBridgeCredential",
     "PrinterConnectionRecovery",
+    "PrinterDistinctPair",
     "PrinterBridgeReceipt",
     "PrinterUsageWaiting",
     "Notification",

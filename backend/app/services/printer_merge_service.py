@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -43,9 +42,11 @@ from app.models.printer_identity import PrinterIdentity, WorkshopPrinterIdentity
 from app.models.user import User
 from app.models.user_printer_device import UserPrinterDevice
 from app.services.orca_import_guard import hold_account_import_lock
-from app.services.printer_confirmation_service import (
-    confirm_printer_if_needed,
-    confirmed_printer_clause,
+from app.services.printer_confirmation_service import confirm_printer_if_needed
+from app.services.printer_duplicate_service import (
+    SAME_PRINT_WITHIN,
+    aware,
+    inherit_different_answers,
 )
 from app.services.workshop_scope import may_remove_for, visible_printer_clause
 
@@ -81,15 +82,6 @@ FACTS = (
     "machine_hour_rate",
     "economics_currency",
 )
-# Two connections watching one machine report the same print within seconds;
-# a print of the same file minutes apart is another print.
-SAME_PRINT_WITHIN = timedelta(minutes=5)
-
-
-def _aware(moment):
-    if moment is not None and moment.tzinfo is None:
-        return moment.replace(tzinfo=timezone.utc)
-    return moment
 
 
 def same_print_pairs(
@@ -109,7 +101,7 @@ def same_print_pairs(
                 or target.started_at is None
             ):
                 continue
-            gap = abs(_aware(source.started_at) - _aware(target.started_at))
+            gap = abs(aware(source.started_at) - aware(target.started_at))
             if gap <= SAME_PRINT_WITHIN:
                 candidates.append((gap, source.id, target.id, source, target))
     pairs: list[tuple[PrintJob, PrintJob]] = []
@@ -365,6 +357,7 @@ async def merge_printers(
         )
     await _move_identities(db, source, target)
     await _join_feeds(db, source, target, joins)
+    await inherit_different_answers(db, source_id, target_id)
     await db.execute(delete(UserPrinterDevice).where(UserPrinterDevice.id == source_id))
     await db.flush()
 
@@ -501,63 +494,3 @@ async def _join_feeds(
     )
     await db.execute(delete(MaterialSystem).where(MaterialSystem.id.in_(systems)))
     await db.flush()
-
-
-DUPLICATE_LOOKBACK = timedelta(days=180)
-
-
-async def find_duplicate_printers(db: AsyncSession, user_id: int) -> list[dict]:
-    """Cards that look like one machine: they recorded the same prints at once.
-
-    Two OrcaSlicers watching one printer report every run within seconds of
-    each other, under the same file name. Two machines of one model rarely
-    start the same file together, so a shared run is the evidence; a known,
-    different catalog model rules a pair out.
-    """
-    printers = {
-        printer.id: printer
-        for printer in (
-            await db.scalars(
-                select(UserPrinterDevice).where(
-                    await visible_printer_clause(db, user_id), confirmed_printer_clause()
-                )
-            )
-        ).all()
-    }
-    if len(printers) < 2:
-        return []
-    since = datetime.now(timezone.utc) - DUPLICATE_LOOKBACK
-    rows = (
-        await db.execute(
-            select(PrintJob.physical_printer_id, PrintJob.file_name_snapshot, PrintJob.started_at)
-            .where(
-                PrintJob.physical_printer_id.in_(list(printers)),
-                PrintJob.file_name_snapshot.is_not(None),
-                PrintJob.started_at.is_not(None),
-                PrintJob.started_at >= since,
-            )
-            .order_by(PrintJob.file_name_snapshot, PrintJob.started_at)
-        )
-    ).all()
-    shared: dict[tuple[int, int], int] = {}
-    by_file: dict[str, list[tuple[int, datetime]]] = {}
-    for printer_id, file_name, started_at in rows:
-        by_file.setdefault(file_name, []).append((printer_id, _aware(started_at)))
-    for runs in by_file.values():
-        for index, (printer_id, started_at) in enumerate(runs):
-            seen: set[int] = set()
-            for other_id, other_start in runs[index + 1 :]:
-                if other_start - started_at > SAME_PRINT_WITHIN:
-                    break
-                if other_id == printer_id or other_id in seen:
-                    continue
-                seen.add(other_id)
-                pair = (min(printer_id, other_id), max(printer_id, other_id))
-                shared[pair] = shared.get(pair, 0) + 1
-    found = []
-    for (first, second), count in shared.items():
-        models = {printers[first].printer_id, printers[second].printer_id}
-        if None not in models and len(models) > 1:
-            continue
-        found.append({"printer_ids": [first, second], "shared_prints": count})
-    return sorted(found, key=lambda item: (-item["shared_prints"], item["printer_ids"]))

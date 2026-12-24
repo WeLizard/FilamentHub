@@ -42,6 +42,7 @@ from app.models.user import User
 from app.models.user_printer_device import UserPrinterDevice
 from app.models.user_spool import UserSpool
 from app.schemas.material_contract import (
+    DifferentPrinters,
     DuplicatePrinterPair,
     MaterialSlotAssignmentUpdate,
     MaterialSystemAssignmentsClearRequest,
@@ -110,6 +111,10 @@ from app.services.printer_contact_events import (
     StreamLimitReached,
     StreamUnavailable,
     broker,
+)
+from app.services.printer_duplicate_service import (
+    find_duplicate_printers,
+    mark_printers_different,
 )
 from app.services.printer_economics_service import (
     DEFAULT_USAGE,
@@ -393,9 +398,19 @@ async def list_duplicates(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> list[dict]:
     """Pairs of workshop cards that look like one machine, for a merge hint."""
-    from app.services.printer_merge_service import find_duplicate_printers
-
     return await find_duplicate_printers(db, current_user.id)
+
+
+@router.post("/duplicates/different", status_code=status.HTTP_204_NO_CONTENT)
+async def answer_different_printers(
+    payload: DifferentPrinters,
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> Response:
+    """The two cards are two machines: do not suggest this merge again."""
+    await mark_printers_different(db, current_user.id, *payload.printer_ids)
+    await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/suggestions", response_model=list[PhysicalPrinterSuggestion])
