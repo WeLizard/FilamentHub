@@ -610,7 +610,9 @@ export function AdminFeedback({ draft = null, onDraftDone }: AgentDraftHandoff<'
           {threadMessages.map((threadMessage, index) => {
             const fromAdmin = threadMessage.author_type === 'admin';
             return (
-              <Fragment key={threadMessage.id}>
+              // The first message is drawn from the list row before the thread arrives. One key for
+              // both keeps its log open and its buttons in place when the thread replaces it.
+              <Fragment key={index === 0 ? `first-${selectedFeedbackView.id}` : threadMessage.id}>
                 <div className={`flex ${fromAdmin ? 'justify-end' : 'justify-start'}`}>
                   <div className={`max-w-[85%] ${fromAdmin ? 'flex flex-col items-end' : ''}`}>
                     <div className={`mb-0.5 text-[11px] ${fromAdmin ? 'text-purple-300' : 'text-cyan-300'}`}>

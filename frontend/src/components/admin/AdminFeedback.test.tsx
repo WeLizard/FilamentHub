@@ -241,8 +241,9 @@ describe('AdminFeedback emoji picker', () => {
   it('shows an attached plugin log as plain text only on request', async () => {
     const withLog = { ...feedback, plugin_log_size: 12_288 };
     const blob = new Blob(['FilamentHub plugin 0.2.0']);
+    let finishThread: (value: FeedbackDetail) => void = () => {};
     mocks.list.mockResolvedValue({ items: [withLog], total: 1, page: 1, size: 20, pages: 1 });
-    mocks.get.mockResolvedValue(withLog);
+    mocks.get.mockReturnValue(new Promise((resolve) => { finishThread = resolve; }));
     mocks.downloadLog.mockResolvedValue(blob);
     renderFeedback();
 
@@ -257,7 +258,12 @@ describe('AdminFeedback emoji picker', () => {
     expect(screen.queryByText('FilamentHub plugin 0.2.0')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'adminFeedback.showPluginLog' }));
-    expect(await screen.findByText('FilamentHub plugin 0.2.0')).toBeInTheDocument();
+    const openLog = await screen.findByText('FilamentHub plugin 0.2.0');
+
+    // The thread arrives after the list row it was opened from: the log stays open.
+    finishThread({ ...withLog, messages: [{ ...feedback.messages[0], message: 'The whole thread' }] });
+    await screen.findByText('The whole thread');
+    expect(openLog).toBeInTheDocument();
   });
 
   it('downloads the log from the chosen reply without opening the original log', async () => {
