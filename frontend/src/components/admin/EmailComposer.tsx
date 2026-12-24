@@ -190,6 +190,7 @@ export function EmailComposer({
     maxFiles: MAX_ATTACHMENTS,
     maxSize: MAX_ATTACHMENTS_BYTES,
     multiple: true,
+    noPaste: true,
     onDropAccepted,
     onDropRejected: () => toast.warning(t('adminCommunications.attachments.rejected')),
   });

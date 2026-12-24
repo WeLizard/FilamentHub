@@ -94,6 +94,8 @@ export function useFeedbackImages(
     multiple: true,
     noClick: true,
     noKeyboard: true,
+    // `onPaste` below takes pasted images: text copied with its own picture stays text.
+    noPaste: true,
     disabled,
     // Rejected files go through the same check so the reason is always shown.
     onDrop: (accepted, rejections) => addFiles([...accepted, ...rejections.map(({ file }) => file)]),
@@ -135,7 +137,7 @@ export function FeedbackImageDropZone({ intake, className = '', children }: {
 }) {
   const { t } = useTranslation();
   return (
-    <div {...intake.getRootProps({ className: `relative ${className}`, onPaste: intake.onPaste })}>
+    <div {...intake.getRootProps({ className: `relative ${className}` })} onPaste={intake.onPaste}>
       <input {...intake.getInputProps()} />
       {children}
       {intake.isDragActive && (

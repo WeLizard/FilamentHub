@@ -11,7 +11,7 @@ const i18n = vi.hoisted(() => ({ instance: null as null | typeof import('i18next
 const mocks = vi.hoisted(() => ({ listFeed: vi.fn() }));
 
 i18n.instance = i18next.createInstance();
-void i18n.instance.init({ lng: 'en', resources: { en: { translation: en } }, initImmediate: false });
+void i18n.instance.init({ lng: 'en', resources: { en: { translation: en } }, initAsync: false });
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: i18n.instance!.t.bind(i18n.instance), i18n: i18n.instance }),
