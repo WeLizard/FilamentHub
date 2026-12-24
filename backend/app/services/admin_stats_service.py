@@ -489,7 +489,9 @@ async def get_admin_stats(db: AsyncSession, force_refresh: bool = False) -> dict
         if not force_refresh:
             cached = await redis.get(STATS_CACHE_KEY)
             if cached:
-                return json.loads(cached)
+                stats = json.loads(cached)
+                await redis.aclose()
+                return stats
     except Exception:
         logger.debug("admin stats cache read unavailable", exc_info=True)
 

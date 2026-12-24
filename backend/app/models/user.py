@@ -55,6 +55,12 @@ class User(Base):
     __table_args__ = (
         Index("ix_users_email_lower", text("lower(email)"), unique=True),
         Index("ix_users_username_lower", text("lower(username)"), unique=True),
+        Index("ix_users_can_edit_wiki", "can_edit_wiki"),
+        Index(
+            "ix_users_provisional_since",
+            "provisional_since",
+            postgresql_where=text("provisional_since IS NOT NULL"),
+        ),
         CheckConstraint(
             "auth_version >= 0",
             name="ck_users_auth_version_nonnegative",
@@ -162,7 +168,7 @@ class User(Base):
     # Рабочее место — пара: от какой организации человек действует и с каким
     # брендом. Один бренд бывает доступен через несколько организаций сразу.
     brand_id: Mapped[int | None] = mapped_column(
-        Integer, ForeignKey("brands.id"), nullable=True, index=True
+        Integer, ForeignKey("brands.id", ondelete="SET NULL"), nullable=True, index=True
     )
     active_organization_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("organizations.id", ondelete="SET NULL"), nullable=True
@@ -170,7 +176,7 @@ class User(Base):
 
     # Printer relationship (user's preferred printer, optional)
     printer_id: Mapped[int | None] = mapped_column(
-        Integer, ForeignKey("printers.id"), nullable=True, index=True
+        Integer, ForeignKey("printers.id", ondelete="SET NULL"), nullable=True, index=True
     )
     # printer_id: выбранный принтер пользователя (для фильтрации релевантных пресетов)
 

@@ -4,7 +4,7 @@ from datetime import datetime
 from enum import Enum
 from typing import TYPE_CHECKING
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 
@@ -36,6 +36,7 @@ class PrinterRequest(Base):
             "status IN ('pending', 'approved', 'rejected')",
             name="ck_printer_requests_status",
         ),
+        Index("ix_printer_requests_slug", "slug"),
     )
 
     # Primary key
@@ -76,7 +77,9 @@ class PrinterRequest(Base):
     )
 
     # Admin who processed the request (optional)
-    processed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    processed_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # Rejection reason (if rejected)

@@ -1124,6 +1124,16 @@ async def delete_preset(
     filament_id = preset.filament_id
     preset_name = preset.name
     preset_id_for_notification = preset.id
+    saved_by_others = (
+        await db.scalars(
+            select(UserSavedPreset.user_id)
+            .where(
+                UserSavedPreset.preset_id == preset.id,
+                UserSavedPreset.user_id != current_user.id,
+            )
+            .distinct()
+        )
+    ).all()
 
     await db.delete(preset)
     await db.commit()
@@ -1131,6 +1141,7 @@ async def delete_preset(
     # Создаем уведомления для пользователей, у которых сохранен этот пресет
     try:
         await notify_preset_deleted(
+            saved_by_others,
             preset_id=preset_id_for_notification,
             preset_name=preset_name,
             filament_id=filament_id,

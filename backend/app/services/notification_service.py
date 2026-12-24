@@ -1,5 +1,7 @@
 """Сервис для создания и управления уведомлениями."""
 
+from collections.abc import Iterable
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -106,30 +108,25 @@ async def notify_preset_updated(
 
 
 async def notify_preset_deleted(
+    user_ids: Iterable[int],
     preset_id: int,
     preset_name: str,
-    filament_id: int,
+    filament_id: int | None,
     db: AsyncSession,
 ) -> None:
     """
-    Создать уведомления для всех пользователей, у которых сохранен этот пресет.
+    Сообщить людям, что пресет, который они сохранили, удалён.
 
     Args:
+        user_ids: Кто сохранил пресет. Список собирают до удаления: вместе с
+            пресетом исчезают и записи о том, кто его сохранил.
         preset_id: ID пресета
         preset_name: Название пресета
         filament_id: ID филамента
         db: Database session
     """
-    # Находим всех пользователей, у которых сохранен этот пресет
-    result = await db.execute(
-        select(UserSavedPreset.user_id)
-        .where(UserSavedPreset.preset_id == preset_id)
-        .distinct()
-    )
-    user_ids = result.scalars().all()
-    link = await _filament_link(db, filament_id)
+    link = await _filament_link(db, filament_id) if filament_id is not None else None
 
-    # Создаем уведомления для каждого пользователя
     for user_id in user_ids:
         await create_notification(
             user_id=user_id,

@@ -35,7 +35,7 @@ class FilamentReview(Base):
         ForeignKey("users.id", ondelete="SET NULL"), index=True, nullable=True
     )
     preset_id: Mapped[int | None] = mapped_column(
-        ForeignKey("presets.id"), nullable=True, index=True
+        ForeignKey("presets.id", ondelete="SET NULL"), nullable=True, index=True
     )
     # preset_id: к какому пресету относится отзыв (None если отзыв о филаменте в целом)
 

@@ -74,6 +74,11 @@ class Preset(Base):
             sqlite_where=text("is_weighted = 1"),
         ),
         Index("ix_presets_derived_version", "derived_from_version_id"),
+        Index("ix_presets_external_id_user_id", "external_id", "user_id"),
+        Index(
+            "ix_presets_filament_status_active", "filament_id", "moderation_status", "active"
+        ),
+        Index("ix_presets_official_active", "is_official", "active"),
     )
 
     # Primary key
@@ -84,7 +89,9 @@ class Preset(Base):
     filament_id: Mapped[int | None] = mapped_column(ForeignKey("filaments.id"), index=True, nullable=True)
 
     # Personal owner. Official organization assets deliberately keep this NULL.
-    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True, nullable=True)
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True, nullable=True
+    )
 
     # Actor provenance is separate from ownership: an employee may leave the
     # company without taking an official preset with them.

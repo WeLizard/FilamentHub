@@ -10,6 +10,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     UniqueConstraint,
@@ -104,6 +105,7 @@ class UserPrinterDevice(Base):
     __table_args__ = (
         UniqueConstraint("user_id", "device_fingerprint", name="uq_user_device_fingerprint"),
         UniqueConstraint("user_id", "printer_hostname", name="uq_user_printer_hostname"),
+        Index("ix_user_printer_devices_user_created_id", "user_id", "created_at", "id"),
     )
 
     user: Mapped["User"] = relationship(

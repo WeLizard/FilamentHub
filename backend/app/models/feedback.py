@@ -108,7 +108,9 @@ class Feedback(Base):
     admin_response_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
-    responded_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    responded_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
     # responded_by: ID админа, который ответил на сообщение
 
     # Timestamps

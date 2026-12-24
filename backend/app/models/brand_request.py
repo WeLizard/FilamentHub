@@ -57,7 +57,7 @@ class BrandRequest(Base):
 
     # For JOIN requests: target brand
     brand_id: Mapped[int | None] = mapped_column(
-        ForeignKey("brands.id"), index=True, nullable=True
+        ForeignKey("brands.id", ondelete="SET NULL"), index=True, nullable=True
     )
 
     # For CREATE requests: new brand data
@@ -113,7 +113,9 @@ class BrandRequest(Base):
     )
 
     # Admin who processed the request (optional)
-    processed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    processed_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # Rejection reason (if rejected)

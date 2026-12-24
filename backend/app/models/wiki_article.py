@@ -4,7 +4,7 @@ from datetime import datetime
 from enum import Enum
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy import Enum as SQLEnum
 from sqlalchemy.dialects.postgresql import JSON
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -72,6 +72,7 @@ class WikiArticle(Base):
             "language",
             name="uq_wiki_article_content_key_language",
         ),
+        Index("ix_wiki_article_published_rev", "published_revision_id"),
     )
 
     # Primary key
@@ -79,7 +80,7 @@ class WikiArticle(Base):
 
     # Foreign keys
     category_id: Mapped[int] = mapped_column(
-        ForeignKey("wiki_categories.id"), nullable=False, index=True
+        ForeignKey("wiki_categories.id", ondelete="CASCADE"), nullable=False, index=True
     )
     space_id: Mapped[int] = mapped_column(
         ForeignKey("wiki_spaces.id"), nullable=False, default=2, server_default="2", index=True
@@ -95,17 +96,17 @@ class WikiArticle(Base):
     )
 
     created_by_id: Mapped[int | None] = mapped_column(
-        ForeignKey("users.id"), nullable=True, index=True
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
     )
     # created_by_id: кто создал статью (nullable для обратной совместимости)
 
     updated_by_id: Mapped[int | None] = mapped_column(
-        ForeignKey("users.id"), nullable=True
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     # updated_by_id: кто последним редактировал
 
     reviewed_by_id: Mapped[int | None] = mapped_column(
-        ForeignKey("users.id"), nullable=True
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     # reviewed_by_id: кто одобрил/отклонил
 

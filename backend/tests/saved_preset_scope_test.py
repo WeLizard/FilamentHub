@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.brand import Brand
 from app.models.filament import Filament
+from app.models.notification import Notification, NotificationType
 from app.models.preset import Preset, PresetModerationStatus
 from app.models.preset_printer import PresetPrinter
 from app.models.printer import Printer
@@ -536,3 +537,25 @@ async def test_scope_defaults_unscoped_on_save(client: AsyncClient, db_session: 
     saved = result.scalar_one()
     assert saved.scope == "unscoped"
     assert saved.target_printer_profile_ids == []
+
+
+async def test_people_who_saved_a_preset_learn_that_it_was_deleted(
+    admin_client: AsyncClient, admin_user: User, auth_user: User, db_session: AsyncSession
+):
+    """The saves disappear with the preset, so they have to be read before it."""
+    preset = await _seed_preset(db_session, "deleted")
+    preset.is_official = False
+    preset.user_id = admin_user.id
+    preset_id = preset.id
+    db_session.add_all(
+        UserSavedPreset(user_id=user.id, preset_id=preset_id) for user in (admin_user, auth_user)
+    )
+    await db_session.commit()
+
+    assert (await admin_client.delete(f"/api/v1/presets/{preset_id}")).status_code == 204
+
+    notices = (await db_session.scalars(select(Notification))).all()
+    assert [(notice.user_id, notice.type) for notice in notices] == [
+        (auth_user.id, NotificationType.PRESET_DELETED)
+    ]
+    assert notices[0].extra_data["preset_name"] == "Scope Preset deleted"

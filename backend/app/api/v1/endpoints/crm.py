@@ -28,6 +28,7 @@ from app.core.errors import (
     raise_error,
 )
 from app.core.field_encryption import FieldDecryptionError, decrypt_field, encrypt_field
+from app.core.utils import like_pattern
 from app.db.session import get_db
 from app.models.calculator_history_entry import CalculatorHistoryEntry
 from app.models.calculator_profile import UserCalculatorProfile
@@ -672,7 +673,7 @@ async def list_quotes(
     query = select(CrmQuote).outerjoin(CrmCustomer).where(*filters)
     count_query = select(func.count(CrmQuote.id)).outerjoin(CrmCustomer).where(*filters)
     if search and search.strip():
-        pattern = f"%{search.strip()}%"
+        pattern = like_pattern(search.strip())
         matched = await matching_customer_ids(db, user_id=current_user.id, search=search)
         search_filter = or_(
             CrmQuote.number.ilike(pattern),
@@ -963,7 +964,7 @@ async def list_orders(
     query = select(CrmOrder).outerjoin(CrmCustomer).where(*filters)
     count_query = select(func.count(CrmOrder.id)).outerjoin(CrmCustomer).where(*filters)
     if search and search.strip():
-        pattern = f"%{search.strip()}%"
+        pattern = like_pattern(search.strip())
         # The customer name is ciphertext, so ilike over it never matched anything.
         matched = await matching_customer_ids(db, user_id=current_user.id, search=search)
         search_filter = or_(

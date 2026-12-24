@@ -3,7 +3,7 @@
 import json
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, UploadFile, status
+from fastapi import APIRouter, Depends, File, Request, UploadFile, status
 from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -32,6 +32,7 @@ from app.core.errors import (
     ERR_WEBSITE_REQUIRED,
     raise_error,
 )
+from app.core.limiter import limiter
 from app.db.session import get_db
 from app.models.brand import Brand
 from app.models.brand_request import BrandRequest, BrandRequestStatus, BrandRequestType
@@ -360,37 +361,40 @@ async def get_brand_request(
 
 
 @router.post("/{request_id}/verify-site", response_model=BrandRequestResponse)
+@limiter.limit("10/minute")  # Every check fetches the applicant's site.
 async def verify_request_site(
+    request: Request,
     request_id: int,
     current_user: Annotated[User, Depends(get_current_active_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> BrandRequestResponse:
     """Проверить, что заявитель разместил выданный код на сайте бренда."""
-    request = await db.scalar(select(BrandRequest).where(BrandRequest.id == request_id))
-    if not request:
+    brand_request = await db.scalar(select(BrandRequest).where(BrandRequest.id == request_id))
+    if not brand_request:
         raise_error(status.HTTP_404_NOT_FOUND, ERR_REQUEST_NOT_FOUND)
-    if request.user_id != current_user.id:
+    if brand_request.user_id != current_user.id:
         raise_error(status.HTTP_403_FORBIDDEN, ERR_UPLOAD_OWN_REQUESTS_ONLY)
-    if request.status != BrandRequestStatus.PENDING:
+    if brand_request.status != BrandRequestStatus.PENDING:
         raise_error(status.HTTP_400_BAD_REQUEST, ERR_REQUEST_NOT_PENDING)
-    if not request.company_website:
+    if not brand_request.company_website:
         raise_error(status.HTTP_400_BAD_REQUEST, ERR_WEBSITE_REQUIRED)
 
-    if not request.site_verification_token:
-        request.site_verification_token = new_verification_token()
+    if not brand_request.site_verification_token:
+        brand_request.site_verification_token = new_verification_token()
         await db.commit()
-        await db.refresh(request)
+        await db.refresh(brand_request)
 
     confirmed, domain = await confirm_site_ownership(
-        request.company_website, request.site_verification_token
+        brand_request.company_website, brand_request.site_verification_token
     )
     if confirmed:
-        request.site_verified_at = utc_now()
-        request.site_verified_domain = domain
+        brand_request.site_verified_at = utc_now()
+        brand_request.site_verified_domain = domain
         await db.commit()
-        await db.refresh(request)
+        await db.refresh(brand_request)
 
-    return BrandRequestResponse.model_validate(request)
+    return BrandRequestResponse.model_validate(brand_request)
+
 
 @router.get("/{request_id}/proof/{file_name}")
 async def download_proof_file(

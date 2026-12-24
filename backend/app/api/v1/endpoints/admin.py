@@ -990,7 +990,7 @@ async def get_admin_stats(
 ADMIN_SETTINGS_PREFIX = "admin:settings:"
 
 
-async def _get_redis():
+def _admin_redis():
     import redis.asyncio as aioredis
 
     from app.core.config import settings as cfg
@@ -1004,9 +1004,8 @@ async def get_admin_setting(
     admin: Annotated[User, Depends(get_current_admin_user)],
 ) -> dict:
     """Get an admin setting from Redis."""
-    r = await _get_redis()
-    val = await r.get(f"{ADMIN_SETTINGS_PREFIX}{key}")
-    await r.aclose()
+    async with _admin_redis() as r:
+        val = await r.get(f"{ADMIN_SETTINGS_PREFIX}{key}")
     return {"key": key, "value": val}
 
 
@@ -1017,13 +1016,12 @@ async def set_admin_setting(
     body: dict = Body(...),
 ) -> dict:
     """Save an admin setting to Redis."""
-    r = await _get_redis()
     val = body.get("value", "")
-    if val:
-        await r.set(f"{ADMIN_SETTINGS_PREFIX}{key}", str(val))
-    else:
-        await r.delete(f"{ADMIN_SETTINGS_PREFIX}{key}")
-    await r.aclose()
+    async with _admin_redis() as r:
+        if val:
+            await r.set(f"{ADMIN_SETTINGS_PREFIX}{key}", str(val))
+        else:
+            await r.delete(f"{ADMIN_SETTINGS_PREFIX}{key}")
     return {"key": key, "value": val}
 
 
@@ -1889,7 +1887,7 @@ async def create_bad_word(
     # Проверяем, существует ли уже такое слово
     result = await db.execute(
         select(BadWord).where(
-            BadWord.word.ilike(data.word.lower()),
+            func.lower(BadWord.word) == data.word.lower(),
             BadWord.language == data.language,
         )
     )
@@ -1961,7 +1959,7 @@ async def update_bad_word(
         # Проверяем, не существует ли уже такое слово
         check_result = await db.execute(
             select(BadWord).where(
-                BadWord.word.ilike(new_word),
+                func.lower(BadWord.word) == new_word,
                 BadWord.language == new_language,
                 BadWord.id != word_id,
             )

@@ -13,6 +13,7 @@ from sqlalchemy import (
     Enum,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -51,6 +52,8 @@ class Filament(Base):
     __tablename__ = "filaments"
     __table_args__ = (
         UniqueConstraint("brand_id", "slug", name="uq_filaments_brand_slug"),
+        Index("ix_filaments_brand_active", "brand_id", "active"),
+        Index("ix_filaments_material_type_active", "material_type", "active"),
         CheckConstraint(
             "color_group IS NULL OR color_group IN "
             "('black','white','gray','red','orange','yellow','green','blue',"

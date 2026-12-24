@@ -25,6 +25,7 @@ class PrintProfile(Base):
         # One OrcaSlicer profile is one row in its owner's account. Official
         # profiles have no owner, so a NULL keeps them out of the comparison.
         Index("uq_print_profiles_owner_external", "owner_user_id", "external_id", unique=True),
+        Index("ix_print_profiles_official_active", "is_official", "active"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
@@ -38,8 +39,8 @@ class PrintProfile(Base):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     category: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
-    is_official: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
-    active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    is_official: Mapped[bool] = mapped_column(Boolean, default=False)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
     source: Mapped[str] = mapped_column(String(50), default="user", server_default="user", index=True)
     vendor: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
     external_id: Mapped[str | None] = mapped_column(String(200), nullable=True, index=True)

@@ -4,7 +4,19 @@ import enum
 from datetime import date, datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, Enum, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Date,
+    DateTime,
+    Enum,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import expression, func
 
@@ -29,6 +41,11 @@ class UserSpool(Base):
     """A physical filament spool in a user's inventory."""
 
     __tablename__ = "user_spools"
+    __table_args__ = (
+        Index("ix_spools_user_created_id", "user_id", "created_at", "id"),
+        Index("ix_spools_user_state_created_id", "user_id", "state", "created_at", "id"),
+        Index("ix_spools_user_fil_created_id", "user_id", "filament_id", "created_at", "id"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     user_id: Mapped[int] = mapped_column(

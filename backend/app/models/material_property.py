@@ -163,7 +163,7 @@ class MaterialProperty(Base):
     # verified: Проверены ли данные модератором
 
     verified_by_id: Mapped[int | None] = mapped_column(
-        ForeignKey("users.id"), nullable=True
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     # verified_by_id: Кто верифицировал данные
 
@@ -173,12 +173,12 @@ class MaterialProperty(Base):
     # verified_at: Когда были верифицированы
 
     created_by_id: Mapped[int | None] = mapped_column(
-        ForeignKey("users.id"), nullable=True, index=True
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
     )
     # created_by_id: Кто создал запись
 
     updated_by_id: Mapped[int | None] = mapped_column(
-        ForeignKey("users.id"), nullable=True
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     # updated_by_id: Кто последним обновлял
 
