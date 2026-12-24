@@ -125,6 +125,7 @@ import { WorkshopWishBox } from '../components/WorkshopWishBox';
 import { SpoolImportButton } from '../components/SpoolManagerImportButton';
 import { RevenueStrip } from '../components/RevenueStrip';
 import { SpoolSpendingStrip } from '../components/SpoolSpendingStrip';
+import { SpoolCatalogOffers } from '../components/SpoolCatalogOffers';
 import { SpoolImportResolveModal } from '../components/SpoolImportResolveModal';
 import { ExportFromOrcaSlicerButton } from '../components/ExportFromOrcaSlicerButton';
 import { ExportPrinterProfilesButton } from '../components/ExportPrinterProfilesButton';
@@ -4846,6 +4847,8 @@ export const SpoolsTab: React.FC<SpoolsTabProps> = ({
           {(collections.length > 0 || folderFiltered || (feedSummary?.total ?? 0) > 0) && (
             <SpoolFolderBar collections={collections} selected={folderFilter} onSelect={setFolderFilter} />
           )}
+
+          {user && <SpoolCatalogOffers userId={user.id} />}
 
           <div className="flex flex-wrap items-center gap-2">
             {spoolTabs.map((tab) => (

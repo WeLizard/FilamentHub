@@ -14,7 +14,6 @@ from datetime import date, datetime, timezone
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
 
 from app.core.errors import (
     ERR_SPOOL_IMPORT_EMPTY_SELECTION,
@@ -31,10 +30,14 @@ from app.models.user import User
 from app.models.user_saved_preset import UserSavedPreset
 from app.models.user_spool import UserSpool, UserSpoolState
 from app.schemas.spool import (
-    SpoolManagerFilamentMatch,
     SpoolManagerImportResponse,
     SpoolManagerPreviewResponse,
     SpoolManagerPreviewRow,
+)
+from app.services.catalog_match_service import (
+    CatalogMatcher,
+    SpoolDescription,
+    catalog_filament_info,
 )
 from app.services.spool_compat_resource_service import resolve_import
 from app.services.spool_material_service import set_spool_filament_with_qr_guard
@@ -84,10 +87,6 @@ class _ParsedRow:
 def _normalize(value: str | None) -> str:
     normalized = unicodedata.normalize("NFKC", value or "").casefold().strip()
     return " ".join(normalized.split())
-
-
-def _normalize_material(value: str | None) -> str:
-    return re.sub(r"[^a-z0-9]+", "", _normalize(value))
 
 
 def _normalize_hex(value: str | None) -> str | None:
@@ -432,70 +431,21 @@ def parse_spoolmanager_csv(data: bytes) -> tuple[str, list[_ParsedRow]]:
     return file_sha256, parsed
 
 
-def _match_catalog_filament(
-    row: _ParsedRow, filaments: list[Filament]
-) -> SpoolManagerFilamentMatch | None:
-    vendor = _normalize(row.vendor)
-    material = _normalize_material(row.material)
-    if not vendor or not material:
-        return None
-
-    candidates = [
-        filament
-        for filament in filaments
-        if filament.brand is not None
-        and _normalize(filament.brand.name) == vendor
-        and _normalize_material(filament.material_type) == material
-    ]
-    strategies: tuple[tuple[str, list[Filament]], ...] = (
-        (
-            "name",
-            [
-                filament
-                for filament in candidates
-                if _normalize(filament.name) == _normalize(row.spool_name)
-            ],
-        ),
-        (
-            "color_hex",
-            [
-                filament
-                for filament in candidates
-                if row.color_hex and _normalize_hex(filament.color_hex) == row.color_hex
-            ],
-        ),
-        (
-            "color_name",
-            [
-                filament
-                for filament in candidates
-                if row.color_name
-                and _normalize(filament.color_name) == _normalize(row.color_name)
-            ],
-        ),
-    )
-    for reason, matches in strategies:
-        if len(matches) == 1:
-            filament = matches[0]
-            return SpoolManagerFilamentMatch(
-                id=filament.id,
-                name=filament.name,
-                brand_name=filament.brand.name,
-                material_type=filament.material_type,
-                color_name=filament.color_name,
-                color_hex=filament.color_hex,
-                reason=reason,
-            )
-    return None
+async def _load_catalog(db: AsyncSession, rows: list[_ParsedRow]) -> CatalogMatcher:
+    return await CatalogMatcher.load(db, (row.vendor for row in rows))
 
 
-async def _catalog_filaments(db: AsyncSession) -> list[Filament]:
-    result = await db.execute(
-        select(Filament)
-        .options(joinedload(Filament.brand))
-        .where(Filament.active.is_(True))
-    )
-    return list(result.unique().scalars().all())
+def _catalog_filament(row: _ParsedRow, catalog: CatalogMatcher) -> Filament | None:
+    """The filament a row is linked to at once; a guess is offered to the person later."""
+    match = catalog.find(SpoolDescription(
+        vendor=row.vendor,
+        material=row.material,
+        name=row.spool_name,
+        color_name=row.color_name,
+        color_hex=row.color_hex,
+        diameter_mm=_normalized_number(row, "diameter_mm"),
+    ))
+    return match.filament if match is not None and match.certain else None
 
 
 async def _existing_fingerprints(
@@ -545,12 +495,12 @@ async def preview_parsed_spool_import(
     source: str,
 ) -> SpoolManagerPreviewResponse:
     """Build one common preview after a source parser has normalized its rows."""
-    filaments = await _catalog_filaments(db)
+    catalog = await _load_catalog(db, parsed_rows)
     existing = await _existing_fingerprints(db, user_id, source=source)
     rows: list[SpoolManagerPreviewRow] = []
 
     for row in parsed_rows:
-        match = None if row.invalid else _match_catalog_filament(row, filaments)
+        match = None if row.invalid else _catalog_filament(row, catalog)
         status = (
             "invalid"
             if row.invalid
@@ -580,7 +530,7 @@ async def preview_parsed_spool_import(
                 empty_spool_weight_g=row.empty_spool_weight_g,
                 price=row.price,
                 currency=row.currency,
-                suggested_filament=match,
+                suggested_filament=catalog_filament_info(match) if match is not None else None,
                 warnings=warnings,
             )
         )
@@ -698,7 +648,7 @@ async def import_parsed_spool_rows(
         ).all()
         if external_id is not None
     }
-    filaments = await _catalog_filaments(db)
+    catalog = await _load_catalog(db, parsed_rows)
     created_spools: list[UserSpool] = []
     created_drafts: list[Preset] = []
     skipped_existing = 0
@@ -713,7 +663,7 @@ async def import_parsed_spool_rows(
             invalid += 1
             continue
 
-        match = _match_catalog_filament(row, filaments)
+        match = _catalog_filament(row, catalog)
         draft = await _create_import_draft(
             db,
             user=user,

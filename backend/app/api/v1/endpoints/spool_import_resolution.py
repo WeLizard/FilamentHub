@@ -20,11 +20,19 @@ from app.models.filament import Filament
 from app.models.spool_compat_resource import SpoolCompatResource
 from app.models.user import User
 from app.models.user_spool import UserSpool
+from app.schemas.spool import (
+    SpoolCatalogLinkRequest,
+    SpoolCatalogLinkResponse,
+    SpoolCatalogOffer,
+    SpoolCatalogOffersResponse,
+)
+from app.services.catalog_match_service import catalog_filament_info
+from app.services.spool_catalog_link_service import catalog_offers, link_offered_spools
 from app.services.spool_compat_resource_service import (
     CompatResourceForbidden,
     CompatResourceNotFound,
     CompatRevisionConflict,
-    get_ref,
+    import_vendor_names,
     resolve_import,
 )
 
@@ -81,22 +89,9 @@ def _preview_token(detail: dict, target: Filament) -> str:
 
 async def _detail(db: AsyncSession, user_id: int, resource: SpoolCompatResource) -> dict:
     payload = resource.latest_payload or {}
-    vendor_name = None
-    vendor_id = payload.get("vendor_id")
-    if isinstance(vendor_id, int):
-        vendor = await get_ref(db, user_id=user_id, kind="vendor", wire_id=vendor_id)
-        if vendor is not None:
-            if vendor.latest_payload:
-                vendor_name = vendor.latest_payload.get("name")
-            elif vendor.brand_id is not None:
-                from app.models.brand import Brand
-
-                brand = await db.get(Brand, vendor.brand_id)
-                vendor_name = brand.name if brand is not None else None
-    if vendor_name is None:
-        vendor_name = payload.get("brand_name") or payload.get("vendor")
-        if isinstance(vendor_name, dict):
-            vendor_name = vendor_name.get("name")
+    vendor_names = await import_vendor_names(
+        db, user_id=user_id, payloads={resource.id: payload}
+    )
     spools = (
         await db.scalars(
             select(UserSpool)
@@ -113,7 +108,7 @@ async def _detail(db: AsyncSession, user_id: int, resource: SpoolCompatResource)
         "source": resource.source_namespace or "spoolman",
         "material": {
             "name": payload.get("name"),
-            "brand_name": vendor_name,
+            "brand_name": vendor_names.get(resource.id),
             "material_type": payload.get("material"),
             "color_hex": payload.get("color_hex"),
             **{
@@ -135,6 +130,60 @@ async def _detail(db: AsyncSession, user_id: int, resource: SpoolCompatResource)
         ],
         "resolved_filament_id": resource.filament_id,
     }
+
+
+@router.get("/catalog-offers", response_model=SpoolCatalogOffersResponse)
+async def get_catalog_offers(
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> SpoolCatalogOffersResponse:
+    """Imported spools that were unknown to the catalogue and are in it now."""
+    offers = await catalog_offers(db, current_user.id)
+    return SpoolCatalogOffersResponse(
+        items=[
+            SpoolCatalogOffer(
+                spool_ids=[spool.id for spool in offer.spools],
+                names=offer.names,
+                vendor=offer.description.vendor,
+                material=offer.description.material,
+                color_name=offer.description.color_name,
+                color_hex=offer.description.color_hex,
+                filament=catalog_filament_info(offer.match.filament),
+                certain=offer.match.certain,
+            )
+            for offer in offers
+        ],
+        spool_count=sum(len(offer.spools) for offer in offers),
+    )
+
+
+@router.post("/catalog-links", response_model=SpoolCatalogLinkResponse)
+async def link_catalog_offers(
+    body: SpoolCatalogLinkRequest,
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> SpoolCatalogLinkResponse:
+    """Link the confirmed offers; what is no longer offered is left as it is."""
+    user_id = current_user.id
+    chosen = {spool_id: item.filament_id for item in body.items for spool_id in item.spool_ids}
+    try:
+        linked = await link_offered_spools(db, user_id, chosen)
+        await db.commit()
+    except CompatRevisionConflict as exc:
+        await db.rollback()
+        raise HTTPException(status_code=409, detail="ERR_CONFLICT") from exc
+    except DBAPIError as exc:
+        await db.rollback()
+        if getattr(exc.orig, "sqlstate", None) == "55P03":
+            raise HTTPException(status_code=409, detail="ERR_CONFLICT") from exc
+        raise
+    except HTTPException:
+        await db.rollback()
+        raise
+    from .spool_compat import announce_spool_changes
+
+    await announce_spool_changes(db, user_id=user_id, spool_ids=linked)
+    return SpoolCatalogLinkResponse(linked_spool_ids=linked)
 
 
 @router.get("/imports/{import_id}")
@@ -231,26 +280,10 @@ async def apply_resolution(
     except HTTPException:
         await db.rollback()
         raise
-    from app.services.spool_tag_service import list_spool_tags
-
-    from .spool_compat import (
-        _broadcast_spool_event,
-        _build_location_map,
-        _get_user_spool,
-        _project_spool,
-    )
+    from .spool_compat import announce_spool_changes
 
     spool_ids = [spool["id"] for spool in result["spools"]]
-    locations, gates = await _build_location_map(db, current_user.id)
-    tags = await list_spool_tags(db, user_id=current_user.id, spool_ids=spool_ids)
-    events = []
-    for spool_id in spool_ids:
-        spool = await _get_user_spool(db, current_user.id, spool_id)
-        if spool is not None:
-            events.append(await _project_spool(db, spool, locations, gates, tags))
-    await db.commit()
-    for event in events:
-        await _broadcast_spool_event(db, current_user.id, "updated", event)
+    await announce_spool_changes(db, user_id=current_user.id, spool_ids=spool_ids)
     return {
         "id": result["id"],
         "revision": result["revision"],

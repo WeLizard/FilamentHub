@@ -979,17 +979,19 @@ async def _broadcast_spool_event(
         await broadcast_change(member_id, "spool", event_type, payload)
 
 
-async def announce_spool_change(
-    db: AsyncSession, *, user_id: int, spool_id: int, event_type: str = "updated"
+async def announce_spool_changes(
+    db: AsyncSession, *, user_id: int, spool_ids: list[int], event_type: str = "updated"
 ) -> None:
-    """Tell the workshop's connected printers about a spool changed on the site.
+    """Tell the workshop's connected printers about spools changed on the site.
 
     A change made through this API is announced where it happens. A change
     made on FilamentHub itself reaches the same sockets through here, so a
     printer hears it without polling. It is best effort: nothing is projected
     unless one of the account's printers holds a live socket, and a failure
-    never reaches the request that changed the spool.
+    never reaches the request that changed the spools.
     """
+    if not spool_ids:
+        return
     try:
         listening = await db.scalar(
             select(UserPrinterDevice.id)
@@ -1006,16 +1008,19 @@ async def announce_spool_change(
         if listening is None:
             return
         if event_type == "deleted":
-            await _broadcast_spool_event(db, user_id, "deleted", {"id": spool_id})
-            return
-        spool = await _get_user_spool(db, user_id, spool_id)
-        if spool is None:
+            for spool_id in spool_ids:
+                await _broadcast_spool_event(db, user_id, "deleted", {"id": spool_id})
             return
         location_map, gate_meta_map = await _build_location_map(db, user_id)
-        tag_map = await list_spool_tags(db, user_id=user_id, spool_ids=[spool_id])
-        payload = await _project_spool(db, spool, location_map, gate_meta_map, tag_map)
+        tag_map = await list_spool_tags(db, user_id=user_id, spool_ids=spool_ids)
+        payloads = [
+            await _project_spool(db, spool, location_map, gate_meta_map, tag_map)
+            for spool_id in spool_ids
+            if (spool := await _get_user_spool(db, user_id, spool_id)) is not None
+        ]
         await db.commit()
-        await _broadcast_spool_event(db, user_id, event_type, payload)
+        for payload in payloads:
+            await _broadcast_spool_event(db, user_id, event_type, payload)
     except Exception:
         await db.rollback()
         logger.warning("Could not announce a spool change", exc_info=True)

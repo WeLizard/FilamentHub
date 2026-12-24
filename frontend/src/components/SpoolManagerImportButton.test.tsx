@@ -67,7 +67,6 @@ const preview = {
         material_type: 'PLA',
         color_name: 'Red',
         color_hex: '#FF0000',
-        reason: 'name',
       },
       warnings: [],
     },

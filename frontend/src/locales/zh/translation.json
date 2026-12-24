@@ -5738,6 +5738,23 @@
     "spoolsLoadMore": "显示更多",
     "spoolsLoadingMore": "正在加载...",
     "spoolsLoadMoreError": "无法加载更多线轴，请重试。",
+    "spoolCatalogOffers": {
+      "found_other": "{{count}} 卷导入的耗材现已收录在目录中",
+      "benefit": "关联后即可获得预设和图片。余量和记录不会改变。",
+      "open": "查看并关联",
+      "hide": "隐藏",
+      "title": "将料盘关联到目录",
+      "intro": "左侧是您的料盘，右侧是目录中的耗材。如果不是同一种，请取消勾选。",
+      "doubtful": "这些看起来相似，但目录中的描述更详细。确认无误后请勾选。",
+      "spools_other": "{{count}} 卷",
+      "later": "暂不",
+      "submitPlain": "关联",
+      "submit_other": "关联 {{count}} 卷",
+      "done_other": "已关联 {{count}} 卷",
+      "partlyDone": "已关联 {{linked}}/{{total}} 卷，其余的在此期间已更改。",
+      "changed": "料盘刚刚发生了更改。列表已更新，请重试。",
+      "error": "无法关联料盘，请重试。"
+    },
     "spoolImportResolve": {
       "open": "关联目录",
       "title": "关联已导入线轴",

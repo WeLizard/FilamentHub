@@ -6,6 +6,7 @@ The caller owns the transaction. Every private read or write takes an account ID
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from copy import deepcopy
 from math import isfinite
 from typing import Literal
@@ -291,6 +292,42 @@ async def _visible_resource(
     if resource.user_id is not None and resource.user_id != user_id:
         raise CompatResourceForbidden("transport reference belongs to another account")
     return resource
+
+
+async def import_vendor_names(
+    db: AsyncSession, *, user_id: int, payloads: Mapping[int, dict],
+) -> dict[int, str]:
+    """Whose materials these are: import reference id to the brand it names."""
+    wire_ids = {
+        vendor_id for payload in payloads.values()
+        if isinstance(vendor_id := payload.get("vendor_id"), int)
+    }
+    known: dict[int, str | None] = {}
+    if wire_ids:
+        rows = await db.execute(
+            select(SpoolCompatResource, Brand.name)
+            .outerjoin(Brand, Brand.id == SpoolCompatResource.brand_id)
+            .where(
+                SpoolCompatResource.kind == "vendor",
+                SpoolCompatResource.wire_id.in_(wire_ids),
+                SpoolCompatResource.user_id.is_(None) | (SpoolCompatResource.user_id == user_id),
+            )
+        )
+        known = {
+            ref.wire_id: ref.latest_payload.get("name") if ref.latest_payload else brand_name
+            for ref, brand_name in rows
+        }
+    names = {}
+    for ref_id, payload in payloads.items():
+        vendor_id = payload.get("vendor_id")
+        name = known.get(vendor_id) if isinstance(vendor_id, int) else None
+        if name is None:
+            name = payload.get("brand_name") or payload.get("vendor")
+            if isinstance(name, dict):
+                name = name.get("name")
+        if isinstance(name, str) and name.strip():
+            names[ref_id] = name.strip()
+    return names
 
 
 async def update_import_ref(

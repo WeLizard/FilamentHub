@@ -4494,7 +4494,24 @@ export interface SpoolManagerFilamentMatch {
   material_type: string;
   color_name: string | null;
   color_hex: string | null;
-  reason: 'name' | 'color_hex' | 'color_name';
+}
+
+/** Equal imported spools that the catalogue has a filament for now. */
+export interface SpoolCatalogOffer {
+  spool_ids: number[];
+  names: string[];
+  vendor: string | null;
+  material: string | null;
+  color_name: string | null;
+  color_hex: string | null;
+  filament: SpoolManagerFilamentMatch;
+  /** False when the catalogue says more than the spool does. */
+  certain: boolean;
+}
+
+export interface SpoolCatalogOffers {
+  items: SpoolCatalogOffer[];
+  spool_count: number;
 }
 
 export interface SpoolManagerPreviewRow {
@@ -4713,6 +4730,18 @@ export const stockAlertsAPI = {
 };
 
 export const spoolsAPI = {
+  catalogOffers: async (signal?: AbortSignal): Promise<SpoolCatalogOffers> => {
+    const response = await api.get<SpoolCatalogOffers>('/spools/catalog-offers', { signal });
+    return response.data;
+  },
+
+  linkCatalogOffers: async (
+    items: Array<{ filament_id: number; spool_ids: number[] }>,
+  ): Promise<{ linked_spool_ids: number[] }> => {
+    const response = await api.post<{ linked_spool_ids: number[] }>('/spools/catalog-links', { items });
+    return response.data;
+  },
+
   getImport: async (id: number): Promise<SpoolCompatImportDetail> => {
     const response = await api.get<SpoolCompatImportDetail>(`/spools/imports/${id}`);
     return response.data;

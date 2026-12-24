@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field
 
@@ -215,7 +215,7 @@ class SpoolUsageEventResponse(BaseModel):
 
 
 class SpoolManagerFilamentMatch(BaseModel):
-    """One conservative, unambiguous catalog match for an imported row."""
+    """The one catalog filament an imported spool is."""
 
     id: int
     name: str
@@ -223,7 +223,37 @@ class SpoolManagerFilamentMatch(BaseModel):
     material_type: str
     color_name: str | None = None
     color_hex: str | None = None
-    reason: Literal["name", "color_hex", "color_name"]
+
+
+class SpoolCatalogOffer(BaseModel):
+    """Equal unlinked spools of one person and the filament they are."""
+
+    spool_ids: list[int]
+    names: list[str]
+    vendor: str | None
+    material: str | None
+    color_name: str | None
+    color_hex: str | None
+    filament: SpoolManagerFilamentMatch
+    certain: bool = Field(description="False when the spool says less than the catalog does")
+
+
+class SpoolCatalogOffersResponse(BaseModel):
+    items: list[SpoolCatalogOffer]
+    spool_count: int
+
+
+class SpoolCatalogLinkItem(BaseModel):
+    filament_id: int = Field(gt=0)
+    spool_ids: list[Annotated[int, Field(gt=0)]] = Field(min_length=1, max_length=1000)
+
+
+class SpoolCatalogLinkRequest(BaseModel):
+    items: list[SpoolCatalogLinkItem] = Field(min_length=1, max_length=1000)
+
+
+class SpoolCatalogLinkResponse(BaseModel):
+    linked_spool_ids: list[int]
 
 
 class SpoolManagerPreviewRow(BaseModel):

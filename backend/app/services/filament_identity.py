@@ -45,7 +45,31 @@ def _build_word_map() -> dict[str, tuple[str, ...]]:
 
 _WORD_MAP = _build_word_map()
 _FINISH_TOKENS = frozenset(_FINISHES)
-_COLOR_TOKENS = frozenset(color_group_labels()) | frozenset(_SHADES)
+COLOR_TOKENS = frozenset(color_group_labels()) | frozenset(_SHADES)
+
+# How far apart two colours may be and still be one product. A reader or an
+# app's colour picker rarely reports a manufacturer's exact hex.
+MATCH_COLOR_DISTANCE = 60.0
+
+
+def brand_key(name: str | None) -> str:
+    """A brand name as people compare it: case and punctuation ignored."""
+    return "".join(char for char in (name or "").lower() if char.isalnum())
+
+
+def plain_hex(value: str | None) -> str | None:
+    text = (value or "").strip().lstrip("#").lower()
+    return text if len(text) in {6, 8} and all(char in "0123456789abcdef" for char in text) else None
+
+
+def color_distance(first: str | None, second: str | None) -> float | None:
+    left, right = plain_hex(first), plain_hex(second)
+    if left is None or right is None:
+        return None
+    return sum(
+        (int(left[index : index + 2], 16) - int(right[index : index + 2], 16)) ** 2
+        for index in (0, 2, 4)
+    ) ** 0.5
 
 
 def tokenize(value: str | None) -> list[str]:
@@ -81,7 +105,7 @@ def filament_identity(
     for token in tokenize(material_type) + tokenize(name):
         if token in brand_tokens:
             continue
-        if token in _COLOR_TOKENS or token in own_color:
+        if token in COLOR_TOKENS or token in own_color:
             color_from_name.append(token)
             continue
         product.add(token)

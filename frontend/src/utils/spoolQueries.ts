@@ -11,6 +11,8 @@ export const spoolQueryKeys = {
     [...spoolQueryKeys.root, 'groups', userId, params] as const,
   collections: (userId: number | null | undefined) =>
     [...spoolQueryKeys.root, 'collections', userId] as const,
+  catalogOffers: (userId: number | null | undefined) =>
+    [...spoolQueryKeys.root, 'catalog-offers', userId] as const,
 };
 
 export const stockAlertQueryKeys = {

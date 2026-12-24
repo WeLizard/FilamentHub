@@ -30,13 +30,14 @@ from app.models.brand import Brand
 from app.models.preset_usage_event import PresetUsageEventType
 from app.models.spool_compat_resource import SpoolCompatResource
 from app.models.user_spool import UserSpool, UserSpoolState
+from app.services.filament_identity import brand_key
 from app.services.spool_compat_resource_service import create_import_ref, ensure_catalog_ref
 from app.services.spool_tag_service import SpoolTagConflict, link_spool_tag
 from app.services.spool_usage_service import record_spool_usage
 from app.services.tag_payload import DecodedTag, decode_tag
 from app.services.tag_scan_relay import list_readers
 
-from .spool_compat_external import _brand_key, match_catalog_filament
+from .spool_compat_external import match_catalog_filament
 from .spool_compat_ws import ALL_CHANGES_POOL, TAG_SCAN_POOL
 
 logger = logging.getLogger(__name__)
@@ -60,11 +61,11 @@ def decode_scan(tag_format: str | None, payload_b64: str | None, uid: str) -> De
 
 async def _import_vendor_wire_id(db: AsyncSession, user_id: int, vendor_name: str) -> int:
     """The vendor a tag names: the catalog brand when there is one, else the account's own."""
-    key = _brand_key(vendor_name)
+    key = brand_key(vendor_name)
     for brand_id, name in (
         await db.execute(select(Brand.id, Brand.name).where(Brand.active.is_(True)))
     ).all():
-        if _brand_key(name) == key:
+        if brand_key(name) == key:
             return (await ensure_catalog_ref(db, kind="vendor", catalog_id=brand_id)).wire_id
     known = (
         await db.scalars(
@@ -76,7 +77,7 @@ async def _import_vendor_wire_id(db: AsyncSession, user_id: int, vendor_name: st
         )
     ).all()
     for ref in known:
-        if _brand_key((ref.latest_payload or {}).get("name")) == key:
+        if brand_key((ref.latest_payload or {}).get("name")) == key:
             return ref.wire_id
     created = await create_import_ref(
         db, user_id=user_id, kind="vendor", payload={"name": vendor_name},

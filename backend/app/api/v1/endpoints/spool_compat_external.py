@@ -25,6 +25,12 @@ from app.core.dependencies import warm_material_reference
 from app.db.session import get_db
 from app.models.brand import Brand
 from app.models.filament import Filament
+from app.services.filament_identity import (
+    MATCH_COLOR_DISTANCE,
+    brand_key,
+    color_distance,
+    plain_hex,
+)
 from app.services.material_reference_service import material_reference
 
 from .spool_compat_catalog import catalog_external_id
@@ -42,11 +48,6 @@ def _midpoint(low: int | None, high: int | None) -> int | None:
     if low is not None and high is not None:
         return round((low + high) / 2)
     return low if low is not None else high
-
-
-def _hex(value: str | None) -> str | None:
-    text = (value or "").strip().lstrip("#").lower()
-    return text if len(text) in {6, 8} and all(char in "0123456789abcdef" for char in text) else None
 
 
 def external_filament(filament: Filament) -> dict | None:
@@ -67,7 +68,7 @@ def external_filament(filament: Filament) -> dict | None:
         "density": filament.density if filament.density and filament.density > 0 else None,
         "weight": filament.spool_weight if filament.spool_weight and filament.spool_weight > 0 else None,
         "spool_weight": filament.empty_spool_weight_g,
-        "color_hex": _hex(filament.color_hex),
+        "color_hex": plain_hex(filament.color_hex),
         "extruder_temp": _midpoint(
             filament.recommended_nozzle_temp_min, filament.recommended_nozzle_temp_max
         ),
@@ -79,26 +80,6 @@ def external_filament(filament: Filament) -> dict | None:
     return entry
 
 
-# How far apart two colours may be and still be one product. A reader or an
-# app's colour picker rarely reports a manufacturer's exact hex.
-MATCH_COLOR_DISTANCE = 60.0
-
-
-def _brand_key(name: str | None) -> str:
-    """A brand name as people compare it: case and punctuation ignored."""
-    return "".join(char for char in (name or "").lower() if char.isalnum())
-
-
-def _color_distance(first: str | None, second: str | None) -> float | None:
-    left, right = _hex(first), _hex(second)
-    if left is None or right is None:
-        return None
-    return sum(
-        (int(left[index : index + 2], 16) - int(right[index : index + 2], 16)) ** 2
-        for index in (0, 2, 4)
-    ) ** 0.5
-
-
 async def match_catalog_filament(
     db: AsyncSession, *, vendor_name: str | None, material: str | None, color_hex: str | None,
 ) -> Filament | None:
@@ -108,15 +89,15 @@ async def match_catalog_filament(
     filaments are equally close the match is refused: guessing between them
     would put a spool on the wrong product.
     """
-    brand_key = _brand_key(vendor_name)
-    if not brand_key or not material or _hex(color_hex) is None:
+    wanted_brand = brand_key(vendor_name)
+    if not wanted_brand or not material or plain_hex(color_hex) is None:
         return None
     brand_ids = [
         brand_id
         for brand_id, name in (
             await db.execute(select(Brand.id, Brand.name).where(Brand.active.is_(True)))
         ).all()
-        if _brand_key(name) == brand_key
+        if brand_key(name) == wanted_brand
     ]
     if not brand_ids:
         return None
@@ -132,7 +113,7 @@ async def match_catalog_filament(
     ranked = sorted(
         (distance, filament.id, filament)
         for filament in candidates
-        if (distance := _color_distance(color_hex, filament.color_hex)) is not None
+        if (distance := color_distance(color_hex, filament.color_hex)) is not None
         and distance <= MATCH_COLOR_DISTANCE
     )
     if not ranked or (len(ranked) > 1 and ranked[0][0] == ranked[1][0]):

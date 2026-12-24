@@ -67,9 +67,9 @@ router = APIRouter(prefix="/spools", tags=["spools"])
 async def _announce(db: AsyncSession, user_id: int, spool_id: int, event_type: str = "updated") -> None:
     # Printers linked through the Spoolman-compatible API follow spool changes
     # on a socket; an edit made on the site must reach them the same way.
-    from .spool_compat import announce_spool_change
+    from .spool_compat import announce_spool_changes
 
-    await announce_spool_change(db, user_id=user_id, spool_id=spool_id, event_type=event_type)
+    await announce_spool_changes(db, user_id=user_id, spool_ids=[spool_id], event_type=event_type)
 router.include_router(import_resolution_router)
 MAX_SPOOLMANAGER_CSV_BYTES = 2 * 1024 * 1024
 
