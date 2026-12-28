@@ -595,7 +595,12 @@ class FilamentHubBridgePlugin(
         *args,
         **kwargs,
     ):
-        if not cmd:
+        # OctoPrint streams an SD upload in its printing state. These commands
+        # write a file to the card and do not execute moves or change tools.
+        if not cmd or comm_instance.isStreaming() or {
+            "trigger:comm.start_file_transfer",
+            "trigger:comm.finish_file_transfer",
+        }.intersection(tags or ()):
             return None
         with self._lock:
             sent_tool = self._tracker.tool_index(cmd, gcode)
@@ -626,8 +631,11 @@ class FilamentHubBridgePlugin(
                     {
                         "name": file_info.get("name"),
                         "path": file_info.get("path"),
+                        "origin": file_info.get("origin"),
                     }
                 )
+            if self._job_on_printer_storage:
+                return None
             available = self._available_slots()
             selected, consumed = self._tracker.process(
                 command=cmd,

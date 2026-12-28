@@ -201,8 +201,11 @@ class PrintingComm:
     def isPrinting(self):
         return True
 
+    def isStreaming(self):
+        return False
 
-class IdleComm:
+
+class IdleComm(PrintingComm):
     def isPrinting(self):
         return False
 
@@ -258,6 +261,51 @@ def test_sent_gcode_starts_tracking_before_delayed_print_started_event():
     ]
     assert outbox[0]["contract_version"] == 2
     assert outbox[0]["segment_sequence"] == 1
+
+
+def test_sd_upload_does_not_start_tracking_or_change_the_selected_tool():
+    class TransferComm(PrintingComm):
+        def isStreaming(self):
+            return True
+
+    plugin = FilamentHubBridgePlugin()
+    plugin._settings = FakeSettings()
+    plugin._printer = FakePrinter()
+    plugin._logger = logging.getLogger("filamenthub-bridge-test")
+    plugin._selected_tool = 0
+
+    plugin.on_gcode_sent(
+        PrintingComm(), "sent", "M28 copy.gcode", None, "M28",
+        tags={"trigger:comm.start_file_transfer"},
+    )
+    plugin.on_gcode_sent(TransferComm(), "sent", "T1", None, "T")
+    plugin.on_gcode_sent(TransferComm(), "sent", "G1 E99", None, "G1")
+    plugin.on_gcode_sent(
+        PrintingComm(), "sent", "M29", None, "M29",
+        tags={"trigger:comm.finish_file_transfer"},
+    )
+
+    assert not plugin._public_state()["printing"]
+    assert plugin._selected_tool == 0
+    assert plugin._settings.get(["outbox"]) == []
+
+
+def test_sd_print_origin_survives_a_delayed_print_started_event():
+    class SDPrinter:
+        def get_current_job(self):
+            return {"file": {"name": "copy.gcode", "origin": "sdcard"}}
+
+    plugin = FilamentHubBridgePlugin()
+    plugin._settings = FakeSettings()
+    plugin._printer = SDPrinter()
+    plugin._logger = logging.getLogger("filamenthub-bridge-test")
+    plugin.on_gcode_sent(PrintingComm(), "sent", "G1 E99", None, "G1")
+    plugin.on_event(Events.PRINT_STARTED, {"name": "copy.gcode", "origin": "sdcard"})
+    plugin.on_event(Events.PRINT_DONE, {"time": 1.0})
+
+    (report,) = plugin._settings.get(["outbox"])
+    assert report["items"] == []
+    assert report["skipped"] == [{"reason": "printer_storage_print"}]
 
 
 def test_print_cancelled_queues_usage_as_cancelled():

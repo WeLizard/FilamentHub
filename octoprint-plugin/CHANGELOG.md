@@ -3,6 +3,7 @@
 Newest first. The top entry is used for GitHub release notes.
 
 ## 0.1.6
+- Copying a G-code file to the printer’s memory card no longer looks like a print in progress or affects filament usage.
 - Recover access to a selected printer connection with a FilamentHub recovery code. The existing tool-to-slot routing and queued usage stay with that connection.
 - A print started from the printer's own memory card is no longer reported as a print that used no filament: FilamentHub shows that its usage could not be counted and why.
 - A print counted only in part, or not at all, says why: a tool that feeds no FilamentHub slot, a slot without a spool, or no filament passing through OctoPrint. Such a print no longer looks counted in full.
