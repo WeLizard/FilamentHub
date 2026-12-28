@@ -128,7 +128,7 @@
   },
   "src/components/Notifications.tsx": {
     "react-hooks/immutability": {
-      "count": 2
+      "count": 1
     }
   },
   "src/components/OffscreenSection.tsx": {
@@ -239,11 +239,6 @@
   "src/components/admin/BrandMergeModal.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 2
-    }
-  },
-  "src/components/admin/CatalogServiceAccounts.tsx": {
-    "react-hooks/purity": {
-      "count": 1
     }
   },
   "src/components/admin/EmailComposer.tsx": {
