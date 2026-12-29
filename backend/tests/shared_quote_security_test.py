@@ -37,6 +37,23 @@ async def test_shared_quote_served_with_script_blocking_csp(
     assert resp.headers["X-Content-Type-Options"] == "nosniff"
 
 
+async def test_downloaded_quote_pdf_preserves_cyrillic_and_currency(auth_client):
+    import io
+
+    from pypdf import PdfReader
+
+    response = await auth_client.post(
+        "/api/v1/calculator/quote/pdf",
+        json={"title": "КП-42", "html_content": "<p>Корпус датчика</p><p>650 ₽</p>"},
+    )
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/pdf"
+    document = PdfReader(io.BytesIO(response.content))
+    text = " ".join(document.pages[0].extract_text().split())
+    assert "Корпус датчика" in text
+    assert "650 ₽" in text
+
+
 def test_quote_pdf_fetches_neither_addresses_nor_files(tmp_path):
     """A real render, not a stand-in: the guard has to survive library updates."""
     import io
