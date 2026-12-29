@@ -7,6 +7,7 @@ import { spoolsAPI, type SpoolGroup, type SpoolGroupsParams, type UserSpool } fr
 import type { ViewMode } from './ViewModeToggle';
 import { SpoolIcon } from './icons/SpoolIcon';
 import { formatNetWeight } from '../utils/packaging';
+import { spoolGroupName } from '../utils/spoolCatalogNames';
 import { mergeSpoolFeedPages, spoolQueryKeys } from '../utils/spoolQueries';
 
 type GroupFilters = Omit<SpoolGroupsParams, 'cursor' | 'limit' | 'group_by'>;
@@ -25,16 +26,12 @@ interface SpoolGroupListProps {
   onOpenMaterialAlert?: (group: SpoolGroup, name: string) => void;
 }
 
-export const isMaterialGroupKey = (key: string) => /^[fc]:\d+$/.test(key);
+const isMaterialGroupKey = (key: string) => /^[fc]:\d+$/.test(key);
 
 /** Spools with no catalog card (or no manufacturer/type to fold by): always a group of their own. */
-export const isUncardedGroupKey = (key: string) => key === 'n:0' || key === 'b:0' || key === 't:_none';
+const isUncardedGroupKey = (key: string) => key === 'n:0' || key === 'b:0' || key === 't:_none';
 
 const isFoldKey = (key: string) => /^[bt]:/.test(key);
-
-export const spoolGroupName = (spool: UserSpool, fallback: string) => (
-  spool.filament?.name || spool.extra?.display_name || fallback
-);
 
 const PAGE_SIZE = 24;
 

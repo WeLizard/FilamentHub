@@ -5,14 +5,14 @@ import { Check, Loader2 } from 'lucide-react';
 import type { PhysicalPrinter } from '../../api/client';
 import { Printer3DIcon } from '../icons/Printer3DIcon';
 import { currencySymbol } from '../../utils/currency';
+import { EconomicsFields } from './EconomicsFields';
 import {
-  EconomicsFields,
   USAGE_HOURS,
   USAGE_OPTIONS,
   usageForLifeHours,
   type EconomicsField,
   type EconomicsValues,
-} from './EconomicsFields';
+} from './printerCostValues';
 import { PrinterCostForm } from './PrinterCostForm';
 
 interface PrinterEconomicsColumnProps {
@@ -80,7 +80,7 @@ export const PrinterEconomicsColumn: React.FC<PrinterEconomicsColumnProps> = ({
       { key: 'balanced', value: balanced },
       { key: 'safe', value: Math.max(round(base * 2.5), balanced + step) },
     ];
-  }, [breakdown.cost]);
+  }, [breakdown.cost, breakdown.depreciation]);
 
   return (
     <div

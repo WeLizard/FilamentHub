@@ -1,12 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import {
-  FeedbackImageButton,
-  FeedbackImageDropZone,
-  FeedbackImageList,
-  useFeedbackImages,
-} from './FeedbackImagePicker';
+import { FeedbackImageButton, FeedbackImageDropZone, FeedbackImageList } from './FeedbackImagePicker';
+import { useFeedbackImages } from '../hooks/useFeedbackImages';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),

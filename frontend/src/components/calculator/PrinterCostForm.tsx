@@ -6,19 +6,24 @@ import { Loader2 } from 'lucide-react';
 import {
   physicalPrintersAPI,
   type PrinterEconomics,
-  type PrinterEconomicsUpdate,
 } from '../../api/client';
 import { toast } from '../Toast';
 import { currencySymbol } from '../../utils/currency';
 import { translateApiError } from '../../utils/translateApiError';
+import { EconomicsFields } from './EconomicsFields';
 import {
-  EconomicsFields,
   USAGE_HOURS,
   USAGE_OPTIONS,
+  calculateDepreciationPerHour,
+  printerEconomicsPatchForField,
+  printerPowerPartsPatch,
+  resolveEditableMachineRate,
+  resolveEditableMoneyValue,
+  sameCurrency,
   usageForLifeHours,
   type EconomicsField,
   type EconomicsValues,
-} from './EconomicsFields';
+} from './printerCostValues';
 import { PowerPartsBreakdown, type PowerPart } from './PowerPartsBreakdown';
 import { EconomicsReadinessPanel } from './EconomicsReadinessPanel';
 import {
@@ -43,116 +48,6 @@ const UPKEEP_OPTIONS = [
 ] as const;
 
 const roundMoney = (value: number): number => Math.round(value * 100) / 100;
-
-const sameCurrency = (left: string | null | undefined, right: string | null | undefined): boolean =>
-  Boolean(
-    left
-    && right
-    && left.trim().toUpperCase() === right.trim().toUpperCase(),
-  );
-
-export const resolveEditableMoneyValue = (
-  rawValue: number | null,
-  rawCurrency: string | null | undefined,
-  fallbackValue: number,
-  fallbackCurrency: string | null | undefined,
-  appliedCurrency: string | null | undefined,
-  editorCurrency: string,
-): number => {
-  if (
-    rawValue != null
-    && sameCurrency(rawCurrency, editorCurrency)
-    && sameCurrency(appliedCurrency, editorCurrency)
-  ) {
-    return rawValue;
-  }
-  return sameCurrency(fallbackCurrency, editorCurrency) ? fallbackValue : 0;
-};
-
-export const calculateDepreciationPerHour = (
-  purchaseCost: number,
-  lifeHours: number,
-  residualValue: number | null = null,
-): number => lifeHours > 0
-  ? Math.max(0, purchaseCost - Math.max(0, residualValue ?? 0)) / lifeHours
-  : 0;
-
-export const resolveEditableMachineRate = (
-  saved: PrinterEconomics,
-  editorCurrency: string,
-): number => {
-  if (!sameCurrency(saved.readiness?.money_currency, editorCurrency)) return 0;
-  const resolvedRate = saved.readiness?.required_fields.find(
-    (field) => field.key === 'machine_hour_rate',
-  );
-  if (
-    typeof resolvedRate?.value === 'number'
-    && sameCurrency(resolvedRate.source_currency, editorCurrency)
-  ) {
-    return resolvedRate.value;
-  }
-  if (
-    saved.machine_hour_rate != null
-    && sameCurrency(saved.economics_currency, editorCurrency)
-  ) {
-    return saved.machine_hour_rate;
-  }
-  return sameCurrency(saved.calculator_currency, editorCurrency)
-    ? saved.effective_machine_hour_rate
-    : 0;
-};
-
-export const printerEconomicsPatchForField = (
-  field: EconomicsField,
-  value: number | null,
-  currency?: { stored: string | null | undefined; editor: string },
-): PrinterEconomicsUpdate => {
-  let patch: PrinterEconomicsUpdate;
-  switch (field) {
-    case 'purchaseCost':
-      patch = { purchase_cost: value };
-      break;
-    case 'lifeHours':
-      return { useful_life_hours: value == null || value <= 0 ? null : Math.round(value) };
-    case 'powerWatts':
-      return { average_power_watts: value == null || value <= 0 ? null : value };
-    case 'maintenance':
-      patch = { maintenance_cost_per_hour: value };
-      break;
-    case 'rate':
-      patch = { machine_hour_rate: value };
-      break;
-  }
-  if (
-    currency
-    && (!currency.stored || currency.stored.trim().toUpperCase() !== currency.editor.trim().toUpperCase())
-  ) {
-    patch.economics_currency = currency.editor;
-  }
-  return patch;
-};
-
-const POWER_PART_API_FIELDS = {
-  hotend: 'power_hotend_w',
-  bed: 'power_bed_w',
-  steppers: 'power_steppers_w',
-  electronics: 'power_electronics_w',
-} as const satisfies Record<PowerPart, keyof PrinterEconomicsUpdate>;
-
-/**
- * The server only uses a complete breakdown, so editing one part saves all four:
- * parts nobody typed keep what the form showed for them.
- */
-export const printerPowerPartsPatch = (
-  parts: Record<PowerPart, number | null>,
-  fallback: Partial<Record<PowerPart, number>>,
-): PrinterEconomicsUpdate => {
-  const patch: PrinterEconomicsUpdate = {};
-  for (const part of Object.keys(POWER_PART_API_FIELDS) as PowerPart[]) {
-    patch[POWER_PART_API_FIELDS[part]] = parts[part] ?? fallback[part] ?? 0;
-  }
-  return patch;
-};
 
 const isEstimated = (source: EconomicsSource | undefined): boolean =>
   source != null && ESTIMATED_ECONOMICS_SOURCES.has(source);
@@ -315,7 +210,7 @@ export const PrinterCostForm: React.FC<PrinterCostFormProps> = ({
       { key: 'balanced', value: balanced },
       { key: 'safe', value: Math.max(round(base * 2.5), balanced + step) },
     ];
-  }, [breakdown.cost]);
+  }, [breakdown.cost, breakdown.depreciation]);
 
   const enqueueSave = (request: () => Promise<PrinterEconomics>) => {
     const sequence = ++saveSequenceRef.current;

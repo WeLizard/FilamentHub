@@ -3,7 +3,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Preset, PresetDraftAnalysis, Printer } from '../types/api';
 import { loadFilamentPresetSchema } from '../utils/orcaPresetSchema';
-import { CreatePresetModal, readSimilarBrands } from './CreatePresetModal';
+import { CreatePresetModal } from './CreatePresetModal';
+import { readSimilarBrands } from '../utils/similarBrands';
 
 const {
   createPresetMock,
@@ -72,6 +73,8 @@ vi.mock('../api/client', () => ({
 
 vi.mock('./ModalOverlay', () => ({
   ModalOverlay: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
+vi.mock('../hooks/useModalPortalRef', () => ({
   useModalPortalRef: (ref?: { current: HTMLElement | null }) => (element: HTMLElement | null) => {
     if (ref) ref.current = element;
   },

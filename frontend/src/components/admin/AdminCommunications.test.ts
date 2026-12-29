@@ -6,7 +6,8 @@ import { createElement } from 'react';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { adminCommunicationsAPI } from '../../api/client';
 import type { EmailAttachment } from '../../types/api';
-import { EmailImagePreviews, splitQuotedText } from './AdminCommunications';
+import { EmailImagePreviews } from './AdminCommunications';
+import { splitQuotedText } from './emailQuotedText';
 
 describe('admin email delivery truthfulness', () => {
   it('labels relay acceptance and uncertain non-retryable outcomes in every locale', () => {

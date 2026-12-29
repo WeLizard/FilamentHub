@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { Building2, CheckCircle, XCircle, Shield, Search, ExternalLink, Edit, X, Save, Loader2, Upload, Send, Copy, Plus, History, KeyRound, Globe2, MapPin, GitMerge } from 'lucide-react';
-import { askConfirmation } from '../ConfirmDialogHost';
+import { askConfirmation } from '../../utils/confirmation';
 import { ModalOverlay } from '../ModalOverlay';
 import { BrandLogoFrame } from '../BrandLogoFrame';
 import { BrandMergeModal } from './BrandMergeModal';
@@ -1313,5 +1313,3 @@ export function AdminBrands() {
     </div>
   );
 }
-
-

@@ -1,7 +1,8 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ErrorBoundary } from './ErrorBoundary';
-import { StartupReady, reportStartupFailure } from './StartupReady';
+import { StartupReady } from './StartupReady';
+import { reportStartupFailure } from '../utils/startup';
 import html from '../../index.html?raw';
 import watchdog from '../../public/embed-startup.js?raw';
 

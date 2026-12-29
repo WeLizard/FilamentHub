@@ -5,14 +5,12 @@ import { useState, useRef, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { filamentsAPI } from '../api/client';
-import { sortMaterialTypes } from '../data/materialDefaults';
+import { FALLBACK_TYPES, sortMaterialTypes } from '../data/materialDefaults';
 import {
   filterMaterialTypeGroups,
   materialBaseLabel,
   mergeMaterialTypes,
 } from '../utils/materialTypeGroups';
-
-export const FALLBACK_TYPES = ['PLA', 'PETG', 'ABS', 'TPU', 'ASA', 'PC', 'PA', 'PVA'];
 
 interface MaterialTypeSelectProps {
   value: string;

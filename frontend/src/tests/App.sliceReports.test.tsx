@@ -11,15 +11,18 @@ const state = vi.hoisted(() => ({
 }));
 const api = vi.hoisted(() => ({ report: vi.fn() }));
 
-vi.mock('../contexts/AuthContext', () => ({
+vi.mock('../contexts/AuthProvider', () => ({
   AuthProvider: ({ children }: { children: unknown }) => children,
+}));
+vi.mock('../contexts/AuthContext', () => ({
   useAuth: () => state,
 }));
 vi.mock('../api/client', () => ({ orcaSlicesAPI: api }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('../components/Layout', () => ({ Layout: ({ children }: { children: unknown }) => children }));
 vi.mock('../pages/CatalogPage', () => ({ CatalogPage: () => null }));
-vi.mock('../components/Toast', () => ({ ToastContainer: () => null, toast: { show: vi.fn() } }));
+vi.mock('../components/ToastContainer', () => ({ ToastContainer: () => null }));
+vi.mock('../components/Toast', () => ({ toast: { show: vi.fn() } }));
 vi.mock('../hooks/useCurrencyCatalogue', () => ({ useCurrencyCatalogue: () => undefined }));
 vi.mock('../hooks/useTokenRefresh', () => ({ useTokenRefresh: () => undefined }));
 vi.mock('../hooks/usePluginDeveloperMode', () => ({ usePluginDeveloperMode: () => false }));

@@ -5,16 +5,12 @@ import type { AxiosError } from 'axios';
 import { CheckCircle2, GitMerge, Loader2 } from 'lucide-react';
 import { filamentsAPI } from '../api/client';
 import type { Filament, MergeFilamentSummary } from '../types/api';
-import { isHexColor, mergeDraft, recommendedKeep } from '../utils/filamentMergeHints';
+import { isHexColor, mergeDraft, mergeFilamentLabel, recommendedKeep } from '../utils/filamentMergeHints';
 import { translateApiError } from '../utils/translateApiError';
 import { Dropdown } from './Dropdown';
 import { HSLColorPicker } from './HSLColorPicker';
 import { ModalOverlay } from './ModalOverlay';
 import { toast } from './Toast';
-
-export function mergeFilamentLabel(filament: MergeFilamentSummary): string {
-  return filament.color_name ? `${filament.name} · ${filament.color_name}` : filament.name;
-}
 
 export const MergeFilamentOption: React.FC<{ filament: MergeFilamentSummary; likelySame?: boolean }> = ({
   filament,

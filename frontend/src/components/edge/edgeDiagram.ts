@@ -1,3 +1,5 @@
+import type { EdgeNfcPins } from '../../utils/edgeFirmware';
+
 /**
  * One drawing language for the Edge schematics.
  *
@@ -16,3 +18,9 @@ export const DIAGRAM_SIGNAL = '#67e8f9';
 
 /** Power nets keep the colours people expect from a harness. */
 export const DIAGRAM_POWER = { v5: '#f0665e', v33: '#f0a13a', gnd: '#a3b1bd' } as const;
+
+/** The pin map this drawing was laid out for; another map falls back to the plain list. */
+export function boardWiringFits(pins: EdgeNfcPins): boolean {
+  return pins.sck === 4 && pins.miso === 5 && pins.mosi === 6
+    && pins.nss === 7 && pins.busy === 0 && pins.rst === 1;
+}

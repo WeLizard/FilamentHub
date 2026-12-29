@@ -336,6 +336,7 @@ export const SEOHead: React.FC<SEOHeadProps> = ({
     fullDescription,
     keywords,
     fullImage,
+    image,
     fullUrl,
     type,
     author,
@@ -353,4 +354,3 @@ export const SEOHead: React.FC<SEOHeadProps> = ({
 
   return null; // Компонент не рендерит ничего
 };
-

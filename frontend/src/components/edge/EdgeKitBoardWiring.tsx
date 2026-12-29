@@ -40,12 +40,6 @@ function route(points: Point[], radius = 5): string {
   return parts.join(' ');
 }
 
-/** The pin map this drawing was laid out for; another map falls back to the plain list. */
-export function boardWiringFits(pins: EdgeNfcPins): boolean {
-  return pins.sck === 4 && pins.miso === 5 && pins.mosi === 6
-    && pins.nss === 7 && pins.busy === 0 && pins.rst === 1;
-}
-
 export function EdgeKitBoardWiring({ pins }: { pins: EdgeNfcPins }) {
   const { t } = useTranslation();
   // Reader pad -> board pad, numbered in the reader's own order.

@@ -1,6 +1,6 @@
 /** Модальное окно для создания printer profile */
 
-import { useState, useEffect, FormEvent, useMemo, useCallback } from 'react';
+import { useState, useEffect, useEffectEvent, FormEvent, useMemo, useCallback } from 'react';
 import { X, Save, Loader2, Pencil, ChevronRight, HelpCircle } from 'lucide-react';
 import { Printer3DIcon } from './icons/Printer3DIcon';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -1195,7 +1195,8 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
   };
 
   // Заполняем форму при редактировании или клонировании
-  useEffect(() => {
+  // Use the current translation when cloning, without resetting the form on language changes.
+  const loadPrinterProfile = useEffectEvent(() => {
     if (isOpen) {
       if (profile) {
         // Редактирование
@@ -1260,6 +1261,10 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
       setJsonError(null);
       setShowGcodeModals({});
     }
+  });
+
+  useEffect(() => {
+    loadPrinterProfile();
   }, [isOpen, profile, baseProfile]);
 
   // Мутация для создания/обновления

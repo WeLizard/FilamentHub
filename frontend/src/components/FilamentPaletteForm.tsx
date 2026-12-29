@@ -11,16 +11,17 @@ import { MaterialTypeSelect } from './MaterialTypeSelect';
 import { AvailabilitySelect } from './AvailabilitySelect';
 import { DensityField } from './DensityField';
 import { PriceUnitField } from './PriceUnitField';
-import { RecommendedTempsField, RecommendedTemps } from './RecommendedTempsField';
+import type { RecommendedTemps } from '../data/materialDefaults';
+import { RecommendedTempsField } from './RecommendedTempsField';
 import { NozzleHardnessField } from './NozzleHardnessField';
 import { FilamentFeaturesEditor } from './FilamentFeaturesEditor';
+import { FilamentHandlingEditor } from './FilamentHandlingEditor';
 import {
-  FilamentHandlingEditor,
   type FilamentHandlingFormValue,
   isHandlingGuidanceComplete,
   normalizeChemicalGuidance,
   parseBedAdhesives,
-} from './FilamentHandlingEditor';
+} from '../utils/filamentHandling';
 import { deriveVisualEffectsFromAdditives, mergeVisualEffects } from '../data/filamentFeatures';
 import { translateApiError } from '../utils/translateApiError';
 import { normalizeRalCode } from '../utils/ralCode';

@@ -1,27 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, HelpCircle } from 'lucide-react';
-
-export interface EconomicsValues {
-  purchaseCost: number;
-  lifeHours: number;
-  powerWatts: number;
-  maintenance: number;
-  rate: number;
-}
-
-export type EconomicsField = keyof EconomicsValues;
-
-export const USAGE_OPTIONS = ['occasional', 'regular', 'intensive'] as const;
-export type Usage = (typeof USAGE_OPTIONS)[number];
-export const USAGE_HOURS: Record<Usage, number> = {
-  occasional: 3000,
-  regular: 7000,
-  intensive: 12000,
-};
-
-export const usageForLifeHours = (lifeHours: number): Usage | null =>
-  USAGE_OPTIONS.find((option) => USAGE_HOURS[option] === lifeHours) ?? null;
+import type { EconomicsField, EconomicsValues } from './printerCostValues';
 
 interface EconomicsFieldsProps {
   values: EconomicsValues;

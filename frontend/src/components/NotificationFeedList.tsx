@@ -12,7 +12,7 @@ type FeedEntry =
   | { kind: 'thread'; feedbackId: number; items: Notification[] }
   | { kind: 'single'; item: Notification };
 
-export function feedbackIdOf(notification: Notification): number | null {
+function feedbackIdOf(notification: Notification): number | null {
   if (notification.type !== 'admin_message') return null;
   const id = Number(notification.extra_data?.feedback_id);
   return Number.isInteger(id) && id > 0 ? id : null;

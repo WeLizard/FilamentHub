@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import type { AxiosError } from 'axios';
 import { useTranslation } from 'react-i18next';
 import {
@@ -75,9 +75,8 @@ export function WikiAuthoringModal({
   const [savedRevision, setSavedRevision] = useState<WikiRevision | null>(revision);
   const [detailsOpen, setDetailsOpen] = useState(false);
 
-  const initialFingerprint = useMemo(
+  const [initialFingerprint] = useState(
     () => JSON.stringify({ title, summary, content, tags, editSummary, categoryId, language }),
-    [],
   );
   const currentFingerprint = JSON.stringify({
     title,

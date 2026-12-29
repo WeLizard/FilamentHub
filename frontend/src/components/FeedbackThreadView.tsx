@@ -18,12 +18,8 @@ import { feedbackAPI } from '../api/client';
 import { FeedbackImages } from './FeedbackImages';
 import { EmojiPicker } from './EmojiPicker';
 import { NeiriEmojiText } from './NeiriEmoji';
-import {
-  FeedbackImageButton,
-  FeedbackImageDropZone,
-  FeedbackImageList,
-  useFeedbackImages,
-} from './FeedbackImagePicker';
+import { FeedbackImageButton, FeedbackImageDropZone, FeedbackImageList } from './FeedbackImagePicker';
+import { useFeedbackImages } from '../hooks/useFeedbackImages';
 import { toast } from './Toast';
 import type { FeedbackStatus } from '../types/api';
 import { createIdempotencyKey } from '../utils/idempotencyKey';

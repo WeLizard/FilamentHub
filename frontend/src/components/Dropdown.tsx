@@ -3,7 +3,7 @@
 import { useState, useRef, ReactNode, useEffect, useMemo, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createPortal } from 'react-dom';
-import { useModalPortalRef } from './ModalOverlay';
+import { useModalPortalRef } from '../hooks/useModalPortalRef';
 import { Check, ChevronDown, X } from 'lucide-react';
 
 interface DropdownOption {
@@ -82,10 +82,8 @@ export const Dropdown: React.FC<DropdownProps> = ({
     if (!filterable) {
       return;
     }
-    if ((filterValue ?? '') !== filter) {
-      setFilter(filterValue ?? '');
-    }
-  }, [filterValue, filterable]); 
+    setFilter(filterValue ?? '');
+  }, [filterValue, filterable]);
   const [position, setPosition] = useState<{ top: number; left: number; width: number } | null>(null);
 
   // Вычисляем позицию выпадающего списка
@@ -356,4 +354,3 @@ export const Dropdown: React.FC<DropdownProps> = ({
     </div>
   );
 };
-

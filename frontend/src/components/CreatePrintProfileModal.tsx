@@ -1,6 +1,6 @@
 /** Modal for creating and editing Orca process profiles. */
 
-import { cloneElement, isValidElement, useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { cloneElement, isValidElement, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X, Save, Loader2, Layers } from 'lucide-react';
 import { toast } from './Toast';
@@ -14,14 +14,23 @@ import {
   ORCA_ADVANCED_FIELD_KEYS,
   ORCA_ADVANCED_FIELD_LABELS,
   ORCA_STRUCTURED_TAB_ORDER,
+  buildStructuredAdvancedSettings,
+  buildStructuredAdvancedValues,
+  dropEditedLegacyOrcaKeys,
   isOrcaStructuredFieldEnabled,
-  pickOrcaLabel,
   isOrcaStructuredFieldValueValid,
+  normalizeNumericOrPercentString,
+  normalizeNumericString,
+  normalizePercentString,
+  pickOrcaLabel,
+  readSettingBooleanString,
+  readSettingList,
+  readSettingString,
+  readStructuredAdvancedFieldValue,
   type OrcaStructuredFieldDef,
   type OrcaStructuredFieldTab,
 } from './createPrintProfileOrcaFields';
 import { Dropdown } from './Dropdown';
-import { applyOrcaStructuredUiSetting } from '../utils/orcaPresetSettings';
 import { translateApiError } from '../utils/translateApiError';
 import { useAuth } from '../contexts/AuthContext';
 import type { Filament, PrintProfile, PrinterProfile } from '../types/api';
@@ -149,97 +158,6 @@ const slugifyValue = (value: string): string =>
     .replace(/-+/g, '-')
     .replace(/^-|-$/g, '');
 
-const readSettingString = (settings: Record<string, unknown> | undefined, key: string): string => {
-  const value = settings?.[key];
-  if (typeof value === 'string') {
-    return value;
-  }
-  if (typeof value === 'number') {
-    return String(value);
-  }
-  if (Array.isArray(value) && value.length > 0) {
-    return String(value[0] ?? '');
-  }
-  return '';
-};
-
-const readSettingList = (settings: Record<string, unknown> | undefined, key: string): string[] => {
-  const value = settings?.[key];
-  if (Array.isArray(value)) {
-    return value
-      .map((item) => String(item ?? '').trim())
-      .filter((item) => item.length > 0);
-  }
-  if (typeof value === 'string') {
-    return value
-      .split(',')
-      .map((item) => item.trim())
-      .filter((item) => item.length > 0);
-  }
-  return [];
-};
-
-const readSettingBooleanString = (settings: Record<string, unknown> | undefined, key: string): string => {
-  const rawValue = settings?.[key];
-  const value = Array.isArray(rawValue) ? rawValue[0] : rawValue;
-  if (typeof value === 'boolean') {
-    return value ? '1' : '0';
-  }
-  if (typeof value === 'number') {
-    return value === 0 ? '0' : '1';
-  }
-  if (typeof value === 'string') {
-    const normalized = value.trim().toLowerCase();
-    if (!normalized) {
-      return '';
-    }
-    if (['1', 'true', 'yes'].includes(normalized)) {
-      return '1';
-    }
-    if (['0', 'false', 'no'].includes(normalized)) {
-      return '0';
-    }
-  }
-  return '';
-};
-
-const normalizeNumericString = (value: string): string => {
-  const trimmed = value.trim();
-  if (!trimmed) {
-    return '';
-  }
-  const parsed = Number(trimmed);
-  if (!Number.isFinite(parsed)) {
-    return '';
-  }
-  return parsed.toString();
-};
-
-const normalizePercentString = (value: string): string => {
-  const trimmed = value.trim().replace('%', '');
-  if (!trimmed) {
-    return '';
-  }
-  const parsed = Number(trimmed);
-  if (!Number.isFinite(parsed)) {
-    return '';
-  }
-  return `${parsed}%`;
-};
-
-const stripPercentSuffix = (value: string): string => value.trim().replace(/%$/, '');
-
-const normalizeNumericOrPercentString = (value: string): string => {
-  const trimmed = value.trim();
-  if (!trimmed) {
-    return '';
-  }
-  if (trimmed.endsWith('%')) {
-    return normalizePercentString(trimmed);
-  }
-  return normalizeNumericString(trimmed);
-};
-
 const dedupeStringValues = (values: string[]): string[] =>
   Array.from(
     new Set(
@@ -313,12 +231,6 @@ const areStringArraysEqual = (left: string[], right: string[]): boolean => {
   return left.every((value, index) => value === right[index]);
 };
 
-const splitStructuredListInput = (value: string): string[] =>
-  value
-    .split(/\r?\n|,/g)
-    .map((item) => item.trim())
-    .filter((item) => item.length > 0);
-
 const buildPrinterProfileOptionLabel = (printerProfile: PrinterProfile): string => {
   const printerDetails = printerProfile.orca_printer_model || printerProfile.printer_name;
 
@@ -352,120 +264,6 @@ const pickAdvancedProcessSettings = (settings: Record<string, unknown> | undefin
 
   return next;
 };
-
-const readStructuredAdvancedFieldValue = (
-  settings: Record<string, unknown> | undefined,
-  field: OrcaStructuredFieldDef,
-): string => {
-  // Orca renames a legacy key on load, so a profile that only has the old name
-  // already uses its value.
-  const key = settings?.[field.key] === undefined
-    ? field.legacyKeys?.find((legacyKey) => settings?.[legacyKey] !== undefined) ?? field.key
-    : field.key;
-  switch (field.kind) {
-    case 'boolean':
-      return readSettingBooleanString(settings, key);
-    case 'integerList':
-    case 'floatList':
-    case 'stringList':
-      return readSettingList(settings, key).join('\n');
-    case 'percent':
-      return stripPercentSuffix(readSettingString(settings, key));
-    default:
-      return readSettingString(settings, key);
-  }
-};
-
-/**
- * Drops the legacy names of edited fields: Orca renames them on load, so a
- * stale value could override the edit.
- */
-export const dropEditedLegacyOrcaKeys = (
-  settings: Record<string, unknown>,
-  values: Record<string, string>,
-  sourceSettings?: Record<string, unknown>,
-): void => {
-  ORCA_ADVANCED_FIELD_DEFS.forEach((field) => {
-    if (!field.legacyKeys) return;
-    if ((values[field.key] ?? '') === readStructuredAdvancedFieldValue(sourceSettings, field)) return;
-    field.legacyKeys.forEach((legacyKey) => {
-      delete settings[legacyKey];
-    });
-  });
-};
-
-export const buildStructuredAdvancedValues = (settings: Record<string, unknown> | undefined): Record<string, string> =>
-  ORCA_ADVANCED_FIELD_DEFS.reduce<Record<string, string>>((acc, field) => {
-    acc[field.key] = readStructuredAdvancedFieldValue(settings, field);
-    return acc;
-  }, {});
-
-const normalizeStructuredAdvancedFieldValue = (field: OrcaStructuredFieldDef, rawValue: string): unknown => {
-  switch (field.kind) {
-    case 'boolean':
-      return rawValue;
-    case 'integer':
-      return normalizeNumericString(rawValue);
-    case 'float':
-      return normalizeNumericString(rawValue);
-    case 'percent':
-      return normalizePercentString(rawValue);
-    case 'floatOrPercent':
-      return normalizeNumericOrPercentString(rawValue);
-    case 'enum':
-    case 'string':
-    case 'multiline':
-      return rawValue.trim();
-    case 'stringList': {
-      const values = splitStructuredListInput(rawValue);
-      return values;
-    }
-    case 'integerList': {
-      const values = splitStructuredListInput(rawValue)
-        .map((value) => normalizeNumericString(value))
-        .filter((value) => value.length > 0)
-        .map((value) => Number(value));
-      return values;
-    }
-    case 'floatList': {
-      const values = splitStructuredListInput(rawValue)
-        .map((value) => normalizeNumericString(value))
-        .filter((value) => value.length > 0)
-        .map((value) => Number(value));
-      return values;
-    }
-    default:
-      return rawValue.trim();
-  }
-};
-
-export const buildStructuredAdvancedSettings = (
-  values: Record<string, string>,
-  sourceSettings?: Record<string, unknown>,
-): Record<string, unknown> =>
-  ORCA_ADVANCED_FIELD_DEFS.reduce<Record<string, unknown>>((acc, field) => {
-    const currentUiValue = values[field.key] ?? '';
-    const normalized = normalizeStructuredAdvancedFieldValue(field, currentUiValue);
-    const originalUiValue = readStructuredAdvancedFieldValue(sourceSettings, field);
-    // An untouched value read from a legacy name stays under that name only.
-    if (currentUiValue === originalUiValue && sourceSettings?.[field.key] === undefined) {
-      return acc;
-    }
-    applyOrcaStructuredUiSetting(
-      acc,
-      sourceSettings ?? {},
-      field.key,
-      currentUiValue,
-      originalUiValue,
-      normalized,
-    );
-    // Some Orca strings use an explicit empty value to override an inherited
-    // sequence. Do not turn an edited empty override into a missing option.
-    if (field.preserveEditedEmptyString && normalized === '' && currentUiValue !== originalUiValue) {
-      acc[field.key] = '';
-    }
-    return acc;
-  }, {});
 
 const stripAdvancedProcessSettings = (settings: Record<string, unknown> | undefined): Record<string, unknown> => {
   if (!settings) {
@@ -609,7 +407,9 @@ export const CreatePrintProfileModal: React.FC<CreatePrintProfileModalProps> = (
   const [activeTab, setActiveTab] = useState<PrintProfileTabKey>('quality');
 
   const sourceProfile = profile ?? baseProfile ?? null;
-  const sourceSettings = (sourceProfile?.orcaslicer_settings ?? {}) as Record<string, unknown>;
+  const sourceSettings = sourceProfile?.orcaslicer_settings;
+  const formSourceKey = `${profile?.id ?? ''}:${baseProfile?.id ?? ''}:${printerProfileContext?.id ?? ''}`;
+  const initializedFormSource = useRef<string | null>(null);
 
   const printerProfilesQuery = useQuery({
     queryKey: ['create-print-profile-modal', 'printer-profiles', user?.id],
@@ -699,13 +499,6 @@ export const CreatePrintProfileModal: React.FC<CreatePrintProfileModalProps> = (
   }, []);
 
   useEffect(() => {
-    if (isOpen) {
-      setNameManuallyChanged(false);
-      setActiveTab('quality');
-    }
-  }, [isOpen, profile, baseProfile]);
-
-  useEffect(() => {
     if (!profile && !baseProfile && !nameManuallyChanged && recommendedName) {
       setName(recommendedName);
     }
@@ -719,8 +512,14 @@ export const CreatePrintProfileModal: React.FC<CreatePrintProfileModalProps> = (
 
   useEffect(() => {
     if (!isOpen) {
+      initializedFormSource.current = null;
       return;
     }
+    // Refetched data for the same profile must not overwrite edits in an open form.
+    if (initializedFormSource.current === formSourceKey) return;
+    initializedFormSource.current = formSourceKey;
+    setNameManuallyChanged(false);
+    setActiveTab('quality');
 
     const nextCompatiblePrinters = dedupeStringValues([
       ...(sourceProfile?.compatible_printers?.filter(Boolean) ?? []),
@@ -889,7 +688,7 @@ export const CreatePrintProfileModal: React.FC<CreatePrintProfileModalProps> = (
     setAdvancedSettings('');
     setAdvancedSettingsError(null);
     setNotes('');
-  }, [isOpen, profile, baseProfile, printerProfileContext, t]);
+  }, [isOpen, formSourceKey, sourceProfile, sourceSettings, profile, baseProfile, printerProfileContext, t]);
 
   const createMutation = useMutation({
     mutationFn: (data: Parameters<typeof printProfilesAPI.create>[0]) => {

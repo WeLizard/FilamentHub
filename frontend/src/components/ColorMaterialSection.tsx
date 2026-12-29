@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import { FilamentPreview } from './FilamentPreview';
 import { RodViewControls } from './RodViewControls';
 import { HSLColorPicker } from './HSLColorPicker';
-import { useModalPortalRef } from './ModalOverlay';
+import { useModalPortalRef } from '../hooks/useModalPortalRef';
 import type { FilamentAdditive, FilamentVisualSettings } from '../types/api';
 import { useRodView } from '../hooks/useRodView';
 import { formatRalCode, normalizeRalCode } from '../utils/ralCode';

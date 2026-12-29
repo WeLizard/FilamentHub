@@ -1,6 +1,6 @@
 /** Компонент цветового пикера со слайдерами HSL в стиле из примера */
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useCallback, useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { hexToHsl, hslToHex } from '../utils/color';
 
@@ -81,13 +81,13 @@ export const HSLColorPicker: React.FC<HSLColorPickerProps> = ({
     onChange(newHex);
   };
 
-  const hide = () => {
+  const hide = useCallback(() => {
     if (onToggle) {
       onToggle(false);
     } else {
       setInternalIsOpen(false);
     }
-  };
+  }, [onToggle]);
 
   // Закрываем при клике вне пикера
   useEffect(() => {
@@ -235,4 +235,3 @@ export const HSLColorPicker: React.FC<HSLColorPickerProps> = ({
     </div>
   );
 };
-

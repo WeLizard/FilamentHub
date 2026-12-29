@@ -1,6 +1,6 @@
 /** Настройки бренда: области определяются правами организации, а не её страной. */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, Upload, X } from 'lucide-react';
@@ -74,7 +74,7 @@ export const BrandSettings: React.FC<BrandSettingsProps> = ({ brand }) => {
   });
 
   const canEditCommon = Boolean(territories.data?.can_edit_common || territories.data?.is_admin);
-  const grants = territories.data?.territories ?? [];
+  const grants = useMemo(() => territories.data?.territories ?? [], [territories.data?.territories]);
   const hasGlobalGrant =
     grants.some((item) => item.country === null) || Boolean(territories.data?.is_admin);
 
@@ -125,7 +125,8 @@ export const BrandSettings: React.FC<BrandSettingsProps> = ({ brand }) => {
     ));
   }, [countries, hasGlobalGrant, user?.active_organization_id]);
 
-  useEffect(() => {
+  // Only a different scope or revision should replace in-progress edits.
+  const loadScopeDraft = useEffectEvent(() => {
     if (scope === COMMON_SCOPE) {
       setDescription(brand.description || '');
       setWebsite(brand.website || '');
@@ -139,6 +140,10 @@ export const BrandSettings: React.FC<BrandSettingsProps> = ({ brand }) => {
     setSocials(cell?.social_media_urls ?? null);
     setShops(cell?.shop_links ?? null);
     setMarketCurrency(cell?.currency ?? defaultCurrencyForCountry(scope));
+  });
+
+  useEffect(() => {
+    loadScopeDraft();
   }, [scope, cell?.id, brand.id, brand.updated_at]);
 
   useEffect(() => {

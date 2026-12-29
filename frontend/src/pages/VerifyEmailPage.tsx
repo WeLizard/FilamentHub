@@ -45,7 +45,7 @@ export function VerifyEmailPage() {
         setErrorMessage(translateApiError(t, detail, t('verifyEmail.errorFallback')));
         setState('error');
       });
-  }, []);
+  }, [navigate, searchParams, t]);
 
   return (
     <PageBackground className="flex items-center justify-center p-4">

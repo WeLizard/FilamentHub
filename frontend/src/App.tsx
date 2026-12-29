@@ -1,11 +1,12 @@
 import { Navigate, Routes, Route, useNavigate, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
-import { AuthProvider } from './contexts/AuthContext';
+import { AuthProvider } from './contexts/AuthProvider';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { Layout } from './components/Layout';
 import { CatalogPage } from './pages/CatalogPage';
 import { ConfirmDialogHost } from './components/ConfirmDialogHost';
-import { ToastContainer, toast } from './components/Toast';
+import { ToastContainer } from './components/ToastContainer';
+import { toast } from './components/Toast';
 import { useCurrencyCatalogue } from './hooks/useCurrencyCatalogue';
 import { usePreventFileDropNavigation } from './hooks/usePreventFileDropNavigation';
 import { useTokenRefresh } from './hooks/useTokenRefresh';

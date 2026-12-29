@@ -355,7 +355,7 @@ export function AdminCatalogImport({ onOpenAgentKeys }: AdminCatalogImportProps 
   };
 
   const activeDefinition = SHEETS.find((sheet) => sheet.id === activeSheet) ?? SHEETS[0];
-  const activeRows = draft?.[activeSheet] ?? [];
+  const activeRows = useMemo(() => draft?.[activeSheet] ?? [], [draft, activeSheet]);
   const columns = useMemo(() => {
     const ordered: string[] = [];
     for (const row of activeRows) {
@@ -371,7 +371,7 @@ export function AdminCatalogImport({ onOpenAgentKeys }: AdminCatalogImportProps 
 
   const language = i18n?.language ?? 'en';
   const childDef = MARKET_CHILD[activeSheet];
-  const childRows = childDef && draft ? draft[childDef.sheet] : [];
+  const childRows = useMemo(() => childDef && draft ? draft[childDef.sheet] : [], [childDef, draft]);
   /** Countries present in the market rows, most rows first. */
   const marketCountries = useMemo(() => {
     const counts = new Map<string, number>();

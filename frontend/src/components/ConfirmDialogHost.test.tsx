@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { ConfirmDialogHost, askConfirmation, askForText } from './ConfirmDialogHost';
+import { ConfirmDialogHost } from './ConfirmDialogHost';
+import { askConfirmation, askForText } from '../utils/confirmation';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),

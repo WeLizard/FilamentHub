@@ -30,7 +30,7 @@ import {
 } from '../../utils/printerFleet';
 import { Printer3DIcon } from '../icons/Printer3DIcon';
 import type { PrinterSettingsTab } from '../printerSetup/PrinterSettingsWorkspace';
-import { spoolGroupName } from '../SpoolGroupList';
+import { spoolGroupName } from '../../utils/spoolCatalogNames';
 
 // One grid for the heading and every row, so the columns line up.
 const COLUMNS = 'lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.9fr)_minmax(0,1.3fr)_minmax(0,15rem)]';

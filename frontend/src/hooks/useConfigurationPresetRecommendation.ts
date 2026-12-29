@@ -40,11 +40,12 @@ export function useConfigurationPresetRecommendation(
   const [storedSelection, persistSelection] = usePrinterSelection();
   const [selection, setSelection] = useState<PrinterSelection>(storedSelection);
 
+  // A new object with unchanged ids must not undo the local choice while it is saving.
+  const { physicalPrinterId, printerProfileId } = storedSelection;
   useEffect(() => {
-    setSelection((current) => (
-      sameSelection(current, storedSelection) ? current : storedSelection
-    ));
-  }, [storedSelection.physicalPrinterId, storedSelection.printerProfileId]);
+    const saved = { physicalPrinterId, printerProfileId };
+    setSelection((current) => sameSelection(current, saved) ? current : saved);
+  }, [physicalPrinterId, printerProfileId]);
 
   const printersQuery = useQuery({
     queryKey: ['physical-printers'],

@@ -87,6 +87,31 @@ describe('Anycubic through OrcaSlicer', () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
+  it('starts the automatic connection once with the latest selection after the status loads', async () => {
+    const disconnected = { paired: false, last_observation_at: null };
+    const pending: { resolve?: (value: typeof disconnected) => void } = {};
+    status.mockImplementationOnce(() => new Promise<typeof disconnected>((resolve) => {
+      pending.resolve = resolve;
+    }));
+    configure.mockResolvedValueOnce({ ok: false, code: 'lan_mode' });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const setup = (connectionRef: string) => (
+      <QueryClientProvider client={client}>
+        {anycubicAdapter.renderSetup?.({ printer, system, gates: [], spools: [], linkConfirmed: false, autoConnect: true, connectionRef })}
+      </QueryClientProvider>
+    );
+    const view = render(setup('first'));
+    await waitFor(() => expect(pending.resolve).toBeDefined());
+    view.rerender(setup('latest'));
+    pending.resolve?.(disconnected);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('presetSlots.anycubic.result.lan_mode');
+    expect(configure).toHaveBeenCalledExactlyOnceWith('anycubic', 7, 9, 'FH-ABCDE-12345', { connectionRef: 'latest' });
+
+    view.rerender(setup('changed-after-attempt'));
+    expect(issuePairingCode).toHaveBeenCalledTimes(1);
+  });
+
   it('is set up for FH Edge with the printer address alone', async () => {
     vi.stubEnv('VITE_ENABLE_EDGE_UI', 'true');
     expect(supportsEdgeSetup('anycubic', 'mmu')).toBe(true);

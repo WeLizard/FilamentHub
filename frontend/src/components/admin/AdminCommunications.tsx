@@ -43,6 +43,7 @@ import { AdminFeedback } from './AdminFeedback';
 import type { AgentDraft } from './agentDrafts';
 import { AdminNotificationCampaigns } from './AdminNotificationCampaigns';
 import { EmailComposer, type EmailComposerValue } from './EmailComposer';
+import { splitQuotedText } from './emailQuotedText';
 
 type CommunicationSection = 'inbox' | 'feedback' | 'broadcasts';
 type ThreadFilter = 'all' | EmailThreadStatus;
@@ -306,40 +307,6 @@ export function InboundHtmlMessage({
     />
   );
 }
-
-// Письмо в простом тексте цитирует предыдущее символом «>» в начале строки —
-// так делает любой почтовый клиент. Показывать эти стрелки как есть значит
-// отдать половину экрана пересказу того, что уже прочитано.
-type TextBlock = { quoted: boolean; depth: number; lines: string[] };
-
-export const splitQuotedText = (text: string): TextBlock[] => {
-  const blocks: TextBlock[] = [];
-
-  for (const rawLine of text.split(/\r?\n/)) {
-    let depth = 0;
-    let line = rawLine;
-    while (line.startsWith('>')) {
-      depth += 1;
-      line = line.slice(1).replace(/^ /, '');
-    }
-
-    const previous = blocks[blocks.length - 1];
-    if (previous && previous.depth === depth) {
-      previous.lines.push(line);
-    } else {
-      blocks.push({ quoted: depth > 0, depth, lines: [line] });
-    }
-  }
-
-  return blocks
-    .map((block) => {
-      const lines = [...block.lines];
-      while (lines.length > 0 && lines[0].trim() === '') lines.shift();
-      while (lines.length > 0 && lines[lines.length - 1].trim() === '') lines.pop();
-      return { ...block, lines };
-    })
-    .filter((block) => block.lines.length > 0);
-};
 
 const COLLAPSE_QUOTE_FROM_LINES = 4;
 
@@ -611,7 +578,7 @@ function AdminEmailInbox() {
     queryClient.invalidateQueries({ queryKey: ['admin-communications-unread-count'] });
   };
 
-  const markReadMutation = useMutation({
+  const { mutate: markRead, isPending: isMarkingRead } = useMutation({
     meta: { failureHandled: true },
     mutationFn: ({ threadId, throughMessageId }: { threadId: number; throughMessageId: number }) =>
       adminCommunicationsAPI.markEmailThreadRead(threadId, throughMessageId),
@@ -707,35 +674,34 @@ function AdminEmailInbox() {
     },
   });
 
+  const thread = detailQuery.data;
+  const lastReadMarkRef = useRef('');
   useEffect(() => {
-    const thread = detailQuery.data;
-    if (thread && thread.unread_count > 0 && !markReadMutation.isPending) {
-      const throughMessageId = thread.messages.reduce(
-        (latest, message) => message.direction === 'inbound' ? Math.max(latest, message.id) : latest,
-        0,
-      );
-      if (throughMessageId > 0) {
-        markReadMutation.mutate({ threadId: thread.id, throughMessageId });
-      }
-    }
-  }, [
-    detailQuery.data?.id,
-    detailQuery.data?.last_message_at,
-    detailQuery.data?.unread_count,
-  ]);
+    if (!thread || thread.unread_count <= 0 || isMarkingRead) return;
+    const throughMessageId = thread.messages.reduce(
+      (latest, message) => message.direction === 'inbound' ? Math.max(latest, message.id) : latest,
+      0,
+    );
+    const mark = `${thread.id}:${throughMessageId}`;
+    if (throughMessageId <= 0 || lastReadMarkRef.current === mark) return;
+    lastReadMarkRef.current = mark;
+    markRead({ threadId: thread.id, throughMessageId });
+  }, [thread, isMarkingRead, markRead]);
 
+  const replyThreadId = useRef<number | null>(null);
   useEffect(() => {
-    const thread = detailQuery.data;
-    if (thread) {
-      setSenderProfile(thread.suggested_sender_profile);
-      setReplyDraft(emptyEmailComposerValue());
-      setReplyResetKey((value) => value + 1);
-      replyIdempotencyState.current = {
-        fingerprint: '',
-        key: crypto.randomUUID(),
-      };
-    }
-  }, [detailQuery.data?.id]);
+    const threadId = thread?.id ?? null;
+    if (replyThreadId.current === threadId) return;
+    replyThreadId.current = threadId;
+    if (!thread) return;
+    setSenderProfile(thread.suggested_sender_profile);
+    setReplyDraft(emptyEmailComposerValue());
+    setReplyResetKey((value) => value + 1);
+    replyIdempotencyState.current = {
+      fingerprint: '',
+      key: crypto.randomUUID(),
+    };
+  }, [thread]);
 
   const dateFormatter = useMemo(
     () => new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }),

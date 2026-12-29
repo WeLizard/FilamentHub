@@ -7,7 +7,8 @@ import { adminAPI } from '../../api/client';
 import type { BrandMergeField, BrandMergeFilamentRow } from '../../types/api';
 import { translateApiError } from '../../utils/translateApiError';
 import { Dropdown } from '../Dropdown';
-import { MergeContributions, MergeFilamentOption, mergeFilamentLabel } from '../FilamentMergeModal';
+import { MergeContributions, MergeFilamentOption } from '../FilamentMergeModal';
+import { mergeFilamentLabel } from '../../utils/filamentMergeHints';
 import { ModalOverlay } from '../ModalOverlay';
 import { toast } from '../Toast';
 

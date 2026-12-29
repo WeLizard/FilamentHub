@@ -7,8 +7,7 @@ import { ConfirmDeleteModal } from '../ConfirmDeleteModal';
 import { toast } from '../Toast';
 import { formatDateTime } from '../../utils/formatDate';
 import { translateApiError } from '../../utils/translateApiError';
-
-export const EDGE_NODES_QUERY_KEY = ['edge-nodes'] as const;
+import { EDGE_NODES_QUERY_KEY } from './edgeNodesQueries';
 
 /** The account's own Edge nodes. Renders nothing until there is at least one. */
 export function EdgeNodesPanel() {

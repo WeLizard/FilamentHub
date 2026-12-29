@@ -9,7 +9,8 @@ import type {
   UserAchievement,
 } from '../types/api';
 import { formatDate } from '../utils/formatDate';
-import { ACHIEVEMENT_CONFIG, AchievementBadge } from './Badge';
+import { AchievementBadge } from './Badge';
+import { ACHIEVEMENT_CONFIG } from '../data/achievementConfig';
 import { ModalOverlay } from './ModalOverlay';
 
 const PREVIEW_LIMIT = 3;

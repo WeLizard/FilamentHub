@@ -5,7 +5,8 @@ import { BrowserRouter } from 'react-router-dom';
 import { i18nReady } from './i18n';
 import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { StartupReady, reportStartupFailure } from './components/StartupReady';
+import { StartupReady } from './components/StartupReady';
+import { reportStartupFailure } from './utils/startup';
 import './index.css';
 import './pluginAppearance.css';
 import { clearLegacyLocalAuthStateIfNeeded } from './utils/auth';
@@ -56,4 +57,3 @@ async function startApp(): Promise<void> {
 }
 
 void startApp();
-

@@ -1,6 +1,6 @@
 /** Модальное окно для создания/редактирования материала */
 
-import { useState, useEffect, FormEvent, useRef, useMemo } from 'react';
+import { useState, useEffect, useEffectEvent, FormEvent, useRef, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X, Save, Loader2, Check, Download, QrCode } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -17,15 +17,15 @@ import { PriceUnitField } from './PriceUnitField';
 import { FilamentPackagingsEditor } from './FilamentPackagingsEditor';
 import type { CountryAvailability, FilamentAdditive, FilamentPackaging, FilamentPropertyClaim, FilamentVisualSettings } from '../types/api';
 import { Dropdown } from './Dropdown';
-import { sortMaterialTypes } from '../data/materialDefaults';
+import { EMPTY_RECOMMENDED_TEMPS, FALLBACK_TYPES, sortMaterialTypes, type RecommendedTemps } from '../data/materialDefaults';
 import { countryName } from '../utils/countries';
 import { currencyCatalogue, currencySymbol, defaultCurrencyForCountry } from '../utils/currency';
 import type { Filament, Brand, FilamentAvailability } from '../types/api';
 import { useAuth } from '../contexts/AuthContext';
-import { MaterialTypeSelect, FALLBACK_TYPES } from './MaterialTypeSelect';
+import { MaterialTypeSelect } from './MaterialTypeSelect';
 import { AvailabilitySelect } from './AvailabilitySelect';
 import { DensityField } from './DensityField';
-import { RecommendedTempsField, RecommendedTemps, EMPTY_RECOMMENDED_TEMPS } from './RecommendedTempsField';
+import { RecommendedTempsField } from './RecommendedTempsField';
 import { NozzleHardnessField } from './NozzleHardnessField';
 import { ModalOverlay } from './ModalOverlay';
 import { ConfirmModal } from './ConfirmModal';
@@ -33,13 +33,13 @@ import { InfoHint } from './InfoHint';
 import { FilamentFeaturesEditor } from './FilamentFeaturesEditor';
 import { ThermochromicTempField } from './ThermochromicTempField';
 import { FilamentCorrectionRequestModal } from './FilamentCorrectionRequestModal';
+import { FilamentHandlingEditor } from './FilamentHandlingEditor';
 import {
-  FilamentHandlingEditor,
   type FilamentHandlingFormValue,
   isHandlingGuidanceComplete,
   normalizeChemicalGuidance,
   parseBedAdhesives,
-} from './FilamentHandlingEditor';
+} from '../utils/filamentHandling';
 import {
   COLOR_TYPE_CODES,
   FINISH_CODES,
@@ -350,7 +350,8 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
   const sortedMaterialTypes = useMemo(() => sortMaterialTypes(materialTypes), [materialTypes]);
 
   // Инициализация формы при редактировании
-  useEffect(() => {
+  // Background refreshes of the material list must not reset an open draft.
+  const loadFilamentDraft = useEffectEvent(() => {
     if (!isOpen) return; // Не выполняем инициализацию, если модалка закрыта
     commonGapTouched.current.clear();
     
@@ -483,7 +484,11 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
     setError(null);
     setSuccessMessage(null);
     setCreatedFilament(null); // Сбрасываем QR-код при закрытии
-  }, [filament?.id, brandId, isOpen, user?.brand_id]); // Убрал materialTypes и filament целиком, используем только filament.id
+  });
+
+  useEffect(() => {
+    loadFilamentDraft();
+  }, [filament?.id, brandId, isOpen, user?.brand_id]);
 
   // Overlay only the market-dependent inputs. Missing country data is shown as
   // unknown/empty; it must never inherit another market's price or currency.
@@ -529,7 +534,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
     } else if (priceMode === 'per_kg' && pricePerKg === 0 && pricePerSpool !== 0) {
       setPricePerSpool(0);
     }
-  }, [priceMode, pricePerKg, spoolWeight]);
+  }, [priceMode, pricePerKg, spoolWeight, pricePerSpool]);
 
   // Автоматический пересчет при изменении цены за катушку (режим "за катушку") или веса катушки
   useEffect(() => {
@@ -542,7 +547,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
     } else if (priceMode === 'per_spool' && pricePerSpool === 0 && pricePerKg !== 0) {
       setPricePerKg(0);
     }
-  }, [priceMode, pricePerSpool, spoolWeight]);
+  }, [priceMode, pricePerSpool, spoolWeight, pricePerKg]);
 
   // Мутация для создания материала
   const createMutation = useMutation({

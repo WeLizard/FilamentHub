@@ -1,19 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-
-export interface RecommendedTemps {
-  nozzleMin: number | null;
-  nozzleMax: number | null;
-  bedMin: number | null;
-  bedMax: number | null;
-}
-
-export const EMPTY_RECOMMENDED_TEMPS: RecommendedTemps = {
-  nozzleMin: null,
-  nozzleMax: null,
-  bedMin: null,
-  bedMax: null,
-};
+import type { RecommendedTemps } from '../data/materialDefaults';
 
 const inputClass =
   'min-w-0 w-full px-3 py-3 bg-white/10 border border-white/20 rounded-xl text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all disabled:cursor-not-allowed disabled:opacity-60';

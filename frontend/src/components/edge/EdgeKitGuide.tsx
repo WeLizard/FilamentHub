@@ -10,7 +10,8 @@ import { translateApiError } from '../../utils/translateApiError';
 import type { EdgeKit } from '../../utils/edgeFirmware';
 import { toast } from '../Toast';
 import { EdgeKitInstaller } from './EdgeKitInstaller';
-import { boardWiringFits, EdgeKitBoardWiring } from './EdgeKitBoardWiring';
+import { EdgeKitBoardWiring } from './EdgeKitBoardWiring';
+import { boardWiringFits } from './edgeDiagram';
 import { EdgeKitWiring } from './EdgeKitWiring';
 import { EDGE_KIT_PARTS, EDGE_KIT_SETS } from './edgeBuilds';
 

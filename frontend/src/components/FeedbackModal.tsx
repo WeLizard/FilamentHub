@@ -14,12 +14,8 @@ import { useAuth } from '../contexts/AuthContext';
 import { ModalOverlay } from './ModalOverlay';
 import { EmojiPicker } from './EmojiPicker';
 import { NeiriEmojiText } from './NeiriEmoji';
-import {
-  FeedbackImageButton,
-  FeedbackImageDropZone,
-  FeedbackImageList,
-  useFeedbackImages,
-} from './FeedbackImagePicker';
+import { FeedbackImageButton, FeedbackImageDropZone, FeedbackImageList } from './FeedbackImagePicker';
+import { useFeedbackImages } from '../hooks/useFeedbackImages';
 import { FeedbackThreadView } from './FeedbackThreadView';
 
 interface FeedbackModalProps {
@@ -662,4 +658,3 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({
     </ModalOverlay>
   );
 };
-

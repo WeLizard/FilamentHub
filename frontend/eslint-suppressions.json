@@ -50,7 +50,7 @@
   },
   "src/components/CreatePrintProfileModal.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 4
+      "count": 3
     }
   },
   "src/components/CreatePrinterProfileModal.tsx": {
@@ -123,7 +123,7 @@
   },
   "src/components/ModalOverlay.tsx": {
     "react-hooks/refs": {
-      "count": 11
+      "count": 10
     }
   },
   "src/components/Notifications.tsx": {
@@ -186,11 +186,6 @@
       "count": 1
     }
   },
-  "src/components/Toast.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/components/WorkshopInterestCard.tsx": {
     "react-hooks/purity": {
       "count": 1
@@ -218,11 +213,6 @@
   },
   "src/components/admin/AdminFilamentDuplicates.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/components/admin/AdminMaintenance.tsx": {
-    "react-hooks/immutability": {
       "count": 1
     }
   },
@@ -297,21 +287,6 @@
       "count": 1
     }
   },
-  "src/components/presetSlots/adapters/bambu.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/components/presetSlots/adapters/happyHare.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
-  "src/components/presetSlots/adapters/octoprint.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
   "src/components/wiki/WikiContentRenderer.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -325,11 +300,6 @@
   "src/components/wiki/useWikiScrollState.ts": {
     "react-hooks/set-state-in-effect": {
       "count": 1
-    }
-  },
-  "src/contexts/AuthContext.tsx": {
-    "react-hooks/immutability": {
-      "count": 3
     }
   },
   "src/hooks/useConfigurationPresetRecommendation.ts": {

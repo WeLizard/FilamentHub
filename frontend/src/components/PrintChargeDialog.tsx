@@ -15,7 +15,7 @@ import { formatNetWeight } from '../utils/packaging';
 import { translateApiError } from '../utils/translateApiError';
 import { usageGrams } from '../utils/usageIssues';
 import { ModalOverlay } from './ModalOverlay';
-import { spoolGroupName } from './SpoolGroupList';
+import { spoolGroupName } from '../utils/spoolCatalogNames';
 import { toast } from './Toast';
 
 interface PrintChargeDialogProps {

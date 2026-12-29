@@ -3,7 +3,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createPortal } from 'react-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ModalOverlay, useModalPortalRef } from './ModalOverlay';
+import { ModalOverlay } from './ModalOverlay';
+import { useModalPortalRef } from '../hooks/useModalPortalRef';
 
 function pageRoot(): HTMLDivElement {
   const root = document.createElement('div');

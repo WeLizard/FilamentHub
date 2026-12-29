@@ -32,11 +32,12 @@ export const SlicedJobsPanel: React.FC<SlicedJobsPanelProps> = ({
   const [hook, setHook] = useState<PluginSliceHookState | null>(null);
   const [confirmingId, setConfirmingId] = useState<number | null>(null);
 
-  const { data: slices = [], isLoading, isError, refetch, isFetching, dataUpdatedAt } = useQuery({
+  const { data, isLoading, isError, refetch, isFetching, dataUpdatedAt } = useQuery({
     queryKey: ['orca-slices'],
     queryFn: () => orcaSlicesAPI.list(12),
     retry: false,
   });
+  const slices = data ?? [];
 
   const removeMutation = useMutation({
     mutationFn: (sliceId: number) => orcaSlicesAPI.remove(sliceId),
@@ -53,9 +54,9 @@ export const SlicedJobsPanel: React.FC<SlicedJobsPanelProps> = ({
   );
 
   useEffect(() => {
-    const keys = slices.map((slice) => slice.source_key).filter((key): key is string => !!key);
+    const keys = (data ?? []).map((slice) => slice.source_key).filter((key): key is string => !!key);
     requestSliceKeyCheck(keys);
-  }, [dataUpdatedAt]);
+  }, [data, dataUpdatedAt]);
 
   const isGone = (slice: OrcaSliceReport): boolean => {
     if (!slice.source_key) {

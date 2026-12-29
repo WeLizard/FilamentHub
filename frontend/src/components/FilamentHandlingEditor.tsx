@@ -5,61 +5,15 @@ import type {
   FilamentChemicalGuidance,
   FilamentEnclosureRequirement,
 } from '../types/api';
+import type { FilamentHandlingFormValue } from '../utils/filamentHandling';
 import { Dropdown } from './Dropdown';
 import { ChemicalSafetyNotice } from './ChemicalSafetyNotice';
-
-export interface FilamentHandlingFormValue {
-  dryingRequired: boolean;
-  dryingTemperatureC: number | '';
-  dryingDurationHours: number | '';
-  enclosureRequirement: FilamentEnclosureRequirement;
-  chamberTemperatureC: number | '';
-  bedAdhesivesText: string;
-  chemicals: FilamentChemicalGuidance[];
-}
 
 interface FilamentHandlingEditorProps {
   value: FilamentHandlingFormValue;
   onChange: (value: FilamentHandlingFormValue) => void;
   disabled?: boolean;
   compact?: boolean;
-}
-
-export function parseBedAdhesives(value: string): string[] {
-  const seen = new Set<string>();
-  return value
-    .split(/[\n,;]+/)
-    .map((item) => item.trim())
-    .filter((item) => {
-      const key = item.toLocaleLowerCase();
-      if (!item || seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    })
-    .slice(0, 12);
-}
-
-export function normalizeChemicalGuidance(
-  chemicals: FilamentChemicalGuidance[],
-): FilamentChemicalGuidance[] {
-  return chemicals
-    .filter((item) => item.name.trim())
-    .map((item) => ({
-      name: item.name.trim(),
-      purpose: item.purpose?.trim() || null,
-      safety_note: item.safety_note?.trim() || null,
-      hazardous: item.hazardous,
-    }))
-    .slice(0, 12);
-}
-
-export function isHandlingGuidanceComplete(value: FilamentHandlingFormValue): boolean {
-  if (value.dryingRequired && (
-    value.dryingTemperatureC === '' || value.dryingDurationHours === ''
-  )) {
-    return false;
-  }
-  return value.enclosureRequirement !== 'active' || value.chamberTemperatureC !== '';
 }
 
 export function FilamentHandlingEditor({

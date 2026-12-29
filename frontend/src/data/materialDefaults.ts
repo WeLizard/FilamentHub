@@ -14,3 +14,18 @@ export function sortMaterialTypes(types: string[]): string[] {
   });
 }
 
+export const FALLBACK_TYPES = ['PLA', 'PETG', 'ABS', 'TPU', 'ASA', 'PC', 'PA', 'PVA'];
+
+export interface RecommendedTemps {
+  nozzleMin: number | null;
+  nozzleMax: number | null;
+  bedMin: number | null;
+  bedMax: number | null;
+}
+
+export const EMPTY_RECOMMENDED_TEMPS: RecommendedTemps = {
+  nozzleMin: null,
+  nozzleMax: null,
+  bedMin: null,
+  bedMax: null,
+};

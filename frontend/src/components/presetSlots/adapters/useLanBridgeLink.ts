@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
@@ -198,30 +198,33 @@ export function useLanBridgeLink({
     return { card, result };
   });
 
+  const connectFromEffect = useEffectEvent(() => connect());
+  const eligibleRecovery = printer && system ? pluginRecoveryFor(recovery, route.provider, { printer, system }) : null;
   useEffect(() => {
-    const card = savedCard();
-    if (!canAct || !recovery || !card || !pluginRecoveryFor(recovery, route.provider, card)) return;
-    const key = `${recovery.connector.id}:${recovery.code}`;
+    if (!canAct || !eligibleRecovery) return;
+    const key = `${eligibleRecovery.connector.id}:${eligibleRecovery.code}`;
     if (recoveryAttempted.current === key) return;
     recoveryAttempted.current = key;
-    void connect();
-  }, [canAct, onRecoveryConsumed, printer?.connectors, recovery, route.provider, system?.id]);
+    void connectFromEffect();
+  }, [canAct, eligibleRecovery]);
 
   const refresh = () => run(async () => {
     const card = savedCard();
     return card && { card, result: await route.refresh(card.printer.id, card.system.id) };
   });
 
+  const refreshFromEffect = useEffectEvent(() => refresh());
+
   useEffect(() => {
     if (!canAct || statusQuery.isLoading || busy) return;
     // A new address is a new connection even for a printer already linked.
     if (autoConnect && (!paired || address) && !autoConnectAttempted.current) {
       autoConnectAttempted.current = true;
-      void connect();
+      void connectFromEffect();
     } else if (refreshOnOpen && paired && !refreshedOnOpen.current) {
       // One read when the card opens; the page itself never polls the printer.
       refreshedOnOpen.current = true;
-      void refresh();
+      void refreshFromEffect();
     }
   }, [address, autoConnect, busy, canAct, paired, refreshOnOpen, statusQuery.isLoading]);
 

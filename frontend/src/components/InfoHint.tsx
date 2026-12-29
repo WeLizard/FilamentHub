@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Info } from 'lucide-react';
-import { useModalPortalRef } from './ModalOverlay';
+import { useModalPortalRef } from '../hooks/useModalPortalRef';
 
 interface InfoHintProps {
   /** Пояснение параметра (уже локализованный текст). */

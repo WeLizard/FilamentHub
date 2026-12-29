@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chemicalSafetyReferenceUrl } from './ChemicalSafetyNotice';
+import { chemicalSafetyReferenceUrl } from '../utils/filamentHandling';
 
 describe('chemicalSafetyReferenceUrl', () => {
   it.each([

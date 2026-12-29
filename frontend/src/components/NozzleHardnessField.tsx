@@ -12,7 +12,7 @@ import type { FilamentAdditive } from '../types/api';
  * its HRC number. Values from real hardness data (hardened steel HRC 55–65,
  * tungsten carbide HRC ~69–81); brass is soft = no requirement (0).
  */
-export const NOZZLE_TYPE_OPTIONS: { hrc: number; key: string }[] = [
+const NOZZLE_TYPE_OPTIONS: { hrc: number; key: string }[] = [
   { hrc: 0, key: 'brass' },
   { hrc: 50, key: 'hardenedSteel' },
   { hrc: 60, key: 'ruby' },

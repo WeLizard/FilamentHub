@@ -5,8 +5,6 @@ import { useTranslation } from 'react-i18next';
 import { List, ChevronRight } from 'lucide-react';
 import type { TocItem } from './wikiHeadings';
 
-export { extractHeadings, generateHeadingId } from './wikiHeadings';
-export type { TocItem } from './wikiHeadings';
 
 interface TableOfContentsProps {
   headings: TocItem[];

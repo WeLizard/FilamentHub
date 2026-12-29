@@ -10,8 +10,10 @@ const state = vi.hoisted(() => ({
   showToastError: vi.fn(),
 }));
 
-vi.mock('../contexts/AuthContext', () => ({
+vi.mock('../contexts/AuthProvider', () => ({
   AuthProvider: ({ children }: { children: React.ReactNode }) => children,
+}));
+vi.mock('../contexts/AuthContext', () => ({
   useAuth: () => ({
     user: state.user,
     isMaintenanceMode: false,
@@ -45,8 +47,8 @@ vi.mock('../components/ProtectedRoute', () => ({
 }));
 vi.mock('../pages/CatalogPage', () => ({ CatalogPage: () => <div data-testid="catalog-page" /> }));
 vi.mock('../pages/ProfilePage', () => ({ ProfilePage: () => <div data-testid="profile-page" /> }));
+vi.mock('../components/ToastContainer', () => ({ ToastContainer: () => null }));
 vi.mock('../components/Toast', () => ({
-  ToastContainer: () => null,
   toast: { show: vi.fn(), error: state.showToastError },
 }));
 vi.mock('../hooks/useCurrencyCatalogue', () => ({ useCurrencyCatalogue: () => undefined }));

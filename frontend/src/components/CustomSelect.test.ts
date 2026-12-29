@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeDropdownPosition } from './CustomSelect';
+import { computeDropdownPosition } from '../utils/dropdownPosition';
 
 const button = (top: number) => ({ top, bottom: top + 50, left: 20, width: 200 });
 

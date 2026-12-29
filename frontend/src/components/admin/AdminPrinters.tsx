@@ -1,7 +1,7 @@
 /** Компонент для управления принтерами в админке */
 
 import { useEffect, useMemo, useState } from 'react';
-import { askConfirmation } from '../ConfirmDialogHost';
+import { askConfirmation } from '../../utils/confirmation';
 import { ModalOverlay } from '../ModalOverlay';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -2137,4 +2137,3 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
     </ModalOverlay>
   );
 }
-

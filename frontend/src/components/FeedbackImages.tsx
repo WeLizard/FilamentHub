@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ProtectedImageError, useProtectedImage } from './ProtectedImage';
+import { useProtectedImage } from './ProtectedImage';
+import { ProtectedImageError } from './ProtectedImageError';
 import type { FeedbackAttachment } from '../types/api';
 import { ZoomableImageDialog } from './ZoomableImageDialog';
 

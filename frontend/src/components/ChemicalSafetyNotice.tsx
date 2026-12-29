@@ -1,16 +1,6 @@
 import { ExternalLink, ShieldAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-
-const OFFICIAL_SAFETY_REFERENCE_URLS: Record<string, string> = {
-  ru: 'https://protect.gost.ru/gost/details/c4ca13fd-c6ba-4707-bc0a-0aa53cb4a22c',
-  en: 'https://unece.org/transport/documents/2025/09/standards/globally-harmonized-system-classification-and-labelling',
-  zh: 'https://openstd.samr.gov.cn/bzgk/std/newGbInfo?hcno=67992CA972A4CF9222095CA06064724A',
-};
-
-export function chemicalSafetyReferenceUrl(language: string): string {
-  const locale = language.split('-')[0];
-  return OFFICIAL_SAFETY_REFERENCE_URLS[locale] ?? OFFICIAL_SAFETY_REFERENCE_URLS.en;
-}
+import { chemicalSafetyReferenceUrl } from '../utils/filamentHandling';
 
 export function ChemicalSafetyNotice() {
   const { t, i18n } = useTranslation();

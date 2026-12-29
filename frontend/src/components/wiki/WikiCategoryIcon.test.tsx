@@ -1,7 +1,7 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { WikiCategoryIcon, resolveWikiCategoryIcon } from './WikiCategoryIcon';
+import { WikiCategoryIcon } from './WikiCategoryIcon';
 
 describe('WikiCategoryIcon', () => {
   it('keeps explicit custom icons available without importing the full Lucide namespace', () => {
@@ -11,7 +11,14 @@ describe('WikiCategoryIcon', () => {
   });
 
   it('maps legacy emoji category values and falls back safely for unknown names', () => {
-    expect(resolveWikiCategoryIcon('🧵')).not.toBe(resolveWikiCategoryIcon(null));
-    expect(resolveWikiCategoryIcon('UnknownFutureIcon')).toBe(resolveWikiCategoryIcon(null));
+    const { container, rerender } = render(<WikiCategoryIcon name={null} />);
+    const defaultIcon = container.innerHTML;
+    expect(container.querySelector('svg')).toBeInTheDocument();
+
+    rerender(<WikiCategoryIcon name="🧵" />);
+    expect(container.querySelector('span')).toBeInTheDocument();
+
+    rerender(<WikiCategoryIcon name="UnknownFutureIcon" />);
+    expect(container.innerHTML).toBe(defaultIcon);
   });
 });

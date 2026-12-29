@@ -1,10 +1,10 @@
 /** Wiki компоненты */
 
-export { TableOfContents, extractHeadings, generateHeadingId } from './TableOfContents';
-export type { TocItem } from './TableOfContents';
+export { TableOfContents } from './TableOfContents';
+export { extractHeadings, generateHeadingId, type TocItem } from './wikiHeadings';
 export { MobileTocDrawer } from './MobileTocDrawer';
 export { WikiAuthoringModal } from './WikiAuthoringModal';
 export { WikiPeerReviewModal } from './WikiPeerReviewModal';
 export { WikiContentRenderer } from './WikiContentRenderer';
-export { WikiRevisionDiff, WikiRevisionMetadataDiff, buildWikiLineDiff } from './WikiRevisionDiff';
-export type { WikiDiffKind, WikiDiffLine, WikiMetadataDiffItem } from './WikiRevisionDiff';
+export { WikiRevisionDiff, WikiRevisionMetadataDiff, type WikiMetadataDiffItem } from './WikiRevisionDiff';
+export { buildWikiLineDiff, type WikiDiffKind, type WikiDiffLine } from './wikiLineDiff';

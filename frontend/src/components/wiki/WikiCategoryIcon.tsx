@@ -87,7 +87,7 @@ const legacyIconAliases: Record<string, WikiIconComponent> = {
   '📄': FileText,
 };
 
-export function resolveWikiCategoryIcon(name: string | null): WikiIconComponent {
+function resolveWikiCategoryIcon(name: string | null): WikiIconComponent {
   if (!name) return BookOpen;
   return customIcons[name] ?? lucideIcons[name] ?? legacyIconAliases[name] ?? BookOpen;
 }

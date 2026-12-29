@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
@@ -75,7 +75,7 @@ export function useBambuLink({
   // The printer has reported since the attempt began: the attempt is over.
   const reportedSince = (lastSeenAt: string | null | undefined) => Boolean(lastSeenAt)
     && lastSeenAt !== pairingBaselineLastSeen;
-  const card: PrinterCard | null = printer && system ? { printer, system } : null;
+  const card = useMemo<PrinterCard | null>(() => printer && system ? { printer, system } : null, [printer, system]);
   const printerId = printer?.id;
   const systemId = system?.id;
   const connector = latestConnector(
@@ -172,7 +172,7 @@ export function useBambuLink({
       void refreshStatus();
       void queryClient.invalidateQueries({ queryKey: ['physical-printers'] });
     });
-  }, [onLinked, onRecoveryConsumed, pluginEmbed, printer, queryClient, recovery, system]);
+  }, [card, onLinked, onRecoveryConsumed, pluginEmbed, queryClient, recovery]);
 
   useEffect(() => {
     if (!pluginEmbed || !card) return undefined;
@@ -191,7 +191,7 @@ export function useBambuLink({
         }
       })();
     });
-  }, [pluginEmbed, printer, recovery, system]);
+  }, [card, pluginEmbed, recovery]);
 
   useEffect(() => {
     const lastSeenAt = bridgeStatus?.last_seen_at;
@@ -254,12 +254,15 @@ export function useBambuLink({
     }
   };
 
+  // Each automatic trigger owns its one-time attempt; configure uses the current card and handlers.
+  const configureFromEffect = useEffectEvent((withRecovery: boolean) => configure(withRecovery));
+
   useEffect(() => {
     if (!recovery || !pluginEmbed || !supported) return;
     const key = `${recovery.connector.id}:${recovery.code}`;
     if (recoveryAttempted.current === key) return;
     recoveryAttempted.current = key;
-    void configure(true);
+    void configureFromEffect(true);
   }, [onRecoveryConsumed, pluginEmbed, printer?.connectors, recovery, supported]);
 
   useEffect(() => {
@@ -273,7 +276,7 @@ export function useBambuLink({
       || issuing
     ) return;
     autoConnectAttempted.current = true;
-    void configure();
+    void configureFromEffect(false);
   }, [autoConnect, checking, issuing, paired, pluginEmbed, supported]);
 
   return {

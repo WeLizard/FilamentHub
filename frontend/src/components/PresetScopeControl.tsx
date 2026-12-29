@@ -13,7 +13,7 @@ import type { Preset } from '../types/api';
 import type { AxiosError } from 'axios';
 
 /** Активные принтер-профили текущего пользователя (общий кэш с ProfilePage). */
-export function useMyActivePrinterProfiles() {
+function useMyActivePrinterProfiles() {
   const { user } = useAuth();
   const { data } = useQuery({
     queryKey: ['printer-profiles', user?.id],

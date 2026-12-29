@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Settings, AlertTriangle, CheckCircle, Loader2 } from 'lucide-react';
-import { askConfirmation } from '../ConfirmDialogHost';
+import { askConfirmation } from '../../utils/confirmation';
 import { adminAPI, type AdminMaintenanceInfo } from '../../api/client';
 import { translateApiError } from '../../utils/translateApiError';
 import { apiErrorDetail } from '../../utils/apiErrorDetail';
@@ -14,26 +14,30 @@ export function AdminMaintenance() {
   const [isLoading, setIsLoading] = useState(true);
   const [isUpdating, setIsUpdating] = useState(false);
   const [message, setMessage] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  // Загружаем текущий статус
-  useEffect(() => {
-    loadMaintenanceStatus();
-  }, []);
+  const [failure, setFailure] = useState<{ detail: unknown; fallback: 'loadError' | 'updateError' } | null>(null);
+  const error = failure
+    ? translateApiError(t, failure.detail, t(`adminMaintenance.${failure.fallback}`))
+    : null;
 
-  const loadMaintenanceStatus = async () => {
-    try {
-      setIsLoading(true);
-      setError(null);
-      const info = await adminAPI.getMaintenance();
-      setMaintenanceInfo(info);
-      setMessage(info.message || '');
-    } catch (err) {
-      console.error('Failed to load maintenance status:', err);
-      setError(translateApiError(t, apiErrorDetail(err), t('adminMaintenance.loadError')));
-    } finally {
-      setIsLoading(false);
+  useEffect(() => {
+    let active = true;
+    async function loadMaintenanceStatus() {
+      try {
+        const info = await adminAPI.getMaintenance();
+        if (!active) return;
+        setMaintenanceInfo(info);
+        setMessage(info.message || '');
+      } catch (err) {
+        if (!active) return;
+        console.error('Failed to load maintenance status:', err);
+        setFailure({ detail: apiErrorDetail(err), fallback: 'loadError' });
+      } finally {
+        if (active) setIsLoading(false);
+      }
     }
-  };
+    void loadMaintenanceStatus();
+    return () => { active = false; };
+  }, []);
 
   const handleToggleMaintenance = async (enabled: boolean) => {
     if (!await askConfirmation({
@@ -47,13 +51,13 @@ export function AdminMaintenance() {
 
     try {
       setIsUpdating(true);
-      setError(null);
+      setFailure(null);
       const info = await adminAPI.updateMaintenance(enabled, message.trim() || null);
       setMaintenanceInfo(info);
       setMessage(info.message || '');
     } catch (err) {
       console.error('Failed to update maintenance mode:', err);
-      setError(translateApiError(t, apiErrorDetail(err), t('adminMaintenance.updateError')));
+      setFailure({ detail: apiErrorDetail(err), fallback: 'updateError' });
     } finally {
       setIsUpdating(false);
     }
@@ -210,4 +214,3 @@ export function AdminMaintenance() {
     </div>
   );
 }
-

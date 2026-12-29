@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { edgePairingRefetchInterval } from './EdgeConnectionSetup';
 import { bambuPairingRefetchInterval } from './adapters/useBambuLink';
-import { octoPrintPairingRefetchInterval } from './adapters/octoprint';
-import { isPairingAccessDenied, retryPairingStatusQuery } from './pairingPolling';
+import {
+  edgePairingRefetchInterval,
+  isPairingAccessDenied,
+  octoPrintPairingRefetchInterval,
+  retryPairingStatusQuery,
+} from './pairingPolling';
 
 const now = Date.parse('2026-09-05T12:00:00Z');
 const deadline = Date.parse('2026-09-05T12:10:00Z');

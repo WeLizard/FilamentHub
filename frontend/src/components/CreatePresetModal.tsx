@@ -1,7 +1,7 @@
 /** Модальное окно для создания/редактирования пресета */
 
-import { useState, useEffect, FormEvent, useRef, useMemo } from 'react';
-import React from 'react';
+import React, { useState, useEffect, useEffectEvent, FormEvent, useRef, useMemo } from 'react';
+import { readSimilarBrands, type SimilarBrands } from '../utils/similarBrands';
 import { useTranslation } from 'react-i18next';
 import { X, Save, Loader2, Check, Plus, CheckCircle, Sparkles, Palette } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -19,7 +19,7 @@ import type {
   Brand,
   Printer,
 } from '../types/api';
-import { sortMaterialTypes } from '../data/materialDefaults';
+import { EMPTY_RECOMMENDED_TEMPS, sortMaterialTypes, type RecommendedTemps } from '../data/materialDefaults';
 import { fetchTypicalMaterialValues, useTypicalMaterialValues } from '../hooks/useTypicalMaterialValues';
 import { type SettingMode, isVisibleAtMode } from '../data/orcaFieldModes';
 import { safeStorage } from '../utils/storage';
@@ -34,8 +34,7 @@ import { useClickOutside } from '../hooks/useClickOutside';
 import { ModalOverlay } from './ModalOverlay';
 import { InfoHint } from './InfoHint';
 import { ConfirmModal } from './ConfirmModal';
-import { RecommendedTempsField, EMPTY_RECOMMENDED_TEMPS } from './RecommendedTempsField';
-import type { RecommendedTemps } from './RecommendedTempsField';
+import { RecommendedTempsField } from './RecommendedTempsField';
 import { NozzleHardnessField } from './NozzleHardnessField';
 import { useDebounce } from '../hooks/useDebounce';
 import { ColorMaterialSection } from './ColorMaterialSection';
@@ -93,13 +92,13 @@ import { normalizeSiteLocale } from '../utils/siteLocale';
 import { FilamentSummaryCard } from './FilamentSummaryCard';
 import { OrcaSchemaField } from './OrcaSchemaField';
 import { printerCatalogLabel } from '../utils/printerLabel';
+import { FilamentHandlingEditor } from './FilamentHandlingEditor';
 import {
-  FilamentHandlingEditor,
   type FilamentHandlingFormValue,
   isHandlingGuidanceComplete,
   normalizeChemicalGuidance,
   parseBedAdhesives,
-} from './FilamentHandlingEditor';
+} from '../utils/filamentHandling';
 import { DensityField } from './DensityField';
 import { toast } from './Toast';
 import { FilamentCorrectionRequestModal } from './FilamentCorrectionRequestModal';
@@ -113,7 +112,7 @@ import {
   nameForColor,
 } from '../utils/presetColorCopy';
 import { notifyProfileChanged } from '../utils/pluginBridge';
-import { ACHIEVEMENT_CONFIG } from './Badge';
+import { ACHIEVEMENT_CONFIG } from '../data/achievementConfig';
 import type { AxiosError } from 'axios';
 import { apiErrorDetail } from '../utils/apiErrorDetail';
 
@@ -246,44 +245,6 @@ const colorIdentityKey = (colorName?: string | null, colorHex?: string | null): 
 const isAchievementCode = (code: string): code is AchievementCode => (
   Object.prototype.hasOwnProperty.call(ACHIEVEMENT_CONFIG, code)
 );
-
-interface SimilarBrand {
-  id: number;
-  name: string;
-}
-
-interface SimilarBrands {
-  candidates: SimilarBrand[];
-  // The name is identical, so "it is a different manufacturer" is not an option.
-  exact: boolean;
-  // A colour typed at the end of the brand name ("SNAP ROJO"), and the name without it.
-  colorWord?: string;
-  nameWithoutColor?: string;
-}
-
-export function readSimilarBrands(detail: unknown): SimilarBrands | null {
-  if (!detail || typeof detail !== 'object') return null;
-  const payload = detail as {
-    code?: string;
-    params?: {
-      candidates?: SimilarBrand[];
-      id?: number;
-      name?: string;
-      color_word?: string | null;
-      name_without_color?: string | null;
-    };
-  };
-  if (payload.code === 'ERR_BRAND_NAME_EXISTS') {
-    const { id, name } = payload.params ?? {};
-    return typeof id === 'number' && name ? { candidates: [{ id, name }], exact: true } : null;
-  }
-  if (payload.code !== 'ERR_BRAND_SIMILAR_EXISTS') return null;
-  const candidates = Array.isArray(payload.params?.candidates) ? payload.params.candidates : [];
-  const colorWord = payload.params?.color_word || undefined;
-  const nameWithoutColor = payload.params?.name_without_color || undefined;
-  if (candidates.length === 0 && !colorWord) return null;
-  return { candidates, exact: false, colorWord, nameWithoutColor };
-}
 
 export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
   isOpen,
@@ -708,7 +669,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
 
   useEffect(() => {
     if (isOfficial && !canOfferOfficial && !preset?.is_official) {
-      setIsOfficial(officialContext);
+      setIsOfficial(canOfferOfficial);
     }
   }, [canOfferOfficial, isOfficial, preset?.is_official]);
 
@@ -1529,6 +1490,8 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
     }
   };
 
+  const selectSuggestedFilament = useEffectEvent(selectExistingFilament);
+
   useEffect(() => {
     if (
       !isOpen
@@ -1592,7 +1555,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
       const match = strongMatches[0];
       void filamentsAPI.get(match.id).then((filament) => {
         if (draftSuggestionsAppliedRef.current === preset.id) {
-          selectExistingFilament(filament);
+          selectSuggestedFilament(filament);
         }
       }).catch(() => {
         if (draftSuggestionsAppliedRef.current === preset.id) {

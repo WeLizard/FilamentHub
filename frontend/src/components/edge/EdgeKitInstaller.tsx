@@ -7,7 +7,7 @@ import { AlertTriangle, CheckCircle, Circle, Cpu, Loader2, Nfc, Usb } from 'luci
 import { edgeNodesAPI } from '../../api/client';
 import { useAuth } from '../../contexts/AuthContext';
 import { ConfirmModal } from '../ConfirmModal';
-import { EDGE_NODES_QUERY_KEY } from './EdgeNodesPanel';
+import { EDGE_NODES_QUERY_KEY } from './edgeNodesQueries';
 import { isPairingAccessDenied } from '../presetSlots/pairingPolling';
 import {
   EdgeBootloaderSession,

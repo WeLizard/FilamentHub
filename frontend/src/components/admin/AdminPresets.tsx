@@ -4,7 +4,7 @@ import { Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Settings, CheckCircle, XCircle, Pencil, Trash2, Sparkles, Loader2 } from 'lucide-react';
-import { askConfirmation, askForText } from '../ConfirmDialogHost';
+import { askConfirmation, askForText } from '../../utils/confirmation';
 import { adminAPI, presetsAPI } from '../../api/client';
 import { toast } from '../Toast';
 import type { Preset } from '../../types/api';

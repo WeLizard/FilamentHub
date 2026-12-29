@@ -1,5 +1,5 @@
 /** One explicit physical device, optional local transport, and resumable setup. */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ArrowRight, Box, Check, CheckCircle2, ChevronRight, Clock, Cpu, FileText, Globe, HelpCircle, Info, KeyRound, Loader2, Plus, RefreshCw, Save, ShieldCheck, Wifi, X } from 'lucide-react';
@@ -15,7 +15,7 @@ import {
   adapterForConnection, adaptersForConnection, connectionAdapterFor, feedAdapterFor, isOctoKlipperConnection,
   setupAdaptersFor, setupTopologiesFor, supportsEdgeSetup,
 } from './presetSlots/adapters';
-import { EDGE_NODES_QUERY_KEY } from './edge/EdgeNodesPanel';
+import { EDGE_NODES_QUERY_KEY } from './edge/edgeNodesQueries';
 import { LayeredPrinterIcon } from './icons/LayeredPrinterIcon';
 import { TopologyEditor } from './presetSlots/TopologyEditor';
 import { initialTopology, topologyFromSystem, topologyPayload } from './presetSlots/adapters/topology';
@@ -175,7 +175,7 @@ function ModalPrinterSetupWizard({
     queryKey: EDGE_NODES_QUERY_KEY, queryFn: edgeNodesAPI.list, retry: false,
   });
   const hasEdgeNode = (edgeNodes?.length ?? 0) > 0;
-  const routeFor = (item?: FeedAdapter) => defaultRouteFor(item, hasEdgeNode);
+  const routeFor = useCallback((item?: FeedAdapter) => defaultRouteFor(item, hasEdgeNode), [hasEdgeNode]);
   const { data: models } = useQuery({
     queryKey: ['printers', 'add-printer-picker', debouncedSearch],
     queryFn: () => printersAPI.list({ page: 1, size: 50, active_only: true,
@@ -207,7 +207,7 @@ function ModalPrinterSetupWizard({
         setTopology(initialTopology(setupTopologiesFor(suggested.id, false)[0]));
       }
     }
-  }, [modelDetail, modelLookupId, selectedModel?.id, connectionChosen, existingSystem, manualSettings]);
+  }, [modelDetail, modelLookupId, selectedModel?.id, connectionChosen, existingSystem, manualSettings, routeFor]);
   useEffect(() => {
     if (!candidateModelHint || targetId || modelId || !installed?.length || customized.current) return;
     const normalizedHint = candidateModelHint.trim().toLowerCase();
@@ -294,7 +294,7 @@ function ModalPrinterSetupWizard({
     setTopology(topologyFromSystem(setupTopologiesFor(found.id, false), existingSystem));
     setMode(found.onboarding?.orcaProbe ? (isPluginEmbed() ? 'orca' : found.onboarding.methods.includes('native') ? 'native' : 'manual')
       : routeFor(found));
-  }, [targetId, selected, bindings, existingSystem, pending, saved, manualSettings]);
+  }, [targetId, selected, bindings, existingSystem, pending, saved, manualSettings, routeFor]);
 
   useEffect(() => {
     alive.current = true;

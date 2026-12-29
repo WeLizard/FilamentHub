@@ -37,12 +37,8 @@ import { formatMediumDateTime } from '../../utils/formatDate';
 import { useDebounce } from '../../hooks/useDebounce';
 import { AgentDraftBanner } from './AgentDraftBanner';
 import { AGENT_PROPOSALS_QUERY, type AgentDraftHandoff } from './agentDrafts';
-import {
-  FeedbackImageDropZone,
-  FeedbackImagePreview,
-  MAX_FEEDBACK_IMAGES,
-  useFeedbackImages,
-} from '../FeedbackImagePicker';
+import { FeedbackImageDropZone, FeedbackImagePreview } from '../FeedbackImagePicker';
+import { MAX_FEEDBACK_IMAGES, useFeedbackImages } from '../../hooks/useFeedbackImages';
 
 const PAGE_SIZE = 30;
 const STATUS_STYLES: Record<FeedbackStatus, { dot: string; text: string }> = {
@@ -232,7 +228,7 @@ export function AdminFeedback({ draft = null, onDraftDone }: AgentDraftHandoff<'
   };
 
   const lastReadMarkRef = useRef('');
-  const markReadMutation = useMutation({
+  const { mutate: markRead } = useMutation({
     meta: { failureHandled: true },
     mutationFn: ({ id, throughMessageId }: { id: number; throughMessageId: number }) =>
       adminFeedbackAPI.markRead(id, throughMessageId),
@@ -252,9 +248,9 @@ export function AdminFeedback({ draft = null, onDraftDone }: AgentDraftHandoff<'
     const mark = `${detail.id}:${throughMessageId}`;
     if (throughMessageId > 0 && lastReadMarkRef.current !== mark) {
       lastReadMarkRef.current = mark;
-      markReadMutation.mutate({ id: detail.id, throughMessageId });
+      markRead({ id: detail.id, throughMessageId });
     }
-  }, [selectedFeedbackQuery.data]);
+  }, [selectedFeedbackQuery.data, markRead]);
 
   const replyMutation = useMutation({
     mutationFn: ({

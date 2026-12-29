@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -30,8 +30,7 @@ const context = {
   linkConfirmed: false,
 } as unknown as AdapterViewContext;
 
-function show() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function show(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
     <QueryClientProvider client={client}>{octoprintAdapter.renderSetup?.(context)}</QueryClientProvider>,
   );
@@ -68,6 +67,22 @@ describe('OctoPrint bridge setup', () => {
     fireEvent.click(screen.getByRole('button', { name: /presetSlots\.octoprint\.newCode/ }));
     expect(await screen.findByText('NEW-CODE-2')).toBeInTheDocument();
     expect(screen.queryByText('presetSlots.octoprint.codeExpired')).not.toBeInTheDocument();
+  });
+
+  it('forgets a consumed code when the printer disconnects', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const key = ['octoprint-bridge-status', context.printer.id, context.system.id];
+    mocks.issuePairingCode.mockResolvedValueOnce({ pairing_code: 'ONCE', expires_at: '2999-01-01T00:00:00Z' });
+    show(client);
+    fireEvent.click(await screen.findByRole('button', { name: /issueCodeInstalled/ }));
+    expect(await screen.findByText('ONCE')).toBeInTheDocument();
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+
+    act(() => { client.setQueryData(key, { paired: true }); });
+    await waitFor(() => expect(screen.queryByText('ONCE')).not.toBeInTheDocument());
+    act(() => { client.setQueryData(key, { paired: false }); });
+    expect(await screen.findByRole('button', { name: /issueCodeInstalled/ })).toBeEnabled();
+    expect(screen.queryByText('ONCE')).not.toBeInTheDocument();
   });
 
   it('shows how long a live code lasts and lets the person take a new one', async () => {

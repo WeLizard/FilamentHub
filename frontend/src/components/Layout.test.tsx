@@ -44,7 +44,8 @@ vi.mock('../utils/pluginBridge', () => ({
   isPluginDeveloperMode: () => pluginBridgeState.developerMode,
 }));
 
-vi.mock('./Captcha', () => ({ Recaptcha: () => null, getRecaptchaToken: vi.fn() }));
+vi.mock('./Captcha', () => ({ Recaptcha: () => null }));
+vi.mock('../utils/recaptcha', () => ({ getRecaptchaToken: vi.fn() }));
 vi.mock('./ForgotPasswordModal', () => ({ ForgotPasswordModal: () => null }));
 vi.mock('./EmbedDebugOverlay', () => ({ EmbedDebugOverlay: () => null }));
 vi.mock('./FeedbackModal', () => ({ FeedbackModal: () => null }));

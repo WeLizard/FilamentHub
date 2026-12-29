@@ -1,7 +1,7 @@
 import { useLayoutEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { HSLColorPicker } from './HSLColorPicker';
-import { useModalPortalRef } from './ModalOverlay';
+import { useModalPortalRef } from '../hooks/useModalPortalRef';
 
 interface FloatingHSLColorPickerProps {
   anchorElement: HTMLElement | null;

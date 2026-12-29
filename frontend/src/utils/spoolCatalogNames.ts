@@ -1,4 +1,4 @@
-import type { SpoolCatalogPair, SpoolManagerFilamentMatch } from '../api/client';
+import type { SpoolCatalogPair, SpoolManagerFilamentMatch, UserSpool } from '../api/client';
 import { isHexColorName } from './colorHex';
 
 /** Joins the parts of a name, leaving out what an earlier part already says. */
@@ -18,6 +18,10 @@ export function colorWord(name: string | null): string | null {
 export function catalogFilamentName(filament: SpoolManagerFilamentMatch, withBrand = true): string {
   return joinName([withBrand ? filament.brand_name : null, filament.name, colorWord(filament.color_name)]);
 }
+
+export const spoolGroupName = (spool: UserSpool, fallback: string) => (
+  spool.filament?.name || spool.extra?.display_name || fallback
+);
 
 /** Spools and the filament beside them: what a person's answer is about. */
 export const catalogPairs = (item: SpoolCatalogPair) => (

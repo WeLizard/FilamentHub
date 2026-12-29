@@ -5,7 +5,7 @@ import { Folder, FolderPlus, Loader2, X } from 'lucide-react';
 
 import { spoolsAPI, type SpoolCollection, type UserSpool } from '../api/client';
 import { ModalOverlay } from './ModalOverlay';
-import { showSpoolFolderError } from './SpoolFolderBar';
+import { showSpoolFolderError } from './spoolFolders';
 import { spoolQueryKeys } from '../utils/spoolQueries';
 
 interface SpoolFolderPickerProps {

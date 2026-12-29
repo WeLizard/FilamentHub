@@ -72,3 +72,7 @@ export function mergeDraft(kept?: MergeFilamentSummary, gone?: MergeFilamentSumm
 }
 
 export const isHexColor = (value: string) => /^#[0-9a-f]{6}$/i.test(value);
+
+export function mergeFilamentLabel(filament: MergeFilamentSummary): string {
+  return filament.color_name ? `${filament.name} · ${filament.color_name}` : filament.name;
+}

@@ -53,7 +53,7 @@ export function ConfirmEmailChangePage() {
         setErrorMessage(translateApiError(t, detail, t('confirmEmailChange.errorFallback')));
         setState('error');
       });
-  }, []);
+  }, [navigate, searchParams, t]);
 
   return (
     <PageBackground className="flex items-center justify-center p-4">

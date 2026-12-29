@@ -69,7 +69,7 @@ import {
 } from '../utils/pluginBridge';
 import { deliverQuotePdf } from '../utils/quotePdf';
 import { ConfirmDeleteModal } from '../components/ConfirmDeleteModal';
-import { askConfirmation } from '../components/ConfirmDialogHost';
+import { askConfirmation } from '../utils/confirmation';
 import { ModalOverlay } from '../components/ModalOverlay';
 import { QuotePdfPreview } from '../components/QuotePdfPreview';
 import { useAuth } from '../contexts/AuthContext';

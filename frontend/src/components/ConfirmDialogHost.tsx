@@ -1,64 +1,16 @@
-/** Confirmation asked from an event handler: `if (await askConfirmation({ message })) …`. */
-
 import { useEffect, useState } from 'react';
 
 import { ConfirmModal } from './ConfirmModal';
-
-interface ConfirmationRequest {
-  message: string;
-  title?: string;
-  confirmText?: string;
-  variant?: 'danger' | 'warning' | 'info' | 'success';
-  /** Asks for a text as well; the confirmation stays closed until it is filled in. */
-  textLabel?: string;
-}
-
-interface PendingRequest extends ConfirmationRequest {
-  settle: (answer: string | null) => void;
-}
-
-let pending: PendingRequest | null = null;
-let notify: (() => void) | null = null;
-
-function ask(request: ConfirmationRequest): Promise<string | null> {
-  pending?.settle(null);
-  return new Promise((resolve) => {
-    pending = { ...request, settle: resolve };
-    notify?.();
-  });
-}
-
-function settle(answer: string | null): void {
-  const request = pending;
-  pending = null;
-  notify?.();
-  request?.settle(answer);
-}
-
-/** Resolves to true only when the person confirmed. */
-export async function askConfirmation(request: Omit<ConfirmationRequest, 'textLabel'>): Promise<boolean> {
-  return (await ask(request)) !== null;
-}
-
-/** Resolves to the trimmed text, or null when the person changed their mind. */
-export function askForText(request: ConfirmationRequest & { textLabel: string }): Promise<string | null> {
-  return ask(request);
-}
+import { currentConfirmation, settleConfirmation, subscribeToConfirmations } from '../utils/confirmation';
 
 export function ConfirmDialogHost() {
-  const [request, setRequest] = useState<PendingRequest | null>(pending);
+  const [request, setRequest] = useState(currentConfirmation);
   const [text, setText] = useState('');
 
-  useEffect(() => {
-    notify = () => {
-      setText('');
-      setRequest(pending);
-    };
-    return () => {
-      notify = null;
-      settle(null);
-    };
-  }, []);
+  useEffect(() => subscribeToConfirmations(() => {
+    setText('');
+    setRequest(currentConfirmation());
+  }), []);
 
   if (!request) return null;
   const answer = text.trim();
@@ -70,8 +22,8 @@ export function ConfirmDialogHost() {
       confirmText={request.confirmText}
       variant={request.variant}
       confirmDisabled={request.textLabel !== undefined && answer === ''}
-      onConfirm={() => settle(answer)}
-      onClose={() => settle(null)}
+      onConfirm={() => settleConfirmation(answer)}
+      onClose={() => settleConfirmation(null)}
     >
       {request.textLabel !== undefined && (
         <label className="mb-6 block">

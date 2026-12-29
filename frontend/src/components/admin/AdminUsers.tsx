@@ -26,7 +26,8 @@ import { Dropdown } from '../Dropdown';
 import { AdminPager } from './AdminPager';
 import { ConfirmModal } from '../ConfirmModal';
 import { AdminConfirmationDialog } from '../AdminConfirmationDialog';
-import { ACHIEVEMENT_CONFIG, AchievementBadge } from '../Badge';
+import { AchievementBadge } from '../Badge';
+import { ACHIEVEMENT_CONFIG } from '../../data/achievementConfig';
 import { toast } from '../Toast';
 import type { AdminReauthConfirmation } from '../../api/client';
 import type { AchievementCode, Brand } from '../../types/api';
@@ -889,5 +890,3 @@ export function AdminUsers() {
     </div>
   );
 }
-
-

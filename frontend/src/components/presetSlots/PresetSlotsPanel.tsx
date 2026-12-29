@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Cpu, Clock, Eraser, KeyRound, Layers, Trash2, Loader2, Wifi, WifiOff, AlertTriangle, Check, ChevronDown, Plus, Settings2 } from 'lucide-react';
-import { askConfirmation } from '../ConfirmDialogHost';
+import { askConfirmation } from '../../utils/confirmation';
 import {
   devicesAPI,
   physicalPrintersAPI,

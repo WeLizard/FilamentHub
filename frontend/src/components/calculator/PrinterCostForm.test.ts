@@ -7,7 +7,7 @@ import {
   printerPowerPartsPatch,
   resolveEditableMoneyValue,
   resolveEditableMachineRate,
-} from './PrinterCostForm';
+} from './printerCostValues';
 
 const economics = (overrides: Partial<PrinterEconomics>): PrinterEconomics => ({
   machine_hour_rate: null,

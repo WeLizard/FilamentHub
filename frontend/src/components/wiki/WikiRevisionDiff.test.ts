@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildWikiLineDiff } from './WikiRevisionDiff';
+import { buildWikiLineDiff } from './wikiLineDiff';
 
 describe('buildWikiLineDiff', () => {
   it('keeps line numbers aligned around additions and removals', () => {

@@ -58,7 +58,8 @@ const pluginBridgeMocks = vi.hoisted(() => ({
 
 vi.mock('../utils/pluginBridge', () => pluginBridgeMocks);
 
-import { AuthProvider, useAuth } from '../contexts/AuthContext';
+import { AuthProvider } from '../contexts/AuthProvider';
+import { useAuth } from '../contexts/AuthContext';
 
 let queryClient: QueryClient;
 let currentAuth: ReturnType<typeof useAuth>;

@@ -1,16 +1,15 @@
 /** Shared modal overlay — portal, focus lifecycle, backdrop, scroll lock, Escape. */
 
 import {
-  createContext,
   type ReactNode,
   type RefObject,
   useCallback,
-  useContext,
   useId,
   useLayoutEffect,
   useRef,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { ModalPortalContext } from '../hooks/useModalPortalRef';
 
 const FOCUSABLE_SELECTOR = [
   'a[href]',
@@ -49,7 +48,6 @@ interface ElementIsolationSnapshot {
 
 let nextOverlayOrder = 0;
 const overlayStack: OverlayRecord[] = [];
-const ModalOwnerContext = createContext<OverlayRecord | null>(null);
 let originalBodyOverflow: string | null = null;
 const backgroundIsolation = new Map<HTMLElement, ElementIsolationSnapshot>();
 let redirectingFocus = false;
@@ -316,23 +314,6 @@ function assignExternalPortal(record: OverlayRecord, element: HTMLElement): void
   applyLayerIsolation();
 }
 
-export function useModalPortalRef<T extends HTMLElement>(
-  forwardedRef?: RefObject<T | null>,
-): (element: T | null) => void {
-  const owner = useContext(ModalOwnerContext);
-  const registrationRef = useRef<{ owner: OverlayRecord; element: T } | null>(null);
-  return useCallback((element: T | null) => {
-    const previous = registrationRef.current;
-    if (previous) releaseExternalPortal(previous.owner, previous.element);
-    registrationRef.current = null;
-    if (forwardedRef) forwardedRef.current = element;
-    if (owner && element) {
-      assignExternalPortal(owner, element);
-      registrationRef.current = { owner, element };
-    }
-  }, [forwardedRef, owner]);
-}
-
 function startModalEnvironment(): void {
   if (overlayStack.length !== 1) return;
   isolateApplication();
@@ -419,6 +400,11 @@ export const ModalOverlay: React.FC<ModalOverlayProps> = ({
   record.onClose = onClose;
   record.closeOnEscape = closeOnEscape;
   record.initialFocusRef = initialFocusRef;
+
+  const registerPortal = useCallback((element: HTMLElement) => {
+    assignExternalPortal(record, element);
+    return () => releaseExternalPortal(record, element);
+  }, [record]);
 
   useLayoutEffect(() => {
     record.overlay = overlayRef.current;
@@ -539,9 +525,9 @@ export const ModalOverlay: React.FC<ModalOverlayProps> = ({
         onPointerUp={handleOverlayPointerUp}
         onPointerCancel={handleOverlayPointerCancel}
       >
-        <ModalOwnerContext.Provider value={record}>
+        <ModalPortalContext.Provider value={registerPortal}>
           {children}
-        </ModalOwnerContext.Provider>
+        </ModalPortalContext.Provider>
       </div>
     </div>,
     document.body,

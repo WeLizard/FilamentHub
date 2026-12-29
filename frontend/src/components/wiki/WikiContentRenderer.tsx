@@ -4,7 +4,8 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { useTranslation } from 'react-i18next';
 
-import { ProtectedImageError, useProtectedImage } from '../ProtectedImage';
+import { useProtectedImage } from '../ProtectedImage';
+import { ProtectedImageError } from '../ProtectedImageError';
 import {
   isPluginEmbed,
   openSitePathInBrowser,

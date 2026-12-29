@@ -11,7 +11,7 @@ import {
 
 const PAGE_SIZE = 10;
 
-export const activeSessionsQueryKey = (userId: number) => ['account-sessions', userId] as const;
+const activeSessionsQueryKey = (userId: number) => ['account-sessions', userId] as const;
 
 const deviceIcon = (deviceType: AccountSessionDeviceType) => {
   if (deviceType === 'mobile') return Smartphone;

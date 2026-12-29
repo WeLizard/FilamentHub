@@ -2,11 +2,11 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BrandMonthlyRegisteredSpools } from '../types/api';
+import { MonthlyRegisteredSpoolsCard } from './BrandProfilePage';
 import {
   formatBrandAnalyticsMonth,
   getMonthlyRegisteredSpoolsValue,
-  MonthlyRegisteredSpoolsCard,
-} from './BrandProfilePage';
+} from './brandProfileAnalytics';
 
 const translations: Record<string, string> = {
   'brandProfile.monthlyRegisteredSpools': 'Новые катушки в учёте — {{month}}',

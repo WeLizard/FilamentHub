@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { List, X, ChevronRight } from 'lucide-react';
-import type { TocItem } from './TableOfContents';
+import type { TocItem } from './wikiHeadings';
 
 interface MobileTocDrawerProps {
   headings: TocItem[];
