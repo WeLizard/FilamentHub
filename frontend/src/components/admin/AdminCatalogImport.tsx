@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
@@ -433,13 +433,9 @@ export function AdminCatalogImport({ onOpenAgentKeys }: AdminCatalogImportProps 
     const listed = new Set(proposalRows.map(({ index }) => index));
     return new Set([...selected].filter((index) => listed.has(index)));
   }, [selected, proposalRows]);
-  useEffect(() => {
-    if (selectedVisible.size !== selected.size) setSelected(selectedVisible);
-  }, [selected, selectedVisible]);
+  if (selectedVisible.size !== selected.size) setSelected(selectedVisible);
   // A filter that matches nothing any more would leave an empty list with no way back.
-  useEffect(() => {
-    if (onlyDiffering && differs.size === 0) setOnlyDiffering(false);
-  }, [onlyDiffering, differs]);
+  if (onlyDiffering && differs.size === 0) setOnlyDiffering(false);
   const singleBrand = Boolean(proposal) && activeSheet === 'brands' && activeRows.length === 1;
   const currentIndex = singleBrand ? 0 : openIndex;
   const openRow = currentIndex !== null ? activeRows[currentIndex] : undefined;

@@ -1,6 +1,6 @@
 /** Модальное окно для создания/редактирования отзыва */
 
-import React, { useState, useEffect, useId, useRef } from 'react';
+import React, { useState, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X, Star, CheckCircle, XCircle, AlertCircle, Settings, Shield } from 'lucide-react';
 import { Printer3DIcon } from './icons/Printer3DIcon';
@@ -38,7 +38,7 @@ export const CreateReviewModal: React.FC<CreateReviewModalProps> = ({
   const commentId = useId();
   const commentRef = useRef<HTMLTextAreaElement>(null);
   const [printerModel, setPrinterModel] = useState<string>(review?.printer_model || '');
-  const [selectedPresetId, setSelectedPresetId] = useState<number | null>(review?.preset_id || null);
+  const [chosenPresetId, setSelectedPresetId] = useState<number | null>(review?.preset_id || null);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const { data: availablePresetsData, isLoading: isLoadingPresets, error: presetsError } = useQuery({
@@ -48,16 +48,9 @@ export const CreateReviewModal: React.FC<CreateReviewModalProps> = ({
     retry: false,
   });
 
-  useEffect(() => {
-    if (!isEdit && availablePresetsData?.items && availablePresetsData.items.length > 0 && !selectedPresetId) {
-      const officialPreset = availablePresetsData.items.find(p => p.is_official);
-      if (officialPreset) {
-        setSelectedPresetId(officialPreset.id);
-      } else if (availablePresetsData.items.length > 0) {
-        setSelectedPresetId(availablePresetsData.items[0].id);
-      }
-    }
-  }, [availablePresetsData, isEdit, selectedPresetId]);
+  const presets = availablePresetsData?.items;
+  const offeredPreset = presets?.find((preset) => preset.is_official) ?? presets?.[0];
+  const selectedPresetId = chosenPresetId ?? (isEdit ? null : offeredPreset?.id ?? null);
 
   const createMutation = useMutation({
     mutationFn: (data: {

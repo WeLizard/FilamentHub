@@ -1,6 +1,7 @@
+import { updateFilamentPricing, type FilamentPricing } from './filamentPricing';
 /** Модальное окно для создания/редактирования материала */
 
-import { useState, useEffect, useEffectEvent, FormEvent, useRef, useMemo } from 'react';
+import { useState, useEffect, FormEvent, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X, Save, Loader2, Check, Download, QrCode } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -111,7 +112,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
   const [ralCode, setRalCode] = useState('');
   // Расширенные характеристики цвета
   const [visualColorType, setVisualColorType] = useState<ColorTypeCode>('single');
-  const [visualColors, setVisualColors] = useState<string[]>(['#808080']);
+  const [storedVisualColors, setVisualColors] = useState<string[]>(['#808080']);
   const [visualFinish, setVisualFinish] = useState<FinishCode>('matte');
   const [visualEffects, setVisualEffects] = useState<string[]>([]);
   const [additives, setAdditives] = useState<FilamentAdditive[]>([]);
@@ -121,8 +122,11 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
   const [visualTransparency, setVisualTransparency] = useState(false);
   const [visualThermochromicTemp, setVisualThermochromicTemp] = useState<number | null>(null);
   const [showAdvancedVisual, setShowAdvancedVisual] = useState(false); // Collapsible секция
+  const visualColors = colorHex && storedVisualColors.length && storedVisualColors[0] !== colorHex
+    ? [colorHex, ...storedVisualColors.slice(1)]
+    : storedVisualColors;
   const [openColorPickers, setOpenColorPickers] = useState<boolean[]>([]);
-  const colorPickerButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const [colorPickerAnchor, setColorPickerAnchor] = useState<HTMLButtonElement | null>(null);
   const [diameter, setDiameter] = useState(1.75);
   const [density, setDensity] = useState<number | ''>('');
   const [handling, setHandling] = useState<FilamentHandlingFormValue>({
@@ -134,15 +138,14 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
     bedAdhesivesText: '',
     chemicals: [],
   });
-  const [priceMode, setPriceMode] = useState<'per_kg' | 'per_spool'>('per_kg');
   const [selectedCountry, setSelectedCountry] = useState<string | null>(initialCountry);
   const [marketAvailability, setMarketAvailability] = useState<CountryAvailability>('unknown');
   const [marketCurrency, setMarketCurrency] = useState(defaultCurrencyForCountry(null, i18n.language));
   const [marketProductUrl, setMarketProductUrl] = useState('');
   const [marketColorName, setMarketColorName] = useState('');
   const [marketNote, setMarketNote] = useState('');
-  const commonGapTouched = useRef(new Set<string>());
-  const touchCommonGap = (field: string) => commonGapTouched.current.add(field);
+  const [commonGapTouched, setCommonGapTouched] = useState<Set<string>>(() => new Set());
+  const touchCommonGap = (field: string) => setCommonGapTouched((current) => new Set([...current, field]));
 
   // Общую цену задаёт только тот, у кого область — весь мир.
   const territoriesQuery = useQuery({
@@ -159,20 +162,27 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
   const hasGlobalScope = (territoriesQuery.data?.territories ?? []).some(
     (item) => item.country === null,
   );
+  const managedCountriesKey = managedCountries.join(',');
 
-  useEffect(() => {
+  const [scopeSource, setScopeSource] = useState<{
+    hasGlobalScope: boolean;
+    initialCountry: string | null;
+    managedCountriesKey: string;
+  } | null>(null);
+  if (!scopeSource || scopeSource.hasGlobalScope !== hasGlobalScope
+    || scopeSource.initialCountry !== initialCountry || scopeSource.managedCountriesKey !== managedCountriesKey) {
+    setScopeSource({ hasGlobalScope, initialCountry, managedCountriesKey });
     if (hasGlobalScope) {
       setSelectedCountry(null);
-      return;
+    } else {
+      setSelectedCountry((current) => (
+        initialCountry && managedCountries.includes(initialCountry)
+          ? initialCountry
+          : current && managedCountries.includes(current) ? current : managedCountries[0] ?? null
+      ));
     }
-    setSelectedCountry((current) => (
-      initialCountry && managedCountries.includes(initialCountry)
-        ? initialCountry
-        : current && managedCountries.includes(current) ? current : managedCountries[0] ?? null
-    ));
-  }, [hasGlobalScope, initialCountry, managedCountries]);
+  }
 
-  // A regional workspace edits exactly one of its granted country cells.
   const scopeCountry = selectedCountry;
 
   const countryCell = useQuery({
@@ -215,9 +225,15 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
     },
   });
 
-  const [pricePerKg, setPricePerKg] = useState(0);
-  const [pricePerSpool, setPricePerSpool] = useState(0);
-  const [spoolWeight, setSpoolWeight] = useState(1000);
+  const [pricing, setPricing] = useState<FilamentPricing>({
+    priceMode: 'per_kg',
+    pricePerKg: 0,
+    pricePerSpool: 0,
+    spoolWeight: 1000,
+  });
+  const { priceMode, pricePerKg, pricePerSpool, spoolWeight } = pricing;
+  const changePricing = (change: Partial<FilamentPricing>) =>
+    setPricing((previous) => updateFilamentPricing(previous, change, true));
   const [emptySpoolWeight, setEmptySpoolWeight] = useState<number | null>(null);
   const [packagings, setPackagings] = useState<FilamentPackaging[]>([]);
   const [recTemps, setRecTemps] = useState<RecommendedTemps>(EMPTY_RECOMMENDED_TEMPS);
@@ -231,30 +247,6 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
   const [commonEditRequestOpen, setCommonEditRequestOpen] = useState(false);
 
   
-  // Ref для отслеживания внутренних изменений цвета (из расширенных настроек)
-  const isInternalColorChangeRef = useRef(false);
-
-  // Синхронизация colorHex с visualColors[0] при изменении цвета через пикер/HEX инпут
-  useEffect(() => {
-    // Пропускаем синхронизацию, если изменение было из расширенных настроек
-    if (isInternalColorChangeRef.current) {
-      isInternalColorChangeRef.current = false;
-      return;
-    }
-
-    // Только если цвет изменился и это не пустая строка, и первый цвет в массиве отличается
-    if (colorHex && colorHex !== '' && visualColors.length > 0) {
-      // Синхронизируем только если первый цвет отличается (чтобы избежать бесконечных обновлений)
-      if (visualColors[0] !== colorHex) {
-        setVisualColors(prev => {
-          const newColors = [...prev];
-          newColors[0] = colorHex;
-          return newColors;
-        });
-      }
-    }
-  }, [colorHex, visualColors]);
-
   // Закрываем все цветовые пикеры при клике вне их области
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -351,9 +343,9 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
 
   // Инициализация формы при редактировании
   // Background refreshes of the material list must not reset an open draft.
-  const loadFilamentDraft = useEffectEvent(() => {
+  const loadFilamentDraft = () => {
     if (!isOpen) return; // Не выполняем инициализацию, если модалка закрыта
-    commonGapTouched.current.clear();
+    setCommonGapTouched(new Set());
     
     if (filament) {
       setBrandIdValue(filament.brand_id);
@@ -412,8 +404,6 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
       });
       const initialPricePerKg = filament.price_per_kg || 0;
       const initialSpoolWeight = filament.spool_weight || 1000;
-      setPricePerKg(initialPricePerKg);
-      setSpoolWeight(initialSpoolWeight);
       setEmptySpoolWeight(filament.empty_spool_weight_g ?? null);
       setPackagings(filament.packagings ?? []);
       setRecTemps({
@@ -424,8 +414,12 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
       });
       setNozzleHrc(filament.required_nozzle_hrc ?? null);
       // Вычисляем цену за катушку из цены за кг
-      setPricePerSpool(initialPricePerKg > 0 && initialSpoolWeight > 0 ? (initialPricePerKg * initialSpoolWeight) / 1000 : 0);
-      setPriceMode(filament.price_display_unit === 'per_spool' ? 'per_spool' : 'per_kg');
+      setPricing({
+        priceMode: filament.price_display_unit === 'per_spool' ? 'per_spool' : 'per_kg',
+        pricePerKg: initialPricePerKg,
+        pricePerSpool: initialPricePerKg > 0 && initialSpoolWeight > 0 ? (initialPricePerKg * initialSpoolWeight) / 1000 : 0,
+        spoolWeight: initialSpoolWeight,
+      });
       setDescription(filament.description || '');
       setAvailability(filament.availability || 'available');
       setLineId(filament.line_id ?? '');
@@ -465,13 +459,10 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
         bedAdhesivesText: '',
         chemicals: [],
       });
-      setPricePerKg(0);
-      setPricePerSpool(0);
-      setSpoolWeight(1000);
+      setPricing({ priceMode: 'per_kg', pricePerKg: 0, pricePerSpool: 0, spoolWeight: 1000 });
       setEmptySpoolWeight(null);
       setPackagings([]);
       setRecTemps(EMPTY_RECOMMENDED_TEMPS);
-      setPriceMode('per_kg');
       setDescription('');
       setAvailability('available');
       setLineId('');
@@ -484,70 +475,56 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
     setError(null);
     setSuccessMessage(null);
     setCreatedFilament(null); // Сбрасываем QR-код при закрытии
-  });
+  };
 
-  useEffect(() => {
-    loadFilamentDraft();
-  }, [filament?.id, brandId, isOpen, user?.brand_id]);
+  const formSource = isOpen ? `${filament?.id ?? ''}:${brandId ?? ''}:${user?.brand_id ?? ''}` : null;
+  const [loadedFormSource, setLoadedFormSource] = useState<string | null>(null);
+  if (formSource !== loadedFormSource) {
+    setLoadedFormSource(formSource);
+    if (isOpen) loadFilamentDraft();
+  }
 
-  // Overlay only the market-dependent inputs. Missing country data is shown as
-  // unknown/empty; it must never inherit another market's price or currency.
-  useEffect(() => {
-    if (!scopeCountry) return;
-    if (filament?.id && !countryCell.data) return;
+  const marketCell = (countryCell.data ?? []).find((item) => item.country === scopeCountry);
+  const scopeBrandCell = (brandCountryCells.data ?? []).find((item) => item.country === scopeCountry);
+  const nextMarketCurrency = marketCell?.currency ?? scopeBrandCell?.currency
+    ?? defaultCurrencyForCountry(scopeCountry, i18n.language);
+  const marketKey = JSON.stringify([formSource, scopeCountry, brandIdValue, user?.active_organization_id]);
+  const marketVersion = JSON.stringify([Boolean(countryCell.data), marketCell, nextMarketCurrency]);
+  type MarketField = 'money' | 'availability' | 'productUrl' | 'colorName' | 'note';
+  const [marketDraft, setMarketDraft] = useState(() => ({ key: '', version: '', edited: new Set<MarketField>() }));
+  const markMarketEdited = (field: MarketField) => {
+    setMarketDraft((draft) => ({ ...draft, edited: new Set([...draft.edited, field]) }));
+  };
+  const editMarketPrice = (change: Partial<FilamentPricing>) => {
+    if (scopeCountry) markMarketEdited('money');
+    changePricing(change);
+  };
 
-    const cell = (countryCell.data ?? []).find((item) => item.country === scopeCountry);
-    const brandCell = (brandCountryCells.data ?? []).find((item) => item.country === scopeCountry);
-    const nextCurrency = cell?.currency
-      ?? brandCell?.currency
-      ?? defaultCurrencyForCountry(scopeCountry, i18n.language);
-
-    setMarketCurrency(nextCurrency);
-    setMarketAvailability(cell?.availability ?? 'unknown');
-    setMarketProductUrl(cell?.product_url ?? '');
-    setMarketColorName(cell?.market_color_name ?? '');
-    setMarketNote(cell?.market_note ?? '');
-    setPriceMode(cell?.price_display_unit === 'per_spool' ? 'per_spool' : 'per_kg');
-    setPricePerKg(cell?.price_display_unit !== 'per_spool' ? cell?.price ?? 0 : 0);
-    setPricePerSpool(cell?.price_display_unit === 'per_spool' ? cell?.price ?? 0 : 0);
-  }, [
-    scopeCountry,
-    filament?.id,
-    countryCell.data,
-    brandCountryCells.data,
-    i18n.language,
-  ]);
+  const marketChanged = marketDraft.key !== marketKey;
+  if (marketChanged || marketDraft.version !== marketVersion) {
+    const edited = marketChanged ? new Set<MarketField>() : marketDraft.edited;
+    setMarketDraft({ key: marketKey, version: marketVersion, edited });
+    if (isOpen && scopeCountry) {
+      // Price and currency are one input: never relabel an amount already entered.
+      if (!edited.has('money')) {
+        setMarketCurrency(nextMarketCurrency);
+        changePricing({
+          priceMode: marketCell?.price_display_unit === 'per_spool' ? 'per_spool' : 'per_kg',
+          pricePerKg: marketCell?.price_display_unit !== 'per_spool' ? marketCell?.price ?? 0 : 0,
+          pricePerSpool: marketCell?.price_display_unit === 'per_spool' ? marketCell?.price ?? 0 : 0,
+        });
+      }
+      if (!edited.has('availability')) setMarketAvailability(marketCell?.availability ?? 'unknown');
+      if (!edited.has('productUrl')) setMarketProductUrl(marketCell?.product_url ?? '');
+      if (!edited.has('colorName')) setMarketColorName(marketCell?.market_color_name ?? '');
+      if (!edited.has('note')) setMarketNote(marketCell?.market_note ?? '');
+    }
+  }
 
   // Типичная плотность материала — только подсказка в пустом поле.
   const typicalValues = useTypicalMaterialValues(
     materialType === 'Other' ? customMaterialType : materialType,
   );
-
-  // Автоматический пересчет при изменении цены за кг (режим "за кг") или веса катушки
-  useEffect(() => {
-    if (priceMode === 'per_kg' && spoolWeight > 0 && pricePerKg > 0) {
-      const calculatedPricePerSpool = (pricePerKg * spoolWeight) / 1000;
-      // Обновляем только если значение изменилось (с небольшой погрешностью)
-      if (Math.abs(calculatedPricePerSpool - pricePerSpool) > 0.01) {
-        setPricePerSpool(calculatedPricePerSpool);
-      }
-    } else if (priceMode === 'per_kg' && pricePerKg === 0 && pricePerSpool !== 0) {
-      setPricePerSpool(0);
-    }
-  }, [priceMode, pricePerKg, spoolWeight, pricePerSpool]);
-
-  // Автоматический пересчет при изменении цены за катушку (режим "за катушку") или веса катушки
-  useEffect(() => {
-    if (priceMode === 'per_spool' && spoolWeight > 0 && pricePerSpool > 0) {
-      const calculatedPricePerKg = (pricePerSpool / spoolWeight) * 1000;
-      // Обновляем только если значение изменилось (с небольшой погрешностью)
-      if (Math.abs(calculatedPricePerKg - pricePerKg) > 0.01) {
-        setPricePerKg(calculatedPricePerKg);
-      }
-    } else if (priceMode === 'per_spool' && pricePerSpool === 0 && pricePerKg !== 0) {
-      setPricePerKg(0);
-    }
-  }, [priceMode, pricePerSpool, spoolWeight, pricePerKg]);
 
   // Мутация для создания материала
   const createMutation = useMutation({
@@ -653,7 +630,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
       : null;
 
     if (filament && marketCellPayload) {
-      const touched = commonGapTouched.current;
+      const touched = commonGapTouched;
       const commonGaps: FilamentPatch = {};
       if (!canEditFilamentCommon) {
         if (touched.has('color_hex') && !filament.color_hex && colorHex) {
@@ -1106,7 +1083,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
           <ColorMaterialSection
             mode="edit"
             colorName={scopeCountry ? marketColorName : colorName}
-            onColorNameChange={scopeCountry ? setMarketColorName : setColorName}
+            onColorNameChange={scopeCountry ? (value) => { markMarketEdited('colorName'); setMarketColorName(value); } : setColorName}
             colorAppearanceDisabled={colorAppearanceLocked}
             colorHex={colorHex}
             hexError={colorHex.trim() && !normalizeColorHex(colorHex) ? t('createFilament.invalidColorHex') : undefined}
@@ -1292,13 +1269,11 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
                           {/* Кнопка с цветным квадратом для открытия HSL пикера */}
                           <div className="relative">
                             <button
-                              ref={(element) => {
-                                colorPickerButtonRefs.current[idx] = element;
-                              }}
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation(); // Предотвращаем всплытие события
                                 // Закрываем все другие пикеры перед открытием этого
+                                setColorPickerAnchor(e.currentTarget);
                                 const newOpenStates = new Array(Math.max(openColorPickers.length, 5)).fill(false);
                                 newOpenStates[idx] = !openColorPickers[idx];
                                 setOpenColorPickers(newOpenStates);
@@ -1313,7 +1288,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
                             </button>
                             
                             <FloatingHSLColorPicker
-                              anchorElement={colorPickerButtonRefs.current[idx]}
+                              anchorElement={colorPickerAnchor}
                               color={currentColor}
                               isOpen={isPickerOpen}
                               onChange={(hex) => {
@@ -1324,7 +1299,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
                                 setVisualColors(newColors);
                                 // Синхронизируем основной цвет, если меняем первый цвет в расширенных настройках
                                 if (idx === 0) {
-                                  isInternalColorChangeRef.current = true; // Помечаем как внутреннее изменение
+
                                   setColorHex(hex);
                                 }
                               }}
@@ -1348,7 +1323,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
                               newColors[idx] = hex;
                               setVisualColors(newColors);
                               if (idx === 0) {
-                                isInternalColorChangeRef.current = true;
+
                                 setColorHex(hex);
                               }
                             }}
@@ -1451,13 +1426,13 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
           <div className={scopeCountry ? 'grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_10rem]' : ''}>
             <PriceUnitField
               priceMode={priceMode}
-              onPriceModeChange={setPriceMode}
+              onPriceModeChange={(priceMode) => editMarketPrice({ priceMode })}
               pricePerKg={pricePerKg}
-              onPricePerKgChange={setPricePerKg}
+              onPricePerKgChange={(pricePerKg) => editMarketPrice({ pricePerKg })}
               pricePerSpool={pricePerSpool}
-              onPricePerSpoolChange={setPricePerSpool}
+              onPricePerSpoolChange={(pricePerSpool) => editMarketPrice({ pricePerSpool })}
               spoolWeight={spoolWeight}
-              onSpoolWeightChange={(value) => { touchCommonGap('spool_weight'); setSpoolWeight(value); }}
+              onSpoolWeightChange={(value) => { touchCommonGap('spool_weight'); changePricing({ spoolWeight: value }); }}
               emptySpoolWeight={emptySpoolWeight}
               onEmptySpoolWeightChange={(value) => { touchCommonGap('empty_spool_weight_g'); setEmptySpoolWeight(value); }}
               currencySymbol={priceCurrencySymbol}
@@ -1474,7 +1449,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
                   const main = value.find(item => item.package_type !== 'multipack' && item.net_weight_g > 0);
                   if (main && !spoolWeightLocked) {
                     touchCommonGap('spool_weight');
-                    setSpoolWeight(main.net_weight_g);
+                    changePricing({ spoolWeight: main.net_weight_g });
                     if (main.empty_spool_weight_g != null && !emptySpoolWeightLocked) {
                       touchCommonGap('empty_spool_weight_g');
                       setEmptySpoolWeight(main.empty_spool_weight_g);
@@ -1494,7 +1469,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
                 <select
                   aria-label={t('filamentMarket.currency')}
                   value={marketCurrency}
-                  onChange={(event) => setMarketCurrency(event.target.value)}
+                  onChange={(event) => { markMarketEdited('money'); setMarketCurrency(event.target.value); }}
                   className="w-full rounded-xl border border-white/20 bg-white/10 px-3 py-3 text-white outline-none focus:ring-2 focus:ring-purple-500"
                 >
                   {currencyCatalogue().map((currency) => (
@@ -1534,7 +1509,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
                   value: status,
                   label: t(`filamentMarket.availability_${status}`),
                 }))}
-                onChange={(value) => setMarketAvailability(value as CountryAvailability)}
+                onChange={(value) => { markMarketEdited('availability'); setMarketAvailability(value as CountryAvailability); }}
               />
             ) : (
               <AvailabilitySelect
@@ -1552,7 +1527,7 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
                   aria-label={t('filamentMarket.productUrl')}
                   type="url"
                   value={marketProductUrl}
-                  onChange={(event) => setMarketProductUrl(event.target.value)}
+                  onChange={(event) => { markMarketEdited('productUrl'); setMarketProductUrl(event.target.value); }}
                   placeholder="https://example.com/product"
                   className="w-full rounded-xl border border-white/20 bg-white/10 px-4 py-3 text-white placeholder-gray-500 outline-none focus:ring-2 focus:ring-purple-500"
                 />
@@ -1568,7 +1543,14 @@ export const CreateFilamentModal: React.FC<CreateFilamentModalProps> = ({
             <textarea
               aria-label={scopeCountry ? t('filamentMarket.note') : t('createFilament.descriptionLabel')}
               value={scopeCountry ? marketNote : description}
-              onChange={(e) => scopeCountry ? setMarketNote(e.target.value) : setDescription(e.target.value)}
+              onChange={(event) => {
+                if (scopeCountry) {
+                  markMarketEdited('note');
+                  setMarketNote(event.target.value);
+                } else {
+                  setDescription(event.target.value);
+                }
+              }}
               disabled={commonLocked && !scopeCountry}
               rows={3}
               className="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-xl text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all resize-none disabled:cursor-not-allowed disabled:opacity-60"

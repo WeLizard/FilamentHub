@@ -732,19 +732,21 @@ export const FilamentPreview: React.FC<FilamentPreviewProps> = ({
   const canvasPadding = strokeWidth / 2;
   const svgWidth = width + canvasPadding * 2;
   const svgHeight = height + canvasPadding * 2;
+  const visualColors = visualSettings?.colors;
+  const visualEffects = visualSettings?.effects;
   const colors = useMemo(
     () =>
-      (visualSettings?.colors?.length ? visualSettings.colors : [colorHex]).map((c) =>
+      (visualColors?.length ? visualColors : [colorHex]).map((c) =>
         sanitizeColor(c),
       ),
-    [visualSettings?.colors, colorHex],
+    [visualColors, colorHex],
   );
   const colorType = visualSettings?.color_type || 'single';
   const finish = visualSettings?.finish || 'matte';
   const filler = visualSettings?.filler || 'none';
   const effects = useMemo(() => {
-    const source = visualSettings?.effects?.length
-      ? visualSettings.effects
+    const source = visualEffects?.length
+      ? visualEffects
       : (filler !== 'none' ? [filler] : []);
     const layerOrder: Record<string, number> = {
       metallic: 10,
@@ -765,7 +767,7 @@ export const FilamentPreview: React.FC<FilamentPreviewProps> = ({
       glitter: 40,
     };
     return [...new Set(source)].sort((left, right) => (layerOrder[left] ?? 25) - (layerOrder[right] ?? 25));
-  }, [visualSettings?.effects, filler]);
+  }, [visualEffects, filler]);
   // Satin is a muted gloss; silk adds a bright band along the strand.
   const sheenStrength = finish === 'satin' ? 0.45 : finish === 'glossy' || finish === 'silk' ? 0.8 : 0;
   const isGlossy = sheenStrength > 0;

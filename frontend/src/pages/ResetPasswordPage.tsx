@@ -1,6 +1,6 @@
 /** Страница восстановления пароля */
 
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { ResetPasswordModal } from '../components/ResetPasswordModal';
 import { SEOHead } from '../components/SEOHead';
@@ -11,17 +11,11 @@ export function ResetPasswordPage() {
   const { t } = useTranslation();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const [token, setToken] = useState<string | null>(null);
+  const token = searchParams.get('token');
 
   useEffect(() => {
-    const tokenParam = searchParams.get('token');
-    if (tokenParam) {
-      setToken(tokenParam);
-    } else {
-      // Если токена нет, перенаправляем на главную
-      navigate('/');
-    }
-  }, [searchParams, navigate]);
+    if (!token) navigate('/');
+  }, [token, navigate]);
 
   if (!token) {
     return (
@@ -44,4 +38,3 @@ export function ResetPasswordPage() {
     </PageBackground>
   );
 }
-

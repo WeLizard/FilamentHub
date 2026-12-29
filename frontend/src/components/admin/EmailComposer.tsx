@@ -90,11 +90,14 @@ function ToolbarButton({
   );
 }
 
-export function EmailComposer({
+export function EmailComposer(props: EmailComposerProps) {
+  return <EmailEditor key={props.resetKey} {...props} />;
+}
+
+function EmailEditor({
   id,
   onChange,
   disabled = false,
-  resetKey = 0,
 }: EmailComposerProps) {
   const { t, i18n } = useTranslation();
   const [attachments, setAttachments] = useState<File[]>([]);
@@ -138,16 +141,6 @@ export function EmailComposer({
   useEffect(() => {
     editor?.setEditable(!disabled);
   }, [disabled, editor]);
-
-  useEffect(() => {
-    if (!editor) return;
-    editor.commands.clearContent();
-    attachmentsRef.current = [];
-    setAttachments([]);
-    setLinkEditorOpen(false);
-    setLinkValue('');
-    emitValue(editor, []);
-  }, [editor, emitValue, resetKey]);
 
   const updateAttachments = useCallback(
     (nextAttachments: File[]) => {

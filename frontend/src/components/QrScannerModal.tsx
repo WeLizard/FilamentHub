@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2, X } from 'lucide-react';
 import { ModalOverlay } from './ModalOverlay';
@@ -20,8 +20,7 @@ export function QrScannerModal({ isOpen, onClose, onDetected, busy = false }: Qr
   const frameRef = useRef<number | null>(null);
   const scanningRef = useRef(false);
   // onDetected держим в ref, чтобы пересоздание колбэка в родителе не перезапускало камеру.
-  const onDetectedRef = useRef(onDetected);
-  onDetectedRef.current = onDetected;
+  const handleDetection = useEffectEvent(onDetected);
   const [isReady, setIsReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -95,7 +94,7 @@ export function QrScannerModal({ isOpen, onClose, onDetected, busy = false }: Qr
                 scanningRef.current = false;
                 let handled = false;
                 try {
-                  handled = await onDetectedRef.current(rawValue);
+                  handled = await handleDetection(rawValue);
                 } catch {
                   handled = false;
                 }

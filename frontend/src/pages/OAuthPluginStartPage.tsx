@@ -12,7 +12,7 @@
  * visitor's account into that person's OrcaSlicer without a single click.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Loader2, AlertCircle, ShieldAlert } from 'lucide-react';
@@ -22,6 +22,7 @@ import { translateApiError } from '../utils/translateApiError';
 import {
   clearPluginOAuthHandoff,
   rememberPluginOAuthHandoff,
+  validPluginOAuthCredential,
 } from '../utils/pluginBridge';
 import { apiErrorDetail } from '../utils/apiErrorDetail';
 
@@ -32,31 +33,24 @@ export function OAuthPluginStartPage() {
   const { t } = useTranslation();
   const { provider } = useParams<{ provider: string }>();
   const [searchParams] = useSearchParams();
-  const [error, setError] = useState<string | null>(null);
-  const [flowId, setFlowId] = useState<string | null>(null);
+  const [requestError, setError] = useState<string | null>(null);
   const [redirecting, setRedirecting] = useState(false);
-  const startedRef = useRef(false);
+  const flow = searchParams.get('flow');
+  const flowId = provider && VALID_PROVIDERS.has(provider) && validPluginOAuthCredential(flow)
+    ? flow
+    : null;
+  const error = requestError ?? (flowId ? null : t('pluginOAuth.startError'));
 
   useEffect(() => {
-    if (startedRef.current) return;
-    startedRef.current = true;
-
-    const flow = searchParams.get('flow') || '';
     window.history.replaceState(window.history.state, '', window.location.pathname);
-
-    if (
-      !provider
-      || !VALID_PROVIDERS.has(provider)
-      || !rememberPluginOAuthHandoff(flow)
-    ) {
-      setError(t('pluginOAuth.startError'));
-      return;
-    }
-    setFlowId(flow);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [searchParams]);
 
   const continueToProvider = async () => {
     if (!flowId || redirecting) return;
+    if (!rememberPluginOAuthHandoff(flowId)) {
+      setError(t('pluginOAuth.startError'));
+      return;
+    }
     setRedirecting(true);
     try {
       const { url } = await authAPI.authorizePluginOAuthFlow(flowId, provider as PluginOAuthProvider);

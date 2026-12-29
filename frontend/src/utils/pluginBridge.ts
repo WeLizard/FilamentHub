@@ -331,7 +331,7 @@ export interface PluginOAuthBrowserHandoff {
   flowId: string;
 }
 
-function validPluginOAuthCredential(value: unknown): value is string {
+export function validPluginOAuthCredential(value: unknown): value is string {
   return typeof value === 'string' && /^[A-Za-z0-9_-]{24,128}$/.test(value);
 }
 

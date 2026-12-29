@@ -149,7 +149,11 @@ const ARTICLE_PROSE = `prose prose-lg max-w-none break-words text-slate-200
   [&_img]:my-6 [&_img]:h-auto [&_img]:max-w-full [&_img]:rounded-xl [&_img]:shadow-xl
   [&_hr]:my-8 [&_hr]:border-white/15`;
 
-export function WikiContentRenderer({
+export function WikiContentRenderer(props: WikiContentRendererProps) {
+  return <WikiContent key={props.taskStorageKey} {...props} />;
+}
+
+function WikiContent({
   content,
   className = '',
   taskStorageKey,
@@ -157,7 +161,15 @@ export function WikiContentRenderer({
 }: WikiContentRendererProps) {
   const { i18n } = useTranslation();
   const activeLocale = normalizeSiteLocale(i18n.resolvedLanguage || i18n.language) || 'en';
-  const [checkboxStates, setCheckboxStates] = useState<Record<string, boolean>>({});
+  const [checkboxStates, setCheckboxStates] = useState<Record<string, boolean>>(() => {
+    const saved = taskStorageKey ? safeStorage.get(taskStorageKey) : null;
+    if (!saved) return {};
+    try {
+      return JSON.parse(saved) ?? {};
+    } catch {
+      return {};
+    }
+  });
   const [browserLinksAvailable, setBrowserLinksAvailable] = useState(false);
   const headingIds = useMemo(() => headingIdsBySourceLine(content), [content]);
 
@@ -169,23 +181,6 @@ export function WikiContentRenderer({
     requestPluginCapabilities();
     return unsubscribe;
   }, []);
-
-  useEffect(() => {
-    if (!taskStorageKey) {
-      setCheckboxStates({});
-      return;
-    }
-    const saved = safeStorage.get(taskStorageKey);
-    if (!saved) {
-      setCheckboxStates({});
-      return;
-    }
-    try {
-      setCheckboxStates(JSON.parse(saved) as Record<string, boolean>);
-    } catch {
-      setCheckboxStates({});
-    }
-  }, [taskStorageKey]);
 
   const renderImage = useCallback((props: React.ComponentPropsWithoutRef<'img'> & ExtraProps) => {
       const { src, alt, node: _node, ...rest } = props;

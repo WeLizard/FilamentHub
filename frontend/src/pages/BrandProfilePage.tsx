@@ -2255,9 +2255,9 @@ const BrandSelectionForm: React.FC<BrandSelectionFormProps> = ({ onClose, initia
 
   const [brandSearch, setBrandSearch] = useState(initialBrandName ?? ''); // Поиск бренда
   const [isCreatingNew, setIsCreatingNew] = useState(false);
-  const [submittedRequest, setSubmittedRequest] = useState<BrandRequest | null>(null); // Отправленная заявка
+  const [openedRequest, setSubmittedRequest] = useState<BrandRequest | null>(null);
   const [newBrandName, setNewBrandName] = useState('');
-  const [newBrandSlug, setNewBrandSlug] = useState('');
+  const [manualBrandSlug, setNewBrandSlug] = useState('');
   const [slugManuallyEdited, setSlugManuallyEdited] = useState(false); // Отслеживаем, редактировал ли пользователь slug вручную
   const debouncedNewBrandName = useDebounce(newBrandName.trim(), 350);
   const [newBrandDescription, setNewBrandDescription] = useState('');
@@ -2281,15 +2281,7 @@ const BrandSelectionForm: React.FC<BrandSelectionFormProps> = ({ onClose, initia
     queryFn: () => brandRequestsAPI.getMy(),
   });
 
-  // При загрузке страницы, если есть pending заявка - показываем её
-  useEffect(() => {
-    if (!onClose && myRequests && myRequests.length > 0 && !submittedRequest) {
-      const pendingRequest = myRequests.find((r) => r.status === 'pending');
-      if (pendingRequest) {
-        setSubmittedRequest(pendingRequest);
-      }
-    }
-  }, [myRequests, onClose, submittedRequest]);
+  const submittedRequest = openedRequest ?? (!onClose ? myRequests?.find((r) => r.status === 'pending') : null);
 
   const { data: accessibleBrands = [] } = useQuery({
     queryKey: ['auth', 'accessible-brands', user?.id, user?.brand_id],
@@ -2310,11 +2302,9 @@ const BrandSelectionForm: React.FC<BrandSelectionFormProps> = ({ onClose, initia
     staleTime: 30_000,
   });
 
-  useEffect(() => {
-    if (!slugManuallyEdited && suggestedBrandSlug) {
-      setNewBrandSlug(suggestedBrandSlug);
-    }
-  }, [slugManuallyEdited, suggestedBrandSlug]);
+  const newBrandSlug = slugManuallyEdited
+    ? manualBrandSlug
+    : debouncedNewBrandName === newBrandName.trim() ? suggestedBrandSlug ?? '' : '';
 
   // Не предлагаем повторно заявлять права на уже доступный пользователю бренд.
   const accessibleBrandIds = new Set(accessibleBrands.map((brand) => brand.brand_id));
@@ -2407,7 +2397,10 @@ const BrandSelectionForm: React.FC<BrandSelectionFormProps> = ({ onClose, initia
   // Мутация для отзыва заявки
   const cancelRequestMutation = useMutation({
     mutationFn: (id: number) => brandRequestsAPI.cancel(id),
-    onSuccess: () => {
+    onSuccess: (_result, cancelledId) => {
+      queryClient.setQueryData<BrandRequest[]>(['brand-requests', 'my'], (previous) =>
+        previous?.filter((request) => request.id !== cancelledId),
+      );
       queryClient.invalidateQueries({ queryKey: ['brand-requests'] });
       refetchRequests();
     },

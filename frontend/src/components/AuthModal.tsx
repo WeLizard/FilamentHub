@@ -36,7 +36,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthent
   const [username, setUsername] = useState('');
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [personalDataConsent, setPersonalDataConsent] = useState(false);
-  const [legalRequirements, setLegalRequirements] = useState<LegalRequirements | null>(null);
+  const language = i18n.resolvedLanguage || i18n.language;
+  const [legal, setLegal] = useState<{ language: string; data: LegalRequirements } | null>(null);
+  const legalRequirements = legal?.language === language ? legal.data : null;
   const [authMethods, setAuthMethods] = useState<AuthMethods | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -68,14 +70,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthent
 
   const passwordStrength = getPasswordStrength(password);
 
-  // Очищаем ошибки при закрытии модального окна
-  useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
-
-    let cancelled = false;
+  // Some pages keep this component mounted between openings. Preserve the
+  // draft, but never reuse an old request or a previous provider list.
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen);
+    setError(null);
+    setIsLoading(false);
+    setOauthLoading(null);
+    setOauthExternalPending(false);
     setAuthMethods(null);
+    setLegal(null);
+  }
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
     void authAPI.getAuthMethods()
       .then((methods) => {
         if (!cancelled) {
@@ -88,18 +98,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthent
       });
     return () => {
       cancelled = true;
-    };
-  }, [isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) {
       oauthAbortRef.current?.abort();
       oauthAbortRef.current = null;
-      setError(null);
-      setIsLoading(false);
-      setOauthLoading(null);
-      setOauthExternalPending(false);
-    }
+    };
   }, [isOpen]);
 
   useEffect(() => {
@@ -108,11 +109,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthent
     }
 
     let cancelled = false;
-    setLegalRequirements(null);
     void authAPI.getLegalRequirements()
       .then((requirements) => {
         if (!cancelled) {
-          setLegalRequirements(requirements);
+          setLegal({ language, data: requirements });
         }
       })
       .catch(() => {
@@ -123,7 +123,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthent
     return () => {
       cancelled = true;
     };
-  }, [authMode, isOpen, t]);
+  }, [isOpen, authMode, language, t]);
 
   // Внешний OAuth завершился и server handoff вернул сессию — закрываем модалку.
   useEffect(() => {
@@ -221,6 +221,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthent
       const apiErr = asApiError(err);
       if (apiErr?.registrationSucceeded) {
         setAuthMode('login');
+        setLegal(null);
         setConfirmPassword('');
         setTermsAccepted(false);
         setPersonalDataConsent(false);
@@ -327,6 +328,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthent
           <button
             onClick={() => {
               setAuthMode('login');
+              setLegal(null);
               setError(null);
             }}
             className={`flex-1 py-3 px-4 rounded-l-xl transition-all ${

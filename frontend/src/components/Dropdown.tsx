@@ -52,7 +52,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
   disabled = false,
   clearable = true,
   filterable = false,
-  filterValue = '',
+  filterValue,
   externallyFiltered = false,
   selectFirstOnEnter = true,
   onFilterChange,
@@ -77,13 +77,8 @@ export const Dropdown: React.FC<DropdownProps> = ({
   const dropdownRef = useRef<HTMLDivElement>(null);
   const modalPortalRef = useModalPortalRef(dropdownRef);
   const [isOpen, setIsOpen] = useState(false);
-  const [filter, setFilter] = useState(filterValue || '');
-  useEffect(() => {
-    if (!filterable) {
-      return;
-    }
-    setFilter(filterValue ?? '');
-  }, [filterValue, filterable]);
+  const [localFilter, setFilter] = useState('');
+  const filter = filterValue ?? localFilter;
   const [position, setPosition] = useState<{ top: number; left: number; width: number } | null>(null);
 
   // Вычисляем позицию выпадающего списка

@@ -31,13 +31,41 @@ function ProtectedState({ insideLayout, className, children }: ProtectedStatePro
   return <PageBackground className={className}>{children}</PageBackground>;
 }
 
+function RedirectCountdown() {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const [countdown, setCountdown] = useState(5);
+
+  useEffect(() => {
+    let remaining = 5;
+    const timer = setInterval(() => {
+      remaining -= 1;
+      setCountdown(remaining);
+      if (remaining <= 0) {
+        clearInterval(timer);
+        navigate('/');
+      }
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [navigate]);
+
+  return (
+    <div className="mb-6 rounded-2xl border border-purple-400/20 bg-purple-500/10 p-4">
+      <div className="flex items-center justify-center gap-2 text-sm text-purple-100">
+        <Clock3 className="h-4 w-4" />
+        <span>{t('protectedRoute.redirect_countdown', { count: countdown })}</span>
+      </div>
+    </div>
+  );
+}
+
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requiredRole, insideLayout = false, demoPath }) => {
   const { t } = useTranslation();
   const { isAuthenticated, isLoading, user, unauthenticatedReason } = useAuth();
   const sessionExpired = unauthenticatedReason === 'session_expired';
   const navigate = useNavigate();
   const location = useLocation();
-  const [countdown, setCountdown] = useState(5);
 
   const handleLogin = () => {
     const currentPath = `${location.pathname}${location.search}${location.hash}`;
@@ -47,24 +75,6 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requir
   const handleGoToCatalog = () => {
     navigate('/');
   };
-
-  // Автоматическая переадресация на главную
-  useEffect(() => {
-    if (!isAuthenticated && !isLoading && !sessionExpired && !demoPath) {
-      setCountdown(5);
-      let remaining = 5;
-      const timer = setInterval(() => {
-        remaining -= 1;
-        setCountdown(remaining);
-        if (remaining <= 0) {
-          clearInterval(timer);
-          navigate('/');
-        }
-      }, 1000);
-
-      return () => clearInterval(timer);
-    }
-  }, [isAuthenticated, isLoading, sessionExpired, demoPath, navigate, location.pathname, location.search, location.hash]);
 
   if (isLoading) {
     return (
@@ -128,12 +138,9 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requir
               </div>
             </div>
 
-            {!sessionExpired && !demoPath && <div className="mb-6 rounded-2xl border border-purple-400/20 bg-purple-500/10 p-4">
-              <div className="flex items-center justify-center gap-2 text-sm text-purple-100">
-                <Clock3 className="h-4 w-4" />
-                <span>{t('protectedRoute.redirect_countdown', { count: countdown })}</span>
-              </div>
-            </div>}
+          {!sessionExpired && !demoPath && (
+            <RedirectCountdown key={location.pathname + location.search + location.hash} />
+          )}
 
             <div className="flex flex-col flex-wrap sm:flex-row gap-3 justify-center mb-4">
               <button
@@ -187,4 +194,3 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requir
 
   return <>{children}</>;
 };
-

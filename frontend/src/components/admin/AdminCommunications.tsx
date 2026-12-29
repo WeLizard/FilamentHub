@@ -549,13 +549,23 @@ function AdminEmailInbox() {
   const [filter, setFilter] = useState<ThreadFilter>('all');
   const [replyDraft, setReplyDraft] = useState<EmailComposerValue>(emptyEmailComposerValue);
   const [replyResetKey, setReplyResetKey] = useState(0);
-  const [senderProfile, setSenderProfile] = useState<EmailSenderProfile>('support');
+  const [senderOverride, setSenderProfile] = useState<EmailSenderProfile | null>(null);
   const [composeOpen, setComposeOpen] = useState(false);
   const [deleteThreadId, setDeleteThreadId] = useState<number | null>(null);
   const replyIdempotencyState = useRef<IdempotencyState>({
     fingerprint: '',
     key: crypto.randomUUID(),
   });
+  const replySession = useRef(0);
+  const selectThread = (id: number | null) => {
+    if (selectedThreadId === id) return;
+    replySession.current += 1;
+    setSelectedThreadId(id);
+    setSenderProfile(null);
+    setReplyDraft(emptyEmailComposerValue());
+    setReplyResetKey((value) => value + 1);
+    replyIdempotencyState.current = { fingerprint: '', key: crypto.randomUUID() };
+  };
 
   const listQuery = useQuery({
     queryKey: ['admin-email-threads', filter],
@@ -603,6 +613,7 @@ function AdminEmailInbox() {
       threadId: number;
       draft: EmailComposerValue;
       profile: EmailSenderProfile;
+      session: number;
     }) => {
       const fingerprint = emailDraftFingerprint([threadId, profile], draft);
       return adminCommunicationsAPI.replyToEmailThread(threadId, {
@@ -614,12 +625,11 @@ function AdminEmailInbox() {
       });
     },
     onSuccess: (_message: EmailMessage, variables) => {
-      setReplyDraft(emptyEmailComposerValue());
-      setReplyResetKey((value) => value + 1);
-      replyIdempotencyState.current = {
-        fingerprint: '',
-        key: crypto.randomUUID(),
-      };
+      if (variables.session === replySession.current) {
+        setReplyDraft(emptyEmailComposerValue());
+        setReplyResetKey((value) => value + 1);
+        replyIdempotencyState.current = { fingerprint: '', key: crypto.randomUUID() };
+      }
       queryClient.invalidateQueries({ queryKey: ['admin-email-thread', variables.threadId] });
       queryClient.invalidateQueries({ queryKey: ['admin-email-threads'] });
       toast.success(t('adminCommunications.replySent'));
@@ -635,7 +645,7 @@ function AdminEmailInbox() {
     mutationFn: (threadId: number) => adminCommunicationsAPI.deleteEmailThread(threadId),
     onSuccess: () => {
       setDeleteThreadId(null);
-      setSelectedThreadId(null);
+      selectThread(null);
       queryClient.invalidateQueries({ queryKey: ['admin-email-threads'] });
       queryClient.invalidateQueries({ queryKey: ['admin-communications-unread-count'] });
       toast.success(t('adminCommunications.delete.success'));
@@ -688,20 +698,7 @@ function AdminEmailInbox() {
     markRead({ threadId: thread.id, throughMessageId });
   }, [thread, isMarkingRead, markRead]);
 
-  const replyThreadId = useRef<number | null>(null);
-  useEffect(() => {
-    const threadId = thread?.id ?? null;
-    if (replyThreadId.current === threadId) return;
-    replyThreadId.current = threadId;
-    if (!thread) return;
-    setSenderProfile(thread.suggested_sender_profile);
-    setReplyDraft(emptyEmailComposerValue());
-    setReplyResetKey((value) => value + 1);
-    replyIdempotencyState.current = {
-      fingerprint: '',
-      key: crypto.randomUUID(),
-    };
-  }, [thread]);
+  const senderProfile = senderOverride ?? thread?.suggested_sender_profile ?? 'support';
 
   const dateFormatter = useMemo(
     () => new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }),
@@ -796,7 +793,7 @@ function AdminEmailInbox() {
                 <button
                   key={thread.id}
                   type="button"
-                  onClick={() => setSelectedThreadId(thread.id)}
+                  onClick={() => selectThread(thread.id)}
                   className={`w-full border-b border-white/5 px-4 py-4 text-left transition ${
                     selectedThreadId === thread.id ? 'bg-cyan-400/10' : 'hover:bg-white/5'
                   }`}
@@ -843,7 +840,7 @@ function AdminEmailInbox() {
                     <button
                       aria-label={t('common.back')}
                       type="button"
-                      onClick={() => setSelectedThreadId(null)}
+                      onClick={() => selectThread(null)}
                       className="mt-0.5 rounded-lg p-1.5 text-gray-400 hover:bg-white/10 hover:text-white lg:hidden"
                     >
                       <ArrowLeft className="h-4 w-4" />
@@ -1010,6 +1007,7 @@ function AdminEmailInbox() {
                       threadId: selectedThread.id,
                       draft: replyDraft,
                       profile: senderProfile,
+                      session: replySession.current,
                     });
                   }
                 }}
@@ -1059,7 +1057,7 @@ function AdminEmailInbox() {
           onSent={(thread) => {
             setComposeOpen(false);
             setFilter('all');
-            setSelectedThreadId(thread.id);
+            selectThread(thread.id);
             queryClient.setQueryData(['admin-email-thread', thread.id], thread);
             queryClient.invalidateQueries({ queryKey: ['admin-email-threads'] });
           }}

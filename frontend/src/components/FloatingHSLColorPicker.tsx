@@ -32,10 +32,7 @@ export const FloatingHSLColorPicker: React.FC<FloatingHSLColorPickerProps> = ({
   const modalPortalRef = useModalPortalRef<HTMLDivElement>();
 
   useLayoutEffect(() => {
-    if (!isOpen || !anchorElement) {
-      setPosition(null);
-      return;
-    }
+    if (!isOpen || !anchorElement) return;
 
     const updatePosition = () => {
       const rect = anchorElement.getBoundingClientRect();
@@ -62,7 +59,7 @@ export const FloatingHSLColorPicker: React.FC<FloatingHSLColorPickerProps> = ({
     };
   }, [anchorElement, isOpen]);
 
-  if (!isOpen || !position) return null;
+  if (!isOpen || !anchorElement || !position) return null;
 
   return createPortal(
     <div

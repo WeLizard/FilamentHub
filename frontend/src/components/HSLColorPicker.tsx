@@ -2,7 +2,7 @@
 
 import React, { useCallback, useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { hexToHsl, hslToHex } from '../utils/color';
+import { hexToHsl, hslToHex, sanitizeColor } from '../utils/color';
 
 interface HSLColorPickerProps {
   /** HEX цвет */
@@ -31,54 +31,22 @@ export const HSLColorPicker: React.FC<HSLColorPickerProps> = ({
   flyoutOffset = 'mb-2',
 }) => {
   const { t } = useTranslation();
-  const [h, setH] = useState(0);
-  const [s, setS] = useState(80);
-  const [l, setL] = useState(50);
+  const hex = sanitizeColor(color);
+  // A gray or black hex value cannot encode the hue chosen on the slider.
+  // Keep the exact channels until a different color comes from outside.
+  const [draft, setDraft] = useState<{ hex: string; h: number; s: number; l: number } | null>(null);
+  if (draft && draft.hex !== hex) setDraft(null);
+  const { h, s, l } = draft?.hex === hex ? draft : hexToHsl(hex);
   const [internalIsOpen, setInternalIsOpen] = useState(false);
   const flyoutRef = useRef<HTMLDivElement>(null);
-  const isInternalChange = useRef(false); // Флаг для отслеживания внутренних изменений
 
   // Используем controlled или internal state
   const isOpen = controlledIsOpen !== undefined ? controlledIsOpen : internalIsOpen;
 
-  // Инициализируем HSL из HEX цвета (только если цвет действительно изменился извне)
-  useEffect(() => {
-    // Если это не внутреннее изменение (из слайдеров), обновляем HSL из пропса color
-    if (!isInternalChange.current) {
-      try {
-        const hsl = hexToHsl(color);
-        // Обновляем только если значения отличаются, чтобы избежать лишних рендеров
-        setH((prevH) => (Math.abs(prevH - hsl.h) > 0.5 ? hsl.h : prevH));
-        setS((prevS) => (Math.abs(prevS - hsl.s) > 0.5 ? hsl.s : prevS));
-        setL((prevL) => (Math.abs(prevL - hsl.l) > 0.5 ? hsl.l : prevL));
-      } catch {
-        // Если цвет невалидный, игнорируем
-      }
-    }
-    // Сбрасываем флаг после обработки
-    isInternalChange.current = false;
-  }, [color]);
-
-  // Обработчики для слайдеров - напрямую обновляем HEX
-  const handleHChange = (newH: number) => {
-    setH(newH);
-    const newHex = hslToHex(newH, s, l);
-    isInternalChange.current = true;
-    onChange(newHex);
-  };
-
-  const handleSChange = (newS: number) => {
-    setS(newS);
-    const newHex = hslToHex(h, newS, l);
-    isInternalChange.current = true;
-    onChange(newHex);
-  };
-
-  const handleLChange = (newL: number) => {
-    setL(newL);
-    const newHex = hslToHex(h, s, newL);
-    isInternalChange.current = true;
-    onChange(newHex);
+  const changeColor = (h: number, s: number, l: number) => {
+    const next = hslToHex(h, s, l);
+    setDraft({ hex: next.toUpperCase(), h, s, l });
+    onChange(next);
   };
 
   const hide = useCallback(() => {
@@ -186,7 +154,7 @@ export const HSLColorPicker: React.FC<HSLColorPickerProps> = ({
               max="360"
               aria-label={t('colorMaterial.hue')}
               value={h}
-              onChange={(e) => handleHChange(Number(e.target.value))}
+              onChange={(e) => changeColor(Number(e.target.value), s, l)}
               className="w-full h-full appearance-none bg-transparent cursor-pointer slider-thumb z-10"
               style={{ zIndex: 10 }}
             />
@@ -200,7 +168,7 @@ export const HSLColorPicker: React.FC<HSLColorPickerProps> = ({
               max="100"
               aria-label={t('colorMaterial.saturation')}
               value={s}
-              onChange={(e) => handleSChange(Number(e.target.value))}
+              onChange={(e) => changeColor(h, Number(e.target.value), l)}
               className="w-full h-full appearance-none bg-transparent cursor-pointer slider-thumb z-10"
               style={{ zIndex: 10 }}
             />
@@ -214,7 +182,7 @@ export const HSLColorPicker: React.FC<HSLColorPickerProps> = ({
               max="100"
               aria-label={t('colorMaterial.lightness')}
               value={l}
-              onChange={(e) => handleLChange(Number(e.target.value))}
+              onChange={(e) => changeColor(h, s, Number(e.target.value))}
               className="w-full h-full appearance-none bg-transparent cursor-pointer slider-thumb z-10"
               style={{ zIndex: 10 }}
             />

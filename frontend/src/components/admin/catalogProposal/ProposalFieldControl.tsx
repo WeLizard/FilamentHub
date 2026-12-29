@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
 
@@ -24,15 +24,15 @@ interface ColorSwatchProps {
 
 function ColorSwatch({ value, disabled, label, onChange }: ColorSwatchProps) {
   const [open, setOpen] = useState(false);
-  const anchor = useRef<HTMLButtonElement>(null);
+  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const valid = HEX.test(value);
   return (
     <span className="relative inline-flex shrink-0">
-      <button ref={anchor} type="button" disabled={disabled} aria-label={label}
+      <button ref={setAnchor} type="button" disabled={disabled} aria-label={label}
         onClick={(event) => { event.stopPropagation(); setOpen((current) => !current); }}
         className="h-9 w-9 rounded-lg border border-white/30 transition hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-60"
         style={{ backgroundColor: valid ? value : 'transparent' }} />
-      <FloatingHSLColorPicker anchorElement={anchor.current} color={valid ? value : '#FF0000'} isOpen={open}
+      <FloatingHSLColorPicker anchorElement={anchor} color={valid ? value : '#FF0000'} isOpen={open}
         onChange={onChange} onToggle={setOpen} />
     </span>
   );

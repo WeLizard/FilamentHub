@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { createFilamentPricing, updateFilamentPricing, type FilamentPricing } from './filamentPricing';
+import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Plus, X, Loader2, CheckCircle } from 'lucide-react';
@@ -111,10 +112,14 @@ export function FilamentPaletteForm({
     bedAdhesivesText: (sourceFilament?.bed_adhesives ?? []).join(', '),
     chemicals: sourceFilament?.post_processing_chemicals ?? [],
   });
-  const [priceMode, setPriceMode] = useState<'per_kg' | 'per_spool'>(sourceFilament?.price_display_unit === 'per_spool' ? 'per_spool' : 'per_kg');
-  const [pricePerKg, setPricePerKg] = useState(sourceFilament?.price_per_kg ?? 0);
-  const [pricePerSpool, setPricePerSpool] = useState(0);
-  const [spoolWeight, setSpoolWeight] = useState(sourceFilament?.spool_weight ?? 1000);
+  const [pricing, setPricing] = useState(() => createFilamentPricing(
+    sourceFilament?.price_display_unit === 'per_spool' ? 'per_spool' : 'per_kg',
+    sourceFilament?.price_per_kg ?? 0,
+    sourceFilament?.spool_weight ?? 1000,
+  ));
+  const { priceMode, pricePerKg, pricePerSpool, spoolWeight } = pricing;
+  const changePricing = (change: Partial<FilamentPricing>) =>
+    setPricing((previous) => updateFilamentPricing(previous, change, false));
   const [emptySpoolWeight, setEmptySpoolWeight] = useState<number | null>(sourceFilament?.empty_spool_weight_g ?? null);
   const [recTemps, setRecTemps] = useState<RecommendedTemps>({
     nozzleMin: sourceFilament?.recommended_nozzle_temp_min ?? null,
@@ -125,11 +130,12 @@ export function FilamentPaletteForm({
   const [nozzleHrc, setNozzleHrc] = useState<number | null>(sourceFilament?.required_nozzle_hrc ?? null);
   const [availability, setAvailability] = useState<FilamentAvailability>(sourceFilament?.availability ?? 'available');
   const [marketAvailability, setMarketAvailability] = useState<CountryAvailability>('unknown');
-  const [marketCurrency, setMarketCurrency] = useState(defaultCurrencyForCountry(scopeCountry));
+  const [currencyChoice, setCurrencyChoice] = useState<{ scope: string | undefined; currency: string }>();
+  const marketCurrency = currencyChoice?.scope === scopeCountry && currencyChoice
+    ? currencyChoice.currency
+    : defaultCurrencyForCountry(scopeCountry);
+  const setMarketCurrency = (currency: string) => setCurrencyChoice({ scope: scopeCountry, currency });
 
-  useEffect(() => {
-    if (scopeCountry) setMarketCurrency(defaultCurrencyForCountry(scopeCountry));
-  }, [scopeCountry]);
   const sourceVisualSettings = sourceFilament?.visual_settings;
   const sourceAdditives = sourceFilament?.additives ?? [];
   const sourceDerivedEffects = new Set(deriveVisualEffectsFromAdditives(sourceAdditives));
@@ -155,18 +161,6 @@ export function FilamentPaletteForm({
 
   // Типичная плотность материала — только подсказка в пустом поле (как в основной форме).
   const typicalValues = useTypicalMaterialValues(materialType);
-
-  // Синхронизация цены за кг ↔ за катушку (как в основной форме).
-  useEffect(() => {
-    if (priceMode === 'per_kg' && spoolWeight > 0 && pricePerKg > 0) {
-      setPricePerSpool((pricePerKg * spoolWeight) / 1000);
-    }
-  }, [priceMode, pricePerKg, spoolWeight]);
-  useEffect(() => {
-    if (priceMode === 'per_spool' && spoolWeight > 0 && pricePerSpool > 0) {
-      setPricePerKg((pricePerSpool / spoolWeight) * 1000);
-    }
-  }, [priceMode, pricePerSpool, spoolWeight]);
 
   const lineName = lineId !== '' ? (lines.find((l) => l.id === lineId)?.name ?? '') : newLineName.trim();
   const filledEntries = entries.filter((e) => e.color_name.trim());
@@ -419,13 +413,13 @@ export function FilamentPaletteForm({
         <div className="mt-3">
           <PriceUnitField
             priceMode={priceMode}
-            onPriceModeChange={setPriceMode}
+            onPriceModeChange={(priceMode) => changePricing({ priceMode })}
             pricePerKg={pricePerKg}
-            onPricePerKgChange={setPricePerKg}
+            onPricePerKgChange={(pricePerKg) => changePricing({ pricePerKg })}
             pricePerSpool={pricePerSpool}
-            onPricePerSpoolChange={setPricePerSpool}
+            onPricePerSpoolChange={(pricePerSpool) => changePricing({ pricePerSpool })}
             spoolWeight={spoolWeight}
-            onSpoolWeightChange={setSpoolWeight}
+            onSpoolWeightChange={(spoolWeight) => changePricing({ spoolWeight })}
             emptySpoolWeight={emptySpoolWeight}
             onEmptySpoolWeightChange={setEmptySpoolWeight}
             currencySymbol={scopeCountry ? currencySymbol(marketCurrency) : priceCurrencySymbol}

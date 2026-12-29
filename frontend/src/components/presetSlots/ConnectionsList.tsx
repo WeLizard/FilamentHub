@@ -31,6 +31,14 @@ function apiErrorDetail(error: unknown): unknown {
   return response?.data?.detail;
 }
 
+async function restoreMoonrakerConnection(
+  expiresAt: string,
+  payload: Parameters<typeof recoverMoonrakerUsageLink>[0],
+) {
+  if (Date.parse(expiresAt) <= Date.now()) return { expired: true, result: null };
+  return { expired: false, result: await recoverMoonrakerUsageLink(payload).catch(() => null) };
+}
+
 /** Every way FilamentHub hears from this system, each with its own state and time. */
 export function ConnectionsList({ printer, systemId, sources = [], topology = null, onRecovery }: {
   printer: PhysicalPrinter;
@@ -101,16 +109,16 @@ export function ConnectionsList({ printer, systemId, sources = [], topology = nu
         onRecovery?.(value);
         return;
       }
-      if (Date.parse(value.expiresAt) <= Date.now()) {
-        toast.error(t('connections.recoveryExpired'));
-        return;
-      }
-      const restored = await recoverMoonrakerUsageLink({
+      const { expired, result: restored } = await restoreMoonrakerConnection(value.expiresAt, {
         recoveryCode: value.code,
         physicalPrinterId: printer.id,
         materialSystemId: systemId,
         provider: connector.provider,
-      }).catch(() => null);
+      });
+      if (expired) {
+        toast.error(t('connections.recoveryExpired'));
+        return;
+      }
       if (!restored) toast.error(t('connections.recoveryFailed'));
       else if (restored.ok) toast.success(t('connections.recoverySucceeded'));
       else toast.error(t(`connections.recoveryResult.${restored.code ?? 'failed'}`, {

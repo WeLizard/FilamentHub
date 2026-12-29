@@ -341,7 +341,7 @@ export const Notifications: React.FC<NotificationsProps> = ({ floating = false }
     } catch {
       // Ссылка записана с ошибкой — пусть с ней разбирается сам браузер.
     }
-    window.location.href = href;
+    window.location.assign(href);
   };
 
   const handleOpenLink = (link: string) => {

@@ -71,12 +71,7 @@ function orientSize(width: number, height: number, orientation: Orientation) {
   return orientation === "portrait" ? [short, long] : [long, short];
 }
 
-export function LabelStudioModal({
-  filamentId,
-  spoolId,
-  organizationPreset,
-  onClose,
-}: (
+type LabelStudioProps = (
   | {
       filamentId: number;
       spoolId?: never;
@@ -92,7 +87,19 @@ export function LabelStudioModal({
     }
 ) & {
   onClose: () => void;
-}) {
+};
+
+export function LabelStudioModal(props: LabelStudioProps) {
+  const key = [props.filamentId, props.spoolId, props.organizationPreset?.organizationId, props.organizationPreset?.brandId];
+  return <LabelStudio key={key.join(":")} {...props} />;
+}
+
+function LabelStudio({
+  filamentId,
+  spoolId,
+  organizationPreset,
+  onClose,
+}: LabelStudioProps) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const locale: LabelOptions["locale"] = i18n.language.startsWith("ru")
@@ -166,8 +173,9 @@ export function LabelStudioModal({
     retry: false,
     staleTime: Infinity,
   });
-  useEffect(() => {
-    if (presetApplied || preset.isPending || !metadata.data) return;
+  // Initialize one draft per source once both requests have settled.
+  // Background refetches must not overwrite edits or the saved revision.
+  if (!presetApplied && !preset.isPending && metadata.data) {
     if (preset.data) {
       const settings = preset.data.settings;
       const available = new Set(
@@ -212,7 +220,7 @@ export function LabelStudioModal({
       setSavedRevision(preset.data.revision);
     }
     setPresetApplied(true);
-  }, [locale, metadata.data, preset.data, preset.isPending, presetApplied]);
+  }
   const supportsComment =
     label.kind === "full" &&
     Math.min(label.width_mm, label.height_mm) >= 50 &&
@@ -313,24 +321,25 @@ export function LabelStudioModal({
       ? preview.data?.page_svg
       : preview.data?.svg;
   const [image, setImage] = useState<{ svg: string; url: string } | null>(null);
-  const [imageError, setImageError] = useState(false);
+  const [failedSvg, setFailedSvg] = useState<string | null>(null);
+  const imageError = !!svg && failedSvg === svg;
   useEffect(() => {
     if (!svg) return;
     const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
     const next = new Image();
     let cancelled = false,
       published = false;
-    setImageError(false);
     next.src = url;
     void next
       .decode()
       .then(() => {
         if (cancelled) return;
         published = true;
+        setFailedSvg(null);
         setImage({ svg, url });
       })
       .catch(() => {
-        if (!cancelled) setImageError(true);
+        if (!cancelled) setFailedSvg(svg);
       });
     return () => {
       cancelled = true;

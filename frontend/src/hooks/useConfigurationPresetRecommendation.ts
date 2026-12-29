@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
 import {
@@ -38,14 +38,16 @@ export function useConfigurationPresetRecommendation(
   filamentId: number | null,
 ): ConfigurationPresetRecommendation {
   const [storedSelection, persistSelection] = usePrinterSelection();
-  const [selection, setSelection] = useState<PrinterSelection>(storedSelection);
-
-  // A new object with unchanged ids must not undo the local choice while it is saving.
-  const { physicalPrinterId, printerProfileId } = storedSelection;
-  useEffect(() => {
-    const saved = { physicalPrinterId, printerProfileId };
-    setSelection((current) => sameSelection(current, saved) ? current : saved);
-  }, [physicalPrinterId, printerProfileId]);
+  const [pending, setPending] = useState<{
+    userId: number | null;
+    base: PrinterSelection;
+    next: PrinterSelection;
+  } | null>(null);
+  // The persisted selection is reconstructed on each render. Only a change
+  // to the account or the saved IDs supersedes a local choice.
+  const current = pending && pending.userId === userId && sameSelection(pending.base, storedSelection);
+  if (pending && !current) setPending(null);
+  const selection = current ? pending.next : storedSelection;
 
   const printersQuery = useQuery({
     queryKey: ['physical-printers'],
@@ -107,7 +109,7 @@ export function useConfigurationPresetRecommendation(
           printerProfileId: option.printerProfileId,
         }
       : { physicalPrinterId: null, printerProfileId: null };
-    setSelection(next);
+    setPending({ userId, base: storedSelection, next });
     persistSelection(next);
   };
 

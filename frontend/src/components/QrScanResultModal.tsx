@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Boxes,
@@ -79,44 +78,25 @@ export function QrScanResultModal({
   const selectedPreset = recommendationResolved
     ? recommendedItem?.preset ?? null
     : result.preset;
-  const [presetSaved, setPresetSaved] = useState(result.preset_saved === true);
-  const [presetSyncEnabled, setPresetSyncEnabled] = useState(
-    result.preset_sync_enabled,
-  );
-  const [saveError, setSaveError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setPresetSaved(
-      recommendedItem?.saved
-        ?? (selectedPreset?.id === result.preset?.id && result.preset_saved === true),
-    );
-    setPresetSyncEnabled(
-      recommendedItem?.sync_enabled
-        ?? (selectedPreset?.id === result.preset?.id ? result.preset_sync_enabled : null),
-    );
-    setSaveError(null);
-  }, [recommendedItem, result, selectedPreset?.id]);
-
   const saveMutation = useMutation({
-    mutationFn: () => savedPresetsAPI.save(selectedPreset!.id, false),
-    onSuccess: (savedPreset) => {
-      setPresetSaved(true);
-      setPresetSyncEnabled(savedPreset.sync);
-      setSaveError(null);
+    mutationFn: ({ presetId }: { presetId: number; userId: number | null }) =>
+      savedPresetsAPI.save(presetId, false),
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['saved-presets'] });
       queryClient.invalidateQueries({ queryKey: ['presets-stats'] });
       queryClient.invalidateQueries({ queryKey: ['my-presets'] });
     },
-    onError: (error: unknown) => {
-      setSaveError(
-        translateApiError(
-          t,
-          apiErrorDetail(error),
-          t('qrScanResult.saveError'),
-        ),
-      );
-    },
   });
+  const samePreset = selectedPreset?.id === result.preset?.id;
+  const savingSelection = saveMutation.variables?.userId === userId
+    && saveMutation.variables.presetId === selectedPreset?.id;
+  const saved = savingSelection ? saveMutation.data : undefined;
+  const presetSaved = !!saved || (recommendedItem?.saved ?? (samePreset && result.preset_saved === true));
+  const presetSyncEnabled = saved?.sync ?? recommendedItem?.sync_enabled
+    ?? (samePreset ? result.preset_sync_enabled : null);
+  const saveError = savingSelection && saveMutation.isError
+    ? translateApiError(t, apiErrorDetail(saveMutation.error), t('qrScanResult.saveError'))
+    : null;
 
   const inventoryQuery = useInfiniteQuery({
     queryKey: spoolQueryKeys.feed(userId, {
@@ -456,7 +436,7 @@ export function QrScanResultModal({
                   ) : isAuthenticated ? (
                     <button
                       type="button"
-                      onClick={() => saveMutation.mutate()}
+                      onClick={() => saveMutation.mutate({ presetId: selectedPreset.id, userId })}
                       disabled={saveMutation.isPending}
                       className="mt-2 inline-flex items-center gap-2 rounded-lg bg-purple-500 px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-purple-400 disabled:opacity-50"
                     >

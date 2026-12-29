@@ -16,10 +16,7 @@ export function useWikiScrollState(headings: readonly HeadingReference[]) {
   });
 
   useEffect(() => {
-    if (headings.length === 0) {
-      setScrollState({ activeId: '', progress: 0 });
-      return;
-    }
+    if (headings.length === 0) return;
 
     let animationFrame: number | null = null;
 
@@ -80,5 +77,8 @@ export function useWikiScrollState(headings: readonly HeadingReference[]) {
     );
   }, []);
 
-  return { ...scrollState, selectHeading };
+  const activeId = headings.some((heading) => heading.id === scrollState.activeId)
+    ? scrollState.activeId
+    : headings[0]?.id ?? '';
+  return { activeId, progress: headings.length ? scrollState.progress : 0, selectHeading };
 }

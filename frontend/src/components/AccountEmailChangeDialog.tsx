@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { Loader2, Mail, ShieldCheck, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { AxiosError } from 'axios';
@@ -13,8 +13,11 @@ interface AccountEmailChangeDialogProps {
   onClose: () => void;
 }
 
-export function AccountEmailChangeDialog({
-  isOpen,
+export function AccountEmailChangeDialog(props: AccountEmailChangeDialogProps) {
+  return props.isOpen ? <AccountEmailChangeForm key={props.newEmail} {...props} /> : null;
+}
+
+function AccountEmailChangeForm({
   newEmail,
   onComplete,
   onClose,
@@ -27,16 +30,9 @@ export function AccountEmailChangeDialog({
   const [isConfirming, setIsConfirming] = useState(false);
   const operationRef = useRef(0);
 
-  useEffect(() => {
+  useLayoutEffect(() => () => {
     operationRef.current += 1;
-    setChallenge(null);
-    setCode('');
-    setError(null);
-    setIsRequesting(false);
-    setIsConfirming(false);
-  }, [isOpen, newEmail]);
-
-  if (!isOpen) return null;
+  }, []);
 
   const translateError = (caught: unknown) => {
     const detail = (caught as AxiosError<{ detail?: unknown }>)?.response?.data?.detail;

@@ -52,7 +52,24 @@ const roundMoney = (value: number): number => Math.round(value * 100) / 100;
 const isEstimated = (source: EconomicsSource | undefined): boolean =>
   source != null && ESTIMATED_ECONOMICS_SOURCES.has(source);
 
-export const PrinterCostForm: React.FC<PrinterCostFormProps> = ({
+const EMPTY_VALUES: EconomicsValues = { purchaseCost: 0, lifeHours: 0, powerWatts: 0, maintenance: 0, rate: 0 };
+
+function finishEdit<T extends object>(
+  current: Partial<T>,
+  field: keyof T,
+  confirmed: T[keyof T] | undefined,
+): Partial<T> {
+  if (current[field] !== confirmed) return current;
+  const next = { ...current };
+  delete next[field];
+  return next;
+}
+
+export function PrinterCostForm(props: PrinterCostFormProps) {
+  return <PrinterCostEditor key={`${props.printerId}:${props.currency}`} {...props} />;
+}
+
+const PrinterCostEditor: React.FC<PrinterCostFormProps> = ({
   printerId,
   printerName,
   currency,
@@ -63,22 +80,9 @@ export const PrinterCostForm: React.FC<PrinterCostFormProps> = ({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
 
-  const [values, setValues] = useState<EconomicsValues>({
-    purchaseCost: 0,
-    lifeHours: 0,
-    powerWatts: 0,
-    maintenance: 0,
-    rate: 0,
-  });
+  const [editedValues, setEditedValues] = useState<Partial<EconomicsValues>>({});
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [parts, setParts] = useState<Record<PowerPart, number | null>>({
-    hotend: null,
-    bed: null,
-    steppers: null,
-    electronics: null,
-  });
-  const selectedUsage = usageForLifeHours(values.lifeHours);
-  const usage = selectedUsage ?? 'regular';
+  const [editedParts, setEditedParts] = useState<Partial<Record<PowerPart, number | null>>>({});
   const [saveError, setSaveError] = useState(false);
   const savedTimerRef = useRef<number | undefined>(undefined);
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
@@ -90,13 +94,15 @@ export const PrinterCostForm: React.FC<PrinterCostFormProps> = ({
     queryFn: () => physicalPrintersAPI.economics(printerId),
     retry: false,
   });
+  const saved = economicsQuery.data;
+  const selectedUsage = usageForLifeHours(editedValues.lifeHours ?? saved?.useful_life_hours ?? fallback.lifeHours);
+  const usage = selectedUsage ?? 'regular';
   const suggestionQuery = useQuery({
     queryKey: ['printer-economics-suggestion', printerId, usage],
     queryFn: () => physicalPrintersAPI.economicsSuggestion(printerId, usage),
     retry: false,
   });
 
-  const saved = economicsQuery.data;
   const suggestion = suggestionQuery.data;
   const economicsCurrency = currency;
   const symbol = currencySymbol(economicsCurrency);
@@ -105,11 +111,8 @@ export const PrinterCostForm: React.FC<PrinterCostFormProps> = ({
     saved?.calculator_currency,
   );
 
-  useEffect(() => {
-    if (!saved) {
-      return;
-    }
-    setValues({
+  const values = useMemo(() => ({
+    ...(saved ? {
       purchaseCost: resolveEditableMoneyValue(
         saved.purchase_cost,
         saved.economics_currency,
@@ -131,14 +134,16 @@ export const PrinterCostForm: React.FC<PrinterCostFormProps> = ({
         economicsCurrency,
       ),
       rate: resolveEditableMachineRate(saved, economicsCurrency),
-    });
-    setParts({
-      hotend: saved.power_hotend_w,
-      bed: saved.power_bed_w,
-      steppers: saved.power_steppers_w,
-      electronics: saved.power_electronics_w,
-    });
-  }, [saved, suggestion, fallback, economicsCurrency]);
+    } : EMPTY_VALUES),
+    ...editedValues,
+  }), [saved, fallback, suggestion?.useful_life_hours, economicsCurrency, editedValues]);
+  const parts: Record<PowerPart, number | null> = {
+    hotend: saved?.power_hotend_w ?? null,
+    bed: saved?.power_bed_w ?? null,
+    steppers: saved?.power_steppers_w ?? null,
+    electronics: saved?.power_electronics_w ?? null,
+    ...editedParts,
+  };
 
   // Unsaved parts show what we worked out for this machine as placeholders: the bed
   // comes from its own size, and nothing counts until a part is actually entered.
@@ -212,7 +217,7 @@ export const PrinterCostForm: React.FC<PrinterCostFormProps> = ({
     ];
   }, [breakdown.cost, breakdown.depreciation]);
 
-  const enqueueSave = (request: () => Promise<PrinterEconomics>) => {
+  const enqueueSave = (request: () => Promise<PrinterEconomics>, onConfirmed?: () => void) => {
     const sequence = ++saveSequenceRef.current;
     setSaveError(false);
     onStatusChange?.('saving');
@@ -221,9 +226,11 @@ export const PrinterCostForm: React.FC<PrinterCostFormProps> = ({
     saveQueueRef.current = queued.tail;
     void task
       .then((economics) => {
-        if (!mountedRef.current || sequence !== saveSequenceRef.current) return;
-        setSaveError(false);
+        if (!mountedRef.current) return;
         queryClient.setQueryData(['printer-economics', printerId], economics);
+        onConfirmed?.();
+        if (sequence !== saveSequenceRef.current) return;
+        setSaveError(false);
         onSaved?.(economics);
         onStatusChange?.('saved');
         window.clearTimeout(savedTimerRef.current);
@@ -239,15 +246,18 @@ export const PrinterCostForm: React.FC<PrinterCostFormProps> = ({
   };
 
   const change = (field: EconomicsField, value: number) =>
-    setValues((current) => ({ ...current, [field]: value }));
+    setEditedValues((current) => ({ ...current, [field]: value }));
 
   const commit = (field: EconomicsField, value: number | null) => {
-    setValues((current) => ({ ...current, [field]: value ?? 0 }));
+    const enteredValue = value ?? 0;
+    change(field, enteredValue);
     const patch = printerEconomicsPatchForField(field, value, {
       stored: saved?.economics_currency,
       editor: economicsCurrency,
     });
-    enqueueSave(() => physicalPrintersAPI.updateEconomics(printerId, patch));
+    enqueueSave(() => physicalPrintersAPI.updateEconomics(printerId, patch), () => {
+      setEditedValues((current) => finishEdit<EconomicsValues>(current, field, enteredValue));
+    });
   };
 
   /** Persist the server's physical estimates without relabelling monetary fields. */
@@ -263,7 +273,19 @@ export const PrinterCostForm: React.FC<PrinterCostFormProps> = ({
         'power_electronics_w',
         'useful_life_hours',
       ],
-    }));
+    }), () => {
+      setEditedValues((current) => {
+        const afterLifeHours = finishEdit<EconomicsValues>(current, 'lifeHours', editedValues.lifeHours);
+        return finishEdit<EconomicsValues>(afterLifeHours, 'powerWatts', editedValues.powerWatts);
+      });
+      setEditedParts((current) => {
+        let next = current;
+        for (const part of Object.keys(editedParts) as PowerPart[]) {
+          next = finishEdit<Record<PowerPart, number | null>>(next, part, editedParts[part]);
+        }
+        return next;
+      });
+    });
   };
 
   if (economicsQuery.isLoading) {
@@ -332,14 +354,17 @@ export const PrinterCostForm: React.FC<PrinterCostFormProps> = ({
           steppers={parts.steppers}
           electronics={parts.electronics}
           placeholders={partPlaceholders}
-          onChange={(part, value) => setParts((current) => ({ ...current, [part]: value }))}
+          onChange={(part, value) => setEditedParts((current) => ({ ...current, [part]: value }))}
           onCommit={(part, value) => {
-            const nextParts = { ...parts, [part]: value ?? 0 };
-            setParts(nextParts);
+            const enteredValue = value ?? 0;
+            const nextParts = { ...parts, [part]: enteredValue };
+            setEditedParts((current) => ({ ...current, [part]: enteredValue }));
             enqueueSave(() => physicalPrintersAPI.updateEconomics(
               printerId,
               printerPowerPartsPatch(nextParts, partPlaceholders),
-            ));
+            ), () => {
+              setEditedParts((current) => finishEdit<Record<PowerPart, number | null>>(current, part, enteredValue));
+            });
           }}
         />
       }

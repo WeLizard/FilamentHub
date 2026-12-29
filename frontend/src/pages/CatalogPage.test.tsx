@@ -3,12 +3,25 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CatalogPage } from './CatalogPage';
 
-const { listFilamentsMock, listBrandsMock, listPrintersMock, navigateMock, locationMock, readerCountryMock } = vi.hoisted(() => ({
+const {
+  listFilamentsMock,
+  listBrandsMock,
+  listPrintersMock,
+  navigateMock,
+  locationMock,
+  locationVersion,
+  locationListeners,
+  navigationTypeMock,
+  readerCountryMock,
+} = vi.hoisted(() => ({
   listFilamentsMock: vi.fn(),
   listBrandsMock: vi.fn(),
   listPrintersMock: vi.fn(),
   navigateMock: vi.fn(),
   locationMock: { pathname: '/', search: '', hash: '', state: null as unknown, key: 'test' },
+  locationVersion: { value: 0 },
+  locationListeners: new Set<() => void>(),
+  navigationTypeMock: { value: 'POP' as 'POP' | 'PUSH' | 'REPLACE' },
   readerCountryMock: { value: null as string | null },
 }));
 
@@ -29,13 +42,27 @@ vi.mock('../utils/pluginBridge', async (importOriginal) => ({
   subscribeToPluginCapabilities: () => () => {},
 }));
 
-vi.mock('react-router-dom', () => ({
-  useNavigate: () => navigateMock,
-  useLocation: () => locationMock,
-  Link: ({ to, children, ...props }: { to: string; children: React.ReactNode }) => (
-    <a href={to} {...props}>{children}</a>
-  ),
-}));
+vi.mock('react-router-dom', async () => {
+  const { useSyncExternalStore } = await import('react');
+  return {
+    useNavigate: () => navigateMock,
+    useNavigationType: () => navigationTypeMock.value,
+    useLocation: () => {
+      useSyncExternalStore(
+        (listener) => {
+          locationListeners.add(listener);
+          return () => locationListeners.delete(listener);
+        },
+        () => locationVersion.value,
+        () => locationVersion.value,
+      );
+      return { ...locationMock };
+    },
+    Link: ({ to, children, ...props }: { to: string; children: React.ReactNode }) => (
+      <a href={to} {...props}>{children}</a>
+    ),
+  };
+});
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -164,6 +191,15 @@ function stubDesktopLayout(matches: boolean) {
   })));
 }
 
+function navigateTestLocation(search: string, type: 'POP' | 'PUSH' | 'REPLACE' = 'POP') {
+  act(() => {
+    locationMock.search = search;
+    navigationTypeMock.value = type;
+    locationVersion.value += 1;
+    locationListeners.forEach((listener) => listener());
+  });
+}
+
 describe('CatalogPage', () => {
   let intersectionCallback: ((entries: Array<{ isIntersecting: boolean }>) => void) | null;
 
@@ -171,6 +207,21 @@ describe('CatalogPage', () => {
     window.localStorage.clear();
     stubDesktopLayout(false);
     navigateMock.mockReset();
+    navigateMock.mockImplementation((to: string | { pathname: string; search: string; hash: string }, options?: { replace?: boolean; state?: unknown }) => {
+      if (typeof to === 'string') {
+        const next = new URL(to, 'http://localhost');
+        Object.assign(locationMock, { pathname: next.pathname, search: next.search, hash: next.hash });
+      } else {
+        Object.assign(locationMock, to);
+      }
+      navigationTypeMock.value = options?.replace ? 'REPLACE' : 'PUSH';
+      if (options && 'state' in options) locationMock.state = options.state;
+      locationVersion.value += 1;
+      locationListeners.forEach((listener) => listener());
+    });
+    locationListeners.clear();
+    locationVersion.value += 1;
+    navigationTypeMock.value = 'POP';
     Object.assign(locationMock, { pathname: '/', search: '', hash: '', state: null, key: 'test' });
     readerCountryMock.value = null;
     window.history.replaceState({}, document.title);
@@ -515,6 +566,60 @@ describe('CatalogPage', () => {
     }, { replace: true, state: { modal: true } });
   });
 
+  it('keeps the newest local search when an older replace transition arrives late', async () => {
+    listFilamentsMock.mockResolvedValue(catalogResponse([]));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={queryClient}><CatalogPage /></QueryClientProvider>);
+    const input = await screen.findByPlaceholderText('catalogPage.searchPlaceholder');
+
+    // Keep this request in flight so the older replace arrives before the
+    // newest local request has been committed by the router.
+    navigateMock.mockImplementationOnce(() => {});
+    fireEvent.change(input, { target: { value: 'newest' } });
+    expect(input).toHaveValue('newest');
+
+    navigateTestLocation('?q=older', 'REPLACE');
+    await waitFor(() => expect(input).toHaveValue('newest'));
+    expect(navigateMock).toHaveBeenLastCalledWith({ pathname: '/', search: '?q=newest', hash: '' }, { replace: true, state: null });
+    await waitFor(() => expect(locationMock.search).toBe('?q=newest'));
+  });
+
+  it('follows an external replace after the local search settles', async () => {
+    listFilamentsMock.mockResolvedValue(catalogResponse([]));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={queryClient}><CatalogPage /></QueryClientProvider>);
+    const input = await screen.findByPlaceholderText('catalogPage.searchPlaceholder');
+
+    fireEvent.change(input, { target: { value: 'local' } });
+    await waitFor(() => expect(locationMock.search).toBe('?q=local'));
+    navigateTestLocation('?q=external', 'REPLACE');
+
+    await waitFor(() => expect(input).toHaveValue('external'));
+  });
+
+  it('does not keep a whitespace search pending after URL canonicalization', async () => {
+    listFilamentsMock.mockResolvedValue(catalogResponse([]));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={queryClient}><CatalogPage /></QueryClientProvider>);
+    const input = await screen.findByPlaceholderText('catalogPage.searchPlaceholder');
+
+    fireEvent.change(input, { target: { value: '   ' } });
+    await waitFor(() => expect(locationMock.search).toBe(''));
+    navigateTestLocation('?q=external', 'REPLACE');
+
+    await waitFor(() => expect(input).toHaveValue('external'));
+  });
+
+  it('follows search changes from browser back and forward navigation', async () => {
+    listFilamentsMock.mockResolvedValue(catalogResponse([]));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={queryClient}><CatalogPage /></QueryClientProvider>);
+    const input = await screen.findByPlaceholderText('catalogPage.searchPlaceholder');
+
+    navigateTestLocation('?q=restored', 'POP');
+    await waitFor(() => expect(input).toHaveValue('restored'));
+  });
+
   it('uses reader country only as a default when the URL has no country', async () => {
     readerCountryMock.value = 'DE';
     listFilamentsMock.mockResolvedValue(catalogResponse([]));
@@ -526,7 +631,7 @@ describe('CatalogPage', () => {
 
     navigateMock.mockReset();
     listFilamentsMock.mockClear();
-    locationMock.search = '?country=FR';
+    navigateTestLocation('?country=FR', 'POP');
     const secondClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={secondClient}><CatalogPage /></QueryClientProvider>);
     await waitFor(() => expect(listFilamentsMock).toHaveBeenCalledWith(expect.objectContaining({ country: 'FR' })));
@@ -541,10 +646,10 @@ describe('CatalogPage', () => {
     render(<QueryClientProvider client={queryClient}><CatalogPage /></QueryClientProvider>);
 
     await waitFor(() => expect(listFilamentsMock).toHaveBeenCalledWith(expect.objectContaining({ country: 'DE' })));
-    expect(navigateMock).toHaveBeenCalledWith(expect.objectContaining({ search: '?country=DE&auth=login' }), {
-      replace: true,
-      state: null,
-    });
+    const [navigationTarget, navigationOptions] = navigateMock.mock.lastCall ?? [];
+    expect(navigationTarget).toMatchObject({ pathname: '/', hash: '' });
+    expect(Object.fromEntries(new URLSearchParams(navigationTarget?.search ?? ''))).toEqual({ country: 'DE', auth: 'login' });
+    expect(navigationOptions).toEqual({ replace: true, state: null });
   });
 
   it('routes both a mobile card background and its material title through the return-state callback', async () => {

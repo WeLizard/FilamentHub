@@ -1,6 +1,6 @@
 /** CRM-lite workspace for customers, commercial proposals, and accepted orders. */
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -180,12 +180,11 @@ export const CrmWorkspacePage: React.FC<CrmWorkspacePageProps> = ({
   // A link such as /workspace?quote=12 (from the plugin's "Open in browser") opens that quote once.
   const [searchParams] = useSearchParams();
   const quoteParam = searchParams.get('quote');
-  const appliedQuoteParam = useRef<string | null>(null);
-  useEffect(() => {
-    if (!accountReady || quoteParam === null || appliedQuoteParam.current === quoteParam) return;
-    appliedQuoteParam.current = quoteParam;
+  const [appliedQuoteParam, setAppliedQuoteParam] = useState<string | null>(null);
+  if (accountReady && quoteParam !== null && appliedQuoteParam !== quoteParam) {
+    setAppliedQuoteParam(quoteParam);
     if (/^[1-9]\d{0,9}$/.test(quoteParam)) setSelectedQuoteId(Number(quoteParam));
-  }, [accountReady, quoteParam]);
+  }
 
   useEffect(() => () => {
     if (pdfPreview?.url) URL.revokeObjectURL(pdfPreview.url);
@@ -536,15 +535,15 @@ export const CrmWorkspacePage: React.FC<CrmWorkspacePageProps> = ({
         </div>
       </section>
 
-      <OrderDialog
-        open={orderDialogOpen}
+      {orderDialogOpen && <OrderDialog
         customers={customers}
         isSaving={createOrderMutation.isPending}
         onClose={() => setOrderDialogOpen(false)}
         onSave={(payload) => createOrderMutation.mutate(payload)}
-      />
+      />}
 
-      <CustomerDialog
+      {customerDialog && <CustomerDialog
+        key={customerDialog === 'new' ? 'new' : customerDialog.id}
         customer={customerDialog}
         isSaving={customerMutation.isPending}
         onClose={() => setCustomerDialog(null)}
@@ -552,8 +551,9 @@ export const CrmWorkspacePage: React.FC<CrmWorkspacePageProps> = ({
           id: customerDialog && customerDialog !== 'new' ? customerDialog.id : undefined,
           payload,
         })}
-      />
-      <OrderReservationsDialog
+      />}
+      {reservationOrder && <OrderReservationsDialog
+        key={reservationOrder.id}
         order={reservationOrder}
         spools={spoolsQuery.data ?? []}
         isLoading={spoolsQuery.isPending && reservationOrder !== null}
@@ -565,7 +565,7 @@ export const CrmWorkspacePage: React.FC<CrmWorkspacePageProps> = ({
           orderId: reservationOrder.id,
           items,
         })}
-      />
+      />}
       {selectedQuoteId !== null && quoteDetailQuery.error ? (
         <ModalOverlay onClose={() => setSelectedQuoteId(null)} contentClassName="flex h-[100dvh] min-h-0 items-stretch justify-end">
           <aside className="h-full min-h-0 w-full max-w-2xl overflow-y-auto border-l border-white/10 bg-slate-950 p-6 shadow-2xl shadow-black/60">
@@ -721,7 +721,7 @@ const spoolDisplayName = (spool: UserSpool): string => {
 };
 
 const OrderReservationsDialog: React.FC<{
-  order: CrmOrder | null;
+  order: CrmOrder;
   spools: UserSpool[];
   isLoading: boolean;
   isSaving: boolean;
@@ -731,35 +731,26 @@ const OrderReservationsDialog: React.FC<{
   onSave: (items: CrmOrderSpoolReservationCreate[]) => void;
 }> = ({ order, spools, isLoading, isSaving, error, onClose, onRetry, onSave }) => {
   const { t } = useTranslation();
-  const [drafts, setDrafts] = useState<ReservationDraft[]>([]);
-
-  useEffect(() => {
-    if (!order) {
-      setDrafts([]);
-      return;
-    }
+  const [drafts, setDrafts] = useState<ReservationDraft[]>(() => {
     if (order.spool_reservations.length > 0) {
-      setDrafts(order.spool_reservations.map((item) => ({
-        key: newReservationDraftKey(),
+      return order.spool_reservations.map((item, index) => ({
+        key: `saved-${index}`,
         materialLineKey: item.material_line_key,
         materialLabel: item.material_label,
         spoolId: String(item.spool_id),
         weightG: String(item.weight_g),
-      })));
-      return;
+      }));
     }
-    setDrafts(order.material_requirements.flatMap((requirement) => (
-      requirement.suggested_allocations.map((allocation) => ({
-        key: newReservationDraftKey(),
+    return order.material_requirements.flatMap((requirement, requirementIndex) => (
+      requirement.suggested_allocations.map((allocation, allocationIndex) => ({
+        key: `suggested-${requirementIndex}-${allocationIndex}`,
         materialLineKey: requirement.line_id,
         materialLabel: requirement.label,
         spoolId: String(allocation.spool_id),
         weightG: String(Math.round(allocation.weight_g * 1000) / 1000),
       }))
-    )));
-  }, [order]);
-
-  if (!order) return null;
+    ));
+  });
 
   const editable = order.status === 'new' || order.status === 'planned';
   const validSpools = spools.filter((spool) => spool.state === 'active' || spool.state === 'shelf');
@@ -848,30 +839,24 @@ const EmptyState: React.FC<{ icon: ReactNode; title: string; text: string; actio
 
 const CustomerDialog: React.FC<{ customer: CrmCustomer | 'new' | null; isSaving: boolean; onClose: () => void; onSave: (payload: CrmCustomerCreate) => void }> = ({ customer, isSaving, onClose, onSave }) => {
   const { t } = useTranslation();
-  const [draft, setDraft] = useState<CrmCustomerCreate>({ name: '' });
-  useEffect(() => {
-    setDraft(customer && customer !== 'new'
+  const [draft, setDraft] = useState<CrmCustomerCreate>(() => (
+    customer && customer !== 'new'
       ? { name: customer.name, contact_name: customer.contact_name, email: customer.email, phone: customer.phone, inn: customer.inn, address: customer.address, note: customer.note }
-      : { name: '' });
-  }, [customer]);
+      : { name: '' }
+  ));
   if (!customer) return null;
   return <ModalOverlay onClose={onClose}><div className={`${surfaceClass} w-full max-w-2xl p-6 md:p-7`}><div className="flex items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-cyan-300">{t('crmWorkspace.customers.cardLabel')}</p><h2 className="mt-2 text-2xl font-semibold text-white">{customer === 'new' ? t('crmWorkspace.customers.createTitle') : t('crmWorkspace.customers.editTitle')}</h2></div><button aria-label={t('common.close')} type="button" onClick={onClose} className="rounded-xl border border-white/10 bg-white/5 p-2.5 text-slate-300 hover:bg-white/10"><X className="h-5 w-5" /></button></div><div className="mt-6 grid gap-4 md:grid-cols-2"><DialogField label={t('crmWorkspace.customers.name')}><input className={inputClass} value={draft.name} onChange={(event) => setDraft((prev) => ({ ...prev, name: event.target.value }))} autoFocus /></DialogField><DialogField label={t('crmWorkspace.customers.contactName')}><input className={inputClass} value={draft.contact_name ?? ''} onChange={(event) => setDraft((prev) => ({ ...prev, contact_name: event.target.value }))} /></DialogField><DialogField label={t('crmWorkspace.customers.phone')}><input className={inputClass} value={draft.phone ?? ''} onChange={(event) => setDraft((prev) => ({ ...prev, phone: event.target.value }))} /></DialogField><DialogField label={t('crmWorkspace.customers.email')}><input type="email" className={inputClass} value={draft.email ?? ''} onChange={(event) => setDraft((prev) => ({ ...prev, email: event.target.value }))} /></DialogField><DialogField label={t('crmWorkspace.customers.inn')}><input className={inputClass} value={draft.inn ?? ''} onChange={(event) => setDraft((prev) => ({ ...prev, inn: event.target.value }))} /></DialogField><DialogField label={t('crmWorkspace.customers.address')}><input className={inputClass} value={draft.address ?? ''} onChange={(event) => setDraft((prev) => ({ ...prev, address: event.target.value }))} /></DialogField><div className="md:col-span-2"><DialogField label={t('crmWorkspace.customers.note')}><textarea className={`${inputClass} min-h-24 resize-y`} value={draft.note ?? ''} onChange={(event) => setDraft((prev) => ({ ...prev, note: event.target.value }))} /></DialogField></div></div><div className="mt-6 flex justify-end gap-3"><button type="button" onClick={onClose} className="rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm text-slate-200 hover:bg-white/10">{t('crmWorkspace.actions.cancel')}</button><button type="button" disabled={isSaving || !draft.name.trim()} onClick={() => onSave({ ...draft, name: draft.name.trim() })} className="inline-flex items-center gap-2 rounded-xl bg-cyan-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-cyan-300 disabled:opacity-50">{isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}{t('crmWorkspace.actions.save')}</button></div></div></ModalOverlay>;
 };
 
 const OrderDialog: React.FC<{
-  open: boolean;
   customers: CrmCustomer[];
   isSaving: boolean;
   onClose: () => void;
   onSave: (payload: CrmOrderCreate) => void;
-}> = ({ open, customers, isSaving, onClose, onSave }) => {
+}> = ({ customers, isSaving, onClose, onSave }) => {
   const { t } = useTranslation();
   const { currency } = useUserCurrency();
   const [draft, setDraft] = useState<CrmOrderCreate>({ title: '', currency, total: 0 });
-  useEffect(() => {
-    if (open) setDraft({ title: '', currency, total: 0 });
-  }, [open, currency]);
-  if (!open) return null;
   return (
     <ModalOverlay onClose={onClose}>
       <div className={`${surfaceClass} w-full max-w-xl p-6 md:p-7`}>

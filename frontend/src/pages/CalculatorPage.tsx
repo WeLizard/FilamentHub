@@ -3,7 +3,7 @@
  * G-code parsing flow, and persisted calculation history.
  */
 
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
@@ -545,9 +545,12 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
       onStaticSettingsOpenChange?.(false);
     }
   };
-  const [form, setForm] = useState<CalculatorFormState>(DEFAULT_FORM_STATE);
+  const [form, setForm] = useState<CalculatorFormState>(() => ({
+    ...DEFAULT_FORM_STATE,
+    ...loadStoredCalculatorDefaults(),
+  }));
   const formRef = useRef(form);
-  formRef.current = form;
+  useLayoutEffect(() => { formRef.current = form; }, [form]);
   const [parsedGcode, setParsedGcode] = useState<CalculatorGcodeParseResponse | null>(null);
   const [parsedJobs, setParsedJobs] = useState<ParsedJobState[]>([]);
   const [jobConfigs, setJobConfigs] = useState<CalculatorJobConfig[]>([]);
@@ -577,15 +580,34 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
   const restoreHistoryAttemptRef = useRef<number | null>(null);
   const [quoteModalOpen, setQuoteModalOpen] = useState(false);
   const [quotePdfPreview, setQuotePdfPreview] = useState<{ url: string; title: string; printable?: boolean } | null>(null);
-  const [quoteProfile, setQuoteProfile] = useState<QuoteProfileState>(DEFAULT_QUOTE_PROFILE);
-  const [quoteParties, setQuoteParties] = useState<QuotePartyFormState>(DEFAULT_QUOTE_PARTY_FORM);
+  const defaultSellerName = user?.full_name?.trim() || user?.username || DEFAULT_QUOTE_PROFILE.sellerName;
+  const [quoteProfile, setQuoteProfile] = useState<QuoteProfileState>(() => {
+    const stored = loadStoredQuoteProfile();
+    return {
+      ...DEFAULT_QUOTE_PROFILE,
+      ...stored,
+      currency: normalizeCurrency(stored.currency || defaultCurrencyForCountry(user?.country, i18n.language)),
+      sellerName: stored.sellerName?.trim() ? stored.sellerName : defaultSellerName,
+    };
+  });
+  const [quoteParties, setQuoteParties] = useState<QuotePartyFormState>(() => ({ ...DEFAULT_QUOTE_PARTY_FORM, ...quoteProfile }));
+  const [previousSellerName, setPreviousSellerName] = useState(defaultSellerName);
+  if (previousSellerName !== defaultSellerName) {
+    setPreviousSellerName(defaultSellerName);
+    if (quoteProfile.sellerName === previousSellerName) {
+      setQuoteProfile({ ...quoteProfile, sellerName: defaultSellerName });
+      setQuoteParties((previous) => ({ ...previous, sellerName: defaultSellerName }));
+    }
+  }
   const [selectedSpoolId, setSelectedSpoolId] = useState<number | ''>('');
   const [preflightSafetyBufferPercent, setPreflightSafetyBufferPercent] = useState(10);
   const [preflightSpoolIdsByLine, setPreflightSpoolIdsByLine] = useState<Record<string, number[]>>({});
   const [autoMaterialMatch, setAutoMaterialMatch] = useState<AutoMaterialMatchNotice | null>(null);
   const [materialPriceSource, setMaterialPriceSource] = useState<MaterialPriceSource>('manual');
   const [accountEconomicsReadiness, setAccountEconomicsReadiness] = useState<EconomicsReadiness | null>(null);
-  const [accountEconomicsLoading, setAccountEconomicsLoading] = useState(false);
+  const accountId = user?.id;
+  const [settledEconomicsAccount, setSettledEconomicsAccount] = useState<number>();
+  const accountEconomicsLoading = accountId !== undefined && settledEconomicsAccount !== accountId;
   const [accountEconomicsError, setAccountEconomicsError] = useState(false);
   const [accountEconomicsSaving, setAccountEconomicsSaving] = useState(false);
   const [isCloudBusy, setIsCloudBusy] = useState(false);
@@ -608,7 +630,6 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const skipNextFilamentDefaultsRef = useRef(false);
   const priceManuallyEditedRef = useRef(false);
-  const lastAutoMatchedGcodeKeyRef = useRef<string | null>(null);
   const lastBuiltMaterialJobsKeyRef = useRef<string | null>(null);
   const quoteSequenceRef = useRef(0);
   const lastSavedHistoryRef = useRef<{ id: number; userId: number; fingerprint: string } | null>(null);
@@ -628,8 +649,9 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
   );
 
   const calcCurrencyRef = useRef(quoteProfile.currency);
-  calcCurrencyRef.current = quoteProfile.currency;
+  useLayoutEffect(() => { calcCurrencyRef.current = quoteProfile.currency; }, [quoteProfile.currency]);
   const confirmedEconomicsCurrencyRef = useRef<CurrencyCode>(quoteProfile.currency);
+  const economicsRequestSequenceRef = useRef(0);
 
   // The catalog holds tens of thousands of materials, so the picker asks the
   // server for what the person types instead of loading an arbitrary first page.
@@ -891,22 +913,13 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
   }, [selectedSpool, selectedCatalogFilament]);
 
   useEffect(() => {
+    if (accountId === undefined) return;
     let cancelled = false;
-    setForm((prev) => ({
-      ...prev,
-      ...loadStoredCalculatorDefaults(),
-    }));
-
-    if (!accountReady) {
-      setAccountEconomicsLoading(false);
-      return;
-    }
-    setAccountEconomicsLoading(true);
-    setAccountEconomicsError(false);
+    const requestSequence = economicsRequestSequenceRef.current;
     void calculatorAPI
       .getProfile()
       .then((profile) => {
-        if (cancelled) return;
+        if (cancelled || requestSequence !== economicsRequestSequenceRef.current) return;
         const profileCurrency = calculatorCurrencyFromProfile(profile);
         confirmedEconomicsCurrencyRef.current = profileCurrency;
         calcCurrencyRef.current = profileCurrency;
@@ -926,17 +939,18 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
           currency: profileCurrency,
         });
         setAccountEconomicsReadiness(profile.economics_readiness);
+        setAccountEconomicsError(false);
       })
       .catch(() => {
-        if (!cancelled) setAccountEconomicsError(true);
+        if (!cancelled && requestSequence === economicsRequestSequenceRef.current) setAccountEconomicsError(true);
       })
       .finally(() => {
-        if (!cancelled) setAccountEconomicsLoading(false);
+        if (!cancelled) setSettledEconomicsAccount(accountId);
       });
     return () => {
       cancelled = true;
     };
-  }, [accountReady, queryClient]);
+  }, [accountId, queryClient]);
 
   useEffect(() => {
     if (selectedSpool) {
@@ -991,29 +1005,6 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
     }));
     setMaterialPriceSource(currencyMatches && defaults.spoolPrice != null ? 'filamenthub' : 'unset');
   }, [quoteProfile.currency, selectedCatalogFilament, selectedSpool]);
-
-  // Country and language supply initial defaults; changing either must not reload the
-  // saved quote over edits already made in the current calculation.
-  const loadQuoteProfileForUser = useEffectEvent((fullName?: string | null, username?: string) => {
-    const stored = loadStoredQuoteProfile();
-    const nextProfile: QuoteProfileState = {
-      ...DEFAULT_QUOTE_PROFILE,
-      ...stored,
-      currency: normalizeCurrency(stored.currency || defaultCurrencyForCountry(user?.country, i18n.language)),
-      sellerName:
-        typeof stored.sellerName === 'string' && stored.sellerName.trim()
-          ? stored.sellerName
-          : fullName?.trim() || username || DEFAULT_QUOTE_PROFILE.sellerName,
-    };
-    setQuoteProfile(nextProfile);
-    setQuoteParties((prev) => ({
-      ...prev,
-      ...nextProfile,
-    }));
-  });
-  useEffect(() => {
-    loadQuoteProfileForUser(user?.full_name, user?.username);
-  }, [user?.full_name, user?.username]);
 
   useEffect(() => {
     saveStoredQuoteProfile(quoteProfile);
@@ -1097,12 +1088,6 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
   const [printerPickedFrom, setPrinterPickedFrom] = useState<string | null>(null);
   const [economicsPrinterId, setEconomicsPrinterId] = useState<number | ''>('');
 
-  useEffect(() => {
-    if (selectedPrinterId !== '') {
-      setEconomicsPrinterId(selectedPrinterId);
-    }
-  }, [selectedPrinterId]);
-
   const printersQuery = useQuery({
     queryKey: ['calculator', 'physical-printers'],
     queryFn: ({ signal }) => physicalPrintersAPI.list(signal),
@@ -1122,6 +1107,7 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
   const handlePrinterSelect = (printerId: number | '') => {
     preflightMutation.reset();
     setSelectedPrinterId(printerId);
+    if (printerId !== '') setEconomicsPrinterId(printerId);
     setPrinterPickedFrom(null);
   };
 
@@ -1150,7 +1136,10 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
     staleTime: 60_000,
   });
 
-  const jobPrinterEconomics = jobPrinterEconomicsQuery.data ?? new Map<number, PrinterEconomics>();
+  const jobPrinterEconomics = useMemo(
+    () => jobPrinterEconomicsQuery.data ?? new Map<number, PrinterEconomics>(),
+    [jobPrinterEconomicsQuery.data],
+  );
 
   const handleSlicePick = (slice: OrcaSliceReport) => {
     if (!slice.source_key) {
@@ -1317,7 +1306,6 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
 
   const economicsSyncRef = useRef<number | undefined>(undefined);
   const pendingEconomicsPatchRef = useRef<CalculatorProfileUpdate>({});
-  const economicsRequestSequenceRef = useRef(0);
   const economicsSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => () => window.clearTimeout(economicsSyncRef.current), []);
@@ -1429,7 +1417,7 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
     }));
   };
 
-  const currentPreflightRequest = (
+  const currentPreflightRequest = useCallback((
     spoolIdsByLine: Record<string, number[]> = preflightSpoolIdsByLine,
     safetyBufferPercent = preflightSafetyBufferPercent,
   ): CalculatorPreflightRequest | null => {
@@ -1454,15 +1442,18 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
       parsedJobs,
       selectedPrinterId,
     );
-  };
+  }, [form, materialLines, parsedJobs, jobConfigs, printerEconomics, quoteProfile.currency, jobPrinterEconomics,
+    selectedSpool, selectedCatalogFilament, preflightSpoolIdsByLine, preflightSafetyBufferPercent, parsedGcode,
+    autoMaterialMatch, selectedPrinterId]);
 
-  const runPreflight = (
+  const { mutate: checkPreflight } = preflightMutation;
+  const runPreflight = useCallback((
     spoolIdsByLine: Record<string, number[]> = preflightSpoolIdsByLine,
     safetyBufferPercent = preflightSafetyBufferPercent,
   ) => {
     const payload = currentPreflightRequest(spoolIdsByLine, safetyBufferPercent);
-    if (payload) preflightMutation.mutate(payload);
-  };
+    if (payload) checkPreflight(payload);
+  }, [currentPreflightRequest, checkPreflight, preflightSpoolIdsByLine, preflightSafetyBufferPercent]);
 
   // Readiness is part of the answer, not an extra button. The key is the set of material
   // lines, so editing a price or a spool does not fire another server round-trip.
@@ -1490,13 +1481,13 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
     }
     autoPreflightLinesKeyRef.current = linesKey;
     runPreflight();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     materialLines,
     parsedJobs,
     preflightMutation.data,
     preflightMutation.isPending,
     preflightMutation.error,
+    runPreflight,
   ]);
 
   const handlePreflightSpoolIdsChange = (lineId: string, spoolIds: number[]) => {
@@ -1584,7 +1575,6 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
     calculateMutation.reset();
     preflightMutation.reset();
     priceManuallyEditedRef.current = false;
-    lastAutoMatchedGcodeKeyRef.current = null;
     lastBuiltMaterialJobsKeyRef.current = null;
     setAutoMaterialMatch(null);
     setMaterialLinesError(null);
@@ -1613,6 +1603,7 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
     const filePrinterId = jobs.length === 1 ? singleSuggestedPrinterId(jobs[0]) : '';
     if (filePrinterId !== '' && selectedPrinterId === '') {
       setSelectedPrinterId(filePrinterId);
+      setEconomicsPrinterId(filePrinterId);
       setPrinterPickedFrom(tc('printerPickedFromGcode'));
     }
     setForm((prev) => ({
@@ -1847,9 +1838,6 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
     preflightMutation.reset();
     setPreflightSpoolIdsByLine({});
     setSelectedSpoolId('');
-    lastAutoMatchedGcodeKeyRef.current = entry.parsed_gcode
-      ? `${entry.parsed_gcode.file_name}:${entry.parsed_gcode.file_size_bytes}:${entry.parsed_gcode.plate_index ?? 0}`
-      : null;
     setForm(buildFormFromHistoryEntry(entry));
     priceManuallyEditedRef.current = true;
     setMaterialPriceSource('manual');
@@ -2665,110 +2653,6 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
     t,
   ]);
 
-  useEffect(() => {
-    if (parsedJobs.length > 0) {
-      return;
-    }
-    const currentParsedKey = parsedGcode
-      ? `${parsedGcode.file_name}:${parsedGcode.file_size_bytes}:${parsedGcode.plate_index ?? 0}`
-      : null;
-    if (
-      !parsedGcode ||
-      !currentParsedKey ||
-      lastAutoMatchedGcodeKeyRef.current === currentParsedKey ||
-      catalogFilamentsPending ||
-      spoolsQuery.isPending
-    ) {
-      return;
-    }
-
-    const primaryMaterial = pickPrimaryParsedMaterial(parsedGcode);
-    lastAutoMatchedGcodeKeyRef.current = currentParsedKey;
-    setAutoMaterialMatch(null);
-
-    if (!primaryMaterial) {
-      return;
-    }
-
-    const spoolCandidatesByFilamentId = new Map<number, AutoMaterialMatchCandidate>();
-    for (const spool of availableSpools) {
-      if (!spool.filament_id || !spool.filament) continue;
-      const candidate = spoolCandidatesByFilamentId.get(spool.filament_id) ?? {
-        filamentId: spool.filament_id,
-        name: spool.filament.name,
-        vendor: spool.filament.brand_name,
-        materialType: spool.filament.material_type,
-        color: spool.filament.color_hex || spool.filament.color_name,
-        spoolIds: [],
-      };
-      candidate.spoolIds.push(spool.id);
-      spoolCandidatesByFilamentId.set(candidate.filamentId, candidate);
-    }
-
-    const prioritizedMatch = findPrioritizedMaterialMatch(
-      primaryMaterial,
-      Array.from(spoolCandidatesByFilamentId.values()),
-      catalogFilaments,
-      (candidate) => candidate,
-      (filament) => ({
-        filamentId: filament.id,
-        name: filament.name,
-        vendor: filament.brand_name,
-        materialType: filament.material_type,
-        color: filament.color_hex || filament.color_name,
-      }),
-    );
-
-    if (prioritizedMatch?.source === 'user') {
-      const spoolMatch = prioritizedMatch.match;
-      priceManuallyEditedRef.current = false;
-      setSelectedSpoolId('');
-      setForm((prev) => ({
-        ...prev,
-        selectedFilamentId: spoolMatch.item.filamentId,
-      }));
-      setAutoMaterialMatch({
-        confidence: spoolMatch.confidence,
-        method: spoolMatch.method,
-        source: 'spool',
-        requiresSpoolChoice: true,
-      });
-      return;
-    }
-
-    if (prioritizedMatch?.source === 'catalog') {
-      const catalogMatch = prioritizedMatch.match;
-      priceManuallyEditedRef.current = false;
-      setSelectedSpoolId('');
-      setForm((prev) => ({ ...prev, selectedFilamentId: catalogMatch.item.id }));
-      setAutoMaterialMatch({
-        confidence: catalogMatch.confidence,
-        method: catalogMatch.method,
-        source: 'catalog',
-      });
-      return;
-    }
-
-    if ((primaryMaterial.slicer_profile_price_per_kg ?? 0) > 0) {
-      priceManuallyEditedRef.current = false;
-      setSelectedSpoolId('');
-      setForm((prev) => ({
-        ...prev,
-        selectedFilamentId: '',
-        spoolPrice: primaryMaterial.slicer_profile_price_per_kg ?? prev.spoolPrice,
-        spoolWeightKg: 1,
-      }));
-      setMaterialPriceSource('slicer');
-    }
-  }, [
-    availableSpools,
-    catalogFilaments,
-    catalogFilamentsPending,
-    parsedGcode,
-    parsedJobs.length,
-    spoolsQuery.isPending,
-  ]);
-
   const preflightUiLines: MaterialPreflightUiLine[] = materialLines.length > 0
     ? materialLines.map((line) => ({
         lineId: line.line_id,
@@ -3334,14 +3218,11 @@ const CalculatorView: React.FC<CalculatorViewProps> = ({
   const resultsRef = useRef<HTMLDivElement | null>(null);
   const scrollToResultAfterEstimateRef = useRef(false);
 
-  // A row that still needs a price opens by itself so the missing input is reachable
-  // without hunting for it in a long list.
-  useEffect(() => {
-    setOpenMaterialRowIds((current) => {
-      const availableIds = new Set(materialLines.map((line) => line.line_id));
-      return new Set([...current].filter((lineId) => availableIds.has(lineId)));
-    });
-  }, [materialLines]);
+  const availableLineIds = new Set(materialLines.map((line) => line.line_id));
+  const visibleOpenRows = [...openMaterialRowIds].filter((lineId) => availableLineIds.has(lineId));
+  if (visibleOpenRows.length !== openMaterialRowIds.size) {
+    setOpenMaterialRowIds(new Set(visibleOpenRows));
+  }
 
   useEffect(() => {
     if (!scrollToResultAfterEstimateRef.current || (!result && !estimateError)) return;

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Bell, BellOff, Loader2, X } from 'lucide-react';
 
@@ -47,11 +47,13 @@ function ThresholdInput({ value, onChange, onCommit, disabled, label }: Threshol
 
 export function StockAlertDefaultControl({ alerts }: { alerts: StockAlertRulesApi }) {
   const { t } = useTranslation();
-  const [draft, setDraft] = useState(String(Math.round(alerts.accountThreshold)));
-
-  useEffect(() => {
-    setDraft(String(Math.round(alerts.accountThreshold)));
-  }, [alerts.accountThreshold]);
+  const thresholdValue = Math.round(alerts.accountThreshold);
+  const [draft, setDraft] = useState(String(thresholdValue));
+  const [previousThreshold, setPreviousThreshold] = useState(thresholdValue);
+  if (previousThreshold !== thresholdValue) {
+    setPreviousThreshold(thresholdValue);
+    setDraft(String(thresholdValue));
+  }
 
   const save = async (enabled: boolean, threshold: number) => {
     await alerts.save({ scope: 'all', threshold_g: threshold, enabled });
@@ -60,10 +62,10 @@ export function StockAlertDefaultControl({ alerts }: { alerts: StockAlertRulesAp
   const commitThreshold = () => {
     const threshold = parseThreshold(draft);
     if (threshold === null) {
-      setDraft(String(Math.round(alerts.accountThreshold)));
+      setDraft(String(thresholdValue));
       return;
     }
-    if (threshold !== Math.round(alerts.accountThreshold)) void save(true, threshold);
+    if (threshold !== thresholdValue) void save(true, threshold);
   };
 
   return (

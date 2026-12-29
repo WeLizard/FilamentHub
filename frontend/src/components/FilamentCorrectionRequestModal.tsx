@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Loader2, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -25,9 +25,11 @@ export const FilamentCorrectionRequestModal: React.FC<FilamentCorrectionRequestM
   const [message, setMessage] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen);
     if (isOpen) setError(null);
-  }, [isOpen]);
+  }
 
   const mutation = useMutation({
     mutationFn: () => filamentsAPI.requestCommonEdit(filamentId, message.trim()),

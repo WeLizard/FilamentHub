@@ -36,7 +36,9 @@ export function BlenderRodVisual({
   children,
 }: BlenderRodVisualProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
-  const [visible, setVisible] = useState(false);
+  const [visible, setVisible] = useState(() => (
+    typeof window !== 'undefined' && typeof IntersectionObserver === 'undefined'
+  ));
   const [renderPhase, setRenderPhase] = useState<'loading' | 'ready' | 'fallback'>(() =>
     canUseBlenderAssets() ? 'loading' : 'fallback',
   );
@@ -51,10 +53,7 @@ export function BlenderRodVisual({
   useEffect(() => {
     const el = hostRef.current;
     if (!el || visible) return;
-    if (typeof IntersectionObserver === 'undefined') {
-      setVisible(true);
-      return;
-    }
+    if (typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
@@ -71,6 +70,12 @@ export function BlenderRodVisual({
   useEffect(() => {
     const el = hostRef.current;
     if (!el || !visible || !canUseBlenderAssets()) return;
+    const renderSettings = JSON.parse(settingsKey) as {
+      colorHex?: string | null;
+      visualSettings?: FilamentVisualSettings | null;
+      additives?: BlenderRodVisualProps['additives'];
+      context: BlenderRenderOptions['context'];
+    };
     let cancelled = false;
     void loadBlenderAssets().then(async (api) => {
       if (cancelled) return;
@@ -80,10 +85,10 @@ export function BlenderRodVisual({
       }
       const result = await api.render(hostRef.current, {
         kind: 'rod',
-        colorHex,
-        visualSettings,
-        additives,
-        context,
+        colorHex: renderSettings.colorHex,
+        visualSettings: renderSettings.visualSettings,
+        additives: renderSettings.additives,
+        context: renderSettings.context,
         exposure: ROD_EXPOSURE,
         resolutionScale: width <= 100 ? 0.5 : 0.75,
       });
@@ -101,7 +106,6 @@ export function BlenderRodVisual({
       }
     });
     return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, settingsKey, width]);
 
   const showFallback = renderPhase === 'fallback';

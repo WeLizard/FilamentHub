@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { AlertTriangle, Loader2, Mail, ShieldCheck, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { AxiosError } from 'axios';
@@ -19,9 +19,11 @@ interface AdminConfirmationDialogProps {
   icon?: ReactNode;
 }
 
-export function AdminConfirmationDialog({
-  isOpen,
-  challengeKey,
+export function AdminConfirmationDialog(props: AdminConfirmationDialogProps) {
+  return props.isOpen ? <AdminConfirmationForm key={props.challengeKey} {...props} /> : null;
+}
+
+function AdminConfirmationForm({
   title,
   message,
   confirmText,
@@ -39,16 +41,9 @@ export function AdminConfirmationDialog({
   const [isConfirming, setIsConfirming] = useState(false);
   const operationRef = useRef(0);
 
-  useEffect(() => {
+  useLayoutEffect(() => () => {
     operationRef.current += 1;
-    setChallenge(null);
-    setCode('');
-    setError(null);
-    setIsRequesting(false);
-    setIsConfirming(false);
-  }, [isOpen, challengeKey]);
-
-  if (!isOpen) return null;
+  }, []);
 
   const translateError = (caught: unknown) => {
     const detail = (caught as AxiosError<{ detail?: unknown }>)?.response?.data?.detail;

@@ -1,10 +1,7 @@
 // Lint for the React + TypeScript frontend. `npm run lint` checks `src` and the build scripts;
 // types themselves are checked by `tsc` in `npm run build`.
 //
-// The React hooks plugin brought the React Compiler rules (set-state-in-effect, refs, purity,
-// immutability) after most screens were written. The places that broke them on 2026-12-03 are
-// listed in eslint-suppressions.json: they do not fail the run, anything new does. Fix a listed
-// place and run `npm run lint:prune`; the list only gets shorter.
+// React Compiler rules apply to the entire frontend. Keep the bulk suppression list empty.
 import js from '@eslint/js';
 import globals from 'globals';
 import reactHooks from 'eslint-plugin-react-hooks';

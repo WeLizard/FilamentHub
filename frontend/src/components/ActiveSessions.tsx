@@ -1,3 +1,4 @@
+import { useNow } from '../utils/deviceLink';
 import { useState } from 'react';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Laptop, Loader2, RefreshCw, ShieldCheck, Smartphone, Tablet, X } from 'lucide-react';
@@ -21,6 +22,7 @@ const deviceIcon = (deviceType: AccountSessionDeviceType) => {
 
 export const ActiveSessions: React.FC<{ userId: number }> = ({ userId }) => {
   const { t } = useTranslation();
+  const now = useNow(60_000);
   const queryClient = useQueryClient();
   const [actionError, setActionError] = useState(false);
   const queryKey = activeSessionsQueryKey(userId);
@@ -57,7 +59,7 @@ export const ActiveSessions: React.FC<{ userId: number }> = ({ userId }) => {
 
   const activityLabel = (session: AccountSession) => {
     if (session.is_current) return t('settings.activeSessions.activityNow');
-    const ageMinutes = Math.max(0, Math.floor((Date.now() - Date.parse(session.last_seen_at)) / 60_000));
+    const ageMinutes = Math.max(0, Math.floor((now - Date.parse(session.last_seen_at)) / 60_000));
     if (ageMinutes < 5) return t('settings.activeSessions.activityRecently');
     if (ageMinutes < 60) return t('settings.activeSessions.activityMinutes', { count: ageMinutes });
     if (ageMinutes < 24 * 60) {

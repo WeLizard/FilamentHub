@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
@@ -124,7 +124,7 @@ export function PrintJobHistoryModal({ printer, onClose }: PrintJobHistoryModalP
   const [calculationId, setCalculationId] = useState('');
   const [calculatorJobKey, setCalculatorJobKey] = useState('');
   const [sliceId, setSliceId] = useState('');
-  const [selectedSpools, setSelectedSpools] = useState<Set<number>>(() => new Set());
+  const [spoolOverride, setSpoolOverride] = useState<Set<number> | null>(null);
   const [expandedJobId, setExpandedJobId] = useState<number | null>(null);
   const [page, setPage] = useState(1);
   const [charging, setCharging] = useState<{ job: PrintJob; issue: PrintJobUsageIssue } | null>(null);
@@ -174,9 +174,7 @@ export function PrintJobHistoryModal({ printer, onClose }: PrintJobHistoryModalP
     [printer.material_systems],
   );
 
-  useEffect(() => {
-    if (creating) setSelectedSpools(new Set(assignedSpoolIds));
-  }, [assignedSpoolIds, creating]);
+  const selectedSpools = spoolOverride ?? assignedSpoolIds;
 
   const selectedCalculationQuery = useQuery({
     queryKey: calculatorHistoryKeys.detail(Number(calculationId)),
@@ -202,7 +200,7 @@ export function PrintJobHistoryModal({ printer, onClose }: PrintJobHistoryModalP
     setCalculationId('');
     setCalculatorJobKey('');
     setSliceId('');
-    setSelectedSpools(new Set());
+    setSpoolOverride(null);
   };
 
   const createMutation = useMutation({
@@ -481,8 +479,8 @@ export function PrintJobHistoryModal({ printer, onClose }: PrintJobHistoryModalP
                             type="checkbox"
                             checked={checked}
                             onChange={() => {
-                              setSelectedSpools((current) => {
-                                const next = new Set(current);
+                              setSpoolOverride((current) => {
+                                const next = new Set(current ?? assignedSpoolIds);
                                 if (next.has(spool.id)) next.delete(spool.id);
                                 else next.add(spool.id);
                                 return next;

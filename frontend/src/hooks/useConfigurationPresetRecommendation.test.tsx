@@ -61,9 +61,9 @@ describe('useConfigurationPresetRecommendation', () => {
     const wrapper = ({ children }: PropsWithChildren) => (
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     );
-    const { result } = renderHook(
-      () => useConfigurationPresetRecommendation(15, 42),
-      { wrapper },
+    const { result, rerender } = renderHook(
+      (userId: number) => useConfigurationPresetRecommendation(userId, 42),
+      { wrapper, initialProps: 15 },
     );
 
     await waitFor(() => expect(result.current.options).toHaveLength(1));
@@ -82,6 +82,13 @@ describe('useConfigurationPresetRecommendation', () => {
       });
       expect(result.current.recommendation?.preset.id).toBe(88);
     });
+
+    rerender(15);
+    expect(result.current.selectedKey).toBe('31:91');
+    rerender(16);
+    expect(result.current.selectedKey).toBe('');
+    rerender(15);
+    expect(result.current.selectedKey).toBe('');
   });
 
   it('does not request recommendations until a configuration is selected', async () => {

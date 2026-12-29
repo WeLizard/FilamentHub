@@ -1,6 +1,6 @@
 /** Страница профиля пользователя */
 
-import { Suspense, useState, useMemo, useEffect, useRef, type ReactNode } from 'react';
+import { Suspense, useCallback, useState, useMemo, useEffect, useEffectEvent, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dropdown } from '../components/Dropdown';
 import { SpoolMaterialPicker } from '../components/SpoolMaterialPicker';
@@ -345,6 +345,7 @@ export const ProfilePage: React.FC = () => {
   }, [profileSearchParams]);
   const requestedSpoolParam = profileSearchParams.get('spool');
   const [pendingOpenSpoolId, setPendingOpenSpoolId] = useState<number | null>(null);
+  const acknowledgeOpenSpool = useCallback(() => setPendingOpenSpoolId(null), [setPendingOpenSpoolId]);
   const spoolIntakeSource = profileSearchParams.get('source') === 'qr' ? 'qr' : 'manual';
   const spoolIntakePlacement = profileSearchParams.get('placement') === 'printer'
     ? 'printer'
@@ -423,7 +424,10 @@ export const ProfilePage: React.FC = () => {
   const needsDashboardData = !showBrandCabinet && userTab === 'dashboard';
   const needsSpoolData = !showBrandCabinet && (userTab === 'dashboard' || userTab === 'spools' || isAddSpoolOpen || printerAddSpoolState.open);
 
-  useEffect(() => {
+  const profileLinkKey = JSON.stringify([location.key, dedicatedSpools, spoolIntakeFilamentId]);
+  const [appliedProfileLink, setAppliedProfileLink] = useState<string | null>(null);
+  if (appliedProfileLink !== profileLinkKey) {
+    setAppliedProfileLink(profileLinkKey);
     const requestedTab = profileSearchParams.get('tab');
     if (dedicatedSpools) {
       setUserTab('spools');
@@ -443,6 +447,11 @@ export const ProfilePage: React.FC = () => {
       setPendingOpenSpoolId(requestedSpoolId);
       setUserTab('spools');
     }
+  }
+
+  useEffect(() => {
+    const requestedTab = profileSearchParams.get('tab');
+    const requestedPresetFilter = profileSearchParams.get('preset_filter');
     // The deep link has done its job. Left in the address it would win over the
     // remembered tab on every reload and pin the person to one section.
     if (requestedTab !== null || requestedPresetFilter !== null || requestedSpoolParam !== null) {
@@ -456,7 +465,7 @@ export const ProfilePage: React.FC = () => {
         { replace: true },
       );
     }
-  }, [profileSearchParams, spoolIntakeFilamentId, requestedSpoolParam, navigate, location.pathname, location.hash, dedicatedSpools]);
+  }, [profileSearchParams, requestedSpoolParam, navigate, location.pathname, location.hash]);
 
   useEffect(() => {
     if (dedicatedSpools) return;
@@ -476,7 +485,7 @@ export const ProfilePage: React.FC = () => {
     writeUiPreference(uiScope, 'presetFilter', presetFilter);
   }, [uiScope, presetFilter]);
 
-  const setAddSpoolOpen = (open: boolean) => {
+  const setAddSpoolOpen = useCallback((open: boolean) => {
     setIsAddSpoolOpen(open);
     if (open || profileSearchParams.get('add_spool') !== '1') {
       return;
@@ -488,7 +497,7 @@ export const ProfilePage: React.FC = () => {
     nextParams.delete('placement');
     const nextSearch = nextParams.toString();
     navigate(`${location.pathname}${nextSearch ? `?${nextSearch}` : ''}`, { replace: true });
-  };
+  }, [setIsAddSpoolOpen, profileSearchParams, navigate, location.pathname]);
   const workspaceHistoryQuery = useQuery({
     queryKey: calculatorHistoryKeys.summary,
     queryFn: ({ signal }) => calculatorAPI.listHistory({ page: 1, size: 1 }, signal),
@@ -906,7 +915,7 @@ export const ProfilePage: React.FC = () => {
   }, [myPrintProfiles]);
 
 
-  useEffect(() => {
+  if (printerProfilesData && printProfilesData) {
     if (printProfileQualityFilter && !printProfileQualityOptions.includes(printProfileQualityFilter)) {
       setPrintProfileQualityFilter(null);
     }
@@ -916,14 +925,7 @@ export const ProfilePage: React.FC = () => {
     if (printProfilePrinterFilter && !printProfilePrinterOptions.includes(printProfilePrinterFilter)) {
       setPrintProfilePrinterFilter(null);
     }
-  }, [
-    printProfileQualityFilter,
-    printProfileNozzleFilter,
-    printProfilePrinterFilter,
-    printProfileQualityOptions,
-    printProfileNozzleOptions,
-    printProfilePrinterOptions,
-  ]);
+  }
 
   // Загружаем отзывы пользователя
   const userReviewsQuery = useQuery({
@@ -1427,7 +1429,7 @@ export const ProfilePage: React.FC = () => {
           initialSource={spoolIntakeSource}
           initialPlacement={spoolIntakePlacement}
           openSpoolId={pendingOpenSpoolId}
-          onOpenSpoolHandled={() => setPendingOpenSpoolId(null)}
+          onOpenSpoolHandled={acknowledgeOpenSpool}
           onResolveImport={(draftId) => {
             const draft = userPresets.find((preset) => preset.id === draftId);
             if (draft) {
@@ -2855,7 +2857,11 @@ interface SpoolFormProps {
 
 const NO_SHELF_SPOOLS: readonly UserSpool[] = [];
 
-export const SpoolForm: React.FC<SpoolFormProps> = ({
+export function SpoolForm(props: SpoolFormProps) {
+  return <SpoolEditor key={`${props.mode}:${props.spool?.id ?? ''}`} {...props} />;
+}
+
+const SpoolEditor: React.FC<SpoolFormProps> = ({
   mode,
   shelfSpools = NO_SHELF_SPOOLS,
   spool,
@@ -2954,6 +2960,7 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
   const cameraFrameRef = useRef<number | null>(null);
   const cameraDetectorRef = useRef<((video: HTMLVideoElement) => Promise<string | null>) | null>(null);
   const isCameraScanningRef = useRef(false);
+  const cameraRequest = useRef(0);
   const appliedInitialFilamentRef = useRef<number | null>(null);
   // Touch-primary devices (phones/tablets) get camera-first UX; desktop gets
   // manual code entry as the primary path (webcam scanning is awkward there).
@@ -3087,20 +3094,23 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
     }
   }, [filamentId, initialFilament, initialSource, mode]);
 
+  const spoolFilament = spool?.filament;
+  const spoolCreatedAt = spool?.created_at ?? '';
+  const spoolUpdatedAt = spool?.updated_at ?? '';
   const filamentOptions = useMemo(() => {
     const list = [...presetFilaments];
     if (selectedMaterial && !list.some((item) => item.id === selectedMaterial.id)) {
       list.unshift(selectedMaterial);
     }
-    if (spool?.filament && !list.some((item) => item.id === spool.filament!.id)) {
+    if (spoolFilament && !list.some((item) => item.id === spoolFilament.id)) {
       list.unshift({
-        id: spool.filament.id,
+        id: spoolFilament.id,
         brand_id: 0,
-        brand_name: spool.filament.brand_name,
-        name: spool.filament.name,
-        material_type: spool.filament.material_type,
-        color_name: spool.filament.color_name,
-        color_hex: spool.filament.color_hex,
+        brand_name: spoolFilament.brand_name,
+        name: spoolFilament.name,
+        material_type: spoolFilament.material_type,
+        color_name: spoolFilament.color_name,
+        color_hex: spoolFilament.color_hex,
         ral_code: null,
         visual_settings: null,
         diameter: 1.75,
@@ -3119,12 +3129,12 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
         qr_code: null,
         active: true,
         availability: 'available',
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
+        created_at: spoolCreatedAt,
+        updated_at: spoolUpdatedAt,
       });
     }
     return list;
-  }, [presetFilaments, selectedMaterial, spool?.filament]);
+  }, [presetFilaments, selectedMaterial, spoolFilament, spoolCreatedAt, spoolUpdatedAt]);
 
   const groupedFilamentOptions = useMemo(
     () => groupFilamentOptionsByBrand(filamentOptions, t('profilePage.spoolAddModal.otherBrand')),
@@ -3218,7 +3228,7 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
     setIsMaterialFormOpen(false);
   };
 
-  const clearBasePreset = () => {
+  const clearBasePreset = useCallback(() => {
     const previous = basePresetRestoreRef.current;
     if (!previous) return;
     setBasePresetId('');
@@ -3228,38 +3238,10 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
     setSelectedMaterial(previous.selectedMaterial);
     setSource(previous.source);
     basePresetRestoreRef.current = null;
-  };
+  }, []);
 
-  useEffect(() => {
-    if (!spool) {
-      return;
-    }
-    setFilamentId(spool.filament_id ? String(spool.filament_id) : '');
-    setInitialWeight(formatDecimalInput(spool.initial_weight_g));
-    setUsedWeight(formatDecimalInput(spool.used_weight_g));
-    initialWeightEditedRef.current = false;
-    usedWeightEditedRef.current = false;
-    setState(spool.state);
-    setSource(spool.source);
-    setPrice(spool.price != null ? String(spool.price) : '');
-    setLotNr(spool.lot_nr ?? '');
-    setComment(spool.comment ?? '');
-    setIsQrPanelOpen(false);
-    setQrInput('');
-    setQrError(null);
-    setQrSuccess(null);
-    setSelectedMaterial(null);
-    setQrScanResult(null);
-    setStationTag(null);
-    setStationTagSpoolId(null);
-    setStationTagFacts(null);
-    setIsCameraOpen(false);
-    setIsCameraBusy(false);
-    setIsCameraReady(false);
-    setErrorText(null);
-  }, [spool]);
-
-  const stopCameraScan = () => {
+  const releaseCamera = useCallback(() => {
+    cameraRequest.current += 1;
     isCameraScanningRef.current = false;
     if (cameraFrameRef.current !== null) {
       cancelAnimationFrame(cameraFrameRef.current);
@@ -3273,23 +3255,18 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
     if (videoRef.current) {
       videoRef.current.srcObject = null;
     }
+  }, []);
+
+  const stopCameraScan = () => {
+    releaseCamera();
+    setIsCameraBusy(false);
     setIsCameraReady(false);
     setIsCameraOpen(false);
   };
 
-  useEffect(() => {
-    if (!isQrPanelOpen) {
-      stopCameraScan();
-    }
-  }, [isQrPanelOpen]);
+  useEffect(() => releaseCamera, [releaseCamera]);
 
-  useEffect(() => {
-    return () => {
-      stopCameraScan();
-    };
-  }, []);
-
-  const resolveQrCode = async (rawCode: string) => {
+  const resolveQrCode = useCallback(async (rawCode: string) => {
     const shortCode = extractQrShortCode(rawCode);
     if (!shortCode) {
       setQrError(t('profilePage.spoolAddModal.scanQrInvalid'));
@@ -3311,12 +3288,12 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
     } finally {
       setQrBusy(false);
     }
-  };
+  }, [t]);
 
   // A read tag fills the form: a tag of another spool offers that spool, a
   // FilamentHub address picks the material like a scanned QR code, and factory
   // data picks the catalog material it names, with the roll's weights.
-  const applyStationTag = async ({ tag, identity }: StationTagIntake) => {
+  const applyStationTag = useCallback(async ({ tag, identity }: StationTagIntake) => {
     setQrError(null);
     setQrSuccess(null);
     setStationTagSpoolId(null);
@@ -3355,12 +3332,12 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
       return;
     }
     if (tag.uri && extractQrShortCode(tag.uri)) await resolveQrCode(tag.uri);
-  };
+  }, [clearBasePreset, resolveQrCode, t]);
 
-  const showStationTagError = (error: unknown) => {
+  const showStationTagError = useCallback((error: unknown) => {
     const detail = (error as { response?: { data?: { detail?: unknown } } } | null)?.response?.data?.detail;
     setQrError(edgeTagStationErrorText(t, error) ?? translateApiError(t, detail));
-  };
+  }, [t]);
 
   const readStationTag = () => {
     setQrError(null);
@@ -3373,8 +3350,7 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
     if (mode !== 'create' || !initialStationTag || appliedStationTagRef.current === initialStationTag) return;
     appliedStationTagRef.current = initialStationTag;
     void applyStationTag(initialStationTag).catch(showStationTagError);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialStationTag, mode]);
+  }, [initialStationTag, mode, applyStationTag, showStationTagError]);
 
   const linkStationTag = async (spoolId: number) => {
     const tag = stationTag;
@@ -3421,20 +3397,27 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
 
     setIsCameraBusy(true);
     setIsCameraOpen(true);
+    const request = ++cameraRequest.current;
 
     try {
       const decode = await createQrFrameDecoder();
+      if (request !== cameraRequest.current) return;
 
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: 'environment' } },
         audio: false,
       });
+      if (request !== cameraRequest.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       cameraStreamRef.current = stream;
 
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play();
       }
+      if (request !== cameraRequest.current) return;
 
       cameraDetectorRef.current = decode;
       isCameraScanningRef.current = true;
@@ -3442,7 +3425,7 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
 
       let lastDecodeAt = 0;
       const scanFrame = async (now: number) => {
-        if (!isCameraScanningRef.current) {
+        if (!isCameraScanningRef.current || request !== cameraRequest.current) {
           return;
         }
 
@@ -3461,7 +3444,7 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
           lastDecodeAt = now;
           try {
             const rawValue = await decoder(video);
-            if (!isCameraScanningRef.current) {
+            if (!isCameraScanningRef.current || request !== cameraRequest.current) {
               return;
             }
             if (rawValue) {
@@ -3483,6 +3466,7 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
         void scanFrame(ts);
       });
     } catch (error) {
+      if (request !== cameraRequest.current) return;
       const apiErr = asApiError(error);
       stopCameraScan();
       if (apiErr?.name === 'NotAllowedError' || apiErr?.name === 'PermissionDeniedError') {
@@ -3493,7 +3477,7 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
         setQrError(translateApiError(t, apiErrorDetail(error)));
       }
     } finally {
-      setIsCameraBusy(false);
+      if (request === cameraRequest.current) setIsCameraBusy(false);
     }
   };
 
@@ -3532,6 +3516,7 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
       setInitialWeight(String(filament.spool_weight));
     }
     setQrInput('');
+    stopCameraScan();
     setIsQrPanelOpen(false);
     setQrScanResult(null);
     setQrSuccess(t('profilePage.spoolAddModal.scanQrSuccess'));
@@ -3944,7 +3929,10 @@ export const SpoolForm: React.FC<SpoolFormProps> = ({
           {!slotTag && (
             <button
               type="button"
-              onClick={() => setIsQrPanelOpen((prev) => !prev)}
+              onClick={() => {
+                if (isQrPanelOpen) stopCameraScan();
+                setIsQrPanelOpen(!isQrPanelOpen);
+              }}
               className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-xs font-medium text-purple-100 hover:bg-white/10 transition-colors"
             >
               <QrCode className="w-3.5 h-3.5" />
@@ -4587,29 +4575,47 @@ export const SpoolsTab: React.FC<SpoolsTabProps> = ({
   const [stationTagIntake, setStationTagIntake] = useState<StationTagIntake | null>(null);
   // A spool being added for a printer slot, from what the printer sees in it.
   const [slotIntake, setSlotIntake] = useState<SlotSpoolRequest | null>(null);
-  const closeAddSpool = () => {
+  const closeAddSpool = useCallback(() => {
     setIsAddOpen(false);
     setStationTagIntake(null);
     setSlotIntake(null);
-  };
+  }, [setIsAddOpen]);
 
+  const spoolOpenRequest = useRef(0);
+  const showSpoolEditor = (target: UserSpool) => {
+    closeAddSpool();
+    setUsingSpool(null);
+    setEditingSpool(target);
+  };
+  const showOpenError = (error: unknown) => setActionError(translateApiError(t, apiErrorDetail(error)));
   const openSpoolForEdit = async (spoolId: number) => {
+    const request = ++spoolOpenRequest.current;
     try {
       const target = await spoolsAPI.get(spoolId);
-      closeAddSpool();
-      setUsingSpool(null);
-      setEditingSpool(target);
+      if (request === spoolOpenRequest.current) showSpoolEditor(target);
     } catch (error) {
-      setActionError(translateApiError(t, apiErrorDetail(error)));
+      if (request === spoolOpenRequest.current) showOpenError(error);
     }
   };
 
+  // Clearing the deep link changes the URL-dependent close handler, not the
+  // requested spool. Use the current handler when the original read completes.
+  const showLinkedSpool = useEffectEvent(showSpoolEditor);
+  const showLinkedSpoolError = useEffectEvent(showOpenError);
   useEffect(() => {
     if (openSpoolId === null) return;
-    void openSpoolForEdit(openSpoolId);
-    onOpenSpoolHandled?.();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openSpoolId]);
+    const request = ++spoolOpenRequest.current;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void spoolsAPI.get(openSpoolId, signal).then((target) => {
+      if (!signal.aborted && request === spoolOpenRequest.current) showLinkedSpool(target);
+    }).catch((error: unknown) => {
+      if (!signal.aborted && request === spoolOpenRequest.current) showLinkedSpoolError(error);
+    }).finally(() => {
+      if (!signal.aborted) onOpenSpoolHandled?.();
+    });
+    return () => controller.abort();
+  }, [openSpoolId, onOpenSpoolHandled]);
 
   const stateFilters = useMemo(() => ({
     ...(spoolTab === 'archived'
@@ -5211,8 +5217,6 @@ const PresetCard: React.FC<PresetCardProps> = ({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [isDownloading, setIsDownloading] = useState(false);
-  const [_isImporting, setIsImporting] = useState(false);
-  const [_isInOrcaSlicer, setIsInOrcaSlicer] = useState(false);
   const isImportedDraft = Boolean(
     preset.source === 'own'
     && !preset.active
@@ -5227,20 +5231,14 @@ const PresetCard: React.FC<PresetCardProps> = ({
       window.filamenthub?.importProfile ||
       window.wx?.postMessage
     );
-    setIsInOrcaSlicer(Boolean(inOrca));
 
     // Если в OrcaSlicer, подписываемся на ответы от C++
     if (inOrca) {
       const handleMessage = (event: MessageEvent) => {
         try {
           const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
-          if (data.command === 'import_profile') {
-            setIsImporting(false);
-            if (data.status === 'success') {
-              // Профиль успешно импортирован
-            } else if (data.status === 'error') {
-              toast.error(`${t('profilePage.importError')}: ${data.message || t('profilePage.unknownError')}`);
-            }
+          if (data.command === 'import_profile' && data.status === 'error') {
+            toast.error(`${t('profilePage.importError')}: ${data.message || t('profilePage.unknownError')}`);
           }
         } catch {
           // Игнорируем сообщения, которые не являются ответами от OrcaSlicer

@@ -1,6 +1,6 @@
 /** Компонент для управления брендами */
 
-import { useDeferredValue, useState, useEffect, useRef, FormEvent } from 'react';
+import { useDeferredValue, useState, useRef, FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -256,19 +256,17 @@ export function AdminBrands() {
     },
   });
 
-  // Инициализация формы редактирования
-  useEffect(() => {
-    if (editingBrand) {
-      setEditName(editingBrand.name || '');
-      setEditSlug(editingBrand.slug || '');
-      setEditDescription(editingBrand.description || '');
-      setEditWebsite(editingBrand.website || '');
-      setEditLogoUrl(editingBrand.logo_url || '');
-      setEditLogoBg(editingBrand.logo_bg || '');
-      setShowSlugRename(false);
-      setEditError(null);
-    }
-  }, [editingBrand]);
+  const openBrandEditor = (brand: Brand) => {
+    setEditingBrand(brand);
+    setEditName(brand.name || '');
+    setEditSlug(brand.slug || '');
+    setEditDescription(brand.description || '');
+    setEditWebsite(brand.website || '');
+    setEditLogoUrl(brand.logo_url || '');
+    setEditLogoBg(brand.logo_bg || '');
+    setShowSlugRename(false);
+    setEditError(null);
+  };
 
   // Обработка сохранения изменений
   const handleSaveEdit = async (e: FormEvent) => {
@@ -515,7 +513,7 @@ export function AdminBrands() {
                     </button>
                   )}
                   <button
-                    onClick={() => setEditingBrand(brand)}
+                    onClick={() => openBrandEditor(brand)}
                     className="flex items-center space-x-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-all"
                     title={t('adminBrands.editTitle')}
                   >

@@ -86,8 +86,8 @@ export function PresetAssignModal({
 
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 300);
-  const [selectedPresetId, setSelectedPresetId] = useState<number | null>(null);
-  const [selectedSpoolId, setSelectedSpoolId] = useState<number | null>(null);
+  const [selectedPresetId, setSelectedPresetId] = useState<number | null>(gate?.preset_id ?? null);
+  const [selectedSpoolId, setSelectedSpoolId] = useState<number | null>(gate?.spool_id ?? null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [spoolSearch, setSpoolSearch] = useState('');
   const [emptyCommandCopied, setEmptyCommandCopied] = useState(false);
@@ -98,8 +98,9 @@ export function PresetAssignModal({
 
   const searchRef = useRef<HTMLInputElement>(null);
 
-  // Sync state when gate/isOpen changes
-  useEffect(() => {
+  const [draftContext, setDraftContext] = useState({ isOpen, gate });
+  if (draftContext.isOpen !== isOpen || draftContext.gate !== gate) {
+    setDraftContext({ isOpen, gate });
     if (isOpen) {
       setSelectedPresetId(gate?.preset_id ?? null);
       setSelectedSpoolId(gate?.spool_id ?? null);
@@ -108,7 +109,7 @@ export function PresetAssignModal({
       setEmptyCommandCopied(false);
       setShowAllPresets(false);
     }
-  }, [gate, isOpen]);
+  }
 
   // Focus search on open
   useEffect(() => {
@@ -446,8 +447,8 @@ export function PresetAssignModal({
             </div>
 
             {slotObservation?.spool_identity_known && slotObservation.spool_id != null
-              && Date.now() - Date.parse(slotObservation.observed_at) < MATERIAL_SLOT_OBSERVATION_FRESH_MS
-              && Date.now() - Date.parse(slotObservation.observed_at) >= -60_000
+              && now - Date.parse(slotObservation.observed_at) < MATERIAL_SLOT_OBSERVATION_FRESH_MS
+              && now - Date.parse(slotObservation.observed_at) >= -60_000
               && activeSpools.some((item) => item.id === slotObservation.spool_id) && (
                 <button
                   type="button"

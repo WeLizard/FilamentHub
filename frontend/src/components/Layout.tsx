@@ -42,7 +42,9 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
   const navigate = useNavigate();
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isFeedbackModalOpen, setIsFeedbackModalOpen] = useState(false);
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [menuPath, setMenuPath] = useState<string | null>(null);
+  const isMobileMenuOpen = menuPath === location.pathname;
+  if (menuPath !== null && !isMobileMenuOpen) setMenuPath(null);
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [isScanResolving, setIsScanResolving] = useState(false);
   const [qrScanResult, setQrScanResult] = useState<QrScanResponse | null>(null);
@@ -111,11 +113,6 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
       }).catch(() => undefined); // The material page underneath is the fallback.
     }
   }, [authLoading, location.pathname, location.search, navigate]);
-
-  // Закрываем мобильное меню при переходе на другую страницу
-  useEffect(() => {
-    setIsMobileMenuOpen(false);
-  }, [location.pathname]);
 
   // Обработка URL параметра ?auth=login для автоматического открытия модального окна
   useEffect(() => {
@@ -378,7 +375,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
               )}
               <button
                 type="button"
-                onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+                onClick={() => setMenuPath(isMobileMenuOpen ? null : location.pathname)}
                 className="flex h-11 w-11 items-center justify-center rounded-lg text-gray-300 transition-all hover:bg-white/10 hover:text-white"
                 aria-label={t('layout.nav_menu')}
                 aria-expanded={isMobileMenuOpen}
@@ -487,7 +484,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                 <button
                   onClick={() => {
                     setIsAuthModalOpen(true);
-                    setIsMobileMenuOpen(false);
+                    setMenuPath(null);
                   }}
                   className="w-full flex items-center justify-center space-x-2 px-4 py-3 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-all font-medium"
                 >

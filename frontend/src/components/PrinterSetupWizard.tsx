@@ -1,5 +1,5 @@
 /** One explicit physical device, optional local transport, and resumable setup. */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ArrowRight, Box, Check, CheckCircle2, ChevronRight, Clock, Cpu, FileText, Globe, HelpCircle, Info, KeyRound, Loader2, Plus, RefreshCw, Save, ShieldCheck, Wifi, X } from 'lucide-react';
@@ -60,6 +60,7 @@ export interface PrinterSetupWizardProps {
 const control = 'w-full rounded-lg border border-white/20 bg-white/5 px-3 py-2 text-sm text-white';
 const button = 'rounded-lg border border-white/20 px-3 py-2 text-sm text-white hover:bg-white/10 disabled:opacity-40';
 const primaryButton = 'rounded-lg bg-purple-600 px-3 py-2 text-sm font-medium text-white hover:bg-purple-500 disabled:opacity-40';
+const EMPTY_PRINTER_CANDIDATES: readonly PrinterSetupCandidate[] = [];
 
 /** The route offered first. A provider paired by the plugin connects through
  *  OrcaSlicer only from inside it; elsewhere its other route is the usable one.
@@ -118,10 +119,10 @@ function ModalPrinterSetupWizard({
   const [selectedModel, setSelectedModel] = useState<CatalogPrinter>();
   const [otherConnection, setOtherConnection] = useState(false);
   const [manualSettings, setManualSettings] = useState(false);
-  const customized = useRef(false);
+  const [customized, setCustomized] = useState(false);
   const [topologyDeclared, setTopologyDeclared] = useState(false);
-  const autoPrepared = useRef<number | null>(null);
-  const autoProbes = useRef(new Set<string>());
+  const [autoPrepared, setAutoPrepared] = useState<number | null>(null);
+  const [autoProbes, setAutoProbes] = useState(() => new Set<string>());
   const [editTopology, setEditTopology] = useState(false);
   const [topologyBase, setTopologyBase] = useState<MaterialSystem | null>(null);
   const [connectionChosen, setConnectionChosen] = useState(Boolean(
@@ -131,11 +132,28 @@ function ModalPrinterSetupWizard({
   const [search, setSearch] = useState('');
   const [pluginReady, setPluginReady] = useState(false);
   const [discoveryReady, setDiscoveryReady] = useState(false);
-  const [candidates, setCandidates] = useState<PrinterSetupCandidate[] | null>(null);
-  const [loadingConnections, setLoadingConnections] = useState(false);
-  const [scanNotice, setScanNotice] = useState<string | null>(null);
+  const setupSession = useId();
+  const scanQuery = useQuery({
+    queryKey: ['printer-setup-inventory', setupSession],
+    queryFn: () => requestPrinterSetup('list'),
+    networkMode: 'always',
+    enabled: (step === 'choose' || step === 'connection' || mode === 'orca' || targetId > 0) && pluginReady && !pending,
+    staleTime: Infinity,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    gcTime: 0,
+  });
+  const loadingConnections = scanQuery.isFetching;
+  const scanResult = typeof scanQuery.data?.ok === 'boolean' ? scanQuery.data : undefined;
+  const candidates = scanResult ? scanResult.candidates ?? EMPTY_PRINTER_CANDIDATES : null;
+  const scanNotice = loadingConnections ? null
+    : scanQuery.isError ? t('printerSetup.searchFailed')
+      : scanResult && !scanResult.ok ? t(scanResult.code === 'cancelled' ? 'printerSetup.searchCancelled'
+        : scanResult.code === 'auth' ? 'printerSetup.errors.auth' : 'printerSetup.searchFailed')
+        : scanResult?.discoveryComplete === false ? t('printerSetup.searchIncomplete') : null;
+  const scan = () => scanQuery.refetch({ cancelRefetch: false });
   const [hideSetupCandidates, setHideSetupCandidates] = useState(false);
-  const scanBusy = useRef(false);
   const [probe, setProbe] = useState<PrinterSetupResult | null>(pending?.probe ?? null);
   const [permissionState, setPermissionState] = useState<OrcaPermissionState>(INITIAL_PERMISSION_STATE);
   const [lastProbeCandidate, setLastProbeCandidate] = useState<PrinterSetupCandidate | undefined>(undefined);
@@ -145,6 +163,7 @@ function ModalPrinterSetupWizard({
   const batchProbingLock = useRef(false);
   const [connectionRef, setConnectionRef] = useState(pending?.connectionRef);
   const [candidateModelHint, setCandidateModelHint] = useState<string | null>(null);
+  const [appliedModelHint, setAppliedModelHint] = useState<string | null>(null);
   const [saved, setSaved] = useState<PhysicalPrinter | null>(null);
   const [activated, setActivated] = useState(false);
   const [observed, setObserved] = useState(false);
@@ -155,7 +174,7 @@ function ModalPrinterSetupWizard({
   }, []);
   const [inventoryLinked, setInventoryLinked] = useState(false);
   const [finishInventory, setFinishInventory] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [manualBusy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const alive = useRef(true);
   const [error, setError] = useState<string | null>(null);
@@ -195,31 +214,34 @@ function ModalPrinterSetupWizard({
     queryKey: ['printers', 'setup-model', modelLookupId], queryFn: () => printersAPI.get(modelLookupId),
     enabled: modelLookupId > 0 && selectedModel?.id !== modelLookupId && !pending && !saved,
   });
-  useEffect(() => {
-    if (!modelDetail || modelDetail.id !== modelLookupId || selectedModel?.id === modelLookupId) return;
+  if (modelDetail?.id === modelLookupId && selectedModel?.id !== modelLookupId) {
     setSelectedModel(modelDetail);
     // An explicit connection choice wins over catalog suggestions arriving late.
-    if (!customized.current && !connectionChosen && !existingSystem) {
+    if (!customized && !connectionChosen && !existingSystem) {
       const suggested = setupAdaptersFor(modelDetail).find((item) => item.onboarding?.matchesModel?.(modelDetail));
       if (suggested) {
-        setProvider(suggested.id); setConnectionChosen(true);
+        setProvider(suggested.id);
+        setConnectionChosen(true);
         if (!manualSettings) setMode(routeFor(suggested));
         setTopology(initialTopology(setupTopologiesFor(suggested.id, false)[0]));
       }
     }
-  }, [modelDetail, modelLookupId, selectedModel?.id, connectionChosen, existingSystem, manualSettings, routeFor]);
-  useEffect(() => {
-    if (!candidateModelHint || targetId || modelId || !installed?.length || customized.current) return;
+  }
+
+  if (candidateModelHint && candidateModelHint !== appliedModelHint && !targetId && !modelId && installed?.length && !customized) {
     const normalizedHint = candidateModelHint.trim().toLowerCase();
     const matches = installed.filter((item) => (
       item.model.trim().toLowerCase() === normalizedHint
       || item.catalog_name?.trim().toLowerCase() === normalizedHint
     ));
-    if (matches.length !== 1) return;
-    const match = matches[0];
-    setModelId(match.printer_id ?? 0);
-    setProfileIds(match.printer_profile_id ? [match.printer_profile_id] : []);
-  }, [candidateModelHint, installed, modelId, targetId]);
+    const [match] = matches;
+    if (matches.length === 1) {
+      setAppliedModelHint(candidateModelHint);
+      setModelId(match.printer_id ?? 0);
+      setProfileIds(match.printer_profile_id ? [match.printer_profile_id] : []);
+    }
+  }
+
   const adapter = feedAdapterFor(provider);
   const connectionAdapter = connectionAdapterFor(provider);
   const system = current?.material_systems[0];
@@ -243,8 +265,63 @@ function ModalPrinterSetupWizard({
     return { printer: item, detail };
   });
   const newCandidates = (candidates ?? []).filter((candidate) => !printers.some((item) => item.id === candidate.physicalPrinterId));
-  const exactCandidates = (candidates ?? []).filter((candidate) => targetId > 0 && candidate.physicalPrinterId === targetId);
   const candidateAdapter = (candidate: PrinterSetupCandidate) => adapterForConnection(candidate.provider ?? 'moonraker');
+  const exactCandidates = (candidates ?? []).filter((candidate) => targetId > 0 && candidate.physicalPrinterId === targetId);
+  const [automaticProbe, setAutomaticProbe] = useState<{ key: string; candidate: PrinterSetupCandidate } | null>(null);
+  const automaticCandidate = exactCandidates.length === 1 ? exactCandidates[0] : null;
+  if (step === 'connection' && !customized && !pending && !saved && !probe && pluginReady && !manualBusy
+    && !automaticProbe && automaticCandidate && candidateAdapter(automaticCandidate)?.onboarding?.orcaProbe === true
+    && (!existingSystem || connectionAdapterFor(existingSystem.provider).id === 'manual')) {
+    const key = `${targetId}:${automaticCandidate.connectionRef}`;
+    if (!autoProbes.has(key)) {
+      setAutoProbes(new Set([...autoProbes, key]));
+      setAutomaticProbe({ key, candidate: automaticCandidate });
+      setConnectionChosen(true);
+      setMode('orca');
+    }
+  }
+
+  const autoProbeQuery = useQuery({
+    queryKey: ['printer-setup-link-probe', setupSession, automaticProbe?.key],
+    queryFn: () => requestPrinterSetup('probe', { connectionRef: automaticProbe!.candidate.connectionRef, copy: setupWindowCopy(t) }),
+    networkMode: 'always',
+    enabled: automaticProbe !== null,
+    staleTime: Infinity,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    gcTime: 0,
+  });
+  const busy = manualBusy || automaticProbe !== null;
+  const [autoPermissionEvent, setAutoPermissionEvent] = useState<OrcaPermissionState | null>(null);
+  const currentPermissionState = automaticProbe && autoProbeQuery.isFetching
+    ? { status: 'pending' as const, code: null, candidateRef: automaticProbe.candidate.connectionRef }
+    : permissionState;
+  const completedAutoProbe = automaticProbe && !autoProbeQuery.isFetching && (autoProbeQuery.isSuccess || autoProbeQuery.isError)
+    ? automaticProbe : null;
+  if (completedAutoProbe) {
+    const { candidate } = completedAutoProbe;
+    const result = autoProbeQuery.data;
+    const nextPermission = result
+      ? permissionStateFromResult(result, candidate.connectionRef)
+      : permissionStateFromError(autoProbeQuery.error, candidate.connectionRef);
+    setAutomaticProbe(null);
+    setLastProbeCandidate(candidate);
+    setPermissionState(nextPermission);
+    setAutoPermissionEvent(nextPermission);
+    if (result?.ok && result.probeId && result.connection) {
+      const resolvedProvider = result.provider ?? 'manual';
+      setProbe(result);
+      setProvider(resolvedProvider);
+      setAutoPrepared(candidate.physicalPrinterId ?? targetId);
+      setTopology(topologyFromSystem(setupTopologiesFor(resolvedProvider, false), existingSystem));
+      if (candidate.physicalPrinterId) setTargetId(candidate.physicalPrinterId);
+      if (!name.trim()) setName(result.printerHostname || candidate.label || 'Moonraker');
+    } else if (result?.code !== 'cancelled' && nextPermission.status !== 'denied' && nextPermission.status !== 'expired') {
+      setError(t(`printerSetup.errors.${result?.code ?? 'failed'}`, { defaultValue: t('printerSetup.failed') }));
+    }
+  }
+
   const isCompatibleCandidate = (candidate: PrinterSetupCandidate) => {
     if (candidate.physicalPrinterId != null) return candidate.physicalPrinterId === targetId;
     const discoveredAdapter = candidateAdapter(candidate);
@@ -277,8 +354,7 @@ function ModalPrinterSetupWizard({
       : compatibleUnboundCandidates)
     : newCandidates;
   const visibleSetupCandidates = hideSetupCandidates ? [] : setupCandidates;
-  useEffect(() => {
-    if (!targetId || !selected || pending || saved || customized.current || autoPrepared.current === targetId) return;
+  if (targetId && selected && !pending && !saved && !customized && autoPrepared !== targetId) {
     const existingAdapter = existingSystem && existingSystem.provider !== 'manual' ? feedAdapterFor(existingSystem.provider) : undefined;
     const named = existingAdapter?.id === existingSystem?.provider ? existingAdapter : undefined;
     const choices = new Set(bindings.filter((binding) => binding.physical_printer_id === targetId && binding.status !== 'conflict')
@@ -288,13 +364,18 @@ function ModalPrinterSetupWizard({
     // "Octo/Klipper" names no protocol: picking the OctoPrint bridge for it sent
     // Klipper printers to a plugin they cannot run. Let the person choose.
     const found = named ?? (choices.size === 1 && !ambiguous ? feedAdapterFor([...choices][0]!) : undefined);
-    if (!found) return;
-    autoPrepared.current = targetId;
-    setProvider(found.id); setConnectionChosen(true);
-    setTopology(topologyFromSystem(setupTopologiesFor(found.id, false), existingSystem));
-    setMode(found.onboarding?.orcaProbe ? (isPluginEmbed() ? 'orca' : found.onboarding.methods.includes('native') ? 'native' : 'manual')
-      : routeFor(found));
-  }, [targetId, selected, bindings, existingSystem, pending, saved, manualSettings, routeFor]);
+    if (found) {
+      setAutoPrepared(targetId);
+      setProvider(found.id); setConnectionChosen(true);
+      setTopology(topologyFromSystem(setupTopologiesFor(found.id, false), existingSystem));
+      setMode(found.onboarding?.orcaProbe ? (isPluginEmbed() ? 'orca' : found.onboarding.methods.includes('native') ? 'native' : 'manual')
+        : routeFor(found));
+    }
+  }
+
+  useEffect(() => {
+    if (autoPermissionEvent) logPermissionTransition(autoPermissionEvent);
+  }, [autoPermissionEvent]);
 
   useEffect(() => {
     alive.current = true;
@@ -315,7 +396,7 @@ function ModalPrinterSetupWizard({
       .map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
   };
   const run = async (action: () => Promise<void>) => {
-    if (busyRef.current) return;
+    if (busyRef.current || automaticProbe) return;
     busyRef.current = true;
     setBusy(true); setError(null);
     try { await action(); }
@@ -327,44 +408,14 @@ function ModalPrinterSetupWizard({
       if (alive.current) setBusy(false);
     }
   };
-  const scan = async () => {
-    if (scanBusy.current) return;
-    scanBusy.current = true;
-    setLoadingConnections(true); setScanNotice(null);
-    try {
-      const result = await requestPrinterSetup('list');
-      if (!alive.current) return;
-      const found = result.candidates ?? [];
-      setCandidates(found);
-      if (isPageVariant && found.length >= 2) {
-        const recognized = found
-          .filter((item) => item.physicalPrinterId == null && Boolean(item.printerModel))
-          .map((item) => item.connectionRef);
-        if (recognized.length > 0) {
-          setSelectedCandidateRefs((prev) => (prev.size > 0 ? prev : new Set(recognized)));
-        }
-      }
-      if (!result.ok) {
-        setScanNotice(result.code === 'cancelled'
-          ? t('printerSetup.searchCancelled')
-          : result.code === 'auth'
-            ? t('printerSetup.errors.auth')
-            : t('printerSetup.searchFailed'));
-      } else if (result.discoveryComplete === false) {
-        setScanNotice(t('printerSetup.searchIncomplete'));
-      }
-    } catch {
-      if (alive.current) setScanNotice(t('printerSetup.searchFailed'));
-    } finally {
-      scanBusy.current = false;
-      if (alive.current) setLoadingConnections(false);
+  const [selectionInventory, setSelectionInventory] = useState(candidates);
+  if (selectionInventory !== candidates) {
+    setSelectionInventory(candidates);
+    if (isPageVariant && candidates && candidates.length >= 2 && selectedCandidateRefs.size === 0) {
+      const recognized = candidates.filter((item) => item.physicalPrinterId == null && Boolean(item.printerModel));
+      if (recognized.length > 0) setSelectedCandidateRefs(new Set(recognized.map((item) => item.connectionRef)));
     }
-  };
-  useEffect(() => {
-    if ((step === 'choose' || step === 'connection' || mode === 'orca' || targetId > 0) && pluginReady && candidates === null && !pending) void scan();
-    // One bounded inventory read on entering this path; retries are explicit.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, mode, pluginReady, targetId]);
+  }
 
   const inspect = (candidate?: PrinterSetupCandidate) => run(async () => {
     setProbe(null);
@@ -403,7 +454,7 @@ function ModalPrinterSetupWizard({
     }
     if (!result.probeId || !result.connection) throw new Error('probe failed');
     setProbe(result); setProvider(result.provider ?? 'manual');
-    autoPrepared.current = candidate?.physicalPrinterId ?? targetId;
+    setAutoPrepared(candidate?.physicalPrinterId ?? targetId);
     setTopology(topologyFromSystem(setupTopologiesFor(result.provider ?? 'manual', false), existingSystem));
     if (candidate?.physicalPrinterId) setTargetId(candidate.physicalPrinterId);
     if (!name.trim()) setName(result.printerHostname || candidate?.label || 'Moonraker');
@@ -631,7 +682,7 @@ function ModalPrinterSetupWizard({
   });
   const close = () => { if (!busyRef.current) onClose(); };
   const choose = (printer?: PhysicalPrinter, goToConnection = false) => {
-    setManualSettings(false); autoPrepared.current = null; customized.current = false; setTopologyDeclared(false);
+    setManualSettings(false); setAutoPrepared(null); setCustomized(false); setTopologyDeclared(false);
     setTargetId(printer?.id ?? 0); setName(printer?.name ?? '');
     setModelId(0); setProfileIds([]); setSearch('');
     changeProvider(printer?.material_systems[0]?.provider ?? 'manual');
@@ -656,7 +707,7 @@ function ModalPrinterSetupWizard({
     setTopology(topologyFromSystem(setupTopologiesFor(value, false), existingSystem));
   };
   const changeTopology = (value: TopologySelection) => {
-    customized.current = true; setTopologyDeclared(true);
+    setCustomized(true); setTopologyDeclared(true);
     const choice = topologies.find((item) => item.id === value.choice)!;
     const nextProvider = choice.provider!;
     setTopology(value); setProvider(nextProvider); setError(null);
@@ -705,19 +756,6 @@ function ModalPrinterSetupWizard({
     setConnectionRef(candidate.connectionRef);
     setMode(routeFor(discoveredAdapter));
   };
-  useEffect(() => {
-    if (step !== 'connection' || customized.current || pending || saved || probe || !pluginReady || busyRef.current || exactCandidates.length !== 1
-      || existingSystem && connectionAdapterFor(existingSystem.provider).id !== 'manual') return;
-    const candidate = exactCandidates[0];
-    if (!candidate || candidateAdapter(candidate)?.onboarding?.orcaProbe !== true) return;
-    const key = `${targetId}:${candidate.connectionRef}`;
-    if (autoProbes.current.has(key)) return;
-    autoProbes.current.add(key);
-    setMode('orca'); setConnectionChosen(true);
-    void inspect(candidate);
-    // One read for the selected, already-bound device; no polling or name matching.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, targetId, candidates, pluginReady, manualSettings, pending, saved]);
   const checkInventory = () => run(async () => {
     if (!current || !probe?.connection) return;
     const checked = await requestPrinterSetup('probe', { connectionRef: probe.connection.connection_ref });
@@ -792,7 +830,7 @@ function ModalPrinterSetupWizard({
     setProbe(null);
     setPermissionState(INITIAL_PERMISSION_STATE);
     setError(null);
-    customized.current = false;
+    setCustomized(false);
   };
   const openQueuedBatchReview = () => {
     if (name.trim()) {
@@ -1327,9 +1365,9 @@ function ModalPrinterSetupWizard({
                 {targetId > 0 && <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-xs text-gray-300">{t('printerSetup.keepExisting', { name: selected?.name ?? name })}</span>}
               </div>
 
-              {permissionState.status !== 'idle' && !(permissionState.status === 'granted' && probe?.ok) && (
+              {currentPermissionState.status !== 'idle' && !(currentPermissionState.status === 'granted' && probe?.ok) && (
                 <PermissionStateCard
-                  state={permissionState}
+                  state={currentPermissionState}
                   busy={busy}
                   onContinue={() => void inspect(lastProbeCandidate)}
                   onManualFallback={continueManually}
@@ -1353,7 +1391,7 @@ function ModalPrinterSetupWizard({
                   <Dropdown label={t('printerSetup.connectionType')} value={connectionChosen ? connectionAdapter.id : ''} clearable={false}
                     options={setupAdapters.map((item) => ({ value: item.id, label: t(item.onboarding!.connectionLabelKey) }))}
                     onChange={(value) => {
-                      customized.current = true;
+                      setCustomized(true);
                       const keepFeed = String(value) === connectionAdapter.id;
                       if (!keepFeed) changeProvider(String(value));
                       setConnectionChosen(true);
@@ -1399,7 +1437,7 @@ function ModalPrinterSetupWizard({
                           disabled={route === 'edge' && !edgeAvailable}
                           aria-pressed={isSelected}
                           onClick={() => {
-                            customized.current = true; setMode(route); setProbe(null);
+                            setCustomized(true); setMode(route); setProbe(null);
                             if (route !== 'orca') { setConnectionRef(undefined); setPermissionState(INITIAL_PERMISSION_STATE); }
                             setError(null);
                           }}
@@ -1434,7 +1472,7 @@ function ModalPrinterSetupWizard({
                         aria-pressed={isSelected}
                         className={button + (isSelected ? ' border-purple-400 bg-purple-500/20 font-medium' : '')}
                         onClick={() => {
-                          customized.current = true; setMode(route); setProbe(null);
+                          setCustomized(true); setMode(route); setProbe(null);
                           if (route !== 'orca') { setConnectionRef(undefined); setPermissionState(INITIAL_PERMISSION_STATE); }
                           setError(null);
                         }}>

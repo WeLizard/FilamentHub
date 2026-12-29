@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { useState } from 'react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AuthModal } from './AuthModal';
 import { Layout } from './Layout';
 import { subscribeToProblemReport } from '../utils/problemReport';
 
@@ -16,9 +16,10 @@ const { scanQr, authState, pluginBridgeState } = vi.hoisted(() => ({
   pluginBridgeState: { embed: false, direct: false, developerMode: false },
 }));
 
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
-}));
+vi.mock('react-i18next', () => {
+  const t = (key: string) => key;
+  return { useTranslation: () => ({ t, i18n: { language: 'en' } }) };
+});
 
 vi.mock('../contexts/AuthContext', () => ({
   useAuth: () => authState,
@@ -27,6 +28,7 @@ vi.mock('../contexts/AuthContext', () => ({
 vi.mock('../api/client', () => ({
   authAPI: {
     getPresetsStats: vi.fn().mockResolvedValue({ total_presets: 0, synced_presets: 0 }),
+    getLegalRequirements: vi.fn().mockResolvedValue({ legal_pack: 'default' }),
     getAuthMethods: vi.fn().mockResolvedValue({ oauth_providers: [], registration_captcha: 'disabled' }),
   },
   qrAPI: { scan: scanQr },
@@ -87,23 +89,34 @@ describe('Layout', () => {
     pluginBridgeState.developerMode = false;
   });
 
+  it('keeps the registration draft when an invitation page hides and reopens its dialog', async () => {
+    const form = (isOpen: boolean) => <MemoryRouter><AuthModal isOpen={isOpen} onClose={vi.fn()} /></MemoryRouter>;
+    const view = render(form(true));
+    fireEvent.click(await screen.findByText('authModal.tab_register'));
+    const email = await screen.findByPlaceholderText('authModal.placeholder_email');
+    fireEvent.change(email, { target: { value: 'invite@example.test' } });
+    view.rerender(form(false));
+    expect(screen.queryByPlaceholderText('authModal.placeholder_email')).toBeNull();
+    view.rerender(form(true));
+    expect(await screen.findByPlaceholderText('authModal.placeholder_email')).toHaveValue('invite@example.test');
+  });
+
   const renderReturnLogin = () => {
-    let commitUser: () => void = () => {};
-    const Harness = () => {
-      const [user, setUser] = useState<typeof authState.user>(null);
-      authState.user = user;
-      commitUser = () => setUser({ id: 7, username: 'return-user', role: 'user' });
-      return <Layout><LocationProbe /></Layout>;
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tree = () => (
+      <MemoryRouter initialEntries={['/?auth=login&return_url=%2Fprofile%3Ftab%3Dspools']}>
+        <QueryClientProvider client={queryClient}>
+          <Layout><LocationProbe /></Layout>
+        </QueryClientProvider>
+      </MemoryRouter>
+    );
+    const view = render(tree());
+    const commitUser = () => {
+      authState.user = { id: 7, username: 'return-user', role: 'user' };
+      view.rerender(tree());
     };
     authState.login.mockImplementation(async () => { commitUser(); });
-    render(
-      <MemoryRouter initialEntries={['/?auth=login&return_url=%2Fprofile%3Ftab%3Dspools']}>
-        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-          <Harness />
-        </QueryClientProvider>
-      </MemoryRouter>,
-    );
-    return { commitUser: () => commitUser() };
+    return { commitUser };
   };
 
   it('returns to the requested page after successful login before the user render commits', async () => {

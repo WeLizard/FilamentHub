@@ -180,7 +180,7 @@ export function AdminFeedback({ draft = null, onDraftDone }: AgentDraftHandoff<'
   const listRef = useRef<HTMLDivElement>(null);
   const messagesRef = useRef<HTMLDivElement>(null);
   const selectedIdRef = useRef<number | null>(null);
-  selectedIdRef.current = selectedFeedback?.id ?? null;
+  const selectionVersion = useRef(0);
   const debouncedSearch = useDebounce(searchQuery.trim(), 300);
   const imageIntake = useFeedbackImages(replyImages, setReplyImages);
 
@@ -320,24 +320,43 @@ export function AdminFeedback({ draft = null, onDraftDone }: AgentDraftHandoff<'
   });
 
   // An agent draft opens its thread with the reply already typed in.
+  const draftProposalId = draft?.proposalId;
+  const draftFeedbackId = draft?.feedbackId;
+  const draftMessage = draft?.payload.message;
+  const draftStatus = draft?.payload.status;
+  const draftLanguage = draft?.payload.language;
+  const handledProposal = useRef<number | null>(null);
   useEffect(() => {
-    if (!draft) return;
+    if (draftProposalId == null) {
+      handledProposal.current = null;
+      return;
+    }
+    if (draftFeedbackId == null || draftMessage == null || handledProposal.current === draftProposalId) return;
     let cancelled = false;
-    adminFeedbackAPI.get(draft.feedbackId).then((detail) => {
-      if (cancelled) return;
+    const version = selectionVersion.current;
+    adminFeedbackAPI.get(draftFeedbackId).then((detail) => {
+      if (cancelled || selectionVersion.current !== version) return;
+      handledProposal.current = draftProposalId;
       queryClient.setQueryData(['admin-feedback-detail', detail.id], detail);
+      selectedIdRef.current = detail.id;
       setSelectedFeedback(detail);
-      setAdminResponse(draft.payload.message);
+      setAdminResponse(draftMessage);
       setReplyImages([]);
       setReplyIdempotencyKey(createIdempotencyKey());
-      setLinkedDraft(draft);
+      setLinkedDraft({
+        kind: 'feedback_reply',
+        proposalId: draftProposalId,
+        feedbackId: draftFeedbackId,
+        payload: { message: draftMessage, status: draftStatus, language: draftLanguage },
+      });
     }).catch((error: AxiosError<{ detail: unknown }>) => {
-      if (!cancelled) toast.error(translateApiError(t, error.response?.data?.detail, t('adminFeedback.updateError')));
+      if (!cancelled && selectionVersion.current === version) {
+        handledProposal.current = draftProposalId;
+        toast.error(translateApiError(t, error.response?.data?.detail, t('adminFeedback.updateError')));
+      }
     });
     return () => { cancelled = true; };
-    // Only a different draft reopens the thread; a re-render must not wipe the admin's edits.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft?.proposalId]);
+  }, [draftProposalId, draftFeedbackId, draftMessage, draftStatus, draftLanguage, queryClient, t]);
 
   const dismissDraft = () => {
     setLinkedDraft(null);
@@ -346,6 +365,8 @@ export function AdminFeedback({ draft = null, onDraftDone }: AgentDraftHandoff<'
 
   const openFeedback = (feedback: Feedback) => {
     if (selectedFeedback?.id === feedback.id) return;
+    selectionVersion.current += 1;
+    selectedIdRef.current = feedback.id;
     setLinkedDraft(null);
     setSelectedFeedback(feedback);
     setAdminResponse('');
@@ -355,6 +376,8 @@ export function AdminFeedback({ draft = null, onDraftDone }: AgentDraftHandoff<'
   };
 
   const closeFeedback = () => {
+    selectionVersion.current += 1;
+    selectedIdRef.current = null;
     setLinkedDraft(null);
     setSelectedFeedback(null);
     setAdminResponse('');

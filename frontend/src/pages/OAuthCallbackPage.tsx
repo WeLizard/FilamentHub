@@ -21,7 +21,10 @@ export function OAuthCallbackPage() {
   const { provider } = useParams<{ provider: string }>();
   const navigate = useNavigate();
   const { loginWithToken, user, isLoading: authLoading } = useAuth();
-  const [error, setError] = useState<string | null>(null);
+  const [requestError, setError] = useState<string | null>(null);
+  const code = searchParams.get('code');
+  const state = searchParams.get('state');
+  const denied = Boolean(searchParams.get('error'));
   const [pendingTokens, setPendingTokens] = useState<{
     accessToken: string;
     refreshToken: string | null;
@@ -29,7 +32,13 @@ export function OAuthCallbackPage() {
   const [pluginCompleted, setPluginCompleted] = useState(false);
   // The address no longer carries a usable answer from the provider: it was
   // used already (a reload, the back button, the browser's history).
-  const [spent, setSpent] = useState(false);
+  const [invalidState, setInvalidState] = useState(false);
+  const spent = invalidState || (!denied && (!code || !state || !provider));
+  const error = requestError ?? (denied
+    ? t('oauthCallback.provider_denied', { provider: provider ?? '' })
+    : spent && !authLoading && !user
+      ? translateApiError(t, { code: 'ERR_OAUTH_INVALID_STATE' }, t('oauthCallback.missing_params'))
+      : null);
   const calledRef = useRef(false);
   const completedRef = useRef(false);
 
@@ -38,11 +47,7 @@ export function OAuthCallbackPage() {
     if (calledRef.current) return;
     calledRef.current = true;
 
-    const code = searchParams.get('code');
-    const state = searchParams.get('state');
-    const errorParam = searchParams.get('error');
-
-    if (errorParam) {
+    if (denied) {
       const handoff = readPluginOAuthHandoff();
       if (handoff && state) {
         void authAPI.failPluginOAuthFlow(
@@ -51,12 +56,10 @@ export function OAuthCallbackPage() {
           'provider_denied',
         ).finally(clearPluginOAuthHandoff);
       }
-      setError(t('oauthCallback.provider_denied', { provider: provider ?? '' }));
       return;
     }
 
     if (!code || !state || !provider) {
-      setSpent(true);
       return;
     }
 
@@ -84,21 +87,14 @@ export function OAuthCallbackPage() {
         }
         const detail = apiErrorDetail(err);
         if (!handoff && apiErrorCode(err) === 'ERR_OAUTH_INVALID_STATE') {
-          setSpent(true);
+          setInvalidState(true);
           return;
         }
         const fallback = t('oauthCallback.error_fallback', { provider: provider ?? '' });
         setError(translateApiError(t, detail, fallback));
       }
     })();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    // A spent address is an error only for someone who is not signed in.
-    if (spent && !authLoading && !user) {
-      setError(translateApiError(t, { code: 'ERR_OAUTH_INVALID_STATE' }, t('oauthCallback.missing_params')));
-    }
-  }, [authLoading, spent, t, user]);
+  }, [code, state, denied, provider, loginWithToken, t]);
 
   useEffect(() => {
     if (

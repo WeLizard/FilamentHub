@@ -1,6 +1,6 @@
 /** Страница подтверждения смены email */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { CheckCircle, XCircle, Loader } from 'lucide-react';
@@ -17,10 +17,7 @@ export function ConfirmEmailChangePage() {
   const navigate = useNavigate();
   const calledRef = useRef(false);
   const { user, refreshUser } = useAuth();
-  const userRef = useRef(user);
-  const refreshUserRef = useRef(refreshUser);
-  userRef.current = user;
-  refreshUserRef.current = refreshUser;
+  const currentSession = useEffectEvent(() => ({ user, refreshUser }));
 
   const [state, setState] = useState<'loading' | 'success' | 'error'>('loading');
   const [errorMessage, setErrorMessage] = useState('');
@@ -38,12 +35,12 @@ export function ConfirmEmailChangePage() {
 
     authAPI.confirmEmailChange(token)
       .then(async (result) => {
-        const currentUser = userRef.current;
+        const { user: currentUser, refreshUser: refreshSession } = currentSession();
         const affectsCurrentIdentity = result.session_revoked
           && result.user_id !== null
           && (currentUser === null || currentUser.id === result.user_id);
         if (affectsCurrentIdentity && currentUser !== null) {
-          await refreshUserRef.current();
+          await refreshSession();
         }
         setReauthRequired(affectsCurrentIdentity);
         setState('success');

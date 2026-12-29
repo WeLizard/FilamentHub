@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PrinterEconomics } from '../../api/client';
@@ -170,5 +170,33 @@ describe('PrinterCostForm suggestion provenance', () => {
     fireEvent.blur(power);
 
     expect(apiMocks.updateEconomics).not.toHaveBeenCalled();
+  });
+
+  it('preserves the edited power while applying refreshed values to other fields', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <PrinterCostForm
+          printerId={7}
+          printerName="P2S"
+          currency="RUB"
+          fallback={{ purchaseCost: 0, lifeHours: 0, powerWatts: 0, maintenance: 0, rate: 100 }}
+        />
+      </QueryClientProvider>,
+    );
+
+    const power = await screen.findByDisplayValue('320');
+    fireEvent.focus(power);
+    fireEvent.change(power, { target: { value: '360' } });
+    act(() => {
+      queryClient.setQueryData(['printer-economics', 7], {
+        ...economics('platform_default'),
+        useful_life_hours: 6000,
+        calculator_printer_power_w: 310,
+      });
+    });
+
+    expect(await screen.findByDisplayValue('6000')).toBeInTheDocument();
+    expect(power).toHaveValue(360);
   });
 });

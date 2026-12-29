@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AxiosError } from 'axios';
@@ -157,9 +157,7 @@ export function AdminFilamentDuplicates() {
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   // Resolving the last pair of the last page must not leave an empty page.
-  useEffect(() => {
-    if (page > pages) setPage(pages);
-  }, [page, pages]);
+  if (data && page > pages) setPage(pages);
 
   return (
     <section

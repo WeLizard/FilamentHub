@@ -49,10 +49,12 @@ export function BulkEditBar({ sheet, count, total, disabled, countries, fixedCou
     : t(`adminCatalogImport.curation.fieldNames.${item.field}`, { defaultValue: item.field.replaceAll('_', ' ') });
   const label = (item: BulkFieldDef) => item.market ? `${t('adminCatalogImport.curation.groups.markets')}: ${name(item)}` : name(item);
 
-  useEffect(() => {
+  const [previousSheet, setPreviousSheet] = useState(sheet);
+  if (previousSheet !== sheet) {
+    setPreviousSheet(sheet);
     setFieldId(fields[0].id);
     setValue(initialValue(sheet, fields[0]));
-  }, [sheet, fields]);
+  }
 
   const ready = value !== '' && value !== null && value !== undefined;
   const pickedCountries = def.market

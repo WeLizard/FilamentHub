@@ -1,3 +1,4 @@
+import { useNow } from '../utils/deviceLink';
 import { useTranslation } from 'react-i18next';
 import { Sparkles, Clock } from 'lucide-react';
 import type { User } from '../types/api';
@@ -9,6 +10,7 @@ import type { User } from '../types/api';
  */
 export function SubscriptionCard({ user }: { user: User }) {
   const { t } = useTranslation();
+  const now = useNow(60_000);
   const sub = user.subscription;
   const isAdmin = user.role === 'admin';
 
@@ -22,7 +24,7 @@ export function SubscriptionCard({ user }: { user: User }) {
   } else if (sub?.status === 'trialing') {
     statusLabel = t('subscription.trial');
     if (sub.trial_ends_at) {
-      trialDaysLeft = Math.max(0, Math.ceil((new Date(sub.trial_ends_at).getTime() - Date.now()) / 86_400_000));
+      trialDaysLeft = Math.max(0, Math.ceil((new Date(sub.trial_ends_at).getTime() - now) / 86_400_000));
     }
   } else {
     statusLabel = t('subscription.ended');

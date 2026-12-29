@@ -1,6 +1,6 @@
 /** Компонент для управления пользователями */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ModalOverlay } from '../ModalOverlay';
@@ -54,12 +54,15 @@ export function AdminUsers() {
   const [revokeAchievementCode, setRevokeAchievementCode] = useState<AchievementCode | null>(null);
   const debouncedSearch = useDebounce(search.trim(), 300);
 
-  useEffect(() => {
+  const filterKey = JSON.stringify([roleFilter, showOnlyWithBrand, debouncedSearch, pageSize]);
+  const [previousFilterKey, setPreviousFilterKey] = useState(filterKey);
+  if (previousFilterKey !== filterKey) {
+    setPreviousFilterKey(filterKey);
     setPage(1);
-  }, [roleFilter, showOnlyWithBrand, debouncedSearch, pageSize]);
+  }
 
   // Загрузка пользователей
-  const { data: usersPage, isLoading, isFetching } = useQuery({
+  const { data: usersPage, isLoading, isFetching, isPlaceholderData } = useQuery({
     queryKey: ['admin-users', page, pageSize, roleFilter, showOnlyWithBrand, debouncedSearch],
     queryFn: () => adminAPI.listUsers({ 
       page, 
@@ -271,11 +274,7 @@ export function AdminUsers() {
     [i18n.language],
   );
 
-  useEffect(() => {
-    if (totalPages > 0 && page > totalPages) {
-      setPage(totalPages);
-    }
-  }, [page, totalPages]);
+  if (!isPlaceholderData && totalPages > 0 && page > totalPages) setPage(totalPages);
 
   if (isLoading) {
     return <div className="py-12 text-center text-gray-400">{t('adminUsers.loading')}</div>;

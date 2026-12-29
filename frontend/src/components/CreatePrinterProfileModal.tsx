@@ -1,6 +1,6 @@
 /** Модальное окно для создания printer profile */
 
-import { useState, useEffect, useEffectEvent, FormEvent, useMemo, useCallback } from 'react';
+import { useState, FormEvent, useMemo, useCallback } from 'react';
 import { X, Save, Loader2, Pencil, ChevronRight, HelpCircle } from 'lucide-react';
 import { Printer3DIcon } from './icons/Printer3DIcon';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -866,18 +866,14 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
     enabled: isOpen,
   });
   
-  // Обновляем кэш при загрузке новых принтеров
-  useEffect(() => {
-    if (printersData?.items) {
-      setPrintersCache((prev) => {
-        const next = { ...prev };
-        printersData.items.forEach((printer) => {
-          next[printer.id] = printer;
-        });
-        return next;
-      });
-    }
-  }, [printersData]);
+  const [cachedPrintersPage, setCachedPrintersPage] = useState<typeof printersData>(undefined);
+  if (printersData && printersData !== cachedPrintersPage) {
+    setCachedPrintersPage(printersData);
+    setPrintersCache((previous) => ({
+      ...previous,
+      ...Object.fromEntries(printersData.items.map((printer) => [printer.id, printer])),
+    }));
+  }
 
   // Табы
   type TabKey = 'general' | 'motion' | 'extruders' | 'multimaterial' | 'gcode' | 'notes';
@@ -919,10 +915,10 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
     if (nozzles.length > 0) setNozzleDiameters(nozzles.map((n) => String(n)));
   }, []);
 
-  // Генерируем slug из name при изменении
-  useEffect(() => {
-    if (!profile && !baseProfile && name) {
-      const generatedSlug = name
+  const changeName = (nextName: string) => {
+    setName(nextName);
+    if (!profile && !baseProfile && nextName) {
+      const generatedSlug = nextName
         .toLowerCase()
         .trim()
         .normalize('NFD')
@@ -933,7 +929,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
         .replace(/^-|-$/g, '');
       setSlug(generatedSlug || '');
     }
-  }, [name, profile, baseProfile]);
+  };
 
   // Парсинг raw extra_metadata JSON (только compatibility/service хвосты).
   const parsedExtraMetadata = useMemo(() => {
@@ -1196,7 +1192,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
 
   // Заполняем форму при редактировании или клонировании
   // Use the current translation when cloning, without resetting the form on language changes.
-  const loadPrinterProfile = useEffectEvent(() => {
+  const loadPrinterProfile = () => {
     if (isOpen) {
       if (profile) {
         // Редактирование
@@ -1261,11 +1257,14 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
       setJsonError(null);
       setShowGcodeModals({});
     }
-  });
+  };
 
-  useEffect(() => {
-    loadPrinterProfile();
-  }, [isOpen, profile, baseProfile]);
+  const profileSource = isOpen ? `${profile?.id ?? ''}:${baseProfile?.id ?? ''}` : null;
+  const [loadedProfileSource, setLoadedProfileSource] = useState<string | null>(null);
+  if (loadedProfileSource !== profileSource) {
+    setLoadedProfileSource(profileSource);
+    if (isOpen) loadPrinterProfile();
+  }
 
   // Мутация для создания/обновления
   const createMutation = useMutation({
@@ -1567,7 +1566,7 @@ export const CreatePrinterProfileModal: React.FC<CreatePrinterProfileModalProps>
             aria-label={t('printerProfile.name')}
             type="text"
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => changeName(e.target.value)}
             className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-white placeholder-gray-500 focus:outline-none focus:border-purple-500"
             placeholder={t('printerProfile.namePlaceholder')}
             required

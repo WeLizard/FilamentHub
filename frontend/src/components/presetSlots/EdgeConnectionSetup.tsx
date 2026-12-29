@@ -1,3 +1,4 @@
+import { useNow } from '../../utils/deviceLink';
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -96,9 +97,10 @@ export function EdgeConnectionSetup({
     ),
   });
   const status = statusQuery.data;
+  const now = useNow(1000);
   const pairingPending = Boolean(
     status?.pairing_expires_at
-      && Date.parse(status.pairing_expires_at) > Date.now(),
+      && Date.parse(status.pairing_expires_at) > now,
   );
   const hasReceivedData = Boolean(status?.paired && status.last_observation_at);
   const awaitingFirstData = Boolean(status?.paired && !status.last_observation_at);
@@ -111,16 +113,13 @@ export function EdgeConnectionSetup({
 
   useConnectionObserved(hasReceivedData ? status?.last_observation_at : null, onConnectionObserved);
 
-  useEffect(() => {
-    if (!pairingCode) return;
-    if (pairingPending) {
-      setPairingWasPending(true);
-    } else if (pairingWasPending) {
+  if (pairingCode && pairingPending !== pairingWasPending) {
+    setPairingWasPending(pairingPending);
+    if (!pairingPending) {
       setPairingCode(null);
       setCopied(false);
-      setPairingWasPending(false);
     }
-  }, [pairingCode, pairingPending, pairingWasPending]);
+  }
 
   const issuePairingCode = async () => {
     setIssuing(true);

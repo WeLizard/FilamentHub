@@ -1,6 +1,6 @@
 /** Компонент для управления принтерами в админке */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { askConfirmation } from '../../utils/confirmation';
 import { ModalOverlay } from '../ModalOverlay';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -232,6 +232,7 @@ export function AdminPrinters() {
       {/* Модальное окно создания/редактирования */}
       {(isCreateModalOpen || editingPrinter) && (
         <PrinterModal
+          key={editingPrinter?.id ?? 'new'}
           printer={editingPrinter}
           onClose={() => {
             setIsCreateModalOpen(false);
@@ -329,62 +330,6 @@ function PrinterModal({ printer, onClose, onSave, isLoading }: PrinterModalProps
   const [newNozzleOption, setNewNozzleOption] = useState('');
   const [newMaterial, setNewMaterial] = useState('');
   const [activeTab, setActiveTab] = useState<PrinterTabKey>('general');
-
-  // Обновляем форму при изменении printer
-  useEffect(() => {
-    if (printer) {
-      setFormData({
-        name: printer.name || '',
-        manufacturer: printer.manufacturer || '',
-        model: printer.model || '',
-        slug: printer.slug || '',
-        model_id: printer.model_id || '',
-        vendor: printer.vendor || '',
-        family: printer.family || '',
-        technology: printer.technology || '',
-        description: printer.description || '',
-        build_volume_x: printer.build_volume_x ? printer.build_volume_x.toString() : '',
-        build_volume_y: printer.build_volume_y ? printer.build_volume_y.toString() : '',
-        build_volume_z: printer.build_volume_z ? printer.build_volume_z.toString() : '',
-        nozzle_diameter: printer.nozzle_diameter ? printer.nozzle_diameter.toString() : '',
-        nozzle_options: printer.nozzle_options ? printer.nozzle_options.map((value) => value.toString()) : [],
-        max_extruder_temp: printer.max_extruder_temp ? printer.max_extruder_temp.toString() : '',
-        max_bed_temp: printer.max_bed_temp ? printer.max_bed_temp.toString() : '',
-        default_materials: printer.default_materials ? [...printer.default_materials] : [],
-        extra_metadata: printer.extra_metadata ? JSON.stringify(printer.extra_metadata, null, 2) : '',
-        image_url: printer.image_url || '',
-        active: printer.active ?? true,
-      });
-    } else {
-      // Сброс формы при создании нового принтера
-      setFormData({
-        name: '',
-        manufacturer: '',
-        model: '',
-        slug: '',
-        model_id: '',
-        vendor: '',
-        family: '',
-        technology: '',
-        description: '',
-        build_volume_x: '',
-        build_volume_y: '',
-        build_volume_z: '',
-        nozzle_diameter: '',
-        nozzle_options: [],
-        max_extruder_temp: '',
-        max_bed_temp: '',
-        default_materials: [],
-        extra_metadata: '',
-        image_url: '',
-        active: true,
-      });
-    }
-    setJsonError(null);
-    setNewNozzleOption('');
-    setNewMaterial('');
-    setActiveTab('general');
-  }, [printer]);
 
   const parsedMetadata = useMemo(() => {
     if (!formData.extra_metadata.trim()) {

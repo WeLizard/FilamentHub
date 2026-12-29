@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Loader2 } from 'lucide-react';
 
@@ -50,10 +50,10 @@ export const PrinterEconomicsColumn: React.FC<PrinterEconomicsColumnProps> = ({
   const { t } = useTranslation();
   const [detailsOpen, setDetailsOpen] = useState(false);
   const usage = usageForLifeHours(averaged.lifeHours);
-  const [status, setStatus] = useState<'saving' | 'saved' | null>(null);
+  const [statusByPrinter, setStatusByPrinter] = useState<{ id: number | ''; status: 'saving' | 'saved' | null } | null>(null);
   const editedPrinter = printers.find((printer) => printer.id === editedPrinterId) ?? null;
-
-  useEffect(() => setStatus(null), [editedPrinterId]);
+  const status = statusByPrinter?.id === editedPrinterId ? statusByPrinter.status : null;
+  if (statusByPrinter && statusByPrinter.id !== editedPrinterId) setStatusByPrinter(null);
 
   const breakdown = useMemo(() => {
     const depreciation = averaged.lifeHours > 0 ? averaged.purchaseCost / averaged.lifeHours : 0;
@@ -130,7 +130,7 @@ export const PrinterEconomicsColumn: React.FC<PrinterEconomicsColumnProps> = ({
             printerName={editedPrinter.name}
             currency={currency}
             fallback={averaged}
-            onStatusChange={setStatus}
+            onStatusChange={(nextStatus) => setStatusByPrinter({ id: editedPrinterId, status: nextStatus })}
           />
         ) : (
           <EconomicsFields

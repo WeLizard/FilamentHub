@@ -72,7 +72,9 @@ export function BlenderSpoolVisual({
 }: BlenderSpoolVisualProps) {
   const { t } = useTranslation();
   const hostRef = useRef<HTMLDivElement | null>(null);
-  const [visible, setVisible] = useState(false);
+  const [visible, setVisible] = useState(() => (
+    typeof window !== 'undefined' && typeof IntersectionObserver === 'undefined'
+  ));
   const [unknownImgFailed, setUnknownImgFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [renderPhase, setRenderPhase] = useState<'loading' | 'ready' | 'fallback'>(() =>
@@ -87,10 +89,7 @@ export function BlenderSpoolVisual({
   useEffect(() => {
     const el = hostRef.current;
     if (!el || visible) return;
-    if (typeof IntersectionObserver === 'undefined') {
-      setVisible(true);
-      return;
-    }
+    if (typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {

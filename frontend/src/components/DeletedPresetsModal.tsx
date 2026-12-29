@@ -1,6 +1,6 @@
 /** Resolve presets removed locally in OrcaSlicer. */
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { CheckCircle2, RotateCcw, SkipForward, Trash2, X } from 'lucide-react';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -25,7 +25,7 @@ export const DeletedPresetsModal: React.FC<DeletedPresetsModalProps> = ({
 }) => {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const [selectedPresetIds, setSelectedPresetIds] = useState<Set<number>>(new Set());
+  const [chosenPresetIds, setSelectedPresetIds] = useState<Set<number>>(new Set());
   const [action, setAction] = useState<DecisionAction | null>(null);
   const [applyToAll, setApplyToAll] = useState(false);
   const [saveRule, setSaveRule] = useState(false);
@@ -49,7 +49,11 @@ export const DeletedPresetsModal: React.FC<DeletedPresetsModalProps> = ({
   );
   const summary = decisionsQuery.data?.pages[decisionsQuery.data.pages.length - 1];
 
-  useEffect(() => {
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  const loadedIds = new Set(decisions.map((item) => item.preset_id));
+  const selectedPresetIds = new Set([...chosenPresetIds].filter((id) => loadedIds.has(id)));
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen);
     if (!isOpen) {
       setSelectedPresetIds(new Set());
       setAction(null);
@@ -57,12 +61,9 @@ export const DeletedPresetsModal: React.FC<DeletedPresetsModalProps> = ({
       setSaveRule(false);
       setSuccessMessage(null);
     }
-  }, [isOpen]);
-
-  useEffect(() => {
-    const loadedIds = new Set(decisions.map((item) => item.preset_id));
-    setSelectedPresetIds((current) => new Set([...current].filter((id) => loadedIds.has(id))));
-  }, [decisions]);
+  } else if (selectedPresetIds.size !== chosenPresetIds.size) {
+    setSelectedPresetIds(selectedPresetIds);
+  }
 
   const mutation = useMutation({
     meta: { failureHandled: true },

@@ -1,4 +1,4 @@
-import { Fragment, memo, useEffect, useState, type MouseEvent } from 'react';
+import { Fragment, memo, useState, type MouseEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
@@ -88,7 +88,7 @@ export function CatalogFilamentTable({
         <tbody className="divide-y divide-white/10">
           {filaments.map((filament) => (
             <CatalogFilamentTableRow
-              key={filament.id}
+              key={`${filament.id}:${filament.preset_summaries?.length ?? (filament.official_preset ? 1 : 0)}`}
               filament={filament}
               onSelect={onSelect}
               onShowQR={onShowQR}
@@ -165,10 +165,6 @@ const CatalogFilamentTableRow = memo(function CatalogFilamentTableRow({
   const propertyLabels = (filament.property_claims ?? []).map((claim) =>
     t(`filamentFeatures.claims.${claim.code}`, { defaultValue: claim.code.replaceAll('_', ' ') }),
   );
-
-  useEffect(() => {
-    setCurrentPresetIndex(0);
-  }, [filament.id, presetSummaries.length]);
 
   const cyclePreset = (direction: 'prev' | 'next') => {
     if (!hasCarousel) return;

@@ -10,6 +10,10 @@ type QuoteStatus = 'loading' | 'ok' | 'notfound' | 'expired' | 'error';
 
 export const SharedQuotePage: React.FC = () => {
   const { uuid } = useParams<{ uuid: string }>();
+  return <SharedQuote key={uuid} uuid={uuid} />;
+};
+
+function SharedQuote({ uuid }: { uuid: string | undefined }) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<QuoteStatus>('loading');
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -19,16 +23,16 @@ export const SharedQuotePage: React.FC = () => {
 
   useEffect(() => {
     const controller = new AbortController();
-    setStatus('loading');
     fetch(quoteUrl, { signal: controller.signal })
       .then((res) => {
+        if (controller.signal.aborted) return;
         if (res.ok) setStatus('ok');
         else if (res.status === 410) setStatus('expired');
         else if (res.status === 404) setStatus('notfound');
         else setStatus('error');
       })
       .catch((error: unknown) => {
-        if (!(error instanceof DOMException && error.name === 'AbortError')) setStatus('error');
+        if (!controller.signal.aborted && !(error instanceof DOMException && error.name === 'AbortError')) setStatus('error');
       });
     return () => controller.abort();
   }, [quoteUrl]);

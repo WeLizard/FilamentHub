@@ -1,6 +1,6 @@
 /** Модальное окно для создания/редактирования пресета */
 
-import React, { useState, useEffect, useEffectEvent, FormEvent, useRef, useMemo } from 'react';
+import React, { useState, useEffect, FormEvent, useRef, useMemo } from 'react';
 import { readSimilarBrands, type SimilarBrands } from '../utils/similarBrands';
 import { useTranslation } from 'react-i18next';
 import { X, Save, Loader2, Check, Plus, CheckCircle, Sparkles, Palette } from 'lucide-react';
@@ -440,12 +440,14 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
   });
   useEffect(() => {
     safeStorage.set('fh_preset_setting_mode', settingMode);
-    // Если активная вкладка спрятана текущим режимом — вернуться на «Профиль прутка».
-    // «override» (Замещение настроек/ретракт) видно и в Simple — как в OrcaSlicer.
-    if (!isVisibleAtMode('advanced', settingMode) && (activeTab === 'advanced' || activeTab === 'extruder')) {
+  }, [settingMode]);
+
+  const changeSettingMode = (mode: SettingMode) => {
+    setSettingMode(mode);
+    if (!isVisibleAtMode('advanced', mode) && (activeTab === 'advanced' || activeTab === 'extruder')) {
       setActiveTab('profile');
     }
-  }, [settingMode, activeTab]);
+  };
   const [error, setError] = useState<string | null>(null);
   const [duplicateFilamentSuggestion, setDuplicateFilamentSuggestion] = useState<DuplicateFilamentSuggestion | null>(null);
   const [selectedFilamentId, setSelectedFilamentId] = useState<number | null>(filamentId || null);
@@ -463,7 +465,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
   const [filamentRalCode, setFilamentRalCode] = useState('');
   // Расширенные характеристики цвета для нового филамента
   const [filamentVisualColorType, setFilamentVisualColorType] = useState<ColorTypeCode>('single');
-  const [filamentVisualColors, setFilamentVisualColors] = useState<string[]>(['#FF0000']);
+  const [storedVisualColors, setFilamentVisualColors] = useState<string[]>(['#FF0000']);
   const [filamentVisualFinish, setFilamentVisualFinish] = useState<FinishCode>('matte');
   const [filamentVisualEffects, setFilamentVisualEffects] = useState<string[]>([]);
   const [filamentAdditives, setFilamentAdditives] = useState<FilamentAdditive[]>([]);
@@ -473,8 +475,11 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
   const [filamentThermochromicTemp, setFilamentThermochromicTemp] = useState<number | null>(null);
   const [showFilamentAdvancedVisual, setShowFilamentAdvancedVisual] = useState(false);
   // Состояния для открытия/закрытия HSL пикеров для каждого цвета в расширенных настройках
+  const filamentVisualColors = filamentColorHex && storedVisualColors.length && storedVisualColors[0] !== filamentColorHex
+    ? [filamentColorHex, ...storedVisualColors.slice(1)]
+    : storedVisualColors;
   const [openColorPickers, setOpenColorPickers] = useState<boolean[]>([]);
-  const colorPickerButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const [colorPickerAnchor, setColorPickerAnchor] = useState<HTMLButtonElement | null>(null);
   const [filamentDiameter, setFilamentDiameter] = useState('1.75');
   const [filamentDensity, setFilamentDensity] = useState<number | ''>('');
   const [filamentHandling, setFilamentHandling] = useState<FilamentHandlingFormValue>({
@@ -513,7 +518,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
   
   const filamentDropdownRef = useRef<HTMLDivElement>(null);
   const brandDropdownRef = useRef<HTMLDivElement>(null);
-  const draftSuggestionsAppliedRef = useRef<number | null>(null);
+  const [suggestionSource, setSuggestionSource] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const achievementQueryKey = ['achievement-overview', user?.id] as const;
   useQuery({
@@ -667,16 +672,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
   });
   const canOfferOfficial = officialContext;
 
-  useEffect(() => {
-    if (isOfficial && !canOfferOfficial && !preset?.is_official) {
-      setIsOfficial(canOfferOfficial);
-    }
-  }, [canOfferOfficial, isOfficial, preset?.is_official]);
-
-  useEffect(() => {
-    draftSuggestionsAppliedRef.current = null;
-    setDraftHasColorEvidence(false);
-  }, [isOpen, preset?.id]);
+  if (isOfficial && !canOfferOfficial && !preset?.is_official) setIsOfficial(false);
 
   // Загружаем материалы для выбора (если не передан filamentId И не создаем новый)
   const { data: filamentsData, error: filamentsError } = useQuery({
@@ -769,17 +765,14 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
     enabled: isOpen,
   });
 
-  useEffect(() => {
-    if (printersData?.items) {
-      setPrintersCache((prev) => {
-        const next = { ...prev };
-        printersData.items.forEach((printer) => {
-          next[printer.id] = printer;
-        });
-        return next;
-      });
-    }
-  }, [printersData]);
+  const [cachedPrintersPage, setCachedPrintersPage] = useState<typeof printersData>(undefined);
+  if (printersData && printersData !== cachedPrintersPage) {
+    setCachedPrintersPage(printersData);
+    setPrintersCache((previous) => ({
+      ...previous,
+      ...Object.fromEntries(printersData.items.map((printer) => [printer.id, printer])),
+    }));
+  }
 
   // Закрываем выпадающий список при клике вне его
   // Универсальные хуки для закрытия выпадающих списков при клике вне
@@ -794,9 +787,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
     onClose: () => setShowBrandDropdown(false),
   });
 
-  // Инициализация формы при редактировании
-  useEffect(() => {
-    if (!isOpen) return; // Не выполняем инициализацию если модалка закрыта
+  const loadPresetForm = () => {
 
     const resetCatalogForm = () => {
       setIsRelinkingFilament(false);
@@ -1303,22 +1294,15 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
     setError(null);
     setDuplicateFilamentSuggestion(null);
     setFormDirty(false);
-  }, [preset, filamentId, brandId, isDraft, isOpen, officialContext, materialOnly, materialDraft]);
+  };
 
-  // Когда загрузился филамент (редактирование или предвыбор filamentId) — показываем его имя
-  useEffect(() => {
-    if (editingFilament && (preset || filamentId)) {
-      setFilamentSearch(editingFilament.color_name ? `${editingFilament.name} (${editingFilament.color_name})` : editingFilament.name);
-      setSelectedFilament(editingFilament);
-      // Ф6: при создании пресета из карточки материала подтягиваем вендорский диапазон как дефолт
-      if (!preset && filamentId) {
-        applyRecommendedTempsFromFilament(editingFilament);
-      }
-    }
-  }, [editingFilament, preset, filamentId]);
-
-  // Флаг для отслеживания изменений из расширенных настроек (чтобы избежать циклов)
-  const isInternalColorChangeRef = useRef(false);
+  const formSource = isOpen ? JSON.stringify([preset?.id, filamentId, brandId, isDraft, materialOnly, materialDraft]) : null;
+  const [loadedFormSource, setLoadedFormSource] = useState<string | null>(null);
+  if (loadedFormSource !== formSource) {
+    setLoadedFormSource(formSource);
+    setSuggestionSource(null);
+    if (isOpen) loadPresetForm();
+  }
 
   // Закрываем все цветовые пикеры при клике вне их области
   useEffect(() => {
@@ -1352,29 +1336,6 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
     };
   }, [openColorPickers]);
 
-  // Синхронизация filamentColorHex с filamentVisualColors[0] при изменении цвета через пикер/HEX инпут
-  // Обновляем первый цвет в массиве, чтобы превью филамента отображало актуальный цвет
-  useEffect(() => {
-    // Пропускаем синхронизацию, если изменение было из расширенных настроек
-    if (isInternalColorChangeRef.current) {
-      isInternalColorChangeRef.current = false;
-      return;
-    }
-
-    // Только если цвет изменился и это не пустая строка, и первый цвет в массиве отличается
-    if (filamentColorHex && filamentColorHex !== '' && filamentVisualColors.length > 0) {
-      // Синхронизируем только если первый цвет отличается (чтобы избежать бесконечных обновлений)
-      if (filamentVisualColors[0] !== filamentColorHex) {
-        // Для single color type - обновляем первый цвет
-        // Для других типов - тоже обновляем первый, чтобы основной цвет соответствовал
-        setFilamentVisualColors(prev => {
-          const newColors = [...prev];
-          newColors[0] = filamentColorHex;
-          return newColors;
-        });
-      }
-    }
-  }, [filamentColorHex, filamentVisualColors]); // Добавили filamentVisualColors для отслеживания изменений
 
   // A cell shows its own value; an untouched PEI cell follows the «Bed» field and
   // any other untouched plate stays empty, inherited from the parent profile.
@@ -1490,22 +1451,35 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
     }
   };
 
-  const selectSuggestedFilament = useEffectEvent(selectExistingFilament);
-
-  useEffect(() => {
-    if (
-      !isOpen
-      || !isDraft
-      || !preset
-      || !draftAnalysis
-      || draftSuggestionsAppliedRef.current === preset.id
-    ) {
-      return;
+  // The explicitly preselected filament supplies defaults once per form session.
+  const [loadedEditingFilament, setLoadedEditingFilament] = useState<number | null>(null);
+  const initialFilament = isOpen && (preset || filamentId) ? editingFilament : null;
+  const initialFilamentId = initialFilament?.id ?? null;
+  if (loadedEditingFilament !== initialFilamentId) {
+    setLoadedEditingFilament(initialFilamentId);
+    if (initialFilament && !formDirty) {
+      setFilamentSearch(initialFilament.color_name ? `${initialFilament.name} (${initialFilament.color_name})` : initialFilament.name);
+      setSelectedFilament(initialFilament);
+      if (!preset && filamentId) applyRecommendedTempsFromFilament(initialFilament);
     }
-    draftSuggestionsAppliedRef.current = preset.id;
+  }
 
+  const strongMatches = draftAnalysis?.filament_matches.filter(
+    (match) => match.confidence === 'exact' || match.confidence === 'strong',
+  );
+  const suggestedFilamentId = draftAnalysis?.evidence_kind === 'orca_capture' && strongMatches?.length === 1
+    ? strongMatches[0].id : null;
+  const suggestedFilamentQuery = useQuery({
+    queryKey: ['filaments', 'preset-draft-suggestion', suggestedFilamentId],
+    queryFn: () => filamentsAPI.get(suggestedFilamentId!),
+    enabled: Boolean(isOpen && isDraft && suggestedFilamentId && !formDirty),
+    retry: false,
+  });
+
+  if (formSource && suggestionSource !== formSource && !formDirty && isDraft && draftAnalysis
+    && (!suggestedFilamentId || suggestedFilamentQuery.isSuccess || suggestedFilamentQuery.isError)) {
+    setSuggestionSource(formSource);
     const suggestion = (field: string) => draftAnalysis.suggestions[field]?.value;
-    const canTrustCatalogIdentity = draftAnalysis.evidence_kind === 'orca_capture';
     const suggestedExtruder = suggestion('extruder_temp');
     const suggestedBed = suggestion('bed_temp');
     if (typeof suggestedExtruder === 'number') setExtruderTemp(suggestedExtruder);
@@ -1548,25 +1522,26 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
       }
     };
 
-    const strongMatches = draftAnalysis.filament_matches.filter(
-      (match) => match.confidence === 'exact' || match.confidence === 'strong',
-    );
-    if (canTrustCatalogIdentity && strongMatches.length === 1) {
-      const match = strongMatches[0];
-      void filamentsAPI.get(match.id).then((filament) => {
-        if (draftSuggestionsAppliedRef.current === preset.id) {
-          selectSuggestedFilament(filament);
-        }
-      }).catch(() => {
-        if (draftSuggestionsAppliedRef.current === preset.id) {
-          applyNewFilamentSuggestions();
-        }
-      });
-      return;
-    }
 
-    applyNewFilamentSuggestions();
-  }, [draftAnalysis, isDraft, isOpen, preset]);
+    const suggestedFilament = suggestedFilamentQuery.data;
+    if (suggestedFilament) {
+      const previousFilament = selectedFilament ?? editingFilament ?? null;
+      if (previousFilament && previousFilament.id !== suggestedFilament.id) {
+        setName((current) => nameForColor(current, previousFilament, suggestedFilament));
+      }
+      setSelectedFilamentId(suggestedFilament.id);
+      setSelectedFilament(suggestedFilament);
+      setDuplicateFilamentSuggestion(null);
+      setFilamentSearch(suggestedFilament.color_name
+        ? `${suggestedFilament.name} (${suggestedFilament.color_name})`
+        : suggestedFilament.name);
+      setShowFilamentDropdown(false);
+      setShowFilamentForm(false);
+      setError(null);
+    } else {
+      applyNewFilamentSuggestions();
+    }
+  }
 
   // Мутация для создания бренда
   const createBrandMutation = useMutation({
@@ -3295,13 +3270,11 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                                   {/* Кнопка с цветным квадратом для открытия HSL пикера */}
                                   <div className="relative">
                                     <button
-                                      ref={(element) => {
-                                        colorPickerButtonRefs.current[idx] = element;
-                                      }}
                                       type="button"
                                       onClick={(e) => {
                                         e.stopPropagation(); // Предотвращаем всплытие события
                                         // Закрываем все другие пикеры перед открытием этого
+                                        setColorPickerAnchor(e.currentTarget);
                                         const newOpenStates = new Array(Math.max(openColorPickers.length, 5)).fill(false);
                                         newOpenStates[idx] = !openColorPickers[idx];
                                         setOpenColorPickers(newOpenStates);
@@ -3316,7 +3289,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                                     </button>
                                     
                                     <FloatingHSLColorPicker
-                                      anchorElement={colorPickerButtonRefs.current[idx]}
+                                      anchorElement={colorPickerAnchor}
                                       color={currentColor}
                                       isOpen={isPickerOpen}
                                       onChange={(hex) => {
@@ -3325,7 +3298,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                                         setFilamentVisualColors(newColors);
                                         // Синхронизируем основной цвет, если меняем первый цвет в расширенных настройках
                                         if (idx === 0) {
-                                          isInternalColorChangeRef.current = true; // Помечаем как внутреннее изменение
+
                                           setFilamentColorHex(hex);
                                           setDraftHasColorEvidence(true);
                                         }
@@ -3348,7 +3321,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
                                       newColors[idx] = hex;
                                       setFilamentVisualColors(newColors);
                                       if (idx === 0) {
-                                        isInternalColorChangeRef.current = true;
+
                                         setFilamentColorHex(hex);
                                         setDraftHasColorEvidence(true);
                                       }
@@ -3729,7 +3702,7 @@ export const CreatePresetModal: React.FC<CreatePresetModalProps> = ({
             <div className="flex items-center justify-between mb-4 gap-3 flex-wrap">
               <h3 className="text-lg font-semibold text-white">{t('presetModal.detailedSettings')}</h3>
               {/* Уровень сложности (Simple/Advanced/Expert) — как в OrcaSlicer, выбор сохраняется */}
-              <SettingModeSelector mode={settingMode} onChange={setSettingMode} />
+              <SettingModeSelector mode={settingMode} onChange={changeSettingMode} />
             </div>
 
             {!orcaSchema ? <Loader2 className="h-5 w-5 animate-spin text-gray-400" /> : (<>

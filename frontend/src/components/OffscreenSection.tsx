@@ -18,8 +18,7 @@ interface OffscreenSectionProps {
  */
 export function OffscreenSection({ children, className }: OffscreenSectionProps) {
   const ref = useRef<HTMLDivElement | null>(null);
-  const heightRef = useRef<number | null>(null);
-  const mountedRef = useRef(true);
+  const [placeholderHeight, setPlaceholderHeight] = useState<number | null>(null);
   const [mounted, setMounted] = useState(true);
 
   useEffect(() => {
@@ -29,11 +28,9 @@ export function OffscreenSection({ children, className }: OffscreenSectionProps)
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
-          mountedRef.current = true;
           setMounted(true);
           return;
         }
-        mountedRef.current = false;
         setMounted(false);
       },
       // Roughly two screens of lead time, so a section is back in place well
@@ -52,7 +49,7 @@ export function OffscreenSection({ children, className }: OffscreenSectionProps)
     // rather than measured once at the moment it leaves.
     const observer = new ResizeObserver(() => {
       const height = element.getBoundingClientRect().height;
-      if (height > 0) heightRef.current = height;
+      if (height > 0) setPlaceholderHeight((current) => current === height ? current : height);
     });
     observer.observe(element);
     return () => observer.disconnect();
@@ -62,8 +59,7 @@ export function OffscreenSection({ children, className }: OffscreenSectionProps)
     // A measured height belongs to one viewport width. After a resize it is a
     // guess, so the section goes back to rendering and measures itself again.
     const onResize = () => {
-      heightRef.current = null;
-      mountedRef.current = true;
+      setPlaceholderHeight(null);
       setMounted(true);
     };
     window.addEventListener('resize', onResize);
@@ -74,7 +70,7 @@ export function OffscreenSection({ children, className }: OffscreenSectionProps)
     <div
       ref={ref}
       className={mounted ? className : undefined}
-      style={mounted ? undefined : { height: heightRef.current ?? undefined }}
+      style={mounted ? undefined : { height: placeholderHeight ?? undefined }}
       aria-hidden={mounted ? undefined : true}
     >
       {mounted ? children : null}

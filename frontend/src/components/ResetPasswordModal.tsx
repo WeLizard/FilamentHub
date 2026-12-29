@@ -15,8 +15,11 @@ interface ResetPasswordModalProps {
   token: string;
 }
 
-export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({
-  isOpen,
+export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = (props) => (
+  props.isOpen ? <ResetPasswordForm key={props.token} {...props} /> : null
+);
+
+const ResetPasswordForm: React.FC<ResetPasswordModalProps> = ({
   onClose,
   token,
 }) => {
@@ -50,15 +53,13 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({
   const passwordStrength = getPasswordStrength(newPassword);
 
   useEffect(() => {
-    if (!isOpen) {
-      setNewPassword('');
-      setConfirmPassword('');
-      setError(null);
-      setIsSuccess(false);
-    }
-  }, [isOpen]);
-
-  if (!isOpen) return null;
+    if (!isSuccess) return;
+    const timeout = window.setTimeout(() => {
+      onClose();
+      navigate('/');
+    }, 2000);
+    return () => window.clearTimeout(timeout);
+  }, [isSuccess, navigate, onClose]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -90,12 +91,6 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({
     try {
       await authAPI.resetPassword(token, newPassword);
       setIsSuccess(true);
-      
-      // Через 2 секунды закрываем модалку и перенаправляем на страницу входа
-      setTimeout(() => {
-        handleClose();
-        navigate('/');
-      }, 2000);
     } catch (err) {
       const apiErr = asApiError(err);
       let errorMessage = t('resetPasswordModal.error_reset_failed');
@@ -289,4 +284,3 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({
     </ModalOverlay>
   );
 };
-

@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import type { AxiosError } from 'axios';
@@ -62,7 +62,13 @@ export const BrandMergeModal: React.FC<BrandMergeModalProps> = ({ duplicate, kep
   const [target, setTarget] = useState<BrandRef | null>(kept);
   const [brandSearch, setBrandSearch] = useState('');
   const deferredSearch = useDeferredValue(brandSearch.trim());
-  const [pairs, setPairs] = useState<Record<number, number>>({});
+  const [pairOverrides, setPairOverrides] = useState<Record<number, number>>({});
+  const [fieldChoices, setFieldChoices] = useState<Record<string, 'source' | 'target'>>({});
+  const selectTarget = (value: BrandRef | null) => {
+    setTarget(value);
+    setPairOverrides({});
+    setFieldChoices({});
+  };
 
   const { data: searchData } = useQuery({
     queryKey: ['admin-brand-merge-search', deferredSearch],
@@ -78,22 +84,19 @@ export const BrandMergeModal: React.FC<BrandMergeModalProps> = ({ duplicate, kep
   });
   const preview = previewQuery.data;
 
-  useEffect(() => {
-    if (!preview) return;
-    setPairs(
-      Object.fromEntries(
-        preview.filaments.map((row) => [row.source.id, row.suggested_target_id ?? KEEP_SEPARATE]),
-      ),
-    );
-  }, [preview]);
+  const pairs = useMemo(() => Object.fromEntries((preview?.filaments ?? []).map((row) => {
+    const override = pairOverrides[row.source.id];
+    const value = override === KEEP_SEPARATE || row.candidates.some((candidate) => candidate.id === override)
+      ? override
+      : row.suggested_target_id ?? KEEP_SEPARATE;
+    return [row.source.id, value];
+  })), [preview, pairOverrides]);
 
   const unresolved = useMemo(
     () => (preview?.filaments ?? []).filter((row) => row.needs_pair && !pairs[row.source.id]),
     [preview, pairs],
   );
 
-  const [fieldChoices, setFieldChoices] = useState<Record<string, 'source' | 'target'>>({});
-  useEffect(() => setFieldChoices({}), [preview]);
   const brandFields = preview?.fields ?? [];
   const unresolvedFields = brandFields.filter(
     (item) => item.outcome === 'conflict' && !fieldChoices[item.key],
@@ -127,7 +130,7 @@ export const BrandMergeModal: React.FC<BrandMergeModalProps> = ({ duplicate, kep
   const swap = () => {
     if (!target) return;
     setSource(target);
-    setTarget(source);
+    selectTarget(source);
   };
 
   const rowOptions = (row: BrandMergeFilamentRow) => [
@@ -177,7 +180,7 @@ export const BrandMergeModal: React.FC<BrandMergeModalProps> = ({ duplicate, kep
                   {!kept && (
                     <button
                       type="button"
-                      onClick={() => setTarget(null)}
+                      onClick={() => selectTarget(null)}
                       className="text-xs text-purple-300 underline hover:text-purple-200"
                     >
                       {t('catalogMerge.changeBrand')}
@@ -195,7 +198,7 @@ export const BrandMergeModal: React.FC<BrandMergeModalProps> = ({ duplicate, kep
                     onFilterChange={setBrandSearch}
                     onChange={(value) => {
                       const brand = searchData?.items.find((item) => item.id === Number(value));
-                      if (brand) setTarget({ id: brand.id, name: brand.name });
+                      if (brand) selectTarget({ id: brand.id, name: brand.name });
                     }}
                   />
                 </div>
@@ -264,7 +267,7 @@ export const BrandMergeModal: React.FC<BrandMergeModalProps> = ({ duplicate, kep
                         const item = row.candidates.find((candidate) => candidate.id === option.value);
                         return item ? <MergeFilamentOption filament={item} likelySame={item.likely_same} /> : option.label;
                       }}
-                      onChange={(value) => setPairs((current) => ({ ...current, [row.source.id]: Number(value) }))}
+                      onChange={(value) => setPairOverrides((current) => ({ ...current, [row.source.id]: Number(value) }))}
                     />
                   </div>
                 );

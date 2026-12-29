@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 
+import { clearPluginOAuthHandoff, readPluginOAuthHandoff } from '../utils/pluginBridge';
 import { OAuthPluginStartPage } from './OAuthPluginStartPage';
 
 const api = vi.hoisted(() => ({ authorizePluginOAuthFlow: vi.fn() }));
@@ -16,6 +17,7 @@ describe('OAuthPluginStartPage', () => {
   // not reach the provider, and so sign the visitor into their OrcaSlicer,
   // without the visitor saying so.
   it('goes to the provider only after the visitor confirms', async () => {
+    clearPluginOAuthHandoff();
     api.authorizePluginOAuthFlow.mockResolvedValue({ url: '#provider', state: 's', expires_in: 600 });
     const address = `/oauth/plugin-start/google?flow=${'f'.repeat(32)}`;
     window.history.replaceState(null, '', address);
@@ -29,8 +31,12 @@ describe('OAuthPluginStartPage', () => {
 
     expect(await screen.findByText('pluginOAuth.confirmWarning')).toBeInTheDocument();
     expect(api.authorizePluginOAuthFlow).not.toHaveBeenCalled();
+    expect(window.location.search).toBe('');
+    expect(readPluginOAuthHandoff()).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'pluginOAuth.confirmButton' }));
     await waitFor(() => expect(api.authorizePluginOAuthFlow).toHaveBeenCalledWith('f'.repeat(32), 'google'));
+    expect(readPluginOAuthHandoff()?.flowId).toBe('f'.repeat(32));
+    clearPluginOAuthHandoff();
   });
 });

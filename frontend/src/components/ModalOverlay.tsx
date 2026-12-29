@@ -374,21 +374,19 @@ export const ModalOverlay: React.FC<ModalOverlayProps> = ({
   dialogLabel,
   dialogLabelledBy,
 }) => {
-  const openerRef = useRef<HTMLElement | null>(
-    document.activeElement instanceof HTMLElement ? document.activeElement : null,
-  );
   const overlayRef = useRef<HTMLDivElement>(null);
   const scopeRef = useRef<HTMLDivElement>(null);
   const generatedRegionId = useId();
   const recordRef = useRef<OverlayRecord | null>(null);
   if (recordRef.current === null) {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     recordRef.current = {
       order: ++nextOverlayOrder,
       overlay: null,
       scope: null,
       externalPortalRoots: new Map(),
-      restoreTarget: openerRef.current,
-      rootRestoreTarget: openerRef.current,
+      restoreTarget: opener,
+      rootRestoreTarget: opener,
       lastFocused: null,
       initialFocusRef,
       onClose,
@@ -396,17 +394,21 @@ export const ModalOverlay: React.FC<ModalOverlayProps> = ({
       suspended,
     };
   }
-  const record = recordRef.current;
-  record.onClose = onClose;
-  record.closeOnEscape = closeOnEscape;
-  record.initialFocusRef = initialFocusRef;
+  useLayoutEffect(() => {
+    const record = recordRef.current!;
+    record.onClose = onClose;
+    record.closeOnEscape = closeOnEscape;
+    record.initialFocusRef = initialFocusRef;
+  }, [onClose, closeOnEscape, initialFocusRef]);
 
   const registerPortal = useCallback((element: HTMLElement) => {
+    const record = recordRef.current!;
     assignExternalPortal(record, element);
     return () => releaseExternalPortal(record, element);
-  }, [record]);
+  }, []);
 
   useLayoutEffect(() => {
+    const record = recordRef.current!;
     record.overlay = overlayRef.current;
     record.scope = scopeRef.current;
     const parent = activeOverlay();
@@ -427,9 +429,10 @@ export const ModalOverlay: React.FC<ModalOverlayProps> = ({
       record.overlay = null;
       record.scope = null;
     };
-  }, [record]);
+  }, []);
 
   useLayoutEffect(() => {
+    const record = recordRef.current!;
     if (record.suspended === suspended) return;
     if (
       suspended
@@ -442,7 +445,7 @@ export const ModalOverlay: React.FC<ModalOverlayProps> = ({
     if (!suspended) isolateApplication();
     applyLayerIsolation();
     if (!suspended && activeOverlay() === record) focusOverlay(record, true);
-  }, [record, suspended]);
+  }, [suspended]);
 
   // Panels that declare their own `role="dialog"` keep it: a second region around the same
   // content would nest. A silent panel gets a region only when it can be named, because an
@@ -480,22 +483,22 @@ export const ModalOverlay: React.FC<ModalOverlayProps> = ({
 
   const backdropPointerRef = useRef<number | null>(null);
   const handleOverlayPointerDown = useCallback((event: React.PointerEvent) => {
-    const isActive = activeOverlay() === record;
+    const isActive = activeOverlay() === recordRef.current;
     backdropPointerRef.current = isActive && event.target === event.currentTarget
       ? event.pointerId
       : null;
-  }, [record]);
+  }, []);
   const handleOverlayPointerUp = useCallback((event: React.PointerEvent) => {
     if (
       closeOnOverlayClick
-      && activeOverlay() === record
+      && activeOverlay() === recordRef.current
       && event.target === event.currentTarget
       && backdropPointerRef.current === event.pointerId
     ) {
       onClose();
     }
     backdropPointerRef.current = null;
-  }, [closeOnOverlayClick, onClose, record]);
+  }, [closeOnOverlayClick, onClose]);
   const handleOverlayPointerCancel = useCallback(() => {
     backdropPointerRef.current = null;
   }, []);
@@ -514,6 +517,7 @@ export const ModalOverlay: React.FC<ModalOverlayProps> = ({
         tabIndex={-1}
         className={contentClassName}
         onFocusCapture={(event) => {
+          const record = recordRef.current!;
           const target = event.target as HTMLElement;
           if (!scopeRef.current?.contains(target)) {
             const portalRoot = bodyChildFor(target);

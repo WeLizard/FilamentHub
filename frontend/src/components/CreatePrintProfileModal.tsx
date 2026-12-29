@@ -1,6 +1,6 @@
 /** Modal for creating and editing Orca process profiles. */
 
-import { cloneElement, isValidElement, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { cloneElement, isValidElement, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X, Save, Loader2, Layers } from 'lucide-react';
 import { toast } from './Toast';
@@ -360,8 +360,9 @@ export const CreatePrintProfileModal: React.FC<CreatePrintProfileModalProps> = (
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
-  const [name, setName] = useState('');
-  const [slug, setSlug] = useState('');
+  const [enteredName, setName] = useState('');
+  const [enteredSlug, setSlug] = useState('');
+  const [manualSlugForName, setManualSlugForName] = useState<string | null>(null);
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState('');
   const [qualityTier, setQualityTier] = useState('');
@@ -409,7 +410,7 @@ export const CreatePrintProfileModal: React.FC<CreatePrintProfileModalProps> = (
   const sourceProfile = profile ?? baseProfile ?? null;
   const sourceSettings = sourceProfile?.orcaslicer_settings;
   const formSourceKey = `${profile?.id ?? ''}:${baseProfile?.id ?? ''}:${printerProfileContext?.id ?? ''}`;
-  const initializedFormSource = useRef<string | null>(null);
+  const [initializedFormSource, setInitializedFormSource] = useState<string | null>(null);
 
   const printerProfilesQuery = useQuery({
     queryKey: ['create-print-profile-modal', 'printer-profiles', user?.id],
@@ -498,27 +499,12 @@ export const CreatePrintProfileModal: React.FC<CreatePrintProfileModalProps> = (
     return next;
   }, []);
 
-  useEffect(() => {
-    if (!profile && !baseProfile && !nameManuallyChanged && recommendedName) {
-      setName(recommendedName);
-    }
-  }, [baseProfile, nameManuallyChanged, profile, recommendedName]);
+  const name = !profile && !baseProfile && !nameManuallyChanged && recommendedName ? recommendedName : enteredName;
+  const slug = !profile && !baseProfile && name && manualSlugForName !== name ? slugifyValue(name) : enteredSlug;
 
-  useEffect(() => {
-    if (!profile && !baseProfile && name) {
-      setSlug(slugifyValue(name));
-    }
-  }, [name, profile, baseProfile]);
-
-  useEffect(() => {
-    if (!isOpen) {
-      initializedFormSource.current = null;
-      return;
-    }
-    // Refetched data for the same profile must not overwrite edits in an open form.
-    if (initializedFormSource.current === formSourceKey) return;
-    initializedFormSource.current = formSourceKey;
+  const loadForm = () => {
     setNameManuallyChanged(false);
+    setManualSlugForName(null);
     setActiveTab('quality');
 
     const nextCompatiblePrinters = dedupeStringValues([
@@ -688,7 +674,13 @@ export const CreatePrintProfileModal: React.FC<CreatePrintProfileModalProps> = (
     setAdvancedSettings('');
     setAdvancedSettingsError(null);
     setNotes('');
-  }, [isOpen, formSourceKey, sourceProfile, sourceSettings, profile, baseProfile, printerProfileContext, t]);
+  };
+
+  const openFormSource = isOpen ? formSourceKey : null;
+  if (initializedFormSource !== openFormSource) {
+    setInitializedFormSource(openFormSource);
+    if (isOpen) loadForm();
+  }
 
   const createMutation = useMutation({
     mutationFn: (data: Parameters<typeof printProfilesAPI.create>[0]) => {
@@ -1780,7 +1772,7 @@ export const CreatePrintProfileModal: React.FC<CreatePrintProfileModalProps> = (
                 <input
                   type="text"
                   value={slug}
-                  onChange={(event) => setSlug(event.target.value)}
+                  onChange={(event) => { setManualSlugForName(name); setSlug(event.target.value); }}
                   className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-2 font-mono text-sm text-white placeholder-gray-500 focus:border-purple-500 focus:outline-none"
                   placeholder="0-20mm-standard-vendor-printer-0-4-nozzle"
                   required

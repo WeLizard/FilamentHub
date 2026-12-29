@@ -17,9 +17,8 @@ export function ProofFileCard({ filePath, fileName, imageErrorText }: ProofFileC
   const ext = fileName.split('.').pop()?.toLowerCase() || '';
   const isImage = IMAGE_EXTENSIONS.includes(ext);
   const cardRef = useRef<HTMLDivElement>(null);
-  const [shouldLoadPreview, setShouldLoadPreview] = useState(
-    () => typeof IntersectionObserver === 'undefined',
-  );
+  const [visible, setVisible] = useState(false);
+  const shouldLoadPreview = visible || typeof IntersectionObserver === 'undefined';
   const [preview, setPreview] = useState<{
     filePath: string;
     url: string | null;
@@ -28,18 +27,13 @@ export function ProofFileCard({ filePath, fileName, imageErrorText }: ProofFileC
 
   useEffect(() => {
     if (!isImage || shouldLoadPreview) return;
-    if (typeof IntersectionObserver === 'undefined') {
-      setShouldLoadPreview(true);
-      return;
-    }
-
     const card = cardRef.current;
     if (!card) return;
 
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (!entry.isIntersecting) return;
-        setShouldLoadPreview(true);
+        setVisible(true);
         observer.disconnect();
       },
       { rootMargin: '240px 0px' },

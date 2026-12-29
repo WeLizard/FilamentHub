@@ -1,8 +1,8 @@
 /** Страница каталога материалов */
 
-import { memo, useCallback, useState, useEffect, useMemo, useRef } from 'react';
+import { memo, useCallback, useState, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { Link, useNavigate, useLocation, useNavigationType } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   Search,
@@ -58,7 +58,6 @@ import { filamentPublicPath } from '../utils/catalogUrls';
 import { sortedCountries } from '../utils/countries';
 import { FILAMENT_COLOR_GROUPS } from '../utils/filamentColorGroups';
 import { OTHER_MATERIAL_BASE, materialBaseLabel, unnamedMaterialFamily } from '../utils/materialTypeGroups';
-import type { FilamentColorGroup } from '../types/api';
 import { ShownName } from '../components/ShownName';
 import {
   catalogItemAnchorId,
@@ -80,6 +79,7 @@ export const CatalogPage: React.FC = () => {
   const readerCountry = useReaderCountry();
   const navigate = useNavigate();
   const location = useLocation();
+  const navigationType = useNavigationType();
   const { user } = useAuth();
   const [viewMode, setViewMode] = useStoredViewMode('catalog.resultsView', user?.id);
   const canUseTableView = useDesktopCatalogTable();
@@ -87,25 +87,44 @@ export const CatalogPage: React.FC = () => {
   const [catalogSubject, setCatalogSubject] = useStoredUiChoice('catalog.subject', user?.id, CATALOG_SUBJECTS, 'materials');
   const showBrands = catalogSubject === 'brands';
   const queryClient = useQueryClient();
-  const initialUrlFilters = useRef(parseCatalogSearch(location.search).filters);
-  const [searchQuery, setSearchQuery] = useState(initialUrlFilters.current.q);
+  const { filters: urlFilters, canonicalSearch } = useMemo(
+    () => parseCatalogSearch(location.search),
+    [location.search],
+  );
+  const [searchDraft, setSearchDraft] = useState(() => ({
+    routeSearch: location.search,
+    value: urlFilters.q,
+    pending: null as string | null,
+  }));
+  if (searchDraft.routeSearch !== location.search) {
+    const externalNavigation = navigationType === 'POP' || navigationType === 'PUSH';
+    const pendingSearchMatchesRoute = searchDraft.pending === urlFilters.q;
+    setSearchDraft(externalNavigation || (navigationType === 'REPLACE' && searchDraft.pending === null)
+      ? { routeSearch: location.search, value: urlFilters.q, pending: null }
+      : {
+        ...searchDraft,
+        routeSearch: location.search,
+        pending: pendingSearchMatchesRoute ? null : searchDraft.pending,
+      });
+  }
+  const searchQuery = searchDraft.value;
   const debouncedSearchQuery = useDebounce(searchQuery.trim(), 250);
   const [_printerModel, _setPrinterModel] = useState('Ender 3 Pro');
-  const [materialTypeFilter, setMaterialTypeFilter] = useState<string | null>(initialUrlFilters.current.material);
-  const [colorGroupFilter, setColorGroupFilter] = useState<FilamentColorGroup | 'multicolor' | null>(initialUrlFilters.current.color);
-  const [brandFilter, setBrandFilter] = useState<number | null>(initialUrlFilters.current.brand);
+  const materialTypeFilter = urlFilters.material;
+  const colorGroupFilter = urlFilters.color;
+  const brandFilter = urlFilters.brand;
   const [brandSearch, setBrandSearch] = useState('');
   const debouncedBrandSearch = useDebounce(brandSearch.trim(), 250);
-  const [printerFilter, setPrinterFilter] = useState<number | null>(initialUrlFilters.current.printer);
+  const printerFilter = urlFilters.printer;
   const [printerSearch, setPrinterSearch] = useState('');
   const debouncedPrinterSearch = useDebounce(printerSearch.trim(), 250);
-  const [catalogCountry, setCatalogCountry] = useState<string | null>(initialUrlFilters.current.country);
+  const catalogCountry = urlFilters.country;
   const [countrySearch, setCountrySearch] = useState('');
   const configuredNozzleHrc = useConfiguredNozzleHrc();
   const [selectedFilament, _setSelectedFilament] = useState<number | null>(null);
   const [showQR, setShowQR] = useState<number | null>(null);
 
-  const shouldApplyReaderCountry = useRef(initialUrlFilters.current.country === null);
+  const shouldApplyReaderCountry = useRef(urlFilters.country === null);
   const restoredEntryRef = useRef<string | null>(null);
   const restorationInFlightRef = useRef<symbol | null>(null);
 
@@ -118,13 +137,11 @@ export const CatalogPage: React.FC = () => {
   }, [location.hash, location.pathname, location.search, location.state, navigate]);
 
   useEffect(() => {
-    const { filters, canonicalSearch } = parseCatalogSearch(location.search);
-    setSearchQuery(filters.q);
-    setMaterialTypeFilter(filters.material);
-    setColorGroupFilter(filters.color);
-    setBrandFilter(filters.brand);
-    setPrinterFilter(filters.printer);
-    setCatalogCountry(filters.country);
+    if (searchDraft.pending === null || urlFilters.q === searchDraft.pending) return;
+    replaceCatalogParam('q', searchDraft.pending);
+  }, [replaceCatalogParam, searchDraft.pending, urlFilters.q]);
+
+  useEffect(() => {
     const currentSearch = location.search.startsWith('?') ? location.search.slice(1) : location.search;
     if (canonicalSearch !== currentSearch) {
       navigate(
@@ -132,14 +149,13 @@ export const CatalogPage: React.FC = () => {
         { replace: true, state: location.state },
       );
     }
-  }, [location.hash, location.pathname, location.search, location.state, navigate]);
+  }, [canonicalSearch, location.hash, location.pathname, location.search, location.state, navigate]);
 
   useEffect(() => {
     if (!readerCountry || !shouldApplyReaderCountry.current) return;
     const parsedCountry = parseCatalogSearch(`?country=${encodeURIComponent(readerCountry)}`).filters.country;
     if (!parsedCountry) return;
     shouldApplyReaderCountry.current = false;
-    setCatalogCountry(parsedCountry);
     replaceCatalogParam('country', parsedCountry);
   }, [readerCountry, replaceCatalogParam]);
   
@@ -515,8 +531,14 @@ export const CatalogPage: React.FC = () => {
                 placeholder={t('catalogPage.searchPlaceholder')}
                 value={searchQuery}
                 onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  replaceCatalogParam('q', e.target.value);
+                  const value = e.target.value;
+                  const nextSearch = updateCatalogSearch(location.search, 'q', value);
+                  const pending = parseCatalogSearch(nextSearch).filters.q;
+                  setSearchDraft((current) => ({
+                    ...current,
+                    value,
+                    pending: pending === urlFilters.q ? null : pending,
+                  }));
                 }}
                 className="w-full rounded-xl border border-white/20 bg-white/10 py-3 pl-10 pr-4 text-sm text-white placeholder-gray-400 transition-all focus:border-transparent focus:outline-none focus:ring-2 focus:ring-purple-500 sm:pl-12 sm:text-base"
               />
@@ -549,7 +571,6 @@ export const CatalogPage: React.FC = () => {
             <Dropdown
               value={materialTypeFilter || ''}
               onChange={(val) => {
-                setMaterialTypeFilter(val === '' ? null : (val as string));
                 replaceCatalogParam('material', val === '' ? null : String(val));
               }}
               options={[
@@ -571,13 +592,6 @@ export const CatalogPage: React.FC = () => {
               value={colorGroupFilter ?? ''}
               onChange={(value) => {
                 const next = String(value);
-                setColorGroupFilter(
-                  next === 'multicolor'
-                    ? 'multicolor'
-                    : FILAMENT_COLOR_GROUPS.includes(next as FilamentColorGroup)
-                      ? next as FilamentColorGroup
-                      : null,
-                );
                 replaceCatalogParam('color', next === '' ? null : next);
               }}
               options={[
@@ -594,7 +608,6 @@ export const CatalogPage: React.FC = () => {
               value={brandFilter || ''}
               onChange={(val) => {
                 const next = val === '' ? null : Number(val);
-                setBrandFilter(next);
                 replaceCatalogParam('brand', next);
               }}
               options={[
@@ -610,7 +623,6 @@ export const CatalogPage: React.FC = () => {
               value={printerFilter ?? ''}
               onChange={(value) => {
                 const next = value === '' ? null : Number(value);
-                setPrinterFilter(next);
                 replaceCatalogParam('printer', next);
               }}
               options={printerOptions}
@@ -624,7 +636,6 @@ export const CatalogPage: React.FC = () => {
               onChange={(value) => {
                 shouldApplyReaderCountry.current = false;
                 const next = value === '' ? null : String(value);
-                setCatalogCountry(next);
                 replaceCatalogParam('country', next);
               }}
               options={[
@@ -947,10 +958,6 @@ export const CatalogFilamentCard = memo(function CatalogFilamentCard({
     t(`filamentFeatures.claims.${claim.code}`, { defaultValue: claim.code.replaceAll('_', ' ') }),
   );
 
-  useEffect(() => {
-    setCurrentPresetIndex(0);
-  }, [filament.id]);
-  
   // УБРАЛИ загрузку пресетов и статистики в каталоге для оптимизации
   // Детальная информация загружается только на странице материала
   // Это решает проблему с сотнями запросов при загрузке каталога
@@ -1345,26 +1352,26 @@ export const CatalogFilamentCard = memo(function CatalogFilamentCard({
 });
 
 function useDesktopCatalogTable() {
-  const [matches, setMatches] = useState(() => (
-    typeof window !== 'undefined'
+  return useSyncExternalStore(
+    subscribeToDesktopCatalogTable,
+    getDesktopCatalogTableSnapshot,
+    () => false,
+  );
+}
+
+function getDesktopCatalogTableSnapshot() {
+  return typeof window !== 'undefined'
     && typeof window.matchMedia === 'function'
-    && window.matchMedia(DESKTOP_TABLE_MEDIA_QUERY).matches
-  ));
+    && window.matchMedia(DESKTOP_TABLE_MEDIA_QUERY).matches;
+}
 
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-    const mediaQuery = window.matchMedia(DESKTOP_TABLE_MEDIA_QUERY);
-    const update = (event: MediaQueryListEvent) => setMatches(event.matches);
-
-    setMatches(mediaQuery.matches);
-    if (typeof mediaQuery.addEventListener === 'function') {
-      mediaQuery.addEventListener('change', update);
-      return () => mediaQuery.removeEventListener('change', update);
-    }
-
-    mediaQuery.addListener(update);
-    return () => mediaQuery.removeListener(update);
-  }, []);
-
-  return matches;
+function subscribeToDesktopCatalogTable(onStoreChange: () => void) {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => {};
+  const mediaQuery = window.matchMedia(DESKTOP_TABLE_MEDIA_QUERY);
+  if (typeof mediaQuery.addEventListener === 'function') {
+    mediaQuery.addEventListener('change', onStoreChange);
+    return () => mediaQuery.removeEventListener('change', onStoreChange);
+  }
+  mediaQuery.addListener(onStoreChange);
+  return () => mediaQuery.removeListener(onStoreChange);
 }

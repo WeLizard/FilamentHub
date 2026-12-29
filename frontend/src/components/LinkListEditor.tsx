@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { SocialIcon } from './socialIcons';
@@ -50,17 +50,21 @@ const fieldClass = 'h-9 min-w-0 flex-1 rounded-lg border border-white/15 bg-slat
 /** Compact list-of-links editor shared by the brand profile fields (social networks, shops). */
 export function LinkListEditor({ kind, value, onChange, disabled = false, label }: LinkListEditorProps) {
   const { t } = useTranslation();
-  const [rows, setRows] = useState<LinkItem[]>(() => normalize(kind, value));
+  const normalized = normalize(kind, value);
+  const external = JSON.stringify(normalized);
+  const [source, setSource] = useState({ kind, external });
+  const [rows, setRows] = useState<LinkItem[]>(normalized);
+  if (kind !== source.kind || external !== source.external) {
+    setSource({ kind, external });
+    // Preserve unfinished blank rows when the parent echoes our own edit.
+    if (kind !== source.kind || JSON.stringify(rows.filter((item) => urlOf(item).trim())) !== external) {
+      setRows(normalized);
+    }
+  }
   const emit = (next: LinkItem[]) => {
     setRows(next);
     onChange(next.filter((item) => urlOf(item).trim()) as string[] | ShopLink[]);
   };
-
-  const external = JSON.stringify(normalize(kind, value));
-  useEffect(() => {
-    setRows((current) => JSON.stringify(current.filter((item) => urlOf(item).trim())) === external
-      ? current : normalize(kind, JSON.parse(external) as unknown));
-  }, [external, kind]);
 
   return (
     <div className="space-y-1.5">

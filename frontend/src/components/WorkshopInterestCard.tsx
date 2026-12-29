@@ -1,3 +1,4 @@
+import { useNow } from '../utils/deviceLink';
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -19,7 +20,7 @@ export function WorkshopInterestCard({ user, onUserUpdate }: WorkshopInterestCar
   const [error, setError] = useState<string | null>(null);
 
   const subscription = user.subscription;
-  const now = Date.now();
+  const now = useNow(60_000);
   const trialEnd = subscription?.trial_ends_at
     ? new Date(subscription.trial_ends_at).getTime()
     : null;

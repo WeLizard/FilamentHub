@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { AxiosError } from 'axios';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -64,8 +64,6 @@ export function WikiWorkspacePage() {
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<WikiRevision | 'new' | null>(null);
   const [withdrawTarget, setWithdrawTarget] = useState<WikiRevision | null>(null);
-
-  useEffect(() => setPage(1), [filter]);
 
   const revisionsQuery = useQuery({
     queryKey: ['wiki-own-revisions', filter, page],
@@ -156,7 +154,10 @@ export function WikiWorkspacePage() {
               type="button"
               role="tab"
               aria-selected={filter === status}
-              onClick={() => setFilter(status)}
+              onClick={() => {
+                if (status !== filter) setPage(1);
+                setFilter(status);
+              }}
               className={`shrink-0 rounded-full border px-3.5 py-2 text-sm transition ${filter === status ? 'border-cyan-300/35 bg-cyan-400/15 text-cyan-100' : 'border-white/10 bg-white/[0.035] text-slate-400 hover:border-white/20 hover:text-white'}`}
             >
               {status === 'all' ? t('wikiWorkspace.all') : t(`wikiAuthoring.status.${status}`)}

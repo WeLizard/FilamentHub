@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render as renderView, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
+import { useLayoutEffect, type ReactNode } from 'react';
 
 const authApiMocks = vi.hoisted(() => ({
   login: vi.fn(),
@@ -76,7 +76,7 @@ function deferred<T>() {
 
 function AuthProbe() {
   const auth = useAuth();
-  currentAuth = auth;
+  useLayoutEffect(() => { currentAuth = auth; }, [auth]);
 
   return (
     <div>

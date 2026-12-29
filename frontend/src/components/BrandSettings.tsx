@@ -1,6 +1,6 @@
 /** Настройки бренда: области определяются правами организации, а не её страной. */
 
-import { useEffect, useEffectEvent, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, Upload, X } from 'lucide-react';
@@ -89,7 +89,10 @@ export const BrandSettings: React.FC<BrandSettingsProps> = ({ brand }) => {
     ? [COMMON_SCOPE, ...countries]
     : [...countries, COMMON_SCOPE];
 
-  const [scope, setScope] = useState<string>(COMMON_SCOPE);
+  const [requestedScope, setScope] = useState<string>(COMMON_SCOPE);
+  const scope = countries.includes(requestedScope) || hasGlobalGrant && requestedScope === COMMON_SCOPE
+    ? requestedScope
+    : hasGlobalGrant ? COMMON_SCOPE : countries[0] ?? COMMON_SCOPE;
   const cell: BrandCountryCell | undefined = (cells.data ?? []).find(
     (item) => item.country === scope,
   );
@@ -113,43 +116,31 @@ export const BrandSettings: React.FC<BrandSettingsProps> = ({ brand }) => {
   const [justSaved, setJustSaved] = useState(false);
   const [nameRequestOpen, setNameRequestOpen] = useState(false);
 
-  useEffect(() => {
-    if (hasGlobalGrant) {
-      setScope((current) => (
-        current === COMMON_SCOPE || countries.includes(current) ? current : COMMON_SCOPE
-      ));
-      return;
-    }
-    setScope((current) => (
-      countries.includes(current) ? current : countries[0] ?? COMMON_SCOPE
-    ));
-  }, [countries, hasGlobalGrant, user?.active_organization_id]);
-
   // Only a different scope or revision should replace in-progress edits.
-  const loadScopeDraft = useEffectEvent(() => {
+  const sourceKey = JSON.stringify([brand.id, brand.updated_at, scope, cell?.id]);
+  const [draftSource, setDraftSource] = useState<string | null>(null);
+  if (draftSource !== sourceKey) {
+    setDraftSource(sourceKey);
     if (scope === COMMON_SCOPE) {
       setDescription(brand.description || '');
       setWebsite(brand.website || '');
       setSocials(brand.social_media_urls || []);
       setShops(brand.shop_links || []);
-      return;
+    } else {
+      setDescription(cell?.description || '');
+      setWebsite(cell?.website || '');
+      setSocials(cell?.social_media_urls ?? null);
+      setShops(cell?.shop_links ?? null);
+      setMarketCurrency(cell?.currency ?? defaultCurrencyForCountry(scope));
     }
-    setDescription(cell?.description || '');
-    setWebsite(cell?.website || '');
-    // null означает «не задано, наследуется»; пустой список — уже своё решение.
-    setSocials(cell?.social_media_urls ?? null);
-    setShops(cell?.shop_links ?? null);
-    setMarketCurrency(cell?.currency ?? defaultCurrencyForCountry(scope));
-  });
+  }
 
-  useEffect(() => {
-    loadScopeDraft();
-  }, [scope, cell?.id, brand.id, brand.updated_at]);
-
-  useEffect(() => {
+  const [commonIdentity, setCommonIdentity] = useState({ name: brand.name, logoBg: brand.logo_bg });
+  if (commonIdentity.name !== brand.name || commonIdentity.logoBg !== brand.logo_bg) {
+    setCommonIdentity({ name: brand.name, logoBg: brand.logo_bg });
     setBrandName(brand.name);
     setLogoBg(brand.logo_bg || '');
-  }, [brand.name, brand.logo_bg]);
+  }
 
   const fail = (error: unknown, fallback: string) =>
     toast.error(

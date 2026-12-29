@@ -15,7 +15,6 @@ export function useProtectedImage(src: string) {
     const controller = new AbortController();
     let objectUrl: string | null = null;
     const identity = { src, account, attempt };
-    setState({ ...identity, status: 'loading', objectUrl: null });
     void getProtectedImageBlob(src, controller.signal).then((blob) => {
       if (controller.signal.aborted) return;
       objectUrl = URL.createObjectURL(blob);
@@ -30,6 +29,8 @@ export function useProtectedImage(src: string) {
   }, [src, account, attempt]);
 
   const current = state?.src === src && state.account === account && state.attempt === attempt ? state : null;
+  // The old URL is revoked by cleanup. Discard it even on a quick A → B → A switch.
+  if (state && !current) setState(null);
   const finish = (status: 'ready' | 'error') => {
     setState((previous) => previous && previous === current ? { ...previous, status } : previous);
   };

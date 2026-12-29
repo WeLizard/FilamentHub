@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -60,29 +60,30 @@ export function WikiGuideJourney({ article, content, onBack, accountBackedProgre
     ? guide.steps.findIndex((step) => step.id === requestedStep)
     : -1;
   const legacyStepIndex = Number.parseInt(requestedStep ?? '', 10);
-  const initialIndex = requestedStepIndex >= 0
+  const activeIndex = requestedStepIndex >= 0
     ? requestedStepIndex
     : Number.isFinite(legacyStepIndex)
       ? Math.min(Math.max(legacyStepIndex, 0), Math.max(guide.steps.length - 1, 0))
       : 0;
-  const [activeIndex, setActiveIndex] = useState(initialIndex);
-  const [started, setStarted] = useState(requestedStarted);
+  const started = requestedStarted;
   const [overviewExpanded, setOverviewExpanded] = useState(false);
   const [viewerImage, setViewerImage] = useState<WikiGuideImage | null>(null);
   const [activeCallout, setActiveCallout] = useState<{ imageIndex: number; calloutIndex: number } | null>(null);
   const workspaceRef = useRef<HTMLDivElement>(null);
   const journeyId = searchParams.get('journey');
 
-  useEffect(() => {
-    setActiveIndex(initialIndex);
-    setStarted(requestedStarted);
+  const stepKey = JSON.stringify([article.id, activeIndex, requestedStarted, requestedStep]);
+  const [previousStepKey, setPreviousStepKey] = useState(stepKey);
+  if (previousStepKey !== stepKey) {
+    setPreviousStepKey(stepKey);
     setViewerImage(null);
     setActiveCallout(null);
-  }, [article.id, initialIndex, requestedStarted, requestedStep]);
-
-  useEffect(() => {
+  }
+  const [previousArticle, setPreviousArticle] = useState(article.id);
+  if (previousArticle !== article.id) {
+    setPreviousArticle(article.id);
     setOverviewExpanded(false);
-  }, [article.id]);
+  }
 
   if (guide.steps.length === 0) {
     return (
@@ -97,7 +98,6 @@ export function WikiGuideJourney({ article, content, onBack, accountBackedProgre
   const progress = Math.round(((activeIndex + 1) / guide.steps.length) * 100);
 
   const selectStep = (index: number) => {
-    setActiveIndex(index);
     setActiveCallout(null);
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set('step', guide.steps[index].id);
@@ -109,7 +109,6 @@ export function WikiGuideJourney({ article, content, onBack, accountBackedProgre
   };
 
   const startGuide = () => {
-    setStarted(true);
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set('step', guide.steps[activeIndex].id);
     nextParams.set('start', '1');
