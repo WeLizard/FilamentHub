@@ -1005,8 +1005,8 @@ def localized_embed_url(language=None):
 # OrcaSlicer judges os.startfile(url) as starting a program named by the whole
 # URL and saves that exact URL: every new link, and every sign-in (its address
 # carries a fresh flow id), would bring its own question. Explorer named by its
-# full path, with the link as its argument, is one program, declared once in
-# the load question, whatever link it opens. The standard path is used, not
+# full path, with the link as its argument, is one program OrcaSlicer can
+# allow when the person opens their first link. The standard path is used, not
 # the environment or the registry: a Windows installed elsewhere keeps the
 # per-link question rather than trusting a redirectable location.
 _WINDOWS_LINK_OPENER = r"C:\Windows\explorer.exe"
@@ -1024,25 +1024,28 @@ _LINK_OPENER = _windows_link_opener()
 def open_in_system_browser(url):
     if not isinstance(url, str) or not url.lower().startswith(("http://", "https://")):
         return False
-    import webbrowser
-
-    try:
-        if sys.platform == "win32":
+    if sys.platform == "win32":
+        try:
             if _LINK_OPENER:
                 # Quoted, so that Explorer reads a comma in the link as part of it.
                 os.startfile(_LINK_OPENER, "open", '"%s"' % url.replace('"', "%22"))
             else:
                 os.startfile(url)
             return True
-        return bool(webbrowser.open(url))
-    except PermissionError:
-        # OrcaSlicer refused it; another launcher would only be another question.
-        return False
-    except Exception:
-        try:
-            return bool(webbrowser.open(url))
-        except Exception:
+        except PermissionError:
+            # Respect a refusal without asking about a second launcher.
             return False
+        except OSError:
+            pass
+
+    # Orca audits file operations made while importing the browser module.
+    # Load it only on platforms or installations that need this fallback.
+    try:
+        import webbrowser
+
+        return bool(webbrowser.open(url))
+    except Exception:
+        return False
 
 
 def open_site_path(path):
@@ -23951,24 +23954,13 @@ def _unsupported_permission_keyword(request, error, keyword):
 
 
 def declare_host_permissions():
-    """Declare everything the plugin will reach in Orca's one load question.
-
-    OrcaSlicer forgets every grant when the plugin is installed or updated, and
-    each target left undeclared becomes its own question in the middle of work.
-    So the load question names the service origins, the printers this plugin
-    was allowed to reach before (each as ``scheme://host``: every path, port and
-    direct connection of that printer), the fixed addresses of the local printer
-    search, the one program that opens links in the browser, the folder where
-    OrcaSlicer writes its slices, and threads.
-    A host that lacks a keyword receives the request without it; what was left
-    out is asked about on first use, as before. A new printer is asked about
-    the first time it is used, then joins the next load question.
-    """
+    """Ask once at load for service, saved printers, discovery, and slice files."""
     global _LAN_SEARCH_DECLARED
     _LAN_SEARCH_DECLARED = False
     request = getattr(orca, "request_permissions", None)
     if not callable(request):
         return False
+
     # Page settings are applied later in on_load(), so production declares both
     # selectable origins. Development asks only for its explicit local/test site.
     network = [SITE_URL] if DEV_CONTOUR else list(PROD_SITE_URLS.values())
@@ -23978,14 +23970,12 @@ def declare_host_permissions():
     arguments = {
         "network": network,
         "network_socket": lan_search_socket_targets(),
-        "process": [_LINK_OPENER] if _LINK_OPENER else [],
         "fs_read": orca_slice_read_targets(),
         "threading": True,
     }
-    for keyword in ("process", "fs_read"):
-        if not arguments[keyword]:
-            del arguments[keyword]
-    # A folder alone is no reason to ask; it rides along with the rest.
+    if not arguments["fs_read"]:
+        del arguments["fs_read"]
+    # A folder alone is no reason to ask. Older hosts audit missing targets on use.
     while set(arguments) - {"fs_read"}:
         try:
             result = request(**arguments)
@@ -24000,8 +23990,7 @@ def declare_host_permissions():
             for keyword in unsupported:
                 del arguments[keyword]
             continue
-        # The official API records declarations and returns None; the host asks the
-        # user after registration. Also respect an explicit refusal from a host shim.
+        # OrcaSlicer records declarations and shows the question after registration.
         if result is False:
             raise PermissionError("FilamentHub permission request denied")
         _LAN_SEARCH_DECLARED = "network_socket" in arguments

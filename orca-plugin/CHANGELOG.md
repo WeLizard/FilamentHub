@@ -3,6 +3,7 @@
 Newest first. The numbered entry matching the plugin version is used for release notes.
 
 ## 0.3.7
+- On Windows, opening a link no longer triggers unrelated file access questions. OrcaSlicer asks for Explorer when you first open a link in your browser. The permissions for printer discovery and temporary G-code files stay together in the startup dialog.
 - A printer can be linked by its address alone. Type the address on FilamentHub, and Anycubic, Creality, Elegoo, Flashforge, Prusa and Klipper printers are linked at it; the printer no longer has to have an address in its OrcaSlicer profile. For Klipper the port may be left out. The address stays on this computer. Requires the matching website update.
 - Bambu Lab: the setup window opens with the address you typed on FilamentHub and asks only for the access code. It names every menu the code can be in (Network, WLAN or LAN Only, depending on the model) and says what to do when the printer shows zeros instead.
 - When a printer of any brand cannot be linked, FilamentHub is told why, without its address or codes, so support can name the reason. It used to be told for Bambu Lab only.

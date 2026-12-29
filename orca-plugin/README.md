@@ -508,26 +508,32 @@ OrcaSlicer build exposes the same capabilities:
 
 ### Host permissions
 
-During capability registration, current hosts receive
-`orca.request_permissions(network=["https://filamenthub.ru", "https://filamenthub.club"], threading=True)`.
-OrcaSlicer presents the missing permissions together before it creates a
-capability instance. Previously granted permissions are reused; refusing the
-declaration stops the plugin from loading. The host's network grant covers
-paths and ports on those exact hosts and the corresponding socket operations.
-It does not grant access to other hosts or subdomains.
+OrcaSlicer groups the startup permissions in one dialog. Declining the group
+stops the plugin from loading. On a supported host the request includes:
 
-Both production origins are declared because the selected server is applied
-later, when the capability loads. Development builds declare only their actual
-`SITE_URL`; production packages remove the environment override. No printer
-addresses, arbitrary filesystem trees or program-execution grants are included.
+- The two selectable FilamentHub servers. OrcaSlicer supplies the server
+  setting after registration. Development builds request only their test site.
+- Previously approved printer addresses and the fixed sockets used for local
+  discovery. The wildcard address is for listening on local interfaces.
+  Searching uses broadcasts and mDNS. The host grants access across ports
+  on each listed host, without granting access to other hosts or subdomains.
+- Read access under OrcaSlicer's temporary `orcaslicer_model` folder for
+  filament estimates. Each slice has a new filename. If the slicer used a
+  different temporary folder, the plugin also declares that location.
+- Background threads so network and file operations can run off the UI thread.
+
+When adding a printer at a new address, approve that host in OrcaSlicer.
+If the connection paused, choose **Allow in Orca** in the setup wizard to
+retry. A hostname and its resolved IP can require separate approvals.
+On Windows, opening a link in the system browser may ask for Explorer the
+first time. Browsing inside the plugin does not need that permission.
 
 An older host without the `network` keyword still receives the supported
 `threading=True` declaration. Hosts predating that declaration use their normal
 runtime audit prompts. Only an unsupported argument signature triggers this
 fallback: permission refusals, validation failures and internal host errors are
-not retried as smaller requests. Network and file work still run in background
-threads so the slicer remains responsive; an action whose runtime thread is
-refused reports that it did not start.
+not retried as smaller requests. An action whose runtime thread is refused
+reports that it did not start.
 
 Signing in labels the background key **OrcaSlicer** without reading the
 computer's hostname. Diagnostic reports use the interpreter's existing OS and

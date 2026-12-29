@@ -66,6 +66,7 @@ def test_modern_host_receives_both_production_origins_and_threading(
 def test_development_declares_only_its_actual_site(plugin_module, monkeypatch, site):
     calls = []
     monkeypatch.setattr(plugin_module, "DEV_CONTOUR", True)
+    monkeypatch.setattr(plugin_module, "_LINK_OPENER", r"C:\Windows\explorer.exe")
     monkeypatch.setattr(plugin_module, "SITE_URL", site)
     monkeypatch.setattr(
         plugin_module.orca, "request_permissions",
@@ -73,7 +74,10 @@ def test_development_declares_only_its_actual_site(plugin_module, monkeypatch, s
     )
 
     assert plugin_module.declare_host_permissions() is True
-    assert [call["network"] for call in calls] == [[site]]
+    assert len(calls) == 1
+    assert calls[0]["network"] == [site]
+    assert "process" not in calls[0]
+    assert calls[0]["network_socket"] == plugin_module.lan_search_socket_targets()
     assert calls[0]["threading"] is True
 
 
@@ -139,7 +143,7 @@ def test_permission_refusal_aborts_registration_without_retry_or_capabilities(
     plugin_module, monkeypatch, legacy
 ):
     calls, registered = [], []
-    def modern_host(*, network=(), threading=False):
+    def modern_host(*, network=(), network_socket=(), threading=False):
         calls.append((network, threading))
         raise PermissionError("permission denied")
 
@@ -297,10 +301,31 @@ def test_open_in_system_browser_falls_back_to_webbrowser(plugin_module, monkeypa
     assert opened == ["https://filamenthub.ru/x"]
 
 
-def test_every_link_on_windows_goes_through_one_declared_program(plugin_module, monkeypatch):
+@pytest.mark.parametrize("permitted", [True, False])
+def test_windows_link_does_not_import_browser_helpers_before_or_after_consent(
+    plugin_module, monkeypatch, permitted,
+):
+    # Importing webbrowser inside Orca on Windows can trigger untargeted
+    # file audit prompts before the actual Explorer permission question.
+    monkeypatch.setitem(sys.modules, "webbrowser", None)
+    monkeypatch.setattr(plugin_module.sys, "platform", "win32")
+    monkeypatch.setattr(plugin_module, "_LINK_OPENER", r"C:\Windows\explorer.exe")
+    attempts = []
+
+    def open_link(program, *_args):
+        attempts.append(program)
+        if not permitted:
+            raise PermissionError("denied by the host audit")
+
+    monkeypatch.setattr(plugin_module.os, "startfile", open_link, raising=False)
+    assert plugin_module.open_site_path("/") is permitted
+    assert attempts == [plugin_module._LINK_OPENER]
+
+
+def test_every_link_on_windows_goes_through_one_audited_program(plugin_module, monkeypatch):
     # OrcaSlicer saves os.startfile(url) under the whole URL, so each new link
     # and each sign-in (a fresh flow id) asked again. One program by its full
-    # path, with the link as its argument, is one grant, declared at load.
+    # path, with the link as its argument, is one runtime grant.
     started = []
     opener = r"C:\Windows\explorer.exe"
     monkeypatch.setattr(plugin_module.sys, "platform", "win32")
@@ -318,14 +343,6 @@ def test_every_link_on_windows_goes_through_one_declared_program(plugin_module, 
     assert started[1] == (opener, "open", '"https://filamenthub.ru/wiki?x=1,2&y=%22z%22"')
     assert plugin_module.open_in_system_browser("file:///C:/Windows/system32/calc.exe") is False
     assert len(started) == 2
-
-    calls = []
-    monkeypatch.setattr(
-        plugin_module.orca, "request_permissions",
-        lambda **kwargs: calls.append(kwargs), raising=False,
-    )
-    assert plugin_module.declare_host_permissions() is True
-    assert calls[0]["process"] == [opener]
 
 
 def test_a_refused_link_program_is_not_retried_through_another_launcher(
@@ -707,6 +724,15 @@ def test_a_declared_printer_search_touches_only_the_addresses_it_declared(
     assert cards == ["172.18.0.1", "192.168.7.20"]
 
 
+def test_legacy_search_keeps_the_current_ipv4_subnet_broadcast(plugin_module):
+    assert plugin_module._flashforge_broadcast_addresses(
+        ["192.168.7.20", "10.42.8.9", "172.18.0.1", "127.0.0.1"]
+    ) == [
+        "10.42.8.255", "172.18.0.255", "192.168.0.255", "192.168.1.255",
+        "192.168.7.255", "255.255.255.255",
+    ]
+
+
 # Runs in a fresh interpreter: an audit hook sees the whole import only there.
 _LOAD_AUDIT_SCRIPT = r'''
 import json, os, sys
@@ -851,9 +877,11 @@ def test_printers_allowed_before_are_declared_in_the_next_load_question(
         lambda **kwargs: calls.append(kwargs), raising=False,
     )
     assert plugin.declare_host_permissions() is True
+    assert "process" not in calls[0]
     assert set(calls[0]["network"]) == {
         *plugin.PROD_SITE_URLS.values(), "http://192.168.1.50", "https://voron.local",
     }
+    assert calls[0]["network_socket"] == plugin.lan_search_socket_targets()
 
     # Another Orca account on this computer does not inherit them.
     _data, other = _orca_layout(tmp_path, "_subscribed", "user-2", "34c1321c")
@@ -924,3 +952,30 @@ def test_the_folder_orca_slices_into_is_declared_in_the_load_question(
     assert calls[-1]["fs_read"] == [
         os.path.join(str(other), "*"), os.path.join(expected, "*"),
     ]
+
+
+def test_new_estimate_binding_can_use_slices_before_an_orcaslicer_restart(
+    plugin_module, monkeypatch, tmp_path,
+):
+    from types import SimpleNamespace
+
+    plugin = plugin_module
+    _data, plugin_dir = _orca_layout(tmp_path, "filamenthub")
+    monkeypatch.setattr(plugin, "PLUGIN_DIR", plugin_dir)
+    monkeypatch.setattr(plugin, "_LOGGED_STATES", {})
+    monkeypatch.setattr(plugin, "slicer_estimate_wanted", lambda: True)
+
+    copied = []
+    monkeypatch.setattr(plugin, "_remember_slice_path", lambda *args: copied.append(args))
+    folder = tmp_path / "orcaslicer_model"
+    folder.mkdir()
+    for name in ("first", "second"):
+        gcode = folder / (name + ".gcode")
+        gcode.write_text("G1 X1\n", encoding="utf-8")
+        plugin.keep_exported_slice(SimpleNamespace(msg=str(gcode), name=name))
+
+    assert copied == [
+        (str(folder / "first.gcode"), "first.gcode"),
+        (str(folder / "second.gcode"), "second.gcode"),
+    ]
+    assert plugin._remembered_orca_slice_folder() == str(folder)
