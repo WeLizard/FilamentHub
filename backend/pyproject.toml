@@ -41,6 +41,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
+    "httpx2~=2.18.4",  # Starlette TestClient for sync HTTP and WebSocket tests
     "pytest~=9.2.0",
     "pytest-asyncio~=1.5.0",
     "pytest-cov~=7.1.0",
@@ -105,7 +106,7 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 addopts = "--cov=app --cov-report=term-missing"
 filterwarnings = [
-    "ignore:The anyio\\.abc\\.BlockingPortal alias is deprecated.*:DeprecationWarning:starlette\\.testclient",
+    "error:Using `httpx` with `starlette[.]testclient` is deprecated:Warning",
     "ignore:Can't sort tables for DROP; an unresolvable foreign key dependency exists.*:sqlalchemy.exc.SAWarning",
 ]
 
