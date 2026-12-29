@@ -11,7 +11,7 @@ import {
   runForCurrentGcodeOperation,
   type GcodeBatchRun,
   type GcodeProcessingProgress,
-} from '../pages/CalculatorPage';
+} from '../utils/calculatorGcode';
 
 const excerptFor = (file: File): GcodeExcerpt => ({
   fileName: file.name,

@@ -104,9 +104,6 @@ import { filamentPublicPath } from '../utils/catalogUrls';
 import { calculatorHistoryKeys } from '../utils/calculatorHistoryQueries';
 import { mergeSpoolFeedPages, spoolQueryKeys } from '../utils/spoolQueries';
 import { spoolViewPreferenceKey } from '../utils/spoolViewPreference';
-const CreatePresetModal = lazyPart(() =>
-  import('../components/CreatePresetModal').then(m => ({ default: m.CreatePresetModal }))
-);
 import { ViewPresetModal } from '../components/ViewPresetModal';
 import { ModalOverlay } from '../components/ModalOverlay';
 import { QrScanResultModal } from '../components/QrScanResultModal';
@@ -116,10 +113,8 @@ import { toast } from '../components/Toast';
 import { OrcaSettingsView } from '../components/OrcaSettingsView';
 import { CreatePrinterRequestModal } from '../components/CreatePrinterRequestModal';
 import { SEOHead } from '../components/SEOHead';
-import { SettingsTab } from '../components/SettingsTab';
 import { WorkshopInterestCard } from '../components/WorkshopInterestCard';
 import { PrinterLimitCard, PrinterLimitNotice } from '../components/workshop/PrinterLimit';
-import { WorkshopPanel } from '../components/workshop/WorkshopPanel';
 import { WORKSHOP_OVERVIEW_KEY } from '../components/workshop/workshopQueries';
 import { WorkshopWishBox } from '../components/WorkshopWishBox';
 import { SpoolImportButton } from '../components/SpoolManagerImportButton';
@@ -129,14 +124,7 @@ import { SpoolCatalogOffers } from '../components/SpoolCatalogOffers';
 import { SpoolImportResolveModal } from '../components/SpoolImportResolveModal';
 import { ExportFromOrcaSlicerButton } from '../components/ExportFromOrcaSlicerButton';
 import { ExportPrinterProfilesButton } from '../components/ExportPrinterProfilesButton';
-import { MyPrintersList } from '../components/MyPrintersList';
-import { EdgeNodesPanel } from '../components/edge/EdgeNodesPanel';
 import type { ConfigurationPrintProfile } from '../components/PrinterConfigurationRow';
-import { AddPhysicalPrinterModal } from '../components/AddPhysicalPrinterModal';
-const CreatePrinterProfileModal = lazyPart(() =>
-  import('../components/CreatePrinterProfileModal').then(m => ({ default: m.CreatePrinterProfileModal }))
-);
-import { CreatePrintProfileModal } from '../components/CreatePrintProfileModal';
 import { PresetSyncToggle } from '../components/PresetSyncToggle';
 import {
   ASSIGNMENT_DELIVERY_FEEDBACK_KEY,
@@ -145,7 +133,7 @@ import {
 } from '../components/presetSlots/assignmentDelivery';
 import { AchievementShowcase } from '../components/AchievementShowcase';
 import { GuidedEmptyState } from '../components/GuidedEmptyState';
-import { PresetSlotsPanel, type SlotSpoolRequest } from '../components/presetSlots/PresetSlotsPanel';
+import type { SlotSpoolRequest } from '../components/presetSlots/PresetSlotsPanel';
 import { readSlotTagForNewSpool, SlotTagChanged } from '../components/presetSlots/slotTagBinding';
 import { ViewModeToggle } from '../components/ViewModeToggle';
 import type { ViewMode } from '../components/ViewModeToggle';
@@ -179,6 +167,19 @@ import { lazyPart } from '../utils/loadPart';
 const BrandProfilePage = lazyPart(() => import('./BrandProfilePage').then((module) => ({ default: module.BrandProfilePage })));
 const CalculatorPage = lazyPart(() => import('./CalculatorPage').then((module) => ({ default: module.CalculatorPage })));
 const CrmWorkspacePage = lazyPart(() => import('./CrmWorkspacePage').then((module) => ({ default: module.CrmWorkspacePage })));
+const CreatePresetModal = lazyPart(() => import('../components/CreatePresetModal').then((module) => ({ default: module.CreatePresetModal })));
+const CreatePrinterProfileModal = lazyPart(() => import('../components/CreatePrinterProfileModal').then((module) => ({ default: module.CreatePrinterProfileModal })));
+const CreatePrintProfileModal = lazyPart(() => import('../components/CreatePrintProfileModal').then((module) => ({ default: module.CreatePrintProfileModal })));
+const AddPhysicalPrinterModal = lazyPart(() => import('../components/AddPhysicalPrinterModal').then((module) => ({ default: module.AddPhysicalPrinterModal })));
+const MyPrintersList = lazyPart(() => import('../components/MyPrintersList').then((module) => ({ default: module.MyPrintersList })));
+const EdgeNodesPanel = lazyPart(() => import('../components/edge/EdgeNodesPanel').then((module) => ({ default: module.EdgeNodesPanel })));
+const PresetSlotsPanel = lazyPart(() => import('../components/presetSlots/PresetSlotsPanel').then((module) => ({ default: module.PresetSlotsPanel })));
+const SettingsTab = lazyPart(() => import('../components/SettingsTab').then((module) => ({ default: module.SettingsTab })));
+const WorkshopPanel = lazyPart(() => import('../components/workshop/WorkshopPanel').then((module) => ({ default: module.WorkshopPanel })));
+
+function ProfilePanelLoading() {
+  return <div className="flex min-h-64 items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-purple-400" /></div>;
+}
 
 const CALCULATOR_WORKSPACE_MODES = ['calculator', 'history', 'quotes', 'orders', 'customers'] as const;
 type CalculatorWorkspaceMode = (typeof CALCULATOR_WORKSPACE_MODES)[number];
@@ -455,7 +456,7 @@ export const ProfilePage: React.FC = () => {
         { replace: true },
       );
     }
-  }, [profileSearchParams, spoolIntakeFilamentId, requestedSpoolParam, navigate, location.pathname, dedicatedSpools]);
+  }, [profileSearchParams, spoolIntakeFilamentId, requestedSpoolParam, navigate, location.pathname, location.hash, dedicatedSpools]);
 
   useEffect(() => {
     if (dedicatedSpools) return;
@@ -1526,7 +1527,7 @@ export const ProfilePage: React.FC = () => {
 
           {calculatorWorkspaceMode === 'calculator' || calculatorWorkspaceMode === 'history' ? (
             <div className="mx-auto max-w-7xl">
-              <Suspense fallback={<div className="flex min-h-64 items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-purple-400" /></div>}>
+              <Suspense fallback={<ProfilePanelLoading />}>
                 <CalculatorPage
                   embedded
                   activeTab={calculatorWorkspaceMode}
@@ -1540,7 +1541,7 @@ export const ProfilePage: React.FC = () => {
             </div>
           ) : (
             <div className="mx-auto max-w-7xl">
-              <Suspense fallback={<div className="flex min-h-64 items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-purple-400" /></div>}>
+              <Suspense fallback={<ProfilePanelLoading />}>
                 <CrmWorkspacePage
                   embedded
                   activeTab={calculatorWorkspaceMode}
@@ -1571,41 +1572,45 @@ export const ProfilePage: React.FC = () => {
       )}
 
           {createPrinterFrom && (
-            <AddPhysicalPrinterModal
-              isOpen
-              onClose={() => setCreatePrinterFrom(null)}
-              initialName={createPrinterFrom.name}
-              initialPrinterId={createPrinterFrom.printer_id}
-              initialProfileIds={[createPrinterFrom.id]}
-            />
+            <Suspense fallback={null}>
+              <AddPhysicalPrinterModal
+                isOpen
+                onClose={() => setCreatePrinterFrom(null)}
+                initialName={createPrinterFrom.name}
+                initialPrinterId={createPrinterFrom.printer_id}
+                initialProfileIds={[createPrinterFrom.id]}
+              />
+            </Suspense>
           )}
 
-          <MyPrintersList
-            printerProfiles={myPrinterProfiles}
-            printProfilesByConfiguration={printProfilesByConfiguration}
-            currentUserId={user?.id ?? null}
-            showNewcomerGuide={showFirstPrinterGuide}
-            onOpenAddSpool={(slotRequest) =>
-              setPrinterAddSpoolState({ open: true, slotRequest: slotRequest ?? null })
-            }
-            onEditConfiguration={(profile) => {
-              setEditingPrinterProfile(profile);
-              setIsCreatePrinterProfileModalOpen(true);
-            }}
-            onViewConfiguration={setSelectedPrinterProfile}
-            onViewPrintProfile={setSelectedPrintProfile}
-            onEditPrintProfile={(printProfile, configuration) => {
-              setEditingPrintProfile(printProfile);
-              setCreatePrintProfileContext(configuration);
-              setIsCreatePrintProfileModalOpen(true);
-            }}
-            onCreatePrintProfile={(configuration) => {
-              setEditingPrintProfile(null);
-              setCreatePrintProfileContext(configuration);
-              setIsCreatePrintProfileModalOpen(true);
-            }}
-            onDownloadPrintProfile={(profile) => void handleDownloadPrintProfile(profile)}
-          />
+          <Suspense fallback={<ProfilePanelLoading />}>
+            <MyPrintersList
+              printerProfiles={myPrinterProfiles}
+              printProfilesByConfiguration={printProfilesByConfiguration}
+              currentUserId={user?.id ?? null}
+              showNewcomerGuide={showFirstPrinterGuide}
+              onOpenAddSpool={(slotRequest) =>
+                setPrinterAddSpoolState({ open: true, slotRequest: slotRequest ?? null })
+              }
+              onEditConfiguration={(profile) => {
+                setEditingPrinterProfile(profile);
+                setIsCreatePrinterProfileModalOpen(true);
+              }}
+              onViewConfiguration={setSelectedPrinterProfile}
+              onViewPrintProfile={setSelectedPrintProfile}
+              onEditPrintProfile={(printProfile, configuration) => {
+                setEditingPrintProfile(printProfile);
+                setCreatePrintProfileContext(configuration);
+                setIsCreatePrintProfileModalOpen(true);
+              }}
+              onCreatePrintProfile={(configuration) => {
+                setEditingPrintProfile(null);
+                setCreatePrintProfileContext(configuration);
+                setIsCreatePrintProfileModalOpen(true);
+              }}
+              onDownloadPrintProfile={(profile) => void handleDownloadPrintProfile(profile)}
+            />
+          </Suspense>
 
           {printerAddSpoolState.open && (
             <ModalOverlay onClose={() => setPrinterAddSpoolState({ open: false, slotRequest: null })}>
@@ -1628,7 +1633,9 @@ export const ProfilePage: React.FC = () => {
             </ModalOverlay>
           )}
 
-          <EdgeNodesPanel />
+          <Suspense fallback={<ProfilePanelLoading />}>
+            <EdgeNodesPanel />
+          </Suspense>
 
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3">
             <div className="min-w-0 flex-1 basis-56">
@@ -1944,7 +1951,9 @@ export const ProfilePage: React.FC = () => {
       {userTab === 'workshop' && user && (
         <div className="max-w-6xl mx-auto space-y-4">
           <PrinterLimitCard />
-          <WorkshopPanel />
+          <Suspense fallback={<ProfilePanelLoading />}>
+            <WorkshopPanel />
+          </Suspense>
           <div className="grid items-start gap-4 lg:grid-cols-2">
             <WorkshopInterestCard user={user} onUserUpdate={refreshUser} />
             {user.role !== 'admin' && <WorkshopWishBox />}
@@ -1954,7 +1963,9 @@ export const ProfilePage: React.FC = () => {
 
       {/* Settings Tab */}
       {userTab === 'settings' && user && (
-        <SettingsTab user={user} onUserUpdate={refreshUser} />
+        <Suspense fallback={<ProfilePanelLoading />}>
+          <SettingsTab user={user} onUserUpdate={refreshUser} />
+        </Suspense>
       )}
 
       {/* Create/Edit Preset Modal */}
@@ -1969,14 +1980,16 @@ export const ProfilePage: React.FC = () => {
           }}
         />
       )}
-      <Suspense fallback={null}>
-        <CreatePresetModal
-          isOpen={isCreatePresetModalOpen}
-          onClose={handleClosePresetModal}
-          preset={editingPreset}
-          officialContext={false}
-        />
-      </Suspense>
+      {isCreatePresetModalOpen && (
+        <Suspense fallback={null}>
+          <CreatePresetModal
+            isOpen
+            onClose={handleClosePresetModal}
+            preset={editingPreset}
+            officialContext={false}
+          />
+        </Suspense>
+      )}
 
       {/* View Preset Modal */}
       <ViewPresetModal
@@ -1996,33 +2009,39 @@ export const ProfilePage: React.FC = () => {
       />
 
       {/* Create/Edit Printer Profile Modal */}
-      <Suspense fallback={null}>
-        <CreatePrinterProfileModal
-          isOpen={isCreatePrinterProfileModalOpen}
-          onClose={() => {
-            setIsCreatePrinterProfileModalOpen(false);
-            setEditingPrinterProfile(null);
-          }}
-          profile={editingPrinterProfile}
-          onRequestPrinter={() => {
-            // Закрываем текущую модалку и открываем модалку создания заявки
-            setIsCreatePrinterProfileModalOpen(false);
-            setIsCreatePrinterRequestModalOpen(true);
-          }}
-        />
-      </Suspense>
+      {isCreatePrinterProfileModalOpen && (
+        <Suspense fallback={null}>
+          <CreatePrinterProfileModal
+            isOpen
+            onClose={() => {
+              setIsCreatePrinterProfileModalOpen(false);
+              setEditingPrinterProfile(null);
+            }}
+            profile={editingPrinterProfile}
+            onRequestPrinter={() => {
+              // Закрываем текущую модалку и открываем модалку создания заявки
+              setIsCreatePrinterProfileModalOpen(false);
+              setIsCreatePrinterRequestModalOpen(true);
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Create/Edit Print Profile Modal */}
-      <CreatePrintProfileModal
-        isOpen={isCreatePrintProfileModalOpen}
-        onClose={() => {
-          setIsCreatePrintProfileModalOpen(false);
-          setEditingPrintProfile(null);
-          setCreatePrintProfileContext(null);
-        }}
-        profile={editingPrintProfile}
-        printerProfileContext={createPrintProfileContext}
-      />
+      {isCreatePrintProfileModalOpen && (
+        <Suspense fallback={null}>
+          <CreatePrintProfileModal
+            isOpen
+            onClose={() => {
+              setIsCreatePrintProfileModalOpen(false);
+              setEditingPrintProfile(null);
+              setCreatePrintProfileContext(null);
+            }}
+            profile={editingPrintProfile}
+            printerProfileContext={createPrintProfileContext}
+          />
+        </Suspense>
+      )}
 
       {/* Help Modal */}
       {showHelpModal && (
@@ -2781,7 +2800,7 @@ interface FilamentBrandOption {
 }
 
 /** Brand headings A-Z, entries by name within a brand, brandless entries last under `otherLabel`. */
-export function groupFilamentOptionsByBrand(
+function groupFilamentOptionsByBrand(
   filaments: Filament[],
   otherLabel: string,
 ): FilamentBrandOption[] {
@@ -4980,19 +4999,21 @@ export const SpoolsTab: React.FC<SpoolsTabProps> = ({
                 </button>
                 {spoolSlotsSection === 'expanded' && (
                   <div className="mt-3">
-                    <PresetSlotsPanel
-                      compact
-                      view={spoolsViewMode}
-                      spools={spools}
-                      printerProfiles={printerProfiles}
-                      onCreateSpoolForSlot={(request) => {
-                        setEditingSpool(null);
-                        setUsingSpool(null);
-                        setStationTagIntake(null);
-                        setSlotIntake(request);
-                        setIsAddOpen(true);
-                      }}
-                    />
+                    <Suspense fallback={<ProfilePanelLoading />}>
+                      <PresetSlotsPanel
+                        compact
+                        view={spoolsViewMode}
+                        spools={spools}
+                        printerProfiles={printerProfiles}
+                        onCreateSpoolForSlot={(request) => {
+                          setEditingSpool(null);
+                          setUsingSpool(null);
+                          setStationTagIntake(null);
+                          setSlotIntake(request);
+                          setIsAddOpen(true);
+                        }}
+                      />
+                    </Suspense>
                   </div>
                 )}
               </div>
@@ -5233,7 +5254,7 @@ const PresetCard: React.FC<PresetCardProps> = ({
         window.removeEventListener('message', handleMessage);
       };
     }
-  }, []); // Пустой массив зависимостей = выполняется только при монтировании
+  }, [t]);
 
   // Загружаем филамент для отображения информации
   const { data: filament } = useQuery({

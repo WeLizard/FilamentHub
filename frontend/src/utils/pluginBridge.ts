@@ -2090,10 +2090,10 @@ export function subscribeToPluginSliceParse(
  */
 export async function startPluginOAuth(
   provider: 'google' | 'yandex',
+  authAPI: Pick<typeof import('../api/client').authAPI, 'createPluginOAuthFlow' | 'pollPluginOAuthFlow'>,
   signal?: AbortSignal,
 ): Promise<PluginAuthRestore> {
   if (!isPluginEmbed()) throw new Error('plugin OAuth requires an embedded host');
-  const { authAPI } = await import('../api/client');
   const flow = await authAPI.createPluginOAuthFlow(provider, signal);
   if (
     !validPluginOAuthCredential(flow.flow_id)

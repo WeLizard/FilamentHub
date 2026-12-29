@@ -1,7 +1,8 @@
 import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
-import { buildEstimateRequest, buildQuoteLineItems } from '../pages/CalculatorPage';
+import { buildEstimateRequest } from './calculatorEstimate';
+import { buildQuoteLineItems } from './calculatorQuote';
 import type { CalculatorEstimateResponse, CalculatorGcodeParseResponse } from '../types/api';
 import { allocateRoundedTotal, normalizeQuoteLineUnitPrice, quoteTitleFromFileName } from './calculatorQuote';
 

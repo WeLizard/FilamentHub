@@ -2,16 +2,18 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   buildEstimateRequest,
+  isJobMachineRateMissing,
+  isMachineRateMissing,
+} from '../utils/calculatorEstimate';
+import { resolveGcodeParseError } from '../utils/calculatorGcode';
+import {
   calculatorCurrencyAfterFailedSave,
   calculatorCurrencyFromProfile,
   calculatorProfilePatchForField,
   isLatestCalculatorProfileRequest,
-  isJobMachineRateMissing,
-  isMachineRateMissing,
   mergeCalculatorProfilePatches,
   reconcileCalculatorProfileForm,
-  resolveGcodeParseError,
-} from '../pages/CalculatorPage';
+} from '../utils/calculatorSettings';
 import type { PrinterEconomics } from '../api/client';
 import type { CalculatorProfileResponse } from '../types/api';
 import type { TFunction } from 'i18next';

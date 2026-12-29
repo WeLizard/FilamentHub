@@ -5,14 +5,16 @@ import type { CalculatorGcodeParseResponse, CalculatorParsedMaterial } from '../
 import {
   appendJobConfigs,
   createJobConfigs,
-  deriveUserSpoolDefaults,
   jobPrinterNote,
+  type CalculatorJobConfig,
+} from '../utils/calculatorBatch';
+import { deriveUserSpoolDefaults } from '../utils/calculatorEstimate';
+import {
   pluginSliceJobStates,
   pluginSliceJobs,
   resolveParsedMaterialWeight,
-  type CalculatorJobConfig,
   type ParsedJobState,
-} from '../pages/CalculatorPage';
+} from '../utils/calculatorGcode';
 
 const job = (key: string, suggested?: number[]): ParsedJobState => ({
   key,

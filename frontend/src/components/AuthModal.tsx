@@ -262,7 +262,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthent
       setOauthExternalPending(true);
       setOauthLoading(provider);
       try {
-        const tokens = await startPluginOAuth(provider, controller.signal);
+        const tokens = await startPluginOAuth(provider, authAPI, controller.signal);
         await loginWithToken(tokens.accessToken, tokens.refreshToken);
       } catch (err) {
         const apiErr = asApiError(err);

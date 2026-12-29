@@ -5,7 +5,11 @@ import { describe, expect, it, vi } from 'vitest';
 import type { GateState, MaterialSlot, UserSpool } from '../../api/client';
 import { GateMapGrid } from './GateMapGrid';
 
-// Preset names go through ShownName, which reads the substitutes table.
+// ShownName reads the public substitutes table. Keep the grid test offline.
+vi.mock('../../api/client', () => ({
+  textModerationAPI: { publicSubstitutes: async () => [] },
+}));
+
 function Providers({ children }: { children: ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;

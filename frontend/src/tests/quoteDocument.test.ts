@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import en from '../locales/en/translation.json';
 import ru from '../locales/ru/translation.json';
 import zh from '../locales/zh/translation.json';
-import { buildQuoteDocumentHtml } from '../pages/CalculatorPage';
+import { buildQuoteDocumentHtml } from '../utils/calculatorQuoteDocument';
 
 const translations = { ru, en, zh };
 type Language = keyof typeof translations;

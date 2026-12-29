@@ -1,3 +1,5 @@
+import type { ParsedJobState } from './calculatorGcode';
+
 export interface CalculatorBatchSource {
   printTimeSeconds?: number | null;
   weightG?: number | null;
@@ -111,3 +113,72 @@ export const buildConfiguredCalculatorBatchSummary = (
     partyWeightG: 0,
   },
 );
+
+export interface CalculatorJobConfig {
+  jobKey: string;
+  repeats: number;
+  quoteMode: CalculatorQuoteMode;
+  printTimeSeconds: number;
+  /** Empty means the plate is charged at the order-wide machine rates. */
+  physicalPrinterId: number | '';
+}
+
+export const createDefaultJobConfig = (job: ParsedJobState): CalculatorJobConfig => ({
+  jobKey: job.key,
+  repeats: 1,
+  quoteMode: (job.parsed.object_groups?.length ?? 0) === 1 ? 'groups' : 'set',
+  printTimeSeconds: Math.max(0, job.parsed.print_time_seconds ?? 0),
+  physicalPrinterId: '',
+});
+
+/** One match is a fact from the file; two or more machines on one preset is the person's call. */
+export const singleSuggestedPrinterId = (job: ParsedJobState): number | '' => {
+  const ids = job.parsed.suggested_physical_printer_ids ?? [];
+  return ids.length === 1 ? ids[0] : '';
+};
+
+export const appendJobConfigs = (
+  current: CalculatorJobConfig[],
+  added: ParsedJobState[],
+): CalculatorJobConfig[] => [...current, ...createJobConfigs(added, true)];
+
+export const jobPrinterNote = (
+  job: ParsedJobState,
+  config: CalculatorJobConfig,
+): 'several' | 'fromFile' | 'default' => {
+  if (config.physicalPrinterId === '') {
+    return (job.parsed.suggested_physical_printer_ids?.length ?? 0) > 1 ? 'several' : 'default';
+  }
+  return config.physicalPrinterId === singleSuggestedPrinterId(job) ? 'fromFile' : 'default';
+};
+
+// A lone plate has no machine of its own on screen: its printer is the order-wide one.
+export const createJobConfigs = (
+  jobs: ParsedJobState[],
+  assignSuggestedPrinters: boolean,
+): CalculatorJobConfig[] => jobs.map((job) => ({
+  ...createDefaultJobConfig(job),
+  physicalPrinterId: assignSuggestedPrinters ? singleSuggestedPrinterId(job) : '',
+}));
+
+export const toHours = (hours: number, minutes: number, seconds: number): number =>
+  hours + minutes / 60 + seconds / 3600;
+
+export const formatHoursShort = (value: number | null | undefined, hourLabel: string, minLabel: string): string => {
+  if (value == null || !Number.isFinite(value) || value <= 0) {
+    return '—';
+  }
+
+  const wholeHours = Math.floor(value);
+  const wholeMinutes = Math.round((value % 1) * 60);
+
+  if (wholeHours === 0) {
+    return `${wholeMinutes} ${minLabel}`;
+  }
+
+  if (wholeMinutes === 0) {
+    return `${wholeHours} ${hourLabel}`;
+  }
+
+  return `${wholeHours} ${hourLabel} ${wholeMinutes} ${minLabel}`;
+};

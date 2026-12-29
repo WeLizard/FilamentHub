@@ -35,7 +35,7 @@ const AdminFilamentCorrections = lazyPart(() => import('../components/admin/Admi
 type AdminTab = 'requests' | 'brands' | 'materials' | 'catalog-import' | 'presets' | 'users' | 'stats' | 'printers' | 'printer-requests' | 'communications' | 'database' | 'maintenance' | 'wiki' | 'calculator' | 'orca-schema' | 'text-moderation' | 'agent';
 
 export function AdminPanel() {
-  const { t } = useTranslation();
+  const { t } = useTranslation(['translation', 'admin']);
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   // An agent asking for a key sends a link with its code: open that request.

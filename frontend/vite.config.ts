@@ -5,6 +5,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { localeParts } from './scripts/locale-parts';
+import { browserChunk, diagramParserParts } from './scripts/diagram-chunks';
 
 // https://vite.dev/config/
 const proxyTarget = process.env.VITE_PROXY_TARGET || 'http://localhost:8000';
@@ -27,6 +29,8 @@ const materialAssetsVersion = ['material-profiles.js', 'material-engine.js', 're
 export default defineConfig({
   define: { __MATERIAL_ASSETS_VERSION__: JSON.stringify(materialAssetsVersion) },
   plugins: [
+    localeParts(),
+    diagramParserParts(),
     react(),
     tailwindcss(),
     {
@@ -42,6 +46,14 @@ export default defineConfig({
   ],
   esbuild: {
     drop: process.env.NODE_ENV === 'production' ? ['console', 'debugger'] : [],
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        onlyExplicitManualChunks: true,
+        manualChunks: browserChunk,
+      },
+    },
   },
   server: {
     port: 3000,

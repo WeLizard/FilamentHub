@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { textModerationAPI } from '../api/client';
 import { useTranslation } from 'react-i18next';
 import { browserLanguages, substituteText, type ShownText } from '../utils/wordSubstitutes';
 
@@ -14,10 +15,7 @@ export function useShownText(): (text: string | null | undefined) => ShownText {
   const { i18n } = useTranslation();
   const { data: substitutes = [] } = useQuery({
     queryKey: wordSubstitutesQueryKey,
-    // Loaded inside the query: a name component must not pull the API client
-    // into every module that shows a name, and without the table names are
-    // simply shown as stored.
-    queryFn: async () => (await import('../api/client')).textModerationAPI.publicSubstitutes(),
+    queryFn: () => textModerationAPI.publicSubstitutes(),
     staleTime: 10 * 60_000,
     gcTime: 60 * 60_000,
     retry: 1,

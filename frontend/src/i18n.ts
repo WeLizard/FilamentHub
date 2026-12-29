@@ -6,24 +6,25 @@ import { loadPart } from './utils/loadPart';
 
 type SupportedLocale = 'en' | 'ru' | 'zh';
 
-type LocaleModule = Promise<{ default: Record<string, unknown> }>;
+type Dictionary = Record<string, unknown>;
 
-// Each language ships as the interface strings plus the public product
-// description (features.json), which the build also turns into static pages.
-const localeLoaders: Record<SupportedLocale, () => LocaleModule[]> = {
-  en: () => [
-    loadPart(() => import('./locales/en/translation.json')),
-    loadPart(() => import('./locales/en/features.json')),
-  ],
-  ru: () => [
-    loadPart(() => import('./locales/ru/translation.json')),
-    loadPart(() => import('./locales/ru/features.json')),
-  ],
-  zh: () => [
-    loadPart(() => import('./locales/zh/translation.json')),
-    loadPart(() => import('./locales/zh/features.json')),
-  ],
-};
+const common = import.meta.glob<Dictionary>('./locales/*/translation.json', { query: '?part=common', import: 'default' });
+const equipment = import.meta.glob<Dictionary>('./locales/*/translation.json', { query: '?part=equipment', import: 'default' });
+const admin = import.meta.glob<Dictionary>('./locales/*/translation.json', { query: '?part=admin', import: 'default' });
+const legal = import.meta.glob<Dictionary>('./locales/*/translation.json', { query: '?part=legal', import: 'default' });
+const features = import.meta.glob<Dictionary>('./locales/*/features.json', { import: 'default' });
+
+async function loadDictionary(locale: SupportedLocale, namespace: string): Promise<Dictionary> {
+  const path = `./locales/${locale}/translation.json`;
+  if (namespace === 'admin') return loadPart(admin[path]);
+  if (namespace === 'legal') return loadPart(legal[path]);
+  const parts = await Promise.all([
+    loadPart(common[path]),
+    loadPart(equipment[path]),
+    loadPart(features[`./locales/${locale}/features.json`]),
+  ]);
+  return Object.assign({}, ...parts);
+}
 
 const normalizeLocale = (language: string): SupportedLocale => {
   const base = language.toLowerCase().split('-')[0];
@@ -35,11 +36,11 @@ const translationBackend = {
   init: () => undefined,
   read: (
     language: string,
-    _namespace: string,
+    namespace: string,
     callback: (error: Error | null, resources?: Record<string, unknown>) => void,
   ) => {
-    Promise.all(localeLoaders[normalizeLocale(language)]())
-      .then((modules) => callback(null, Object.assign({}, ...modules.map((module) => module.default))))
+    loadDictionary(normalizeLocale(language), namespace)
+      .then((dictionary) => callback(null, dictionary))
       .catch((error: unknown) => callback(error instanceof Error ? error : new Error(String(error))));
   },
 };
@@ -56,6 +57,10 @@ export const i18nReady = i18n
   .use(initReactI18next)
   .init({
     supportedLngs: ['en', 'ru', 'zh'],
+    ns: ['translation'],
+    // Load these namespaces on entering their pages. Nested components keep
+    // using the same translation keys, including after a language change.
+    fallbackNS: ['admin', 'legal'],
     fallbackLng: 'en',
     nonExplicitSupportedLngs: true,
     load: 'languageOnly',

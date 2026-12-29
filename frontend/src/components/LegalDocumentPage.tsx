@@ -65,7 +65,7 @@ export function LegalDocumentPage({
   icon: Icon,
   iconClassName,
 }: LegalDocumentPageProps) {
-  const { t, i18n } = useTranslation();
+  const { t, i18n } = useTranslation(['translation', 'legal']);
   const [searchParams] = useSearchParams();
   const language = normalizeSiteLocale(i18n.resolvedLanguage || i18n.language) ?? 'en';
   const pack = normalizePack(searchParams.get('pack'));

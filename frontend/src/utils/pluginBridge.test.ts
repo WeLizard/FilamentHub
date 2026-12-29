@@ -1,12 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 
-const oauthApiMocks = vi.hoisted(() => ({
-  createPluginOAuthFlow: vi.fn(),
-  pollPluginOAuthFlow: vi.fn(),
-}));
-
-vi.mock('../api/client', () => ({ authAPI: oauthApiMocks }));
-
 import {
   configureBambuBridgeInPlugin,
   configureLanBridgeInPlugin,
@@ -87,6 +80,11 @@ describe('plugin appearance negotiation', () => {
 });
 
 describe('pluginBridge inbound messages', () => {
+  const oauthApiMocks = {
+    createPluginOAuthFlow: vi.fn(),
+    pollPluginOAuthFlow: vi.fn(),
+  };
+
   it('opens a bounded browser path and polls the server without exposing the poll secret', async () => {
     const originalParent = window.parent;
     const postMessage = vi.fn();
@@ -110,7 +108,7 @@ describe('pluginBridge inbound messages', () => {
     });
 
     try {
-      await expect(startPluginOAuth('google')).resolves.toEqual({
+      await expect(startPluginOAuth('google', oauthApiMocks)).resolves.toEqual({
         accessToken: 'account-access',
         refreshToken: 'account-refresh',
       });
@@ -202,7 +200,7 @@ describe('pluginBridge inbound messages', () => {
     });
 
     try {
-      const pending = startPluginOAuth('google');
+      const pending = startPluginOAuth('google', oauthApiMocks);
       await vi.waitFor(() => expect(postMessage).toHaveBeenCalled());
       window.dispatchEvent(new MessageEvent('message', {
         data: {

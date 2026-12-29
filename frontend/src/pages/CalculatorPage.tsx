@@ -3,7 +3,7 @@
  * G-code parsing flow, and persisted calculation history.
  */
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
@@ -66,7 +66,6 @@ import {
   requestSliceParse,
   subscribeToPluginSliceParse,
   subscribeToPluginSliceProgress,
-  type PluginSliceParseResult,
 } from '../utils/pluginBridge';
 import { deliverQuotePdf } from '../utils/quotePdf';
 import { ConfirmDeleteModal } from '../components/ConfirmDeleteModal';
@@ -79,7 +78,6 @@ import { useHeaderVisible } from '../hooks/useHeaderVisible';
 import { USER_PREFERENCES_QUERY_KEY } from '../hooks/useUserCurrency';
 import { translateApiError } from '../utils/translateApiError';
 import { apiErrorStatus } from '../utils/apiErrorDetail';
-import { createQuoteBreakdownHtml, createQuoteFooterHtml, createQuoteHeaderHtml, escapeHtml, quoteDocumentLayoutCss, quoteDocumentTotalsCss, quoteFooterBaseCss, workBreakdownHtmlEntries } from '../utils/quoteDocumentPresentation';
 import { QuoteDisclosureSettings } from '../components/QuoteDisclosureSettings';
 import { InputWithSuffix, numberInputResetClass } from '../components/InputWithSuffix';
 import {
@@ -93,7 +91,6 @@ import {
   restoreQuoteBaseLines,
   sumQuotePositions,
   type QuoteDisclosureSnapshot,
-  type QuoteWorkBreakdownEntry,
 } from '../utils/quoteDisclosure';
 import {
   currencySymbol,
@@ -106,27 +103,54 @@ import {
   findPrioritizedMaterialMatch,
   trustedIdentityResolution,
   pickPrimaryParsedMaterial,
-  type MaterialMatchConfidence,
 } from '../utils/calculatorMaterialMatcher';
-import { allocateRoundedTotal, normalizeQuoteLineUnitPrice, quoteTitleFromFileName } from '../utils/calculatorQuote';
+import { buildQuoteIncludedItems, buildQuoteLineItems, quoteTitleFromFileName, type QuoteLineItem } from '../utils/calculatorQuote';
+import { buildQuoteDocumentHtml, type BuildQuoteHtmlParams } from '../utils/calculatorQuoteDocument';
 import {
+  addDays, DEFAULT_QUOTE_PARTY_FORM, DEFAULT_QUOTE_PROFILE, loadStoredQuoteProfile, saveStoredQuoteProfile,
+  type CurrencyCode, type QuotePartyFormState, type QuoteProfileState,
+} from '../utils/calculatorQuoteProfile';
+import {
+  appendJobConfigs,
   buildConfiguredCalculatorBatchSummary,
   calculatorOutputQuantityPerRun,
   canSplitCalculatorObjectGroups,
-  type CalculatorQuoteMode,
+  createDefaultJobConfig,
+  createJobConfigs,
+  formatHoursShort,
+  jobPrinterNote,
+  singleSuggestedPrinterId,
+  toHours,
+  type CalculatorJobConfig,
 } from '../utils/calculatorBatch';
+import {
+  buildEstimateRequest, buildFilamentLabel, buildPreflightRequest, buildSpoolLabel,
+  deriveCatalogFilamentDefaults, deriveUserSpoolDefaults, isJobMachineRateMissing, isMachineRateMissing,
+  resolveMaterialRoleWeights, resolveUserSpoolPriceCurrency,
+  type AutoMaterialMatchNotice, type CalculatorMaterialLineState, type MaterialSelectionSnapshot,
+} from '../utils/calculatorEstimate';
+import {
+  findParsedMaterialForTool, getGcodeProcessingPercent, isCurrentGcodeOperation, parsedJobKey,
+  parseGcodeFilesFromExcerpts, pluginSliceJobs, pluginSliceJobStates, resolveGcodeParseError,
+  resolveParsedMaterialWeight, runForCurrentGcodeOperation,
+  type GcodeProcessingPhase, type GcodeProcessingProgress, type ParsedJobState,
+} from '../utils/calculatorGcode';
+import {
+  calculatorCurrencyAfterFailedSave, calculatorCurrencyFromProfile, calculatorProfilePatchForField,
+  DEFAULT_FORM_STATE, extractStaticSettings, isLatestCalculatorProfileRequest, loadStoredCalculatorDefaults,
+  mergeCalculatorProfilePatches, profileToStaticSettings, reconcileCalculatorProfileForm, saveStoredCalculatorDefaults,
+  type CalculatorFormState, type CalculatorStaticSettingKey,
+} from '../utils/calculatorSettings';
 import { safeStorage } from '../utils/storage';
 import { quoteMarketRules, resolveQuoteMarket, QUOTE_MARKETS } from '../utils/quoteMarket';
-import { CALCULATOR_DEFAULTS_STORAGE_KEY } from '../utils/calculatorDefaults';
 import { normalizeFilamentColor, resolveMaterialDisplayColors } from '../utils/calculatorMaterialColors';
 import { formatBytes } from '../utils/formatBytes';
-import { buildGcodeExcerpt, GcodeExcerptError, type GcodeExcerpt } from '../utils/gcodeExcerpt';
+import { buildGcodeExcerpt } from '../utils/gcodeExcerpt';
 import { buildGcodeToolpath } from '../utils/gcodeToolpathRunner';
 import { calculatorHistoryKeys, shouldShowInitialHistoryError } from '../utils/calculatorHistoryQueries';
 import {
   enqueueEconomicsSave,
   economicsReadinessResultNoteKey,
-  isEconomicsFieldMissing,
   worstEconomicsReadinessStatus,
 } from '../utils/economicsReadiness';
 import type {
@@ -137,18 +161,14 @@ import type {
   CalculatorHistoryEntryCreate,
   CalculatorHistoryEntrySummary,
   CalculatorHistoryFilamentSnapshot,
-  CalculatorMaterialLineRequest,
   CalculatorParsedMaterial,
   CalculatorPreflightRequest,
   CalculatorPreflightResponse,
-  CalculatorProfileResponse,
   CalculatorProfileUpdate,
-  CalculatorPrintJobRequest,
   CrmCustomer,
   EconomicsReadiness,
   Filament,
   OrcaSliceReport,
-  PricingMethod,
   RoundingMode,
 } from '../types/api';
 
@@ -164,8 +184,6 @@ const CATALOG_SEARCH_MIN_LENGTH = 2;
 const CATALOG_SEARCH_RESULTS = 40;
 
 type CalculatorTab = 'calculator' | 'history';
-type QuoteDisclaimerMode = 'not_offer' | 'offer';
-type CurrencyCode = string;
 
 interface CalculatorPageProps {
   embedded?: boolean;
@@ -175,93 +193,6 @@ interface CalculatorPageProps {
   quoteProfileOpen?: boolean;
   onStaticSettingsOpenChange?: (open: boolean) => void;
   onQuoteProfileOpenChange?: (open: boolean) => void;
-}
-
-interface QuoteProfileState {
-  sellerName: string;
-  sellerInn: string;
-  sellerPhone: string;
-  sellerRegistrationId: string;
-  sellerTaxCode: string;
-  sellerAddress: string;
-  sellerBankDetails: string;
-  quoteMarket: string;
-  paymentTerms: string;
-  validityDays: number;
-  disclaimerMode: QuoteDisclaimerMode;
-  currency: CurrencyCode;
-  quoteNumberPrefix: string;
-  customerDeliveryAmount: number;
-  taxKind: 'tax' | 'vat';
-  taxMode: 'hide' | 'included' | 'separate';
-  showCostBreakdown: boolean;
-  costBreakdownNote: string;
-}
-
-interface CalculatorFormState {
-  selectedFilamentId: number | '';
-  pricingMethod: PricingMethod;
-  weightG: number;
-  supportsWeightG: number;
-  supportsLossCoefficient: number;
-  spoolPrice: number;
-  spoolWeightKg: number;
-  deliveryCost: number;
-  timeHours: number;
-  timeMinutes: number;
-  timeSec: number;
-  pricePerHour: number;
-  electricityCostPerKwh: number;
-  printerPowerW: number;
-  powerHotendW: number;
-  powerBedW: number;
-  powerSteppersW: number;
-  powerElectronicsW: number;
-  scanningPrice: number;
-  modelingHours: number;
-  modelingMinutes: number;
-  modelingRatePerHour: number;
-  postprocessingHours: number;
-  postprocessingMinutes: number;
-  postprocessingRatePerHour: number;
-  printingRatePerHour: number;
-  amortizationRatePerHour: number;
-  maintenanceCostPerHour: number;
-  printerPurchasePrice: number;
-  printerUsefulHours: number;
-  quantity: number;
-  overheadPercent: number;
-  markupPercent: number;
-  taxRatePercent: number;
-  urgencyCoefficient: number;
-  complexityCoefficient: number;
-  volumeDiscountCoefficient: number;
-  fixedCosts: number;
-  bedPrepCostPerPrint: number;
-  minOrderPrice: number;
-  roundToNearest: number;
-  roundingMode: RoundingMode;
-}
-
-interface QuotePartyFormState extends QuoteProfileState {
-  buyerName: string;
-  buyerInn: string;
-  buyerAddress: string;
-}
-
-interface MaterialSelectionSnapshot {
-  id: number | null;
-  name: string;
-  brand_name: string | null;
-  material_type: string | null;
-  color_name: string | null;
-}
-
-interface AutoMaterialMatchNotice {
-  confidence: MaterialMatchConfidence;
-  method: 'stable_id' | 'managed_preset' | 'attributes';
-  source: 'catalog' | 'spool';
-  requiresSpoolChoice?: boolean;
 }
 
 type MaterialPriceSource = 'manual' | 'spool' | 'filamenthub' | 'slicer' | 'unset';
@@ -275,85 +206,10 @@ interface AutoMaterialMatchCandidate {
   spoolIds: number[];
 }
 
-export interface ParsedJobState {
-  key: string;
-  parsed: CalculatorGcodeParseResponse;
-  printerProfileId?: number | null;
-}
-
-type GcodeProcessingPhase = 'reading' | 'counting' | 'analyzing';
-
-export interface GcodeProcessingProgress {
-  phase: GcodeProcessingPhase;
-  processedFiles: number;
-  totalFiles: number;
-  currentFileName: string | null;
-  /** Share (0..1) of the current file already counted; only while `phase` is `counting`. */
-  countedFraction?: number;
-}
-
 const GCODE_PHASE_LABEL_KEYS: Record<GcodeProcessingPhase, string> = {
   reading: 'gcodePhaseReading',
   counting: 'gcodePhaseCounting',
   analyzing: 'gcodePhaseAnalyzing',
-};
-
-// Each file passes through three steps: the summary is read, the parts are counted
-// (the long one: every move of the file is walked), then the server analyzes it.
-const COUNTING_STARTS_AT = 0.1;
-const COUNTING_SHARE = 0.8;
-const ANALYZING_STARTS_AT = COUNTING_STARTS_AT + COUNTING_SHARE;
-
-export const getGcodeProcessingPercent = (
-  progress: GcodeProcessingProgress | null,
-): number | null => {
-  if (!progress) return null;
-  if (progress.totalFiles <= 0) return 0;
-  const withinFile = progress.phase === 'analyzing'
-    ? ANALYZING_STARTS_AT
-    : progress.phase === 'counting'
-      ? COUNTING_STARTS_AT + COUNTING_SHARE * Math.min(1, Math.max(0, progress.countedFraction ?? 0))
-      : 0;
-  const completed = progress.processedFiles + withinFile;
-  return Math.min(100, Math.round((completed / progress.totalFiles) * 100));
-};
-
-export interface CalculatorJobConfig {
-  jobKey: string;
-  repeats: number;
-  quoteMode: CalculatorQuoteMode;
-  printTimeSeconds: number;
-  /** Empty means the plate is charged at the order-wide machine rates. */
-  physicalPrinterId: number | '';
-}
-
-const createDefaultJobConfig = (job: ParsedJobState): CalculatorJobConfig => ({
-  jobKey: job.key,
-  repeats: 1,
-  quoteMode: (job.parsed.object_groups?.length ?? 0) === 1 ? 'groups' : 'set',
-  printTimeSeconds: Math.max(0, job.parsed.print_time_seconds ?? 0),
-  physicalPrinterId: '',
-});
-
-/** One match is a fact from the file; two or more machines on one preset is the person's call. */
-export const singleSuggestedPrinterId = (job: ParsedJobState): number | '' => {
-  const ids = job.parsed.suggested_physical_printer_ids ?? [];
-  return ids.length === 1 ? ids[0] : '';
-};
-
-export const appendJobConfigs = (
-  current: CalculatorJobConfig[],
-  added: ParsedJobState[],
-): CalculatorJobConfig[] => [...current, ...createJobConfigs(added, true)];
-
-export const jobPrinterNote = (
-  job: ParsedJobState,
-  config: CalculatorJobConfig,
-): 'several' | 'fromFile' | 'default' => {
-  if (config.physicalPrinterId === '') {
-    return (job.parsed.suggested_physical_printer_ids?.length ?? 0) > 1 ? 'several' : 'default';
-  }
-  return config.physicalPrinterId === singleSuggestedPrinterId(job) ? 'fromFile' : 'default';
 };
 
 const sortSuggestedPrintersFirst = (
@@ -364,155 +220,6 @@ const sortSuggestedPrintersFirst = (
   : [...printers].sort(
       (left, right) => Number(suggestedIds.includes(right.id)) - Number(suggestedIds.includes(left.id)),
     ));
-
-// A lone plate has no machine of its own on screen: its printer is the order-wide one.
-export const createJobConfigs = (
-  jobs: ParsedJobState[],
-  assignSuggestedPrinters: boolean,
-): CalculatorJobConfig[] => jobs.map((job) => ({
-  ...createDefaultJobConfig(job),
-  physicalPrinterId: assignSuggestedPrinters ? singleSuggestedPrinterId(job) : '',
-}));
-
-interface CalculatorMaterialLineState extends CalculatorMaterialLineRequest {
-  selectionValue: string;
-  fileName: string;
-  plateIndex: number | null;
-  confidence: MaterialMatchConfidence | null;
-  evidenceSource: 'gcode' | 'manual';
-  lengthMm: number | null;
-  volumeCm3: number | null;
-  mappingSource: 'explicit' | 'automatic' | 'unresolved';
-  requiresSpoolChoice: boolean;
-  priceResolved: boolean;
-}
-
-const DEFAULT_FORM_STATE: CalculatorFormState = {
-  selectedFilamentId: '',
-  pricingMethod: 'combined',
-  weightG: 0,
-  supportsWeightG: 0,
-  supportsLossCoefficient: 1.2,
-  spoolPrice: 0,
-  spoolWeightKg: 1,
-  deliveryCost: 0,
-  timeHours: 0,
-  timeMinutes: 0,
-  timeSec: 0,
-  pricePerHour: 170,
-  electricityCostPerKwh: 6,
-  printerPowerW: 350,
-  powerHotendW: 0,
-  powerBedW: 0,
-  powerSteppersW: 0,
-  powerElectronicsW: 0,
-  scanningPrice: 0,
-  modelingHours: 0,
-  modelingMinutes: 0,
-  modelingRatePerHour: 934,
-  postprocessingHours: 0,
-  postprocessingMinutes: 0,
-  postprocessingRatePerHour: 100,
-  printingRatePerHour: 170,
-  amortizationRatePerHour: 16,
-  maintenanceCostPerHour: 0,
-  printerPurchasePrice: 0,
-  printerUsefulHours: 0,
-  quantity: 1,
-  overheadPercent: 20,
-  markupPercent: 30,
-  taxRatePercent: 0,
-  urgencyCoefficient: 1.0,
-  complexityCoefficient: 1.0,
-  volumeDiscountCoefficient: 1.0,
-  fixedCosts: 0,
-  bedPrepCostPerPrint: 0,
-  minOrderPrice: 0,
-  roundToNearest: 10,
-  roundingMode: 'up',
-};
-
-type CalculatorStaticSettingKey =
-  | 'electricityCostPerKwh'
-  | 'printerPowerW'
-  | 'powerHotendW'
-  | 'powerBedW'
-  | 'powerSteppersW'
-  | 'powerElectronicsW'
-  | 'modelingRatePerHour'
-  | 'postprocessingRatePerHour'
-  | 'printingRatePerHour'
-  | 'amortizationRatePerHour'
-  | 'maintenanceCostPerHour'
-  | 'printerPurchasePrice'
-  | 'printerUsefulHours'
-  | 'overheadPercent'
-  | 'markupPercent'
-  | 'taxRatePercent'
-  | 'fixedCosts'
-  | 'bedPrepCostPerPrint'
-  | 'minOrderPrice'
-  | 'roundToNearest'
-  | 'roundingMode';
-type CalculatorStaticSettings = Pick<CalculatorFormState, CalculatorStaticSettingKey>;
-
-const STATIC_SETTING_API_KEYS: Record<CalculatorStaticSettingKey, keyof CalculatorProfileUpdate> = {
-  electricityCostPerKwh: 'electricity_cost_per_kwh',
-  printerPowerW: 'printer_power_w',
-  powerHotendW: 'power_hotend_w',
-  powerBedW: 'power_bed_w',
-  powerSteppersW: 'power_steppers_w',
-  powerElectronicsW: 'power_electronics_w',
-  modelingRatePerHour: 'modeling_rate_per_hour',
-  postprocessingRatePerHour: 'postprocessing_rate_per_hour',
-  printingRatePerHour: 'printing_rate_per_hour',
-  amortizationRatePerHour: 'amortization_rate_per_hour',
-  maintenanceCostPerHour: 'maintenance_cost_per_hour',
-  printerPurchasePrice: 'printer_purchase_price',
-  printerUsefulHours: 'printer_useful_hours',
-  overheadPercent: 'overhead_percent',
-  markupPercent: 'markup_percent',
-  taxRatePercent: 'tax_rate_percent',
-  fixedCosts: 'fixed_costs',
-  bedPrepCostPerPrint: 'bed_prep_cost_per_print',
-  minOrderPrice: 'min_order_price',
-  roundToNearest: 'round_to_nearest',
-  roundingMode: 'rounding_mode',
-};
-
-export const calculatorProfilePatchForField = <K extends CalculatorStaticSettingKey>(
-  field: K,
-  value: CalculatorFormState[K],
-): CalculatorProfileUpdate => ({
-  [STATIC_SETTING_API_KEYS[field]]:
-    field === 'printerUsefulHours' ? Math.round(value as number) : value,
-} as CalculatorProfileUpdate);
-
-export const mergeCalculatorProfilePatches = (
-  current: CalculatorProfileUpdate,
-  next: CalculatorProfileUpdate,
-): CalculatorProfileUpdate => ({ ...current, ...next });
-
-export const isLatestCalculatorProfileRequest = (
-  requestSequence: number,
-  latestSequence: number,
-): boolean => requestSequence === latestSequence;
-
-export const calculatorCurrencyFromProfile = (
-  profile: Pick<CalculatorProfileResponse, 'currency'>,
-): CurrencyCode => normalizeCurrency(profile.currency);
-
-export const calculatorCurrencyAfterFailedSave = (
-  visibleCurrency: CurrencyCode,
-  confirmedCurrency: CurrencyCode,
-  requestChangedCurrency: boolean,
-  requestSequence: number,
-  latestSequence: number,
-): CurrencyCode => (
-  requestChangedCurrency && isLatestCalculatorProfileRequest(requestSequence, latestSequence)
-    ? confirmedCurrency
-    : visibleCurrency
-);
 
 interface PricingPreset {
   name: string;
@@ -545,8 +252,6 @@ const saveCustomPricingPresets = (presets: PricingPreset[]): void => {
 };
 
 
-const QUOTE_PROFILE_STORAGE_KEY = 'filamenthub_calculator_quote_profile_v1';
-
 interface PostprocessOperation {
   id: string;
   i18nKey: string;
@@ -566,673 +271,15 @@ const POSTPROCESS_OPERATIONS: PostprocessOperation[] = [
   { id: 'acetone_smoothing', i18nKey: 'postprocess.acetoneSmoothing', defaultMinutes: 20 },
 ];
 
-const DEFAULT_QUOTE_PROFILE: QuoteProfileState = {
-  sellerName: '',
-  sellerInn: '',
-  sellerPhone: '',
-  sellerRegistrationId: '',
-  sellerTaxCode: '',
-  sellerAddress: '',
-  sellerBankDetails: '',
-  quoteMarket: '',
-  paymentTerms: '',
-  validityDays: 14,
-  disclaimerMode: 'not_offer',
-  currency: 'RUB',
-  quoteNumberPrefix: '',
-  customerDeliveryAmount: 0,
-  taxKind: 'tax',
-  taxMode: 'included',
-  showCostBreakdown: false,
-  costBreakdownNote: '',
-};
-const DEFAULT_QUOTE_PARTY_FORM: QuotePartyFormState = {
-  ...DEFAULT_QUOTE_PROFILE,
-  buyerName: '',
-  buyerInn: '',
-  buyerAddress: '',
-};
-
 const makeCurrencyFormatter = (code: CurrencyCode) =>
   (value: number | null | undefined): string =>
     value == null || !Number.isFinite(value) ? '—' : `${value.toFixed(2)} ${currencySymbol(code)}`;
 
 const filamentColorAlpha = (color: string, alpha: string): string => `${color}${alpha}`;
 
-const toHours = (hours: number, minutes: number, seconds: number): number =>
-  hours + minutes / 60 + seconds / 3600;
-
-const buildFilamentLabel = (filament: Pick<MaterialSelectionSnapshot, 'brand_name' | 'name' | 'material_type'>): string =>
-  [filament.brand_name, filament.name, filament.material_type].filter(Boolean).join(' · ');
-
-const deriveCatalogFilamentDefaults = (
-  filament: Filament,
-): { spoolPrice: number | null; spoolWeightKg: number | null } => {
-  const spoolWeightKg = filament.spool_weight ? Number((filament.spool_weight / 1000).toFixed(3)) : null;
-  const spoolPrice =
-    filament.price_per_kg != null
-      ? Number((((filament.spool_weight ?? 1000) * filament.price_per_kg) / 1000).toFixed(2))
-      : null;
-
-  return { spoolPrice, spoolWeightKg };
-};
-
-export const deriveUserSpoolDefaults = (
-  spool: UserSpool,
-): { spoolPrice: number | null; spoolWeightKg: number | null } => {
-  const spoolWeightKg =
-    spool.initial_weight_g > 0 ? Number((spool.initial_weight_g / 1000).toFixed(3)) : null;
-  const spoolPrice =
-    spool.price != null
-      ? Number(spool.price.toFixed(2))
-      : spool.filament?.price_per_kg != null
-        ? Number(((spool.initial_weight_g * spool.filament.price_per_kg) / 1000).toFixed(2))
-        : null;
-
-  return { spoolPrice, spoolWeightKg };
-};
-
-const resolveUserSpoolPriceCurrency = (spool: UserSpool): string | null => {
-  if (spool.price != null) {
-    // Prices created before per-spool currency was persisted were entered under
-    // the old fixed RUB label. Keep that meaning instead of relabelling them.
-    return normalizeCurrency(spool.currency || spool.extra?.currency || 'RUB');
-  }
-  return spool.filament?.currency ? normalizeCurrency(spool.filament.currency) : null;
-};
-
-const buildSpoolLabel = (spool: UserSpool): string => {
-  if (!spool.filament) {
-    return `#${spool.id}`;
-  }
-
-  return `${buildFilamentLabel(spool.filament)} · ${Math.round(spool.remaining_weight_g)} g`;
-};
-
-const resolveMaterialRoleWeights = (
-  line: CalculatorMaterialLineRequest,
-): NonNullable<CalculatorMaterialLineRequest['role_weights_g']> => {
-  const roleWeights = { ...(line.role_weights_g ?? {}) };
-  if (line.support_weight_g != null && roleWeights.support == null) {
-    roleWeights.support = line.support_weight_g;
-  }
-  return roleWeights;
-};
-
-export const isMachineRateMissing = (
-  economics: PrinterEconomics | null,
-  accountMachineHourRate: number,
-): boolean => {
-  if (!economics) {
-    return accountMachineHourRate <= 0;
-  }
-  const readinessMissing = isEconomicsFieldMissing(economics.readiness, 'machine_hour_rate');
-  if (readinessMissing != null) {
-    return readinessMissing;
-  }
-  const rateSource = economics.sources?.rate;
-  return rateSource ? rateSource === 'none' : economics.effective_machine_hour_rate <= 0;
-};
-
-export const isJobMachineRateMissing = (
-  config: CalculatorJobConfig,
-  orderEconomics: PrinterEconomics | null,
-  accountMachineHourRate: number,
-  jobEconomics: Map<number, PrinterEconomics>,
-): boolean => {
-  const economics = config.physicalPrinterId === ''
-    ? orderEconomics
-    : jobEconomics.get(config.physicalPrinterId) ?? null;
-  return isMachineRateMissing(economics, accountMachineHourRate);
-};
-
-export const buildEstimateRequest = (
-  form: CalculatorFormState,
-  materialLines: CalculatorMaterialLineState[] = [],
-  parsedJobs: ParsedJobState[] = [],
-  jobConfigs: CalculatorJobConfig[] = [],
-  printerEconomics: PrinterEconomics | null = null,
-  calculationCurrency: string | null = null,
-  jobPrinterEconomics: Map<number, PrinterEconomics> = new Map(),
-): CalculatorEstimateRequest => {
-  const requestData: CalculatorEstimateRequest = {
-    currency: calculationCurrency ?? undefined,
-    pricing_method: 'combined',
-    quantity: form.quantity,
-    round_to_nearest: form.roundToNearest || undefined,
-    rounding_mode: form.roundingMode,
-  };
-
-  if (materialLines.length > 0) {
-    requestData.material_lines = materialLines.map((line) => {
-      const roleWeights = resolveMaterialRoleWeights(line);
-      const hasRoleWeights = Object.keys(roleWeights).length > 0;
-      return {
-        line_id: line.line_id,
-        job_key: line.job_key,
-        tool_index: line.tool_index,
-        label: line.label,
-        weight_g: line.weight_g,
-        spool_price: line.spool_price,
-        spool_weight_kg: line.spool_weight_kg,
-        delivery_cost: line.delivery_cost,
-        price_source: line.price_source,
-        spool_id: line.spool_id,
-        filament_id: line.filament_id,
-        density_g_cm3: line.density_g_cm3 != null && line.density_g_cm3 > 0
-          ? line.density_g_cm3
-          : null,
-        abrasiveness: line.abrasiveness != null && line.abrasiveness >= 0.5
-          ? line.abrasiveness
-          : undefined,
-        role_weights_g: hasRoleWeights ? roleWeights : undefined,
-        role_weight_source: hasRoleWeights
-          ? line.role_weight_source ?? line.support_weight_source
-          : undefined,
-      };
-    });
-  } else {
-    if (form.weightG > 0) {
-      requestData.weight_g = form.weightG;
-    }
-    requestData.supports_weight_g = form.supportsWeightG || undefined;
-    requestData.supports_loss_coefficient = form.supportsLossCoefficient || undefined;
-    requestData.spool_price = form.spoolPrice;
-    requestData.spool_weight_kg = form.spoolWeightKg;
-    requestData.delivery_cost = form.deliveryCost || undefined;
-  }
-  if (parsedJobs.length > 0) {
-    const configsByJob = new Map(jobConfigs.map((config) => [config.jobKey, config]));
-    requestData.print_jobs = parsedJobs.map<CalculatorPrintJobRequest>((job) => {
-      const config = configsByJob.get(job.key) ?? createDefaultJobConfig(job);
-      const groups = job.parsed.object_groups ?? [];
-      const quoteMode = config.quoteMode === 'groups'
-        && groups.length > 1
-        && !canSplitCalculatorObjectGroups(groups)
-        ? 'set'
-        : config.quoteMode;
-      const jobEconomics = config.physicalPrinterId === ''
-        ? null
-        : jobPrinterEconomics.get(config.physicalPrinterId) ?? null;
-      const jobEconomicsUsable = Boolean(
-        jobEconomics
-        && (
-          !jobEconomics.calculator_currency
-          || !calculationCurrency
-          || normalizeCurrency(jobEconomics.calculator_currency) === normalizeCurrency(calculationCurrency)
-        ),
-      );
-      return {
-        job_key: job.key,
-        repeats: Math.max(1, Math.floor(config.repeats)),
-        output_quantity_per_run: calculatorOutputQuantityPerRun(groups, quoteMode),
-        print_time_seconds: Math.max(0, config.printTimeSeconds),
-        quote_mode: quoteMode,
-        ...(config.physicalPrinterId !== ''
-          ? { physical_printer_id: config.physicalPrinterId }
-          : {}),
-        // The plate's own temperatures decide how hard this machine's heaters worked.
-        bed_temperature_c: job.parsed.bed_temperature_other_layers_c ?? null,
-        nozzle_temperature_c: job.parsed.nozzle_temperature_other_layers_c ?? null,
-        ...(jobEconomicsUsable && jobEconomics
-          ? {
-              printing_rate_per_hour: jobEconomics.calculator_printing_rate_per_hour,
-              amortization_rate_per_hour: jobEconomics.calculator_amortization_rate_per_hour,
-              power_hotend_w: jobEconomics.power_hotend_w,
-              power_bed_w: jobEconomics.power_bed_w,
-              power_steppers_w: jobEconomics.power_steppers_w,
-              power_electronics_w: jobEconomics.power_electronics_w,
-              ...(jobEconomics.calculator_printer_power_w
-                ? { printer_power_w: jobEconomics.calculator_printer_power_w }
-                : {}),
-            }
-          : {}),
-      };
-    });
-    requestData.quantity = requestData.print_jobs.reduce(
-      (sum, job) => sum + job.output_quantity_per_run * job.repeats,
-      0,
-    );
-  }
-  requestData.time_hours = form.timeHours;
-  requestData.time_minutes = form.timeMinutes;
-  requestData.time_sec = form.timeSec || undefined;
-
-  requestData.electricity_cost_per_kwh = form.electricityCostPerKwh;
-  if (form.printerPowerW > 0) {
-    requestData.printer_power_w = form.printerPowerW;
-    // Parts of the order-wide machine, used when a plate names no printer of its own.
-    requestData.power_hotend_w = form.powerHotendW || null;
-    requestData.power_bed_w = form.powerBedW || null;
-    requestData.power_steppers_w = form.powerSteppersW || null;
-    requestData.power_electronics_w = form.powerElectronicsW || null;
-  }
-
-  if (form.scanningPrice > 0) {
-    requestData.scanning_price = form.scanningPrice;
-  }
-
-  if (form.modelingRatePerHour) {
-    requestData.modeling_hours = form.modelingHours;
-    requestData.modeling_minutes = form.modelingMinutes;
-    requestData.modeling_rate_per_hour = form.modelingRatePerHour;
-  }
-
-  if (form.postprocessingRatePerHour) {
-    requestData.postprocessing_hours = form.postprocessingHours;
-    requestData.postprocessing_minutes = form.postprocessingMinutes;
-    requestData.postprocessing_rate_per_hour = form.postprocessingRatePerHour;
-  }
-
-  // The rate a person sets is the whole hour their customer pays for — the same meaning
-  // it has for a chosen machine. Wear and power are billed as lines of their own, so only
-  // what is left above them rides on the printing rate.
-  if (form.printingRatePerHour) {
-    const machineCostPerHour =
-      (form.amortizationRatePerHour || 0)
-      + ((form.printerPowerW || 0) / 1000) * (form.electricityCostPerKwh || 0);
-    requestData.printing_rate_per_hour = Math.max(
-      0,
-      Math.round((form.printingRatePerHour - machineCostPerHour) * 100) / 100,
-    );
-  }
-
-  if (form.amortizationRatePerHour) {
-    requestData.amortization_rate_per_hour = form.amortizationRatePerHour;
-  }
-
-  requestData.overhead_percent = form.overheadPercent || undefined;
-  requestData.markup_percent = form.markupPercent || undefined;
-  requestData.tax_rate_percent = form.taxRatePercent || undefined;
-  requestData.urgency_coefficient = form.urgencyCoefficient !== 1.0 ? form.urgencyCoefficient : undefined;
-  requestData.complexity_coefficient = form.complexityCoefficient !== 1.0 ? form.complexityCoefficient : undefined;
-  requestData.volume_discount_coefficient =
-    form.volumeDiscountCoefficient !== 1.0 ? form.volumeDiscountCoefficient : undefined;
-  requestData.fixed_costs = form.fixedCosts || undefined;
-  requestData.bed_prep_cost_per_print = form.bedPrepCostPerPrint || undefined;
-  requestData.min_order_price = form.minOrderPrice || undefined;
-
-  const printerCurrencyMatches =
-    !printerEconomics?.calculator_currency
-    || !calculationCurrency
-    || normalizeCurrency(printerEconomics.calculator_currency) === normalizeCurrency(calculationCurrency);
-  if (printerEconomics && printerCurrencyMatches) {
-    requestData.printer_power_w = printerEconomics.calculator_printer_power_w || undefined;
-    requestData.printing_rate_per_hour = printerEconomics.calculator_printing_rate_per_hour;
-    requestData.amortization_rate_per_hour = printerEconomics.calculator_amortization_rate_per_hour;
-  }
-
-  return requestData;
-};
-
-export const buildPreflightRequest = (
-  estimateRequest: CalculatorEstimateRequest,
-  materialLines: CalculatorMaterialLineState[],
-  selectedSpool: UserSpool | null,
-  selectedCatalogFilament: Filament | null,
-  spoolIdsByLine: Record<string, number[]>,
-  safetyBufferPercent: number,
-  parsedGcode: CalculatorGcodeParseResponse | null = null,
-  manualAutoMatch: AutoMaterialMatchNotice | null = null,
-  parsedJobs: ParsedJobState[] = [],
-  physicalPrinterId: number | '' = '',
-): CalculatorPreflightRequest | null => {
-  const primaryParsedMaterial = pickPrimaryParsedMaterial(parsedGcode);
-  const lines = materialLines.length > 0
-    ? materialLines.map((line) => {
-        const selectedIds = spoolIdsByLine[line.line_id]
-          ?? (line.spool_id ? [line.spool_id] : []);
-        const explicitPreflightSelection = Object.prototype.hasOwnProperty.call(
-          spoolIdsByLine,
-          line.line_id,
-        );
-        return {
-          line_id: line.line_id,
-          job_key: line.job_key,
-          tool_index: line.tool_index,
-          label: line.label,
-          weight_g: line.weight_g,
-          length_mm: line.lengthMm,
-          volume_cm3: line.volumeCm3,
-          filament_id: line.filament_id,
-          spool_ids: selectedIds,
-          evidence_source: line.evidenceSource,
-          mapping_source: explicitPreflightSelection
-            ? selectedIds.length > 0 ? 'explicit' as const : 'unresolved' as const
-            : line.mappingSource,
-          mapping_confidence: explicitPreflightSelection ? null : line.confidence,
-        };
-      })
-    : estimateRequest.weight_g && estimateRequest.weight_g > 0
-      ? [{
-          line_id: 'manual',
-          job_key: null,
-          tool_index: null,
-          label: null,
-          weight_g: estimateRequest.weight_g
-            + (estimateRequest.supports_weight_g ?? 0)
-              * (estimateRequest.supports_loss_coefficient ?? 1.2),
-          length_mm: primaryParsedMaterial?.length_mm ?? null,
-          volume_cm3: primaryParsedMaterial?.volume_cm3 ?? null,
-          filament_id: selectedSpool?.filament_id ?? selectedCatalogFilament?.id ?? null,
-          spool_ids: spoolIdsByLine.manual
-            ?? (selectedSpool ? [selectedSpool.id] : []),
-          evidence_source: parsedGcode ? 'gcode' as const : 'manual' as const,
-          mapping_source: Object.prototype.hasOwnProperty.call(spoolIdsByLine, 'manual')
-            ? (spoolIdsByLine.manual?.length ?? 0) > 0 ? 'explicit' as const : 'unresolved' as const
-            : manualAutoMatch
-              ? 'automatic' as const
-              : selectedSpool || selectedCatalogFilament
-                ? 'explicit' as const
-                : 'unresolved' as const,
-          mapping_confidence: manualAutoMatch?.confidence ?? null,
-        }]
-      : [];
-
-  if (lines.length === 0) return null;
-  const machineJobs = parsedJobs.length > 0
-    ? parsedJobs
-    : parsedGcode
-      ? [{ key: null, parsed: parsedGcode, printerProfileId: null }]
-      : [];
-  return {
-    lines,
-    print_jobs: estimateRequest.print_jobs ?? [],
-    physical_printer_id: physicalPrinterId === '' ? null : physicalPrinterId,
-    machine_evidence: machineJobs.map((job) => {
-      const temperatures = [
-        job.parsed.nozzle_temperature_first_layer_c,
-        job.parsed.nozzle_temperature_other_layers_c,
-      ].filter((value): value is number => value != null && value > 0);
-      return {
-        job_key: job.key,
-        printer_profile_id: job.printerProfileId ?? null,
-        printer_settings_id: job.parsed.printer_settings_id ?? null,
-        nozzle_diameter_mm: job.parsed.nozzle_diameter_mm ?? null,
-        max_nozzle_temperature_c: temperatures.length > 0 ? Math.max(...temperatures) : null,
-        source: job.printerProfileId != null ? 'orca_plugin' as const : 'gcode' as const,
-      };
-    }),
-    quantity: estimateRequest.quantity ?? 1,
-    safety_buffer_percent: safetyBufferPercent,
-  };
-};
-
-export const resolveParsedMaterialWeight = (
-  material: CalculatorParsedMaterial,
-  fallbackWeightG?: number | null,
-): number => {
-  if ((material.weight_g ?? 0) > 0) return material.weight_g!;
-  if ((material.volume_cm3 ?? 0) > 0 && (material.density_g_cm3 ?? 0) > 0) {
-    return Number((material.volume_cm3! * material.density_g_cm3!).toFixed(3));
-  }
-  if (
-    (material.length_mm ?? 0) > 0
-    && (material.diameter_mm ?? 0) > 0
-    && (material.density_g_cm3 ?? 0) > 0
-  ) {
-    const radiusMm = material.diameter_mm! / 2;
-    const volumeCm3 = (Math.PI * radiusMm * radiusMm * material.length_mm!) / 1000;
-    return Number((volumeCm3 * material.density_g_cm3!).toFixed(3));
-  }
-  return fallbackWeightG && fallbackWeightG > 0 ? fallbackWeightG : 0;
-};
-
-const findParsedMaterialForTool = (
-  parsed: CalculatorGcodeParseResponse | null | undefined,
-  toolIndex: number | null | undefined,
-): CalculatorParsedMaterial | null => {
-  if (!parsed) return null;
-  if (toolIndex != null) {
-    const exact = parsed.materials.find((material) => material.tool_index === toolIndex);
-    if (exact) return exact;
-  }
-  return pickPrimaryParsedMaterial(parsed);
-};
-
-const parsedJobKey = (parsed: CalculatorGcodeParseResponse, uploadIndex: number): string =>
-  `${uploadIndex}:${parsed.file_name}:${parsed.file_size_bytes}:${parsed.plate_index ?? 0}`;
-
-// The plugin answers with one job per plate; a plugin that predates plates sends the first only.
-export const pluginSliceJobs = (result: PluginSliceParseResult): CalculatorGcodeParseResponse[] => {
-  const isJob = (value: unknown): value is CalculatorGcodeParseResponse =>
-    typeof value === 'object' && value !== null;
-  if (Array.isArray(result.jobs)) return result.jobs.filter(isJob);
-  return isJob(result.parsed) ? [result.parsed] : [];
-};
-
-// The machine the slice was made for belongs to its own jobs, not to the whole order.
-export const pluginSliceJobStates = (
-  jobs: CalculatorGcodeParseResponse[],
-  slice: Pick<OrcaSliceReport, 'physical_printer_id' | 'printer_profile_id'>,
-): ParsedJobState[] => jobs.map((parsed) => ({
-  key: parsedJobKey(parsed, 0),
-  parsed: slice.physical_printer_id
-    ? { ...parsed, suggested_physical_printer_ids: [slice.physical_printer_id] }
-    : parsed,
-  printerProfileId: slice.printer_profile_id ?? null,
-}));
-
 // Long enough to outlast the plugin's own upload timeout; the plugin reports progress while it
 // reads, so only a read that has stopped answering reaches it.
 const SLICE_PARSE_STALL_MS = 3 * 60 * 1000;
-
-const formatHoursShort = (value: number | null | undefined, hourLabel: string, minLabel: string): string => {
-  if (value == null || !Number.isFinite(value) || value <= 0) {
-    return '—';
-  }
-
-  const wholeHours = Math.floor(value);
-  const wholeMinutes = Math.round((value % 1) * 60);
-
-  if (wholeHours === 0) {
-    return `${wholeMinutes} ${minLabel}`;
-  }
-
-  if (wholeMinutes === 0) {
-    return `${wholeHours} ${hourLabel}`;
-  }
-
-  return `${wholeHours} ${hourLabel} ${wholeMinutes} ${minLabel}`;
-};
-
-const loadStoredQuoteProfile = (): Partial<QuoteProfileState> => {
-  if (typeof window === 'undefined') {
-    return {};
-  }
-
-  try {
-    const raw = safeStorage.get(QUOTE_PROFILE_STORAGE_KEY);
-    if (!raw) {
-      return {};
-    }
-
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') {
-      return {};
-    }
-
-    const stored: Partial<QuoteProfileState> = {
-      sellerName: typeof parsed.sellerName === 'string' ? parsed.sellerName : undefined,
-      sellerInn: typeof parsed.sellerInn === 'string' ? parsed.sellerInn : undefined,
-      sellerPhone: typeof parsed.sellerPhone === 'string' ? parsed.sellerPhone : undefined,
-      sellerRegistrationId: typeof parsed.sellerRegistrationId === 'string' ? parsed.sellerRegistrationId : undefined,
-      sellerTaxCode: typeof parsed.sellerTaxCode === 'string' ? parsed.sellerTaxCode : undefined,
-      sellerAddress: typeof parsed.sellerAddress === 'string' ? parsed.sellerAddress : undefined,
-      sellerBankDetails: typeof parsed.sellerBankDetails === 'string' ? parsed.sellerBankDetails : undefined,
-      quoteMarket: typeof parsed.quoteMarket === 'string' ? parsed.quoteMarket : undefined,
-      paymentTerms: typeof parsed.paymentTerms === 'string' ? parsed.paymentTerms : undefined,
-      validityDays:
-        typeof parsed.validityDays === 'number' && Number.isFinite(parsed.validityDays)
-          ? parsed.validityDays
-          : undefined,
-      disclaimerMode: 'not_offer',
-      currency: parsed.currency ? normalizeCurrency(parsed.currency) : undefined,
-      quoteNumberPrefix: typeof parsed.quoteNumberPrefix === 'string' ? parsed.quoteNumberPrefix : undefined,
-      customerDeliveryAmount: typeof parsed.customerDeliveryAmount === 'number' ? Math.max(0, parsed.customerDeliveryAmount) : undefined,
-      taxKind: parsed.taxKind === 'vat' ? 'vat' : parsed.taxKind === 'tax' ? 'tax' : undefined,
-      taxMode: parsed.taxMode === 'hide' || parsed.taxMode === 'included' || parsed.taxMode === 'separate' ? parsed.taxMode : undefined,
-      showCostBreakdown: typeof parsed.showCostBreakdown === 'boolean' ? parsed.showCostBreakdown : undefined,
-      costBreakdownNote: typeof parsed.costBreakdownNote === 'string' ? parsed.costBreakdownNote : undefined,
-    };
-    // An absent key must not override the default with undefined when spread over it.
-    return Object.fromEntries(
-      Object.entries(stored).filter(([, value]) => value !== undefined),
-    ) as Partial<QuoteProfileState>;
-  } catch {
-    return {};
-  }
-};
-
-const saveStoredQuoteProfile = (data: QuoteProfileState): void => {
-  if (typeof window === 'undefined') {
-    return;
-  }
-
-  safeStorage.set(
-    QUOTE_PROFILE_STORAGE_KEY,
-    JSON.stringify({
-      sellerName: data.sellerName,
-      sellerInn: data.sellerInn,
-      sellerPhone: data.sellerPhone,
-      sellerRegistrationId: data.sellerRegistrationId,
-      sellerTaxCode: data.sellerTaxCode,
-      sellerAddress: data.sellerAddress,
-      sellerBankDetails: data.sellerBankDetails,
-      quoteMarket: data.quoteMarket,
-      paymentTerms: data.paymentTerms,
-      validityDays: data.validityDays,
-      disclaimerMode: data.disclaimerMode,
-      currency: data.currency,
-      quoteNumberPrefix: data.quoteNumberPrefix,
-      customerDeliveryAmount: data.customerDeliveryAmount,
-      taxKind: data.taxKind,
-      taxMode: data.taxMode,
-      showCostBreakdown: data.showCostBreakdown,
-      costBreakdownNote: data.costBreakdownNote,
-    }),
-  );
-};
-
-const addDays = (value: Date, days: number): Date => {
-  const next = new Date(value);
-  next.setDate(next.getDate() + days);
-  return next;
-};
-
-const extractStaticSettings = (form: CalculatorFormState): CalculatorStaticSettings => ({
-  electricityCostPerKwh: form.electricityCostPerKwh,
-  printerPowerW: form.printerPowerW,
-  powerHotendW: form.powerHotendW,
-  powerBedW: form.powerBedW,
-  powerSteppersW: form.powerSteppersW,
-  powerElectronicsW: form.powerElectronicsW,
-  modelingRatePerHour: form.modelingRatePerHour,
-  postprocessingRatePerHour: form.postprocessingRatePerHour,
-  printingRatePerHour: form.printingRatePerHour,
-  amortizationRatePerHour: form.amortizationRatePerHour,
-  maintenanceCostPerHour: form.maintenanceCostPerHour,
-  printerPurchasePrice: form.printerPurchasePrice,
-  printerUsefulHours: form.printerUsefulHours,
-  overheadPercent: form.overheadPercent,
-  markupPercent: form.markupPercent,
-  taxRatePercent: form.taxRatePercent,
-  fixedCosts: form.fixedCosts,
-  bedPrepCostPerPrint: form.bedPrepCostPerPrint,
-  minOrderPrice: form.minOrderPrice,
-  roundToNearest: form.roundToNearest,
-  roundingMode: form.roundingMode,
-});
-
-const profileToStaticSettings = (
-  profile: CalculatorProfileResponse,
-): CalculatorStaticSettings => ({
-  electricityCostPerKwh: profile.electricity_cost_per_kwh,
-  printerPowerW: profile.printer_power_w,
-  powerHotendW: profile.power_hotend_w,
-  powerBedW: profile.power_bed_w,
-  powerSteppersW: profile.power_steppers_w,
-  powerElectronicsW: profile.power_electronics_w,
-  modelingRatePerHour: profile.modeling_rate_per_hour,
-  postprocessingRatePerHour: profile.postprocessing_rate_per_hour,
-  printingRatePerHour: profile.printing_rate_per_hour,
-  amortizationRatePerHour: profile.amortization_rate_per_hour,
-  maintenanceCostPerHour: profile.maintenance_cost_per_hour,
-  printerPurchasePrice: profile.printer_purchase_price,
-  printerUsefulHours: profile.printer_useful_hours,
-  overheadPercent: profile.overhead_percent,
-  markupPercent: profile.markup_percent,
-  taxRatePercent: profile.tax_rate_percent,
-  fixedCosts: profile.fixed_costs,
-  bedPrepCostPerPrint: profile.bed_prep_cost_per_print,
-  minOrderPrice: profile.min_order_price,
-  roundToNearest: profile.round_to_nearest,
-  roundingMode: profile.rounding_mode as RoundingMode,
-});
-
-export const reconcileCalculatorProfileForm = (
-  current: CalculatorFormState,
-  profile: CalculatorProfileResponse,
-): CalculatorFormState => ({
-  ...current,
-  ...profileToStaticSettings(profile),
-});
-
-const loadStoredCalculatorDefaults = (): CalculatorStaticSettings => {
-  const fallback = extractStaticSettings(DEFAULT_FORM_STATE);
-
-  if (typeof window === 'undefined') {
-    return fallback;
-  }
-
-  try {
-    const raw = safeStorage.get(CALCULATOR_DEFAULTS_STORAGE_KEY);
-    if (!raw) {
-      return fallback;
-    }
-
-    const parsed = JSON.parse(raw) as Partial<Record<CalculatorStaticSettingKey, unknown>>;
-    const numberOrFallback = (value: unknown, defaultValue: number): number =>
-      typeof value === 'number' && Number.isFinite(value) ? value : defaultValue;
-
-    return {
-      electricityCostPerKwh: numberOrFallback(parsed.electricityCostPerKwh, fallback.electricityCostPerKwh),
-      printerPowerW: numberOrFallback(parsed.printerPowerW, fallback.printerPowerW),
-      powerHotendW: numberOrFallback(parsed.powerHotendW, fallback.powerHotendW),
-      powerBedW: numberOrFallback(parsed.powerBedW, fallback.powerBedW),
-      powerSteppersW: numberOrFallback(parsed.powerSteppersW, fallback.powerSteppersW),
-      powerElectronicsW: numberOrFallback(parsed.powerElectronicsW, fallback.powerElectronicsW),
-      modelingRatePerHour: numberOrFallback(parsed.modelingRatePerHour, fallback.modelingRatePerHour),
-      postprocessingRatePerHour: numberOrFallback(parsed.postprocessingRatePerHour, fallback.postprocessingRatePerHour),
-      printingRatePerHour: numberOrFallback(parsed.printingRatePerHour, fallback.printingRatePerHour),
-      amortizationRatePerHour: numberOrFallback(parsed.amortizationRatePerHour, fallback.amortizationRatePerHour),
-      maintenanceCostPerHour: numberOrFallback(parsed.maintenanceCostPerHour, fallback.maintenanceCostPerHour),
-      printerPurchasePrice: numberOrFallback(parsed.printerPurchasePrice, fallback.printerPurchasePrice),
-      printerUsefulHours: numberOrFallback(parsed.printerUsefulHours, fallback.printerUsefulHours),
-      overheadPercent: numberOrFallback(parsed.overheadPercent, fallback.overheadPercent),
-      markupPercent: numberOrFallback(parsed.markupPercent, fallback.markupPercent),
-      taxRatePercent: numberOrFallback(parsed.taxRatePercent, fallback.taxRatePercent),
-      fixedCosts: numberOrFallback(parsed.fixedCosts, fallback.fixedCosts),
-      bedPrepCostPerPrint: numberOrFallback(parsed.bedPrepCostPerPrint, fallback.bedPrepCostPerPrint),
-      minOrderPrice: numberOrFallback(parsed.minOrderPrice, fallback.minOrderPrice),
-      roundToNearest: numberOrFallback(parsed.roundToNearest, fallback.roundToNearest),
-      roundingMode:
-        parsed.roundingMode === 'up' || parsed.roundingMode === 'nearest' || parsed.roundingMode === 'down'
-          ? parsed.roundingMode
-          : fallback.roundingMode,
-    };
-  } catch {
-    return fallback;
-  }
-};
-
-const saveStoredCalculatorDefaults = (data: CalculatorStaticSettings): void => {
-  if (typeof window === 'undefined') {
-    return;
-  }
-
-  safeStorage.set(CALCULATOR_DEFAULTS_STORAGE_KEY, JSON.stringify(data));
-};
 
 const splitSeconds = (totalSeconds: number): { hours: number; minutes: number; seconds: number } => {
   const safeSeconds = Math.max(0, Math.round(totalSeconds));
@@ -1245,192 +292,6 @@ const splitSeconds = (totalSeconds: number): { hours: number; minutes: number; s
 
 const translateCalculator = (t: TFunction, key: string): string =>
   t(`profilePage.calculator.${key}`);
-
-const ALL_GCODE_FILES_FAILED = 'all_gcode_files_failed';
-
-const isAbortError = (error: unknown): boolean => {
-  const candidate = error as { code?: string; message?: string; name?: string };
-  return candidate.code === 'ERR_CANCELED'
-    || candidate.message === 'canceled'
-    || candidate.name === 'AbortError';
-};
-
-const apiErrorCode = (error: unknown): string | null => {
-  const detail = (error as { response?: { data?: { detail?: unknown } } })
-    .response?.data?.detail;
-  if (typeof detail === 'string') return detail;
-  if (detail && typeof detail === 'object' && 'code' in detail) {
-    return String((detail as { code: unknown }).code);
-  }
-  return null;
-};
-
-export const isCurrentGcodeOperation = (
-  operationToken: number,
-  currentToken: number,
-): boolean => operationToken === currentToken;
-
-export const runForCurrentGcodeOperation = (
-  operationToken: number,
-  currentToken: number,
-  action: () => void,
-): boolean => {
-  if (!isCurrentGcodeOperation(operationToken, currentToken)) return false;
-  action();
-  return true;
-};
-
-const gcodeFailureKey = (error: unknown): string | null =>
-  error instanceof GcodeExcerptError ? error.code : apiErrorCode(error);
-
-interface GcodeBatchResult {
-  jobs: ParsedJobState[];
-  failedFiles: string[];
-  /** Files whose plates are quoted by totals only: the parts could not be counted. */
-  toolpathMissingFiles: string[];
-}
-
-export interface GcodeBatchRun {
-  files: File[];
-  signal: AbortSignal;
-  buildExcerpt: (file: File, signal: AbortSignal) => Promise<GcodeExcerpt>;
-  /** Counts the parts of a file in the browser; resolves with the JSON the server expects. */
-  buildToolpath?: (
-    file: File,
-    signal: AbortSignal,
-    onProgress: (fraction: number) => void,
-  ) => Promise<string>;
-  parseExcerpt: (
-    excerpt: GcodeExcerpt,
-    signal: AbortSignal,
-  ) => Promise<{ jobs: CalculatorGcodeParseResponse[] }>;
-  onProgress: (progress: GcodeProcessingProgress) => void;
-  /** Throws a cancellation error when this run was cancelled or replaced. */
-  ensureCurrent: () => void;
-}
-
-// The server refuses a toolpath it cannot accept as a whole request; the quote is still
-// possible without it.
-const TOOLPATH_REFUSALS = new Set(['ERR_GCODE_EXCERPT_INVALID', 'ERR_GCODE_EXCERPT_TOO_LARGE']);
-
-/**
- * Reads the slicer summary out of each file in the browser, counts its parts there, and
- * sends only those small results for parsing; the whole file never leaves the device.
- */
-export const parseGcodeFilesFromExcerpts = async ({
-  files,
-  signal,
-  buildExcerpt,
-  buildToolpath,
-  parseExcerpt,
-  onProgress,
-  ensureCurrent,
-}: GcodeBatchRun): Promise<GcodeBatchResult> => {
-  const jobs: ParsedJobState[] = [];
-  const failures: Array<{ fileName: string; error: unknown }> = [];
-  const toolpathMissing: string[] = [];
-
-  for (const [index, file] of files.entries()) {
-    ensureCurrent();
-    const report = (phase: GcodeProcessingPhase, countedFraction?: number) => onProgress({
-      phase,
-      processedFiles: index,
-      totalFiles: files.length,
-      currentFileName: file.name,
-      countedFraction,
-    });
-    try {
-      report('reading');
-      let excerpt = await buildExcerpt(file, signal);
-      ensureCurrent();
-
-      let toolpathMissed = buildToolpath === undefined;
-      if (buildToolpath) {
-        report('counting', 0);
-        try {
-          const toolpath = await buildToolpath(
-            file,
-            signal,
-            (fraction) => report('counting', fraction),
-          );
-          ensureCurrent();
-          excerpt = { ...excerpt, toolpath };
-        } catch (error) {
-          ensureCurrent();
-          if (isAbortError(error)) throw error;
-          toolpathMissed = true;
-        }
-      }
-
-      report('analyzing');
-      let parsed: { jobs: CalculatorGcodeParseResponse[] };
-      try {
-        parsed = await parseExcerpt(excerpt, signal);
-      } catch (error) {
-        ensureCurrent();
-        if (excerpt.toolpath === undefined || !TOOLPATH_REFUSALS.has(apiErrorCode(error) ?? '')) {
-          throw error;
-        }
-        toolpathMissed = true;
-        parsed = await parseExcerpt({ ...excerpt, toolpath: undefined }, signal);
-      }
-      ensureCurrent();
-      if (toolpathMissed) toolpathMissing.push(file.name);
-      jobs.push(...parsed.jobs.map((job) => ({
-        key: parsedJobKey(job, index),
-        parsed: job,
-      })));
-    } catch (error) {
-      ensureCurrent();
-      if (isAbortError(error)) throw error;
-      failures.push({ fileName: file.name, error });
-    }
-  }
-
-  if (jobs.length === 0) {
-    // One shared reason is shown as it is (for example "no slicer summary in the
-    // file"); mixed reasons collapse into the generic batch message.
-    const keys = new Set(failures.map((failure) => gcodeFailureKey(failure.error)));
-    if (failures.length > 0 && keys.size === 1 && !keys.has(null)) throw failures[0].error;
-    throw new Error(ALL_GCODE_FILES_FAILED);
-  }
-  return {
-    jobs,
-    failedFiles: Array.from(new Set(failures.map((failure) => failure.fileName))),
-    toolpathMissingFiles: Array.from(new Set(toolpathMissing)),
-  };
-};
-
-export const resolveGcodeParseError = (error: unknown, t: TFunction): string | null => {
-  if (!error) {
-    return null;
-  }
-
-  const errorWithResponse = error as {
-    response?: { data?: { detail?: unknown } };
-    message?: string;
-    code?: string;
-    name?: string;
-  };
-
-  if (isAbortError(errorWithResponse)) {
-    return null;
-  }
-
-  if (error instanceof GcodeExcerptError) {
-    return translateApiError(t, { code: error.code }, t('profilePage.calc.unknownError'));
-  }
-
-  if (errorWithResponse.message === ALL_GCODE_FILES_FAILED) {
-    return translateCalculator(t, 'batchParseAllFailed');
-  }
-
-  return translateApiError(
-    t,
-    errorWithResponse.response?.data?.detail ?? errorWithResponse.message,
-    t('profilePage.calc.unknownError'),
-  );
-};
 
 const buildParsedMaterialLabel = (material: CalculatorParsedMaterial, fallbackLabel: string): string =>
   [material.vendor, material.name, material.type].filter(Boolean).join(' · ') || fallbackLabel;
@@ -1634,21 +495,6 @@ const formatHistoryDate = (isoDate: string): string =>
     timeStyle: 'short',
   }).format(new Date(isoDate));
 
-interface QuoteLineItem {
-  title: string;
-  details: string[];
-  quantity: number;
-  unitPrice: number;
-  totalPrice: number;
-  sourceData?: Record<string, unknown> | null;
-}
-
-const normalizeQuoteLineItems = (items: QuoteLineItem[]): QuoteLineItem[] => items.flatMap((item) => {
-  const normalized = normalizeQuoteLineUnitPrice(item);
-  if (!normalized) throw new Error('quoteQuantityPriceUnrepresentable');
-  return normalized;
-});
-
 interface QuoteItem {
   id: string;
   lineItem: QuoteLineItem;
@@ -1656,480 +502,8 @@ interface QuoteItem {
   calculationSnapshot: CalculatorHistoryEntryCreate;
 }
 
-interface BuildQuoteHtmlParams {
-  t: TFunction;
-  language: string;
-  items: QuoteLineItem[];
-  workBreakdown?: QuoteWorkBreakdownEntry[] | null;
-  includedItems: string[];
-  grandTotal: number;
-  parties: QuotePartyFormState;
-  formatCurrency: (value: number | null | undefined) => string;
-  quoteNumber?: string;
-  taxRatePercent?: number;
-  taxDisclosure?: { kind: 'tax' | 'vat'; mode: 'hide' | 'included' | 'separate'; amount: number; netAmount: number } | null;
-  taxTotal?: number;
-  customerDeliveryAmount?: number;
-  calculationSnapshot?: CalculatorHistoryEntryCreate | null;
-  quoteSources?: CalculatorHistoryEntryCreate[];
-  quoteDisclosure?: { taxKind: 'tax' | 'vat' | null; taxMode: 'hide' | 'included' | 'separate' | null; taxAmount: number; customerDelivery: number; invalidated: boolean; baseLineFingerprint?: string; showCostBreakdown?: boolean; costBreakdownNote?: string };
-  taxSplitUnavailable?: boolean;
-  showCostBreakdown?: boolean;
-  costBreakdownNote?: string;
-}
-
-export const buildQuoteLineItems = (
-  t: TFunction,
-  form: CalculatorFormState,
-  result: CalculatorEstimateResponse,
-  parsedGcode: CalculatorGcodeParseResponse | null,
-  selectedFilament: MaterialSelectionSnapshot | null,
-  parsedJobs: ParsedJobState[] = [],
-  materialLines: CalculatorMaterialLineState[] = [],
-  jobConfigs: CalculatorJobConfig[] = [],
-): QuoteLineItem[] => {
-  const quantity = Math.max(1, result.quantity);
-  const fallbackTitle = t('profilePage.calculator.quoteDefaultItemTitle');
-  const jobs = parsedJobs.length > 0
-    ? parsedJobs
-    : parsedGcode
-      ? [{ key: 'single-job', parsed: parsedGcode }]
-      : [];
-
-  if (jobs.length === 0) {
-    const details = [
-      selectedFilament ? buildFilamentLabel(selectedFilament) : null,
-      form.weightG > 0
-        ? `${t('profilePage.calculator.quoteWeight')}: ${form.weightG.toFixed(2)} ${t('profilePage.calculator.grams')}`
-        : null,
-      toHours(form.timeHours, form.timeMinutes, form.timeSec) > 0
-        ? `${t('profilePage.calculator.quotePrintTime')}: ${formatHoursShort(
-            toHours(form.timeHours, form.timeMinutes, form.timeSec),
-            t('profilePage.calc.h'),
-            t('profilePage.calc.min'),
-          )}`
-        : null,
-    ].filter(Boolean) as string[];
-    const totalPrice = result.cost_final || result.cost_total;
-    return normalizeQuoteLineItems([{
-      title: quoteTitleFromFileName(parsedGcode?.file_name ?? '', fallbackTitle),
-      details,
-      quantity,
-      unitPrice: totalPrice / quantity,
-      totalPrice,
-    }]);
-  }
-
-  const configsByJob = new Map(jobConfigs.map((config) => [config.jobKey, config]));
-  const getConfig = (job: ParsedJobState): CalculatorJobConfig => configsByJob.get(job.key) ?? {
-    ...createDefaultJobConfig(job),
-    repeats: quantity,
-  };
-  const totalPrintSeconds = jobs.reduce((sum, job) => {
-    const config = getConfig(job);
-    return sum + config.printTimeSeconds * config.repeats;
-  }, 0);
-  const totalWeightG = jobs.reduce((sum, job) => {
-    const config = getConfig(job);
-    return sum + (job.parsed.total_filament_weight_g ?? 0) * config.repeats;
-  }, 0);
-  const timeDrivenCost =
-    result.cost_electricity
-    + result.cost_printing
-    + result.cost_amortization
-    + (result.cost_monitoring ?? 0);
-  const weightDrivenCost = (result.cost_waste ?? 0) + (result.cost_nozzle_wear ?? 0);
-  const materialCostsByJob = new Map<string, number>();
-  for (const lineCost of result.material_line_costs ?? []) {
-    if (!lineCost.job_key) continue;
-    materialCostsByJob.set(
-      lineCost.job_key,
-      (materialCostsByJob.get(lineCost.job_key) ?? 0) + lineCost.cost,
-    );
-  }
-
-  const drafts = jobs.flatMap((job, index) => {
-    const parsed = job.parsed;
-    const config = getConfig(job);
-    const groups = parsed.object_groups ?? [];
-    const homogeneousObjectGroup = groups.length === 1 ? groups[0] : null;
-    const canSplitMixedGroups = canSplitCalculatorObjectGroups(groups);
-    const splitByGroups = Boolean(
-      homogeneousObjectGroup
-      || (config.quoteMode === 'groups' && canSplitMixedGroups),
-    );
-    const materialNames = Array.from(new Set(
-      parsed.materials
-        .filter((material) => (material.weight_g ?? 0) > 0 || parsed.materials.length === 1)
-        .map((material) => {
-          const materialName = material.type || material.name || material.settings_id;
-          if (!materialName) return null;
-          const vendor = material.vendor && material.vendor.toLocaleLowerCase() !== 'generic'
-            ? material.vendor
-            : null;
-          return [vendor, materialName].filter(Boolean).join(' ');
-        })
-        .filter((value): value is string => Boolean(value)),
-    ));
-    if (materialNames.length === 0) {
-      materialNames.push(...Array.from(new Set(
-        materialLines
-          .filter((line) => line.job_key === job.key && Boolean(line.label))
-          .map((line) => line.label!),
-      )));
-    }
-
-    const jobWeightG = (parsed.total_filament_weight_g ?? 0) * config.repeats;
-    const jobPrintSeconds = config.printTimeSeconds * config.repeats;
-    const commonDetails = [
-      materialNames.length > 0 ? materialNames.join(' / ') : null,
-      jobWeightG > 0
-        ? `${t('profilePage.calculator.quoteWeight')}: ${jobWeightG.toFixed(2)} ${t('profilePage.calculator.grams')}`
-        : null,
-      jobPrintSeconds > 0
-        ? `${t('profilePage.calculator.quotePrintTime')}: ${formatHoursShort(
-            jobPrintSeconds / 3600,
-            t('profilePage.calc.h'),
-            t('profilePage.calc.min'),
-          )}`
-        : null,
-    ].filter(Boolean) as string[];
-    const materialCost = materialCostsByJob.get(job.key)
-      ?? (jobs.length === 1 ? result.cost_material : 0);
-    const score = materialCost
-      + (totalPrintSeconds > 0 ? timeDrivenCost * (jobPrintSeconds / totalPrintSeconds) : 0)
-      + (totalWeightG > 0 ? weightDrivenCost * (jobWeightG / totalWeightG) : 0);
-    const plateSuffix = parsed.plate_index != null
-      ? ` · ${t('profilePage.calculator.parsedPlateOption', { index: parsed.plate_index })}`
-      : '';
-    const defaultTitle = homogeneousObjectGroup && homogeneousObjectGroup.count > 1
-      ? homogeneousObjectGroup.name
-      : `${quoteTitleFromFileName(parsed.file_name, `${fallbackTitle} ${index + 1}`)}${plateSuffix}`;
-
-    if (!splitByGroups) {
-      return [{
-        title: defaultTitle,
-        details: commonDetails,
-        quantity: config.repeats,
-        score,
-      }];
-    }
-
-    const rawShares = groups.map((group) => (
-      groups.length === 1 ? 1 : Math.max(0, group.extrusion_share ?? 0)
-    ));
-    const shareTotal = rawShares.reduce((sum, share) => sum + share, 0) || 1;
-    return groups.map((group, groupIndex) => {
-      const share = rawShares[groupIndex] / shareTotal;
-      const groupWeightG = jobWeightG * share;
-      const groupMaterialNames = Object.keys(group.material_weights_g ?? {})
-        .map(Number)
-        .map((toolIndex) => {
-          const parsedMaterial = parsed.materials.find((material) => material.tool_index === toolIndex);
-          if (!parsedMaterial) return null;
-          const materialName = parsedMaterial.type || parsedMaterial.name || parsedMaterial.settings_id;
-          if (!materialName) return null;
-          const vendor = parsedMaterial.vendor && parsedMaterial.vendor.toLocaleLowerCase() !== 'generic'
-            ? parsedMaterial.vendor
-            : null;
-          return [vendor, materialName].filter(Boolean).join(' ');
-        })
-        .filter((value): value is string => Boolean(value));
-      const details = groups.length === 1
-        ? commonDetails
-        : [
-            groupMaterialNames.length > 0
-              ? Array.from(new Set(groupMaterialNames)).join(' / ')
-              : materialNames.length > 0
-                ? materialNames.join(' / ')
-                : null,
-            groupWeightG > 0
-              ? `${t('profilePage.calculator.quoteWeight')}: ${groupWeightG.toFixed(2)} ${t('profilePage.calculator.grams')}`
-              : null,
-          ].filter(Boolean) as string[];
-      return {
-        title: group.name || defaultTitle,
-        details,
-        quantity: Math.max(1, group.count) * config.repeats,
-        score: score * share,
-      };
-    });
-  });
-
-  const allocatedTotals = allocateRoundedTotal(
-    result.cost_final || result.cost_total,
-    drafts.map((draft) => draft.score),
-  );
-
-  return normalizeQuoteLineItems(drafts.map((draft, index) => ({
-    title: draft.title,
-    details: draft.details,
-    quantity: draft.quantity,
-    unitPrice: allocatedTotals[index] / draft.quantity,
-    totalPrice: allocatedTotals[index],
-  })));
-};
-
-const buildQuoteIncludedItems = (t: TFunction, result: CalculatorEstimateResponse): string[] => {
-  const included: string[] = [];
-
-  if (result.cost_material > 0) {
-    included.push(t('profilePage.calculator.quoteIncluded.materials'));
-  }
-  if (result.cost_electricity > 0 || result.cost_amortization > 0) {
-    included.push(t('profilePage.calculator.quoteIncluded.equipment'));
-  }
-  if (result.cost_printing > 0) {
-    included.push(t('profilePage.calculator.quoteIncluded.printing'));
-  }
-  if (result.cost_modeling > 0 || (result.cost_scanning ?? 0) > 0) {
-    included.push(t('profilePage.calculator.quoteIncluded.modeling'));
-  }
-  if (result.cost_postprocessing > 0) {
-    included.push(t('profilePage.calculator.quoteIncluded.postprocessing'));
-  }
-
-  return included.length > 0 ? included : [t('profilePage.calculator.quoteIncluded.none')];
-};
-
 const buildQuoteDisclaimerLabel = (t: TFunction): string =>
   t('profilePage.calculator.quoteDisclaimerNotOffer');
-
-export const buildQuoteDocumentHtml = ({
-  t,
-  language,
-  items,
-  workBreakdown,
-  includedItems,
-  grandTotal,
-  parties,
-  formatCurrency,
-  quoteNumber,
-  taxDisclosure = null,
-  showCostBreakdown = false,
-  costBreakdownNote = '',
-}: BuildQuoteHtmlParams): string => {
-  const lineItems = items;
-  const issuedAt = new Date();
-  const selectedQuoteMarket = parties.quoteMarket === 'ru' || parties.quoteMarket === 'intl' || parties.quoteMarket === 'cn'
-    ? resolveQuoteMarket(parties.quoteMarket, null)
-    : language.toLowerCase().startsWith('ru') ? 'ru' : 'intl';
-  const rules = quoteMarketRules(selectedQuoteMarket);
-  const sellerTaxIdLabelKey = selectedQuoteMarket === 'ru'
-    ? rules.taxIdKey
-    : 'profilePage.calculator.quoteSellerTaxIdGeneric';
-  const sellerRegistrationLabelKey = selectedQuoteMarket === 'ru'
-    ? rules.registrationIdKey
-    : 'profilePage.calculator.quoteSellerRegistrationIdGeneric';
-  const formatDate = (value: Date): string =>
-    new Intl.DateTimeFormat(language, { dateStyle: 'long' }).format(value);
-  const today = formatDate(issuedAt);
-  const validityDays = Math.max(1, Math.round(parties.validityDays || DEFAULT_QUOTE_PROFILE.validityDays));
-  const validUntil = formatDate(addDays(issuedAt, validityDays));
-
-  const tableRows = lineItems
-    .map(
-      (item, index) => `
-          <tr>
-            <td class="p-2 border border-gray-400 text-sm text-center">${index + 1}</td>
-            <td class="p-2 border border-gray-400 text-sm">
-              <strong>${escapeHtml(item.title)}</strong>
-              ${item.details.length > 0 ? `<div class="text-xs text-gray-500 mt-1">${escapeHtml(item.details.join(' · '))}</div>` : ''}
-            </td>
-            <td class="p-2 border border-gray-400 text-sm text-center">${item.quantity}</td>
-            <td class="p-2 border border-gray-400 text-sm text-right">${escapeHtml(formatCurrency(item.unitPrice))}</td>
-            <td class="p-2 border border-gray-400 text-sm text-right">${escapeHtml(formatCurrency(item.totalPrice))}</td>
-          </tr>`,
-    )
-    .join('');
-
-  const includedMarkup = includedItems.map((item) => `<li>${escapeHtml(item)}</li>`).join('');
-
-  const taxRows = taxDisclosure && taxDisclosure.amount > 0
-    ? taxDisclosure.mode === 'included'
-      ? `<div class="quote-total-row" data-quote-total-kind="included-tax"><span>${escapeHtml(t('profilePage.calculator.quoteTaxIncludedAmount', { taxLabel: t(taxDisclosure.kind === 'vat' ? 'profilePage.calculator.quoteTaxVat' : 'profilePage.calculator.quoteTaxGeneric') }).replace('{{taxLabel}}', t(taxDisclosure.kind === 'vat' ? 'profilePage.calculator.quoteTaxVat' : 'profilePage.calculator.quoteTaxGeneric')))}:</span><span>${escapeHtml(formatCurrency(taxDisclosure.amount))}</span></div>`
-      : `
-          <div class="quote-total-row" data-quote-total-kind="net"><span>${escapeHtml(t('profilePage.calculator.quoteSubtotal'))}:</span><span>${escapeHtml(formatCurrency(taxDisclosure.netAmount))}</span></div>
-          <div class="quote-total-row" data-quote-total-kind="tax"><span>${escapeHtml(t('profilePage.calculator.quoteTaxFromEstimate', { taxLabel: t(taxDisclosure.kind === 'vat' ? 'profilePage.calculator.quoteTaxVat' : 'profilePage.calculator.quoteTaxGeneric') }).replace('{{taxLabel}}', t(taxDisclosure.kind === 'vat' ? 'profilePage.calculator.quoteTaxVat' : 'profilePage.calculator.quoteTaxGeneric')))}:</span><span>${escapeHtml(formatCurrency(taxDisclosure.amount))}</span></div>`
-    : '';
-  const taxDeliveryRow = '';
-  const breakdownEntries = showCostBreakdown && workBreakdown?.length
-    ? workBreakdownHtmlEntries(workBreakdown, t, formatCurrency, language)
-    : [];
-  const breakdownMarkup = breakdownEntries.length > 0
-    ? createQuoteBreakdownHtml(t('profilePage.calculator.quoteBreakdownLabel'), breakdownEntries, costBreakdownNote)
-    : '';
-
-  // A profile saved by an older version can lack fields added since; absent means empty.
-  const field = (value: string | undefined) => (value ?? '').trim();
-  const buyerName = field(parties.buyerName);
-  const buyerInn = field(parties.buyerInn);
-  const buyerAddress = field(parties.buyerAddress);
-  const paymentTerms = field(parties.paymentTerms);
-  const sellerName = field(parties.sellerName) || '—';
-  const sellerInn = field(parties.sellerInn);
-  const sellerRegistrationId = field(parties.sellerRegistrationId);
-  const sellerTaxCode = field(parties.sellerTaxCode);
-  const sellerAddress = field(parties.sellerAddress);
-  const sellerPhone = field(parties.sellerPhone);
-  const sellerBankDetails = field(parties.sellerBankDetails);
-
-
-  return `<!doctype html>
-<html lang="${escapeHtml(language)}">
-  <head>
-    <meta charset="utf-8" />
-    <title>${escapeHtml(t('profilePage.calculator.quoteDocumentTitle'))}${quoteNumber ? ` ${escapeHtml(quoteNumber)}` : ''}</title>
-    <style>
-      * { margin: 0; padding: 0; box-sizing: border-box; }
-      body { font-family: "Segoe UI", Arial, sans-serif; color: #1f2937; background: #f3f4f6; }
-      .page {
-        width: 210mm; min-height: 297mm;
-        margin: 0 auto; padding: 20mm;
-        background: #fff;
-      }
-      h2 { font-size: 18px; font-weight: 700; margin-bottom: 4px; }
-      .subtitle { font-size: 13px; color: #6b7280; }
-      .date { font-size: 13px; margin-top: 8px; }
-      .header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; margin-bottom: 20px; }
-      .header > div:first-child { width: 55%; }
-      .header-right { width: 40%; text-align: right; font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
-      .header-right p strong { font-size: 14px; }
-      .box { border: 1px solid #d1d5db; border-radius: 8px; padding: 14px 16px; background: #f9fafb; margin-bottom: 20px; }
-      .box-title { font-weight: 700; margin-bottom: 8px; font-size: 14px; }
-      .box-line { font-size: 13px; line-height: 1.6; color: #374151; }
-      .box-muted { font-size: 12px; color: #6b7280; }
-      table { width: 100%; border-collapse: collapse; margin-bottom: 24px; }
-      .p-2 { padding: 8px 10px; }
-      .border { border: 1px solid; }
-      .border-gray-400 { border-color: #9ca3af; }
-      .text-sm { font-size: 13px; }
-      .text-xs { font-size: 11px; }
-      .text-right { text-align: right; }
-      .text-center { text-align: center; }
-      .text-gray-500 { color: #6b7280; }
-      .mt-1 { margin-top: 4px; }
-      .bg-gray-200 { background: #e5e7eb; }
-      .font-bold { font-weight: 700; }
-      .included { margin-bottom: 24px; }
-      .included-title { font-weight: 700; margin-bottom: 8px; font-size: 14px; }
-      .included ul { padding-left: 20px; font-size: 13px; color: #4b5563; line-height: 1.8; }
-      ${quoteFooterBaseCss}
-      .total-row td { font-weight: 700; font-size: 15px; background: #f9fafb; }
-      @media screen {
-        body { display: flex; flex-direction: column; }
-        .page { order: 0; }
-        .document-header { order: -1; width: 210mm; margin: 0 auto; padding: 5mm 20mm; background: white; }
-        .document-footer { order: 1; width: 210mm; margin: 0 auto; padding: 5mm 20mm; background: white; }
-      }
-      @media print {
-        @page {
-          size: A4;
-          margin: 24mm 14mm 32mm;
-          @top-center {
-            content: element(quoteHeader);
-            vertical-align: bottom;
-            width: 100%;
-          }
-          @bottom-center {
-            content: element(quoteFooter);
-            vertical-align: top;
-            width: 100%;
-          }
-        }
-        body { background: white; }
-        .page { width: 100%; min-height: auto; margin: 0; padding: 0; box-shadow: none; }
-        tr, .box, .included { break-inside: avoid; }
-        /* Chromium ignores the running element declaration below and retains this header fallback. */
-        .document-header { position: fixed; top: -14mm; left: 0; right: 0; height: 10mm; margin: 0; }
-        .document-header { position: running(quoteHeader); width: 100%; height: auto; margin: 0; padding: 0 0 2mm; }
-        /* Chromium ignores the running element declaration below and retains this footer fallback. */
-        .document-footer { position: fixed; bottom: -24mm; left: 0; right: 0; height: 20mm; margin: 0; }
-        .document-footer { position: running(quoteFooter); width: 100%; height: auto; margin: 0; padding: 4mm 0 0; }
-      }
-      ${quoteDocumentTotalsCss}
-      ${quoteDocumentLayoutCss}
-    </style>
-  </head>
-  <body>
-    ${createQuoteHeaderHtml(
-      t('profilePage.calculator.quoteHeaderNoticeBefore'),
-      t('profilePage.calculator.quoteHeaderNoticeAfter'),
-    )}
-    ${createQuoteFooterHtml(t('profilePage.calculator.quoteFooterNote'))}
-    <div class="page">
-      <div class="header">
-        <div>
-          <h2>${escapeHtml(t('profilePage.calculator.quoteDocumentTitle'))}${quoteNumber ? ` ${escapeHtml(quoteNumber)}` : ''}</h2>
-          <p class="subtitle">${escapeHtml(t('profilePage.calculator.quoteDocumentSubtitle'))}</p>
-        </div>
-        <div class="header-right">
-          <div class="quote-seller-block">
-          <p class="party-label">${escapeHtml(t('profilePage.calculator.quoteExecutor'))}:</p>
-          <p>${escapeHtml(sellerName)}</p>
-          ${sellerInn ? `<p>${escapeHtml(t(sellerTaxIdLabelKey))}: ${escapeHtml(sellerInn)}</p>` : ''}
-          ${sellerRegistrationLabelKey && sellerRegistrationId
-            ? `<p>${escapeHtml(t(sellerRegistrationLabelKey))}: ${escapeHtml(sellerRegistrationId)}</p>`
-            : ''}
-          ${rules.showTaxCode && sellerTaxCode
-            ? `<p>${escapeHtml(t('quoteMarket.ru.taxCode'))}: ${escapeHtml(sellerTaxCode)}</p>`
-            : ''}
-          ${sellerAddress
-            ? `<p>${escapeHtml(t('quoteMarket.sellerAddress'))}: ${escapeHtml(sellerAddress)}</p>`
-            : ''}
-          ${sellerPhone ? `<p>${escapeHtml(t('profilePage.calculator.quotePhone'))}: ${escapeHtml(sellerPhone)}</p>` : ''}
-          ${rules.showBankDetails && sellerBankDetails
-            ? `<p>${escapeHtml(t('quoteMarket.sellerBank'))}: ${escapeHtml(sellerBankDetails)}</p>`
-            : ''}
-          </div>
-          ${buyerName || buyerInn || buyerAddress ? `
-          <div class="quote-buyer-block">
-            <p class="party-label">${escapeHtml(t('profilePage.calculator.quoteCustomer'))}:</p>
-            ${buyerName ? `<p class="box-line">${escapeHtml(buyerName)}</p>` : ''}
-            ${buyerInn ? `<p class="box-muted">${escapeHtml(t('profilePage.calculator.quoteInn'))}: ${escapeHtml(buyerInn)}</p>` : ''}
-            ${buyerAddress ? `<p class="box-muted">${escapeHtml(t('profilePage.calculator.quoteAddress'))}: ${escapeHtml(buyerAddress)}</p>` : ''}
-          </div>` : ''}
-        </div>
-      </div>
-      <div class="quote-meta-row"><p data-quote-issue-date>${escapeHtml(today)}</p><p data-quote-validity>${escapeHtml(t('profilePage.calculator.quoteValidUntil'))}: <strong>${escapeHtml(validUntil)}</strong></p></div>
-
-      ${paymentTerms ? `
-      <div class="box">
-        <p class="box-title">${escapeHtml(t('profilePage.calculator.quotePaymentTerms'))}:</p>
-        <p class="box-line">${escapeHtml(paymentTerms)}</p>
-      </div>` : ''}
-
-      <table>
-        <thead>
-          <tr class="bg-gray-200">
-            <th class="p-2 border border-gray-400 text-sm" style="width:36px;">№</th>
-            <th class="p-2 border border-gray-400 text-sm">${escapeHtml(t('profilePage.calculator.quoteTable.item'))}</th>
-            <th class="p-2 border border-gray-400 text-sm text-center" style="width:70px;">${escapeHtml(t('profilePage.calculator.quoteTable.quantity'))}</th>
-            <th class="p-2 border border-gray-400 text-sm text-right" style="width:130px;">${escapeHtml(t('profilePage.calculator.quoteTable.unitPrice'))}</th>
-            <th class="p-2 border border-gray-400 text-sm text-right" style="width:130px;">${escapeHtml(t('profilePage.calculator.quoteTable.total'))}</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${tableRows}
-        </tbody>
-      </table>
-      <div class="quote-totals" data-quote-totals>
-        ${taxRows}
-        ${taxDeliveryRow}
-        <div class="quote-total-row quote-grand-total" data-quote-total-kind="total"><span>${escapeHtml(t('profilePage.calculator.totalCost'))}:</span><strong>${escapeHtml(formatCurrency(grandTotal))}</strong></div>
-      </div>
-
-      ${breakdownMarkup}
-
-      <div class="included">
-        <p class="included-title">${escapeHtml(t('profilePage.calculator.quoteIncludedTitle'))}:</p>
-        <ul>${includedMarkup}</ul>
-      </div>
-
-    </div>
-  </body>
-</html>`;
-};
 
 export const CalculatorPage: React.FC<CalculatorPageProps> = ({
   embedded = false,
@@ -2562,7 +936,7 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [accountReady]);
+  }, [accountReady, queryClient]);
 
   useEffect(() => {
     if (selectedSpool) {
@@ -2618,7 +992,9 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
     setMaterialPriceSource(currencyMatches && defaults.spoolPrice != null ? 'filamenthub' : 'unset');
   }, [quoteProfile.currency, selectedCatalogFilament, selectedSpool]);
 
-  useEffect(() => {
+  // Country and language supply initial defaults; changing either must not reload the
+  // saved quote over edits already made in the current calculation.
+  const loadQuoteProfileForUser = useEffectEvent((fullName?: string | null, username?: string) => {
     const stored = loadStoredQuoteProfile();
     const nextProfile: QuoteProfileState = {
       ...DEFAULT_QUOTE_PROFILE,
@@ -2627,13 +1003,16 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
       sellerName:
         typeof stored.sellerName === 'string' && stored.sellerName.trim()
           ? stored.sellerName
-          : user?.full_name?.trim() || user?.username || DEFAULT_QUOTE_PROFILE.sellerName,
+          : fullName?.trim() || username || DEFAULT_QUOTE_PROFILE.sellerName,
     };
     setQuoteProfile(nextProfile);
     setQuoteParties((prev) => ({
       ...prev,
       ...nextProfile,
     }));
+  });
+  useEffect(() => {
+    loadQuoteProfileForUser(user?.full_name, user?.username);
   }, [user?.full_name, user?.username]);
 
   useEffect(() => {
@@ -2671,7 +1050,7 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
     return translateApiError(
       t,
       errorWithResponse.response?.data?.detail ?? errorWithResponse.message,
-      tc('preflightError'),
+      translateCalculator(t, 'preflightError'),
     );
   }, [preflightMutation.error, t]);
 
@@ -2692,7 +1071,7 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
     return translateApiError(
       t,
       errorWithResponse.response?.data?.detail ?? errorWithResponse.message,
-      tc('historyLoadError'),
+      translateCalculator(t, 'historyLoadError'),
     );
   }, [historyQuery.data?.pages, historyQuery.error, t]);
 
@@ -4169,7 +2548,7 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
           line_id: `${job.key}:t${toolIndex}`,
           job_key: job.key,
           tool_index: toolIndex,
-          label: buildParsedMaterialLabel(material, tc('unknownMaterial')),
+          label: buildParsedMaterialLabel(material, translateCalculator(t, 'unknownMaterial')),
           weight_g: weightG,
           spool_price: 0,
           spool_weight_kg: 1,
@@ -4283,6 +2662,7 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
     catalogFilamentsPending,
     parsedJobs,
     spoolsQuery.isPending,
+    t,
   ]);
 
   useEffect(() => {
@@ -4385,6 +2765,7 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
     catalogFilaments,
     catalogFilamentsPending,
     parsedGcode,
+    parsedJobs.length,
     spoolsQuery.isPending,
   ]);
 
