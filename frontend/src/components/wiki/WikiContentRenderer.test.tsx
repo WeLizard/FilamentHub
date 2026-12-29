@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { renderInEnglish as render } from '../../tests/renderInEnglish';
 import { WikiContentRenderer } from './WikiContentRenderer';
 import { extractHeadings } from './wikiHeadings';
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -164,6 +164,9 @@ export function PrinterOnboardingPageWizard({
   const [recognizing, setRecognizing] = useState(inOrca);
   // What OrcaSlicer listed when the printer was looked up there.
   const orcaPrinters = useRef<PrinterSetupCandidate[]>([]);
+  const discoveryRequest = useRef<ReturnType<typeof requestPrinterSetup> | null>(null);
+  const recognizedPrinterId = useRef<number | null>(null);
+  const editingPrinterId = physicalPrinter?.id;
   const [topologyDraftId, setTopologyDraftId] = useState<string | null>(null);
   const [permissionQueue, setPermissionQueue] = useState<{
     ids: string[];
@@ -254,8 +257,10 @@ export function PrinterOnboardingPageWizard({
     if (!pluginReady) return;
     setScanning(true);
     try {
-      const res = await requestPrinterSetup('list');
+      const request = requestPrinterSetup('list');
+      const res = await request;
       if (res.candidates) {
+        discoveryRequest.current = request;
         applyCandidates(res.candidates, true);
         if (showToast) {
           toast.info(t('printerWizard.toast.listRefreshed'));
@@ -268,13 +273,21 @@ export function PrinterOnboardingPageWizard({
     }
   };
 
-  // One read of the plugin's list on entry; later reads are the person's.
+  const onDiscoveredCandidates = useEffectEvent((candidates: PrinterSetupCandidate[]) => {
+    applyCandidates(candidates);
+  });
+
+  // Reconcile against the site's saved printers as they arrive, reusing the
+  // plugin's list. Only a refresh requested by the person asks the plugin again.
   useEffect(() => {
-    if (!pluginReady || physicalPrinter) return;
+    if (!pluginReady || editingPrinterId !== undefined) return;
     let current = true;
-    requestPrinterSetup('list')
+    const request = discoveryRequest.current ??= requestPrinterSetup('list');
+    request
       .then((res) => {
-        if (current && res.candidates) applyCandidates(res.candidates);
+        if (current && discoveryRequest.current === request && res.candidates) {
+          onDiscoveredCandidates(res.candidates);
+        }
       })
       .catch(() => {
         // Keep existing drafts intact
@@ -282,8 +295,7 @@ export function PrinterOnboardingPageWizard({
     return () => {
       current = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pluginReady, existingPrinters.length]);
+  }, [pluginReady, editingPrinterId, existingPrintersQuery.data]);
 
   const updateDraft = (
     id: string,
@@ -516,10 +528,13 @@ export function PrinterOnboardingPageWizard({
       && connectionCheckPlan(known, true) === 'probe') await probeDraft(known);
   };
 
+  const recognizeOnEntry = useEffectEvent(() => recognizePrinter());
+
   useEffect(() => {
-    if (pluginReady && physicalPrinter) recognizePrinter();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pluginReady, physicalPrinter?.id]);
+    if (!pluginReady || editingPrinterId === undefined || recognizedPrinterId.current === editingPrinterId) return;
+    recognizedPrinterId.current = editingPrinterId;
+    recognizeOnEntry();
+  }, [pluginReady, editingPrinterId]);
 
   /** Ask the printers that can be asked, one at a time: each may need a permission. */
   const checkWaiting = async (waiting: WizardPrinterDraft[]) => {

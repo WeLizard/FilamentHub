@@ -293,14 +293,15 @@ const plainMetadataParts = async (
       if (done) break;
       const chunk = byteDecoder.decode(value);
       let start = endedWithCr && chunk.startsWith('\n') ? 1 : 0;
-      // Match the ASCII line separators consumed by the server's splitlines().
-      // eslint-disable-next-line no-control-regex
-      const breaks = /\r\n|[\r\n\v\f\x1c-\x1e]/g;
-      breaks.lastIndex = start;
-      for (const match of chunk.matchAll(breaks)) {
-        append(chunk.slice(start, match.index));
+      // Python splitlines() includes LF, VT, FF, CR and the ASCII file,
+      // group and record separators. A CRLF pair counts as a single break.
+      for (let index = start; index < chunk.length; index += 1) {
+        const code = chunk.charCodeAt(index);
+        if ((code < 0x0a || code > 0x0d) && (code < 0x1c || code > 0x1e)) continue;
+        append(chunk.slice(start, index));
         finishLine();
-        start = match.index + match[0].length;
+        if (code === 0x0d && chunk[index + 1] === '\n') index += 1;
+        start = index + 1;
       }
       append(chunk.slice(start));
       endedWithCr = chunk.endsWith('\r');

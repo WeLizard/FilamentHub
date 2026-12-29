@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { FeedbackDetail } from '../../types/api';
@@ -229,10 +229,10 @@ describe('AdminFeedback emoji picker', () => {
       screen.getByPlaceholderText('adminFeedback.modal_response_placeholder'),
       { target: { value: 'Draft for the second thread' } },
     );
-    finishReply(feedback);
-
     await waitFor(() => expect(mocks.get).toHaveBeenCalledWith(18));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await act(async () => { finishReply(feedback); });
+
+    expect(await screen.findByRole('button', { name: /adminFeedback.send$/ })).toBeEnabled();
     expect(screen.getByRole('heading', { name: 'Second thread' })).toBeInTheDocument();
     expect(screen.getByPlaceholderText('adminFeedback.modal_response_placeholder'))
       .toHaveValue('Draft for the second thread');

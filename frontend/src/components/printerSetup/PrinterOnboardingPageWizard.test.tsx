@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createInstance, type i18n as I18n } from 'i18next';
+import { StrictMode } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -34,6 +35,7 @@ const site = vi.hoisted(() => ({
   update: vi.fn(),
   issuePairingCode: vi.fn(),
   status: vi.fn(),
+  list: vi.fn().mockResolvedValue([]),
 }));
 
 vi.mock('../../utils/pluginBridge', () => ({
@@ -56,7 +58,7 @@ vi.mock('../../utils/pluginBridge', () => ({
 
 vi.mock('../../api/client', () => ({
   physicalPrintersAPI: {
-    list: vi.fn().mockResolvedValue([]),
+    list: site.list,
     create: site.create, get: site.get, setupConnection: site.setupConnection,
     assignSlot: site.assignSlot, update: site.update,
   },
@@ -101,6 +103,24 @@ async function openConnectionStep() {
 }
 
 const card = (name: string) => screen.getByRole('heading', { name }).closest('article') as HTMLElement;
+
+it('matches a printer saved on the site without asking the plugin for a second list', async () => {
+  let resolvePrinters!: (printers: { id: number; name: string }[]) => void;
+  site.list.mockReturnValueOnce(new Promise((resolve) => { resolvePrinters = resolve; }));
+  plugin.capabilities = new Set(['printer-setup-v1']);
+  answer({ ok: true });
+  render(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <PrinterOnboardingPageWizard onClose={vi.fn()} />
+      </QueryClientProvider>
+    </I18nextProvider>,
+  );
+  await screen.findByRole('heading', { name: 'Voron' });
+  await act(async () => { resolvePrinters([{ id: 7, name: 'Voron' }]); });
+  await within(card('Voron')).findByText(ru.printerWizard.choose.alreadyAdded);
+  expect(plugin.setup.mock.calls.filter(([operation]) => operation === 'list')).toHaveLength(1);
+});
 
 describe('the connection step of the printer wizard', () => {
   beforeEach(() => {
@@ -187,14 +207,14 @@ describe('a printer added by its address', () => {
     fireEvent.change(screen.getByRole('combobox'), { target: { value: connection } });
     fireEvent.click(screen.getByRole('button', { name: ru.printerSetup.save }));
     await screen.findByText(ru.printerWizard.connect.heading.connect);
-    if (address) connectAt(address);
+    if (address) await connectAt(address);
   }
 
   const connectButton = () => screen.getByRole('button', { name: ru.printerWizard.connect.connect });
   /** Type the address where the step asks for it, and press the only button. */
-  function connectAt(address: string) {
+  async function connectAt(address: string) {
     fireEvent.change(screen.getByRole('textbox', { name: /адрес/i }), { target: { value: address } });
-    fireEvent.click(connectButton());
+    await act(async () => { fireEvent.click(connectButton()); });
   }
 
   const listed = { ok: true, candidates: [], discoveryComplete: true };
@@ -228,7 +248,8 @@ describe('a printer added by its address', () => {
     fireEvent.change(dialog.getByRole('combobox'), { target: { value: 'sdcp' } });
     fireEvent.click(dialog.getByRole('button', { name: ru.common.save }));
     // The address typed for the first make is still there.
-    fireEvent.click(await screen.findByRole('button', { name: ru.printerWizard.connect.connect }));
+    const retry = await screen.findByRole('button', { name: ru.printerWizard.connect.connect });
+    await act(async () => { fireEvent.click(retry); });
 
     await waitFor(() => expect(plugin.configure).toHaveBeenLastCalledWith(
       'sdcp', 7, 9, 'FH-ABCDE-12345', { host: '192.168.1.60' },
@@ -286,7 +307,8 @@ describe('a printer added by its address', () => {
     })) as never[];
     site.get.mockResolvedValue(reporting);
     await addByAddress('anycubic', '192.168.1.60');
-    fireEvent.click(await screen.findByRole('button', { name: ru.printerWizard.connect.next }));
+    const next = await screen.findByRole('button', { name: ru.printerWizard.connect.next });
+    await act(async () => { fireEvent.click(next); });
 
     await screen.findByText(ru.printerWizard.equipment.detected);
     expect(screen.queryByText(ru.printerWizard.equipment.clarifyFeed)).not.toBeInTheDocument();
@@ -391,11 +413,13 @@ describe('a printer whose make nobody has named', () => {
   function connect(name: string) {
     const onClose = vi.fn();
     render(
-      <I18nextProvider i18n={i18n}>
-        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-          <PrinterOnboardingPageWizard onClose={onClose} physicalPrinter={nameless(name) as never} />
-        </QueryClientProvider>
-      </I18nextProvider>,
+      <StrictMode>
+        <I18nextProvider i18n={i18n}>
+          <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+            <PrinterOnboardingPageWizard onClose={onClose} physicalPrinter={nameless(name) as never} />
+          </QueryClientProvider>
+        </I18nextProvider>
+      </StrictMode>,
     );
     return onClose;
   }
@@ -410,10 +434,12 @@ describe('a printer whose make nobody has named', () => {
     connect('Voron');
     expect(await screen.findByText(ru.printerWizard.connect.status.stale)).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(plugin.setup.mock.calls.map(([operation]) => operation)).toEqual(['list', 'probe']);
 
     known = 'ref-new';
     fireEvent.click(screen.getByRole('button', { name: ru.printerWizard.connect.refreshList }));
     expect(await screen.findByText(ru.printerWizard.connect.status.offline)).toBeInTheDocument();
+    expect(plugin.setup.mock.calls.map(([operation]) => operation)).toEqual(['list', 'probe', 'list', 'probe']);
   });
 
   it('is asked about once, and stays as it was when there is no answer', async () => {

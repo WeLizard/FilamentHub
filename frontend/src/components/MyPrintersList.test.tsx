@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   listPrinters: vi.fn(),
   getPrinter: vi.fn(),
   pendingConnections: vi.fn(),
+  suggestions: vi.fn(),
   getPrinterProfile: vi.fn(),
   listPrintProfiles: vi.fn(),
   capabilityListener: null as ((capabilities: ReadonlySet<string>) => void) | null,
@@ -31,6 +32,7 @@ vi.mock('../api/client', () => ({
     feed: (...args: unknown[]) => mocks.listPrinters(...args),
     get: (...args: unknown[]) => mocks.getPrinter(...args),
     listBindings: vi.fn().mockResolvedValue([]),
+    suggestions: mocks.suggestions,
     pendingConnections: (...args: unknown[]) => mocks.pendingConnections(...args),
     downloadOrcaBundle: (...args: unknown[]) => mocks.downloadBundle(...args),
   },
@@ -150,6 +152,7 @@ describe('MyPrintersList Orca bundle action', () => {
     mocks.downloadBundle.mockResolvedValue(new Blob(['bundle']));
     mocks.listPrintProfiles.mockResolvedValue([]);
     mocks.getPrinter.mockReset();
+    mocks.suggestions.mockReset().mockResolvedValue([]);
     mocks.pendingConnections.mockReset();
     mocks.pendingConnections.mockResolvedValue([]);
     mocks.listPrinters.mockResolvedValue(feedPage([
@@ -166,6 +169,17 @@ describe('MyPrintersList Orca bundle action', () => {
         material_systems: [],
       },
     ]));
+  });
+
+  it('shows suggested devices separately from confirmed printers', async () => {
+    mocks.suggestions.mockResolvedValueOnce([{
+      id: 33, name: 'Suggested device', catalog_printer_name: null, profile_names: ['Config Three'],
+      created_at: '2026-12-29T00:00:00Z', same_model_printer_ids: [],
+    }]);
+    renderList();
+    expect(await screen.findByText('Suggested device')).toBeInTheDocument();
+    expect(await screen.findByText('printerSuggestions.title:1')).toBeInTheDocument();
+    expect(mocks.suggestions).toHaveBeenCalledTimes(1);
   });
 
   it('shows one explicit Recovery Center only after the plugin advertises it', async () => {

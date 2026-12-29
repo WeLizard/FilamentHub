@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useEffectEvent, useLayoutEffect, useRef, type ReactNode } from 'react';
 
 import { columnWidths, packCards, placeCards, type PackedRow } from '../utils/cardPacking';
 
@@ -145,35 +145,41 @@ export function PackedCards({ cards, loading }: { cards: PackedCard[]; loading: 
 
   useLayoutEffect(() => () => window.clearTimeout(slideTimerRef.current), []);
 
+  // The observed elements change with the list. Their size can change much
+  // later, when the content and the current arrangement are already different.
+  const onResize = useEffectEvent((list: HTMLDivElement, schedule: (callback: FrameRequestCallback) => void) => {
+    const shown = arrangementRef.current;
+    if (list.clientWidth === 0) return;
+    if (!shown || shown.width !== list.clientWidth) {
+      schedule(() => arrange(list, 0));
+      return;
+    }
+    const elements = elementsOf(list);
+    let resized = false;
+    cardsRef.current.forEach((card, index) => {
+      const height = elements[index].offsetHeight;
+      const width = elements[index].offsetWidth;
+      if (heightsRef.current.get(card.id)?.get(width) === height) return;
+      heightsRef.current.set(card.id, new Map([[width, height]]));
+      resized = true;
+    });
+    if (!resized) return;
+    place(list, shown.rows);
+    if (Date.now() >= shown.settledAt) return;
+    schedule(() => {
+      if (arrangementRef.current === shown && shown.settledAt > 0) follow(list, shown);
+    });
+  });
+
   useLayoutEffect(() => {
     const list = listRef.current;
     if (!list || typeof ResizeObserver === 'undefined') return;
     let frame = 0;
-    const observer = new ResizeObserver(() => {
-      const shown = arrangementRef.current;
-      if (list.clientWidth === 0) return;
-      if (!shown || shown.width !== list.clientWidth) {
-        cancelAnimationFrame(frame);
-        frame = requestAnimationFrame(() => arrange(list, 0));
-        return;
-      }
-      const elements = elementsOf(list);
-      let resized = false;
-      cardsRef.current.forEach((card, index) => {
-        const height = elements[index].offsetHeight;
-        const width = elements[index].offsetWidth;
-        if (heightsRef.current.get(card.id)?.get(width) === height) return;
-        heightsRef.current.set(card.id, new Map([[width, height]]));
-        resized = true;
-      });
-      if (!resized) return;
-      place(list, shown.rows);
-      if (Date.now() >= shown.settledAt) return;
+    const schedule = (callback: FrameRequestCallback) => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        if (arrangementRef.current === shown && shown.settledAt > 0) follow(list, shown);
-      });
-    });
+      frame = requestAnimationFrame(callback);
+    };
+    const observer = new ResizeObserver(() => onResize(list, schedule));
     const settle = () => {
       if (arrangementRef.current) arrangementRef.current.settledAt = 0;
     };
@@ -187,8 +193,6 @@ export function PackedCards({ cards, loading }: { cards: PackedCard[]; loading: 
       list.removeEventListener('pointerdown', settle, true);
       list.removeEventListener('keydown', settle, true);
     };
-    // The callbacks read the current cards through refs.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listKey]);
 
   return (

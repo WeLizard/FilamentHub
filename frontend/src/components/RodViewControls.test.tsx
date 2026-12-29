@@ -1,5 +1,7 @@
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { renderInEnglish as render } from '../tests/renderInEnglish';
+import en from '../locales/en/translation.json';
 import { RodHeatSlider, RodViewControls } from './RodViewControls';
 import { useRodView } from '../hooks/useRodView';
 import type { FilamentVisualSettings } from '../types/api';
@@ -21,13 +23,12 @@ describe('RodViewControls', () => {
   });
 
   it('scales the heat slider to the manufacturer temperature only when one is stored', () => {
-    // Without an i18n instance `t` returns the key, which tells which wording was chosen.
     const { container, rerender } = render(<Harness settings={{ color_type: 'thermochromic' }} />);
-    expect(container.querySelector('label')?.title).toBe('colorMaterial.view.heatHint');
+    expect(container.querySelector('label')?.title).toBe(en.colorMaterial.view.heatHint);
     expect(screen.queryByText(/°C/)).toBeNull();
 
     rerender(<Harness settings={{ color_type: 'thermochromic', thermochromic_temp_c: 31 }} />);
-    expect(container.querySelector('label')?.title).toBe('colorMaterial.view.heatHintKnown');
+    expect(container.querySelector('label')?.title).toBe(en.colorMaterial.view.heatHintKnown.replace('{{temp}}', '31'));
     expect(screen.getByText('0 °C')).toBeInTheDocument();
     expect(screen.getByText('31 °C')).toBeInTheDocument();
   });

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PhysicalPrinter } from '../../api/client';
@@ -118,7 +118,7 @@ describe('a new address typed in the connection form', () => {
     fireEvent.click(screen.getByRole('button', { name: /printerWizard\.routes\.orca/ }));
     fireEvent.change(screen.getByRole('combobox'), { target: { value: connection } });
     fireEvent.change(screen.getByPlaceholderText(/\d/), { target: { value: address } });
-    fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'common.save' })); });
   }
 
   it('goes to the plugin and is never kept by the site', async () => {

@@ -355,6 +355,23 @@ const plainMetadataFixture = (size: number) => {
 const withoutBlankLines = (value: string) => value.replace(/^\n/gm, '');
 
 describe('plain G-code excerpt', () => {
+  it('counts CRLF and every ASCII splitlines separator once, including across reads', async () => {
+    const chunks = [
+      text(';TIME:1\r'),
+      text('\n;TIME:2\r\n;TIME:3\v;TIME:4\f;TIME:5\x1c;TIME:6\x1d;TIME:7\x1e;TIME:8\r;TIME:9\n;TIME:10'),
+    ];
+    const file = new File(chunks, 'separators.gcode');
+    file.stream = () => new ReadableStream({ start(controller) {
+      for (const chunk of chunks) controller.enqueue(chunk);
+      controller.close();
+    } });
+
+    const excerpt = await buildGcodeExcerpt(file);
+    expect(await excerpt.parts[0].blob.text()).toBe(
+      Array.from({ length: 10 }, (_, index) => ';TIME:' + (index + 1) + '\n').join(''),
+    );
+  });
+
   it.each([500, MIB, 3 * MIB + 17, 5 * MIB, 5 * MIB + 1, 6 * MIB])(
     'sends only slicer metadata from a %i byte file', async (size) => {
       const { source, expected } = plainMetadataFixture(size);
