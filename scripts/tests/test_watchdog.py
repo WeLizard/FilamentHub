@@ -8,7 +8,9 @@ import tempfile
 import threading
 import unittest
 import urllib.parse
+from functools import partial
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from scripts import watchdog
@@ -207,16 +209,13 @@ class WatchdogNotifySecurityTest(unittest.TestCase):
             'output = "pwned.txt"\r\n'
             "@/etc/passwd \\ backslash"
         )
+        env = {
+            "BOT_TOKEN": '123456:ABC-DEF"\ninjected = "1"',
+            "CHAT_ID": '-10042"\noutput = "bad"',
+            "TELEGRAM_PROXY_URL": 'socks5h://127.0.0.1:1080"\nurl = "http://evil"',
+        }
         with (
-            patch.dict(
-                os.environ,
-                {
-                    "BOT_TOKEN": '123456:ABC-DEF"\ninjected = "1"',
-                    "CHAT_ID": '-10042"\noutput = "bad"',
-                    "TELEGRAM_PROXY_URL": 'socks5h://127.0.0.1:1080"\nurl = "http://evil"',
-                },
-                clear=False,
-            ),
+            patch.object(watchdog, "os", SimpleNamespace(environ=env)),
             patch.object(watchdog.subprocess, "run") as run_mock,
         ):
             run_mock.return_value.returncode = 0
@@ -273,8 +272,11 @@ class WatchdogNotifySecurityTest(unittest.TestCase):
             }
             clean_env["BOT_TOKEN"] = "999:TEST_TOK"
             clean_env["CHAT_ID"] = "-100777"
+            # The real curl must also use the test environment, without inherited proxies.
+            run_curl = partial(watchdog.subprocess.run, env=clean_env)
             with (
-                patch.dict(os.environ, clean_env, clear=True),
+                patch.object(watchdog, "os", SimpleNamespace(environ=clean_env)),
+                patch.object(watchdog, "subprocess", SimpleNamespace(run=run_curl)),
                 patch.object(watchdog, "_curl_config_quote", side_effect=rewrite_to_loopback),
             ):
                 watchdog.notify(hostile)

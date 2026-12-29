@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from scripts import select_ci_jobs as ci
@@ -60,7 +61,7 @@ class ComponentSelectionTest(unittest.TestCase):
 
     def test_rename_across_components_checks_old_and_new_paths(self) -> None:
         # Use a real Git diff: rename detection must not hide the deleted path.
-        root = Path(tempfile.mkdtemp(prefix="filamenthub-ci-selection-"))
+        root = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="filamenthub-ci-selection-")))
 
         def run(*args: str) -> str:
             return subprocess.check_output(
@@ -178,7 +179,7 @@ class BaselineSelectionTest(unittest.TestCase):
         diff.assert_called_once_with(self.base, self.head)
 
     def test_api_failure_emits_run_outputs_for_every_component(self) -> None:
-        root = Path(tempfile.mkdtemp(prefix="filamenthub-ci-fallback-"))
+        root = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="filamenthub-ci-fallback-")))
         event_path, output_path = root / "event.json", root / "output.txt"
         event_path.write_text("{}", encoding="utf-8")
         env = {
@@ -187,17 +188,24 @@ class BaselineSelectionTest(unittest.TestCase):
             "GITHUB_EVENT_PATH": str(event_path),
             "GITHUB_OUTPUT": str(output_path),
         }
+        # Windows cannot restore empty inherited Git config values via putenv.
+        # Fail before any write to the real environment, even on other platforms.
+        write_error = AssertionError("CI selection test modified the process environment")
         with (
-            patch.dict(os.environ, env, clear=True),
+            patch.object(os, "putenv", side_effect=write_error),
+            patch.object(os, "unsetenv", side_effect=write_error),
+            patch.object(ci, "os", SimpleNamespace(environ=env)),
             patch("sys.argv", ["select_ci_jobs.py"]),
             patch.object(ci, "git", return_value=self.head),
             patch.object(ci, "load_successful_runs", side_effect=TimeoutError),
             contextlib.redirect_stdout(io.StringIO()) as stdout,
         ):
             ci.main()
+        result = json.loads(stdout.getvalue())
         self.assertEqual(
-            json.loads(stdout.getvalue())["components"], dict.fromkeys(ci.COMPONENTS, "true")
+            result["components"], dict.fromkeys(ci.COMPONENTS, "true")
         )
+        self.assertIn("TimeoutError", result["reason"])
         self.assertEqual(
             set(output_path.read_text(encoding="utf-8").splitlines()),
             {f"{name}=true" for name in ci.COMPONENTS},
