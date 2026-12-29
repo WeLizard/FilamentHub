@@ -82,6 +82,7 @@ let octoprintBridgeStatusForQuery: OctoPrintBridgeStatus = {
   },
 };
 const createSystem = vi.fn();
+const updateSystem = vi.fn();
 const setupConnection = vi.fn();
 const regenerateKey = vi.fn();
 const updateOctoPrintRouting = vi.fn();
@@ -106,7 +107,7 @@ vi.mock('react-i18next', () => ({
 }));
 
 vi.mock('@tanstack/react-query', () => ({
-  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+  useQueryClient: () => ({ invalidateQueries: vi.fn(), setQueryData: vi.fn() }),
   useIsFetching: () => 0,
   useQuery: ({ queryKey }: { queryKey: unknown[] }) => {
     if (queryKey[0] === 'physical-printers') {
@@ -155,7 +156,7 @@ vi.mock('@tanstack/react-query', () => ({
 
 vi.mock('../api/client', () => ({
   devicesAPI: { regenerateKey },
-  physicalPrintersAPI: { list: vi.fn(), clearSystem: vi.fn(), createSystem, deleteSystem,
+  physicalPrintersAPI: { list: vi.fn(), clearSystem: vi.fn(), createSystem, updateSystem, deleteSystem,
     setupConnection, listBindings: vi.fn(), listInstalledCandidates: vi.fn() },
   printersAPI: { list: vi.fn() },
   octoprintBridgeAPI: {
@@ -752,6 +753,34 @@ describe('PresetSlotsPanel', () => {
     expect(screen.queryByTestId('gate-map')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTitle('presetSlots.expandSystem'));
     expect(screen.getByTestId('gate-map')).toBeInTheDocument();
+  });
+
+  it('edits the selected shared OctoPrint feed without asking to set up a connection', async () => {
+    const { PresetSlotsPanel } = await import('../components/presetSlots/PresetSlotsPanel');
+    const original = physicalPrinter.material_systems[0];
+    const printer = {
+      ...physicalPrinter, is_mine: false, owner_name: 'owner1',
+      material_systems: [original, {
+        ...original, id: 22, provider: 'octoprint', name: 'OctoPrint',
+        slots: [{ ...original.slots[0], id: 45, assignment_revision: 3, kind: 'external' }],
+      }],
+    };
+    physicalPrintersForQuery = [printer];
+    updateSystem.mockResolvedValueOnce(printer);
+    render(<PresetSlotsPanel spools={[]} printerProfiles={[]} />);
+
+    expect(screen.getByText('printerWorkspace.shared.connectionByOwner')).toBeInTheDocument();
+    expect(screen.queryByTitle('presetSlots.octoprint.disconnect')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'printerWorkspace.feed.edit' }));
+    expect(screen.getByText('printerWizard.topology.title')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('printerWizard.topology.apply'));
+    await waitFor(() => expect(updateSystem).toHaveBeenCalledWith(
+      11, 22, expect.objectContaining({
+        provider: 'octoprint',
+        expected_slots: [{ material_slot_id: 45, expected_revision: 3, expected_spool_id: null }],
+      }),
+    ));
+    expect(setupConnection).not.toHaveBeenCalled();
   });
 
   it('keeps a one-slot OctoPrint system collapsible through the shared persisted state', async () => {

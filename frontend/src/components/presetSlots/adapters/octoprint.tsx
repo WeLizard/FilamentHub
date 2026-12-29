@@ -1,9 +1,11 @@
+import { OwnerKeepsNote } from '../../printerSetup/OwnerKeepsNote';
 import { BridgeConnectionStatus, BridgeSetup, CreationGuide } from './OctoPrintViews';
 import { ordinaryTopologies } from './topology';
 import type { FeedAdapter } from './types';
 
 export const octoprintAdapter: FeedAdapter = {
   id: 'octoprint',
+  ownerOnlyConnection: true,
   onboarding: {
     connectionProviders: ['octoprint'],
     connectionLabelKey: 'printerSetup.connections.octoprint',
@@ -23,6 +25,12 @@ export const octoprintAdapter: FeedAdapter = {
   slotCountSummaryKey: 'presetSlots.gates',
   link: null,
   renderCreateHelp: () => <CreationGuide />,
-  renderSettings: (context) => <BridgeConnectionStatus {...context} />,
-  renderSetup: (context) => <BridgeSetup key={[context.printer.id, context.system.id].join(':')} {...context} />,
+  // Only the owner can query or manage the native bridge. Shared contact
+  // information and slots come from the printer card itself.
+  renderSettings: (context) => context.printer.is_mine === false
+    ? null
+    : <BridgeConnectionStatus {...context} />,
+  renderSetup: (context) => context.printer.is_mine === false
+    ? <div className="mb-3"><OwnerKeepsNote kind="connection" owner={context.printer.owner_name} /></div>
+    : <BridgeSetup key={[context.printer.id, context.system.id].join(':')} {...context} />,
 };

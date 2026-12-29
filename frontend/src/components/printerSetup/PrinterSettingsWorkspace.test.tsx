@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   getPrinter: vi.fn(),
   updateDevice: vi.fn(),
   setupConnection: vi.fn(),
+  createSystem: vi.fn(),
   setup: vi.fn(),
 }));
 
@@ -25,6 +26,7 @@ vi.mock('../../api/client', () => ({
   physicalPrintersAPI: {
     get: (...args: unknown[]) => mocks.getPrinter(...args),
     setupConnection: mocks.setupConnection,
+    createSystem: mocks.createSystem,
   },
   presetsAPI: { list: vi.fn().mockResolvedValue({ items: [], total: 0 }) },
   spoolsAPI: { list: vi.fn().mockResolvedValue([]) },
@@ -86,6 +88,16 @@ function renderWorkspace(shown: PhysicalPrinter, initialTab: PrinterSettingsTab)
 describe('PrinterSettingsWorkspace in a workshop', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('saves the first feed on a shared printer through the workshop endpoint', async () => {
+    const shared = printer({ is_mine: false, owner_name: 'owner1', printer_hostname: null });
+    mocks.createSystem.mockResolvedValueOnce(shared);
+    renderWorkspace(shared, 'feed');
+    fireEvent.click(await screen.findByRole('button', { name: 'printerWorkspace.feed.edit' }));
+    await act(async () => { fireEvent.click(screen.getByText('printerWizard.topology.apply')); });
+    expect(mocks.createSystem).toHaveBeenCalledWith(7, expect.objectContaining({ slots: expect.any(Array) }));
+    expect(mocks.setupConnection).not.toHaveBeenCalled();
   });
 
   it("keeps another member's connection, keys and deletion with the owner, but lets one add their OrcaSlicer", async () => {

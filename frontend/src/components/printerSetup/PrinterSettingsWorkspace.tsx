@@ -36,19 +36,14 @@ import { spoolmanLinkLost, usageIsNotCounted } from '../../utils/printerFleet';
 import type { PrinterProfile } from '../../types/api';
 import { ConfirmModal } from '../ConfirmModal';
 import { toast } from '../Toast';
-import { apiErrorDetail } from '../../utils/apiErrorDetail';
-import { translateApiError } from '../../utils/translateApiError';
 import {
   buildCreatePayloadFromDraft,
   makeIsSettled,
   materialSystemUpdate,
-  buildSlotsForFeed,
   connectionCheckPlan,
   connectionMetaFor,
-  FEED_KIND_META,
   feedOfPrinter,
   formatFeedSummary,
-  type OnboardingFeedKind,
   type OnboardingRouteId,
   type WizardPrinterDraft,
   type WizardSlotDraft,
@@ -58,14 +53,14 @@ import {
 import {
   CandidateProfilesModal,
   ConsumptionSetupModal,
-  FeedTopologyModal,
   ManualPrinterModal,
 } from './PrinterOnboardingModals';
+import { PrinterFeedEditor } from './PrinterFeedEditor';
+import { OwnerKeepsNote } from './OwnerKeepsNote';
 import { ProductionPrinterSlots } from './OnboardingSlotSystem';
 import { PrinterLiveConnectionPanel } from './PrinterLiveConnectionPanel';
 import { activateConnection, askPrinter, checkedConnection } from './connectionLink';
 import { isPluginEmbed, pluginTakesTypedAddress } from '../../utils/pluginBridge';
-import { feedAdapterFor } from '../presetSlots/adapters';
 import type { SlotSpoolRequest } from '../presetSlots/PresetSlotsPanel';
 
 export type PrinterSettingsTab =
@@ -151,15 +146,6 @@ function printerToDraft(printer: PhysicalPrinter): WizardPrinterDraft {
     accountingMode: savedAccountingMode(printer),
     accountingVerified: Boolean(printer.reports_feed || printer.has_api_key),
   };
-}
-
-function OwnerKeepsNote({ text }: { text: string }) {
-  return (
-    <div className="flex items-start gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-xs text-purple-100/80">
-      <Users className="mt-0.5 h-4 w-4 shrink-0 text-purple-300" />
-      <span>{text}</span>
-    </div>
-  );
 }
 
 export function PrinterSettingsWorkspace({
@@ -305,78 +291,6 @@ export function PrinterSettingsWorkspace({
       toast.info(t('printerWorkspace.toast.stateRefreshed'));
     } finally {
       setCheckingConn(false);
-    }
-  };
-
-  const handleApplyTopology = async ({
-    feedKind,
-    slotCount,
-    hasExternalSlot,
-  }: {
-    feedKind: OnboardingFeedKind;
-    slotCount: number;
-    hasExternalSlot: boolean;
-  }) => {
-    const newSlots = buildSlotsForFeed(feedKind, slotCount, hasExternalSlot);
-    const sys = livePrinter.material_systems[0];
-    const currentProvider = sys?.provider ?? 'manual';
-    const provider =
-      feedKind === 'ams'
-        ? 'bambu'
-        : feedKind === 'happy_hare'
-          ? 'happy_hare'
-          : feedKind === 'cfs'
-            ? 'creality'
-            : feedKind === 'ace' || feedKind === 'anycubic_built_in'
-              ? 'anycubic'
-              : currentProvider;
-    const kind =
-      feedKind === 'single'
-        ? 'direct_feed'
-        : feedKind === 'ams'
-          ? 'ams'
-          : feedKind === 'multi_tool'
-            ? 'multi_tool'
-            : 'mmu';
-    const capabilities = [...feedAdapterFor(provider).capabilities];
-    try {
-      const slotsPayload = newSlots.map((s, idx) => ({
-        provider_index: s.providerIndex,
-        kind: s.kind,
-        label:
-          provider === 'bambu' && s.kind === 'slot'
-            ? `AMS 1 · ${idx + 1}`
-            : s.kind === 'external'
-              ? 'External spool'
-              : s.kind === 'bypass'
-                ? 'Bypass'
-                : s.label,
-      }));
-      let updated: PhysicalPrinter;
-      if (sys) {
-        updated = await physicalPrintersAPI.setupConnection(livePrinter.id, materialSystemUpdate(sys, {
-          name: t(FEED_KIND_META[feedKind].titleKey),
-          provider,
-          kind,
-          slots: slotsPayload,
-        }));
-      } else {
-        updated = await physicalPrintersAPI.setupConnection(livePrinter.id, {
-          material_system: {
-            name: t(FEED_KIND_META[feedKind].titleKey),
-            provider,
-            kind,
-            capabilities: [...capabilities],
-            slots: slotsPayload,
-          },
-        });
-      }
-      queryClient.setQueryData(['physical-printer-detail', livePrinter.id], updated);
-      await queryClient.invalidateQueries({ queryKey: ['physical-printers'] });
-      toast.success(t('printerWorkspace.toast.feedSaved'));
-    } catch (err) {
-      toast.error(translateApiError(t, apiErrorDetail(err), t('printerWizard.toast.feedUpdateFailed')));
-      void detailQuery.refetch();
     }
   };
 
@@ -653,7 +567,7 @@ export function PrinterSettingsWorkspace({
                 />
               ) : (
                 <>
-                  <OwnerKeepsNote text={t('printerWorkspace.shared.connectionByOwner', { owner: ownerName })} />
+                  <OwnerKeepsNote kind="connection" owner={ownerName} />
                   <PrinterLiveConnectionPanel
                     printer={livePrinter}
                     spools={spools}
@@ -876,7 +790,7 @@ export function PrinterSettingsWorkspace({
                   {t('printerWorkspace.profiles.empty')}
                 </div>
               ) : (
-                <OwnerKeepsNote text={t('printerWorkspace.shared.profilesByOwner', { owner: ownerName })} />
+                <OwnerKeepsNote kind="profiles" owner={ownerName} />
               )}
             </div>
           )}
@@ -1064,10 +978,10 @@ export function PrinterSettingsWorkspace({
       )}
 
       {showTopology && (
-        <FeedTopologyModal
-          draft={draft}
+        <PrinterFeedEditor
+          printer={livePrinter}
+          system={livePrinter.material_systems[0]}
           onClose={() => setShowTopology(false)}
-          onApply={(next) => void handleApplyTopology(next)}
         />
       )}
 

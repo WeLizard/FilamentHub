@@ -45,6 +45,47 @@ describe('OctoPrint bridge setup', () => {
     }] });
   });
 
+  it('keeps the native connection private on another workshop member’s printer', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const key = ['octoprint-bridge-status', context.printer.id, context.system.id];
+    const views = (mine: boolean) => {
+      const current = {
+        ...context,
+        printer: { ...context.printer, is_mine: mine, owner_name: mine ? null : 'owner1' },
+      };
+      return (
+        <QueryClientProvider client={client}>
+          {octoprintAdapter.renderSettings?.(current)}
+          {octoprintAdapter.renderSetup?.(current)}
+        </QueryClientProvider>
+      );
+    };
+
+    const { rerender } = render(views(false));
+    expect(mocks.status).not.toHaveBeenCalled();
+    expect(mocks.downloads).not.toHaveBeenCalled();
+    expect(screen.getByText('printerWorkspace.shared.connectionByOwner')).toBeInTheDocument();
+    expect(screen.queryByText('presetSlots.octoprint.setupTitle')).not.toBeInTheDocument();
+
+    mocks.status.mockResolvedValue({
+      paired: true, routing: { mode: 'manual', revision: 1, applied_revision: 1 },
+    });
+    rerender(views(true));
+    expect(await screen.findByTitle('presetSlots.octoprint.routingTitle')).toBeInTheDocument();
+    expect(screen.getByTitle('presetSlots.octoprint.disconnect')).toBeInTheDocument();
+    expect(mocks.status).toHaveBeenCalledWith(context.printer.id, context.system.id);
+    expect(screen.queryByText('printerWorkspace.shared.connectionByOwner')).not.toBeInTheDocument();
+
+    rerender(views(false));
+    expect(client.getQueryData(key)).toMatchObject({ paired: true });
+    expect(screen.queryByTitle('presetSlots.octoprint.disconnect')).not.toBeInTheDocument();
+    expect(screen.queryByTitle('presetSlots.octoprint.routingTitle')).not.toBeInTheDocument();
+    expect(screen.getByText('printerWorkspace.shared.connectionByOwner')).toBeInTheDocument();
+    mocks.status.mockClear();
+    await act(async () => { await client.invalidateQueries({ queryKey: key }); });
+    expect(mocks.status).not.toHaveBeenCalled();
+  });
+
   it('shows how to install before offering the code', async () => {
     show();
 

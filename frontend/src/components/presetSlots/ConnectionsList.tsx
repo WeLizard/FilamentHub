@@ -55,17 +55,18 @@ export function ConnectionsList({ printer, systemId, sources = [], topology = nu
   const [recoveringId, setRecoveringId] = useState<number | null>(null);
   const [recovery, setRecovery] = useState<{ connectorId: number; code: string; expiresAt: string } | null>(null);
   const [recoveryCapability, setRecoveryCapability] = useState(false);
+  const canManage = printer.is_mine !== false;
   const embedded = isPluginEmbed();
   const channels = systemContactChannels(printer.contact_channels, systemId);
 
   useEffect(() => {
-    if (!embedded) return undefined;
+    if (!canManage || !embedded) return undefined;
     const unsubscribe = subscribeToPluginCapabilities((capabilities) => {
       setRecoveryCapability(capabilities.has('printer-bridge-recovery'));
     });
     requestPluginCapabilities();
     return unsubscribe;
-  }, [embedded]);
+  }, [canManage, embedded]);
 
   if (channels.length === 0) return null;
 
@@ -84,7 +85,7 @@ export function ConnectionsList({ printer, systemId, sources = [], topology = nu
       sources: sources.join(' · '),
     });
   const revoke = async () => {
-    if (!revoking?.connector_id) return;
+    if (!canManage || !revoking?.connector_id) return;
     setBusy(true);
     try {
       await physicalPrintersAPI.revokeConnector(printer.id, revoking.connector_id);
@@ -142,14 +143,14 @@ export function ConnectionsList({ printer, systemId, sources = [], topology = nu
       <ul className="mt-2 space-y-1.5">
         {channels.map((channel, index) => (
           <li key={`${channel.kind}:${channel.connector_id ?? 'native'}`} className="flex flex-wrap items-center gap-2">
-            <span className="min-w-0 flex-1 truncate text-gray-200">
+            <span className="min-w-0 flex-auto [overflow-wrap:anywhere] text-gray-200">
               {channelLabels[index]}
               {channel.connector_id != null && repeatedLabels.has(channelLabels[index])
                 && ` · #${channel.connector_id}`}
             </span>
             <span className={`rounded-full px-2 py-0.5 text-[11px] ${TONE[channel.state]}`}>{t(`connections.state.${channel.state}`)}</span>
             <span className="text-gray-400">{channel.last_contact_at ? formatLastSeen(channel.last_contact_at, t, i18n.language) : t('deviceLink.never')}</span>
-            {channel.kind === 'connector' && channel.connector_id !== null && (() => {
+            {canManage && channel.kind === 'connector' && channel.connector_id !== null && (() => {
               const connector = (printer.connectors ?? []).find((item) => item.id === channel.connector_id
                 && item.active && item.material_system_id === systemId);
               if (!connector) return null;
@@ -179,7 +180,7 @@ export function ConnectionsList({ printer, systemId, sources = [], topology = nu
                 )}
               </>;
             })()}
-            {channel.kind === 'connector' && channel.connector_id !== null && channel.state !== 'needs_action' && (
+            {canManage && channel.kind === 'connector' && channel.connector_id !== null && channel.state !== 'needs_action' && (
               <button type="button" onClick={() => setRevoking(channel)}
                 className="rounded px-1 py-0.5 text-gray-400 hover:bg-white/10 hover:text-white">
                 {t('connections.revoke')}
@@ -189,7 +190,7 @@ export function ConnectionsList({ printer, systemId, sources = [], topology = nu
         ))}
       </ul>
       <ConfirmDeleteModal
-        isOpen={revoking !== null}
+        isOpen={canManage && revoking !== null}
         onClose={() => setRevoking(null)}
         onConfirm={revoke}
         isLoading={busy}

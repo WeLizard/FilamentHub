@@ -110,6 +110,8 @@ export interface FeedAdapter {
   supportsEdge?: boolean;
   /** Through OrcaSlicer this provider links by a pairing code right after the card is saved. */
   orcaBridge?: boolean;
+  /** A shared card opens the feed editor directly, without setting up a connection. */
+  ownerOnlyConnection?: boolean;
   /** How the plugin links this provider over the local network, for the wizard's own guide. */
   lanBridge?: LanBridgeRoute;
   edgeKinds?: string[];

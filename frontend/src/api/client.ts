@@ -5547,6 +5547,10 @@ export const physicalPrintersAPI = {
     return response.data;
   },
 
+  createSystem: async (printerId: number, payload: MaterialSystemCreate): Promise<PhysicalPrinter> => (
+    await api.post<PhysicalPrinter>(`/physical-printers/${printerId}/material-systems`, payload)
+  ).data,
+
   updateSystem: async (
     physicalPrinterId: number,
     materialSystemId: number,

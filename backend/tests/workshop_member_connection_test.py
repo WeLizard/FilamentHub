@@ -72,6 +72,54 @@ async def test_a_member_adds_their_orca_to_the_workshops_bambu(client, db_sessio
     assert (await client.post(path + "/pairing-code", headers=_headers(stranger))).status_code == 404
 
 
+async def test_shared_octoprint_exposes_slots_but_keeps_bridge_controls_with_owner(client, db_session):
+    owner, member = await _workshop(db_session)
+    printer_id, system_id = await _card(client, owner, "octoprint")
+    owner_headers, member_headers = _headers(owner), _headers(member)
+    path = f"/api/v1/octoprint-bridge/connections/{printer_id}/{system_id}"
+
+    listing = await client.get(PATH, headers=member_headers)
+    assert listing.status_code == 200
+    card = next(item for item in listing.json() if item["id"] == printer_id)
+    assert card["is_mine"] is False
+    assert card["owner_name"] == owner.username
+    assert card["material_systems"][0]["id"] == system_id
+    assert len(card["material_systems"][0]["slots"]) == 1
+
+    slot = card["material_systems"][0]["slots"][0]
+    edited = await client.patch(
+        f"{PATH}/{printer_id}/material-systems/{system_id}",
+        headers=member_headers,
+        json={
+            "provider": "octoprint",
+            "kind": "mmu",
+            "slots": [{"provider_index": 0, "kind": "slot"}, {"provider_index": 1, "kind": "slot"}],
+            "expected_slots": [{
+                "material_slot_id": slot["id"],
+                "expected_revision": slot["assignment_revision"],
+                "expected_spool_id": None,
+            }],
+        },
+    )
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["is_mine"] is False
+    assert len(edited.json()["material_systems"][0]["slots"]) == 2
+
+    # A member can see the shared card without gaining native bridge access.
+    assert (await client.post(path + "/pairing-code", headers=owner_headers)).status_code == 200
+    status = await client.get(path, headers=owner_headers)
+    assert status.status_code == 200
+    assert status.json()["configured"] is True
+    assert (await client.get(path, headers=member_headers)).status_code == 404
+    assert (await client.post(path + "/pairing-code", headers=member_headers)).status_code == 404
+    routing = await client.put(
+        path + "/routing", headers=member_headers, json={"mode": "manual", "expected_revision": 0}
+    )
+    assert routing.status_code == 404
+    assert (await client.delete(path, headers=member_headers)).status_code == 404
+    assert (await client.get(path, headers=owner_headers)).json() == status.json()
+
+
 async def test_a_members_orca_reports_the_workshops_klipper(client, db_session):
     owner, member = await _workshop(db_session)
     owner_id, member_id = owner.id, member.id

@@ -29,6 +29,34 @@ const printer = {
 } as unknown as PhysicalPrinter;
 
 describe('ConnectionsList', () => {
+  it('shows shared OctoPrint contact without offering to recover or revoke the owner’s connection', async () => {
+    const { ConnectionsList } = await import('../components/presetSlots/ConnectionsList');
+    const client = new QueryClient();
+    const view = (mine: boolean) => {
+      const device: PhysicalPrinter = {
+        ...printer, is_mine: mine,
+        contact_channels: [{ ...printer.contact_channels![1], source: 'octoprint:bridge_https' }],
+        connectors: [{ ...printer.connectors[0], provider: 'octoprint', transport: 'bridge_https' }],
+      };
+      return (
+        <QueryClientProvider client={client}>
+          <ConnectionsList printer={device} systemId={9} />
+        </QueryClientProvider>
+      );
+    };
+    const { rerender } = render(view(true));
+    expect(screen.getByText('connections.recover')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('connections.revoke'));
+    expect(screen.getByText('connections.revokeConfirm')).toBeInTheDocument();
+
+    rerender(view(false));
+    expect(screen.getByText('connections.channel.octoprint')).toBeInTheDocument();
+    expect(screen.getByText('connections.state.live')).toBeInTheDocument();
+    expect(screen.queryByText('connections.recover')).not.toBeInTheDocument();
+    expect(screen.queryByText('connections.revokeConfirm')).not.toBeInTheDocument();
+    expect(screen.queryByText('connections.revoke')).not.toBeInTheDocument();
+  });
+
   it('lists each channel and revokes only the chosen helper after confirmation', async () => {
     revokeConnector.mockResolvedValue(printer);
     const { ConnectionsList } = await import('../components/presetSlots/ConnectionsList');

@@ -21,6 +21,7 @@ import type { Preset } from '../../types/api';
 import { ConfirmDeleteModal } from '../ConfirmDeleteModal';
 import { feedAdapterFor } from './adapters';
 import { AddPhysicalPrinterModal } from '../AddPhysicalPrinterModal';
+import { PrinterFeedEditor } from '../printerSetup/PrinterFeedEditor';
 import { PrinterSetupWizard } from '../PrinterSetupWizard';
 import { GateMapGrid } from './GateMapGrid';
 import { ConnectionsList } from './ConnectionsList';
@@ -129,6 +130,7 @@ function MaterialSystemSection({ view, open, onOpenChange, printer, system, pres
   const [issuingKey, setIssuingKey] = useState(false);
   const [confirmReissue, setConfirmReissue] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
+  const editFeedOnly = printer.is_mine === false && adapter.ownerOnlyConnection;
   const [recovery, setRecovery] = useState<{
     connector: PhysicalPrinterConnector; code: string; expiresAt: string;
   } | undefined>(undefined);
@@ -460,7 +462,7 @@ function MaterialSystemSection({ view, open, onOpenChange, printer, system, pres
       </button>
       {adapter.renderActions?.({ printer, system, gates, spools, linkConfirmed })}
       <button type="button" onClick={() => setSetupOpen(true)}
-        aria-label={t('printerSetup.connectionSettings')}
+        aria-label={t(editFeedOnly ? 'printerWorkspace.feed.edit' : 'printerSetup.connectionSettings')}
         className="rounded-lg border border-white/15 bg-white/5 p-1.5 text-purple-100/80 hover:bg-white/10 hover:text-white">
         <Settings2 className="h-3.5 w-3.5" />
       </button>
@@ -610,7 +612,10 @@ function MaterialSystemSection({ view, open, onOpenChange, printer, system, pres
       {connectionsShown && <ConnectionsList printer={printer} systemId={system.id}
         sources={connectionSources} topology={topology}
         onRecovery={(recovery) => setRecovery(recovery)} />}
-      {setupOpen && <PrinterSetupWizard physicalPrinter={printer} onClose={() => setSetupOpen(false)} />}
+      {setupOpen && (editFeedOnly
+        ? <PrinterFeedEditor printer={printer} system={system} onClose={() => setSetupOpen(false)} />
+        : <PrinterSetupWizard physicalPrinter={printer} onClose={() => setSetupOpen(false)} />
+      )}
 
       {!collapsed && adapter.renderSetup?.({ printer, system, gates, spools, linkConfirmed, recovery,
         onRecoveryConsumed: (connectorId, code) => setRecovery((current) => (
