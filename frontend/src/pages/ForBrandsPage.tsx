@@ -48,11 +48,11 @@ export const ForBrandsPage = () => {
           <span>{t('legalDocument.backHome')}</span>
         </Link>
 
-        <header className="mb-4 flex items-center gap-4">
+        <header className="mb-4 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-4">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-r from-purple-500 to-indigo-500 shadow-lg shadow-purple-500/25">
             <Factory className="h-6 w-6 text-white" />
           </div>
-          <h1 className="text-3xl font-bold text-white">{t('forBrands.title')}</h1>
+          <h1 className="min-w-0 max-w-full text-2xl font-bold text-white [overflow-wrap:anywhere] sm:text-3xl">{t('forBrands.title')}</h1>
         </header>
         <p className="max-w-3xl text-lg leading-8 text-slate-200">{t('forBrands.lead')}</p>
 

@@ -98,7 +98,7 @@ import {
   writeUiPreference,
 } from '../utils/uiPreferences';
 import { downloadBlob, safeDownloadStem } from '../utils/download';
-import { formatDecimalInput, parseDecimalInput } from '../utils/decimalInput';
+import { formatDecimalInput, formatSpoolGrams, parseDecimalInput } from '../utils/decimalInput';
 import { clearIdempotencyAttempt, idempotencyKeyForAttempt } from '../utils/idempotencyAttempt';
 import { filamentPublicPath } from '../utils/catalogUrls';
 import { calculatorHistoryKeys } from '../utils/calculatorHistoryQueries';
@@ -201,6 +201,25 @@ const PROFILE_TABS = [
   'printer-profiles',
 ] as const;
 type ProfileTab = (typeof PROFILE_TABS)[number];
+// Reveal the selected tab without scrolling the page or the enclosing webview.
+function revealProfileTab(button: HTMLButtonElement | null) {
+  const strip = button?.closest<HTMLElement>('[data-profile-tabs]');
+  if (!strip || !button) return;
+  const reveal = () => {
+    const tab = button.getBoundingClientRect();
+    const viewport = strip.getBoundingClientRect();
+    if (tab.left < viewport.left || tab.right > viewport.right) {
+      strip.scrollLeft += (tab.left + tab.right - viewport.left - viewport.right) / 2;
+    }
+  };
+  reveal();
+  if (typeof ResizeObserver === 'undefined') return;
+  const observer = new ResizeObserver(reveal);
+  observer.observe(strip);
+  observer.observe(button);
+  return () => observer.disconnect();
+}
+
 const PROFILE_TAB_LABELS: Record<ProfileTab, string> = {
   dashboard: 'dashboard',
   presets: 'presets',
@@ -1134,7 +1153,7 @@ export const ProfilePage: React.FC = () => {
         </div>
 
         {/* Tabs - горизонтальный скролл на мобильных */}
-        <div className="overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0 scrollbar-hide">
+        <div data-profile-tabs className="overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0 scrollbar-hide">
           <div className="flex justify-start md:justify-center gap-1.5 md:gap-2 mt-3 md:mt-4 min-w-max">
             {([
               { id: 'dashboard' as const, label: t('profilePage.tabs.dashboard'), shortLabel: t('profilePage.tabs.dashboardShort'), icon: Play },
@@ -1166,6 +1185,8 @@ export const ProfilePage: React.FC = () => {
               return (
                 <button
                   key={tab.id}
+                  ref={userTab === tab.id ? revealProfileTab : undefined}
+                  aria-current={userTab === tab.id ? 'page' : undefined}
                   onClick={() => setUserTab(tab.id)}
                   className={`flex items-center gap-1.5 md:gap-2 px-2.5 md:px-4 py-1.5 md:py-2 rounded-lg transition-all text-xs md:text-sm whitespace-nowrap ${
                     userTab === tab.id
@@ -2343,7 +2364,7 @@ export const SpoolCard: React.FC<SpoolCardProps> = ({
           ) : (
             <>
               <div className="flex items-baseline gap-1 text-xs">
-                <span className={`font-semibold ${pctToneClass}`}>{spool.remaining_weight_g.toFixed(0)} {t('common.unitGram')}</span>
+                <span className={`font-semibold ${pctToneClass}`}>{formatSpoolGrams(spool.remaining_weight_g)} {t('common.unitGram')}</span>
                 <span className="text-purple-100/75">({pct.toFixed(0)}%)</span>
               </div>
               <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-white/15">
@@ -2520,13 +2541,13 @@ export const SpoolCard: React.FC<SpoolCardProps> = ({
             ) : (
               <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5">
                 <span className={`font-semibold ${pctToneClass}`}>
-                  {spool.remaining_weight_g.toFixed(0)} {t('common.unitGram')}
+                  {formatSpoolGrams(spool.remaining_weight_g)} {t('common.unitGram')}
                   <span className="text-purple-100/85 font-normal ml-1">({pct.toFixed(0)}%)</span>
                 </span>
                 <span className="text-purple-100/75">
-                  {t('profilePage.spoolUsed')}: {spool.used_weight_g.toFixed(0)} {t('common.unitGram')}
+                  {t('profilePage.spoolUsed')}: {formatSpoolGrams(spool.used_weight_g)} {t('common.unitGram')}
                   {' / '}
-                  {spool.initial_weight_g.toFixed(0)} {t('common.unitGram')}
+                  {formatSpoolGrams(spool.initial_weight_g)} {t('common.unitGram')}
                 </span>
               </div>
             )}
@@ -4355,10 +4376,14 @@ interface UseSpoolFormProps {
   onCancel: () => void;
 }
 
+const MAX_MANUAL_USE_G = 5000;
+
 const UseSpoolForm: React.FC<UseSpoolFormProps> = ({ spool, onSaved, onCancel }) => {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const [deltaWeight, setDeltaWeight] = useState<string>('10');
+  const [remaining, setRemaining] = useState(() => Number(formatSpoolGrams(spool.remaining_weight_g)));
+  const maxUse = Math.min(remaining, MAX_MANUAL_USE_G);
+  const [deltaWeight, setDeltaWeight] = useState(() => String(Math.min(10, maxUse)));
   const [errorText, setErrorText] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -4367,11 +4392,15 @@ const UseSpoolForm: React.FC<UseSpoolFormProps> = ({ spool, onSaved, onCancel })
     setErrorText(null);
     const parsedDelta = parseFloat(deltaWeight);
 
-    if (!Number.isFinite(parsedDelta) || parsedDelta <= 0) {
+    if (!Number.isFinite(parsedDelta) || parsedDelta < 1e-9) {
       setErrorText(t('profilePage.spoolUseModal.invalidDelta'));
       return;
     }
-    if (parsedDelta > spool.remaining_weight_g) {
+    if (parsedDelta > MAX_MANUAL_USE_G) {
+      setErrorText(t('profilePage.spoolUseModal.singleLimit', { weight: MAX_MANUAL_USE_G }));
+      return;
+    }
+    if (parsedDelta > remaining) {
       setErrorText(t('profilePage.spoolUseModal.exceedsRemaining'));
       return;
     }
@@ -4382,7 +4411,18 @@ const UseSpoolForm: React.FC<UseSpoolFormProps> = ({ spool, onSaved, onCancel })
       queryClient.invalidateQueries({ queryKey: ['user-spools'] });
       onSaved();
     } catch (error) {
-      setErrorText(translateApiError(t, apiErrorDetail(error)));
+      const detail = apiErrorDetail(error);
+      if (apiErrorStatus(error) === 409) {
+        void queryClient.invalidateQueries({ queryKey: ['user-spools'] });
+        const actual = (detail as { params?: { remaining_weight_g?: unknown } } | undefined)?.params?.remaining_weight_g;
+        if (typeof actual === 'number' && Number.isFinite(actual) && actual >= 0) {
+          const weight = formatSpoolGrams(actual);
+          setRemaining(Number(weight));
+          setErrorText(t('profilePage.spoolUseModal.remainingChanged', { weight }));
+          return;
+        }
+      }
+      setErrorText(translateApiError(t, detail));
     } finally {
       setSaving(false);
     }
@@ -4395,16 +4435,16 @@ const UseSpoolForm: React.FC<UseSpoolFormProps> = ({ spool, onSaved, onCancel })
     <form onSubmit={handleSubmit} className="glass-panel border border-white/20 rounded-2xl p-4 md:p-5 space-y-4 max-w-xl mx-auto">
       <h3 className="text-white font-semibold text-base">{t('profilePage.spoolUseModal.title')}</h3>
       <p className="text-xs text-gray-400">
-        {spool.filament?.name ?? t('profilePage.spoolNoFilament')} · {t('profilePage.spoolRemaining')}: {spool.remaining_weight_g.toFixed(0)} {t('common.unitGram')}
+        {spool.filament?.name ?? t('profilePage.spoolNoFilament')} · {t('profilePage.spoolRemaining')}: {remaining} {t('common.unitGram')}
       </p>
       <div>
         <label className={labelCls}>{t('profilePage.spoolUseModal.deltaLabel')}</label>
         <input
           aria-label={t('profilePage.spoolUseModal.deltaLabel')}
           type="number"
-          min="1"
-          max={Math.max(1, Math.floor(spool.remaining_weight_g))}
-          step="0.1"
+          min="0.000000001"
+          max={maxUse}
+          step="any"
           value={deltaWeight}
           onChange={e => setDeltaWeight(e.target.value)}
           className={inputCls}
@@ -4412,12 +4452,15 @@ const UseSpoolForm: React.FC<UseSpoolFormProps> = ({ spool, onSaved, onCancel })
         />
       </div>
 
+      {remaining > MAX_MANUAL_USE_G && (
+        <p className="text-xs text-gray-300">{t('profilePage.spoolUseModal.singleLimit', { weight: MAX_MANUAL_USE_G })}</p>
+      )}
       {errorText && (
-        <p className="text-xs text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2">{errorText}</p>
+        <p role="alert" className="text-xs text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2">{errorText}</p>
       )}
 
       <div className="flex gap-2 pt-1">
-        <button type="submit" disabled={saving}
+        <button type="submit" disabled={saving || maxUse <= 0}
           className="flex-1 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white py-2 rounded-lg text-sm font-medium transition-all disabled:opacity-60">
           {saving ? <Loader2 className="w-4 h-4 animate-spin mx-auto" /> : t('profilePage.spoolUseModal.submit')}
         </button>
@@ -5103,7 +5146,7 @@ const RecentSpools: React.FC<RecentSpoolsProps> = ({ spools, loaded, onViewAll }
                   )}
                 </div>
                 <div className="text-right flex-shrink-0">
-                  <p className="text-white text-xs font-medium">{spool.remaining_weight_g.toFixed(0)} {t('common.unitGram')}</p>
+                  <p className="text-white text-xs font-medium">{formatSpoolGrams(spool.remaining_weight_g)} {t('common.unitGram')}</p>
                   <p className="text-gray-500 text-xs">{spool.remaining_pct.toFixed(0)}%</p>
                 </div>
               </div>

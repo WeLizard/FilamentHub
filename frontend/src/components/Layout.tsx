@@ -511,6 +511,13 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
       {/* Main Content */}
       <main className="app-shell-gutter relative z-10 mx-auto w-full min-w-0 max-w-7xl flex-1 py-4 sm:py-8">{children}</main>
 
+      {/* Keep the guest switcher in reach, then let it scroll up above the footer links. */}
+      {!hideChrome && !user && (
+        <div className="sticky bottom-4 z-50 mr-4 hidden shrink-0 self-end rounded-xl border border-white/15 bg-slate-900/95 p-1 shadow-2xl shadow-black/40 backdrop-blur md:flex">
+          <LanguageSwitcher compact className="!bg-transparent !border-0 !p-0" />
+        </div>
+      )}
+
       {/* Footer - hidden in OrcaSlicer / plugin iframe */}
       {!hideChrome && (
         <footer className="app-shell-safe-bottom relative z-10 mt-8 border-t border-white/10 bg-black/20 backdrop-blur-sm">
@@ -548,14 +555,6 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
             </div>
           </div>
         </footer>
-      )}
-
-      {/* Плавающий переключатель языка — только для гостей на десктопе.
-          Авторизованные меняют язык в Профиле → Настройки; на мобиле — в меню. */}
-      {!hideChrome && !user && (
-        <div className="hidden md:flex fixed bottom-4 right-4 z-50 rounded-xl bg-slate-900/95 border border-white/15 shadow-2xl shadow-black/40 p-1 backdrop-blur">
-          <LanguageSwitcher compact className="!bg-transparent !border-0 !p-0" />
-        </div>
       )}
 
       {qrScanResult && (

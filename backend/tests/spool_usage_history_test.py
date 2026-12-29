@@ -116,28 +116,51 @@ async def test_a_spool_never_owes_more_than_it_held(
     auth_user: User,
     db_session: AsyncSession,
 ) -> None:
-    """A write-off larger than what is left stops at empty, not below it.
-
-    A negative remainder would travel: into the history, into what the printer
-    is told is available, and into the cost of the next job.
-    """
+    """A stale form must not silently debit a smaller amount."""
     spool = await _spool(db_session, auth_user.id)
+    path = f"/api/v1/spools/{spool.id}"
+    first = await auth_client.post(f"{path}/use", json={"delta_weight_g": 980})
+    assert first.status_code == 200
 
-    used = await auth_client.post(
-        f"/api/v1/spools/{spool.id}/use", json={"delta_weight_g": 1500}
-    )
-    assert used.status_code == 200
+    conflict = await auth_client.post(f"{path}/use", json={"delta_weight_g": 50})
+    assert conflict.status_code == 409
+    assert conflict.json()["detail"] == {
+        "code": "ERR_SPOOL_WEIGHT_CONFLICT", "params": {"remaining_weight_g": 20}
+    }
+    await db_session.refresh(spool)
+    assert spool.used_weight_g == 980
+    assert spool.remaining_weight_g == 20
+    assert spool.state == UserSpoolState.active
+    events = (await auth_client.get(f"{path}/usage")).json()
+    assert [event["delta_weight_g"] for event in events] == [980]
+
+    retry = await auth_client.post(f"{path}/use", json={"delta_weight_g": 20})
+    assert retry.status_code == 200
 
     await db_session.refresh(spool)
     assert spool.used_weight_g == 1000
     assert spool.remaining_weight_g == 0
     assert spool.state == UserSpoolState.empty
 
-    # The history records the grams actually taken, not the grams claimed:
-    # reverting a write-off of 1500 would hand back weight that never existed.
-    events = (await auth_client.get(f"/api/v1/spools/{spool.id}/usage")).json()
-    assert events[0]["delta_weight_g"] == 1000
+    assert (await auth_client.post(f"{path}/use", json={"delta_weight_g": 1})).status_code == 409
+    events = (await auth_client.get(f"{path}/usage")).json()
+    assert [event["delta_weight_g"] for event in events] == [20, 980]
     assert events[0]["remaining_weight_g"] == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("remaining", [0.5, 0.1, 0.3])
+async def test_exact_fractional_writeoff(
+    auth_client: AsyncClient, auth_user: User, db_session: AsyncSession, remaining: float,
+) -> None:
+    spool = await _spool(db_session, auth_user.id)
+    path = f"/api/v1/spools/{spool.id}/use"
+    first = await auth_client.post(path, json={"delta_weight_g": 1000 - remaining})
+    assert first.status_code == 200
+    last = await auth_client.post(path, json={"delta_weight_g": remaining})
+    assert last.status_code == 200
+    assert last.json()["remaining_weight_g"] == 0
+    assert last.json()["state"] == "empty"
 
 
 @pytest.mark.asyncio

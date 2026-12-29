@@ -123,6 +123,44 @@ async def test_history_cursor_remains_owner_scoped(
     assert owned_detail.json()["request_data"]["pricing_method"] == "combined"
 
 
+async def test_history_preserves_estimate_currency_and_marks_automatic_titles(
+    auth_client: AsyncClient,
+    auth_user: User,
+    db_session,
+) -> None:
+    await _grant_calculator_access(db_session, auth_user.id)
+    legacy = _history(auth_user.id, 1, created_at=datetime(2026, 9, 12, tzinfo=timezone.utc))
+    legacy.title = "Calculator estimate"
+    db_session.add(legacy)
+    await db_session.commit()
+
+    request_data = {"pricing_method": "combined", "currency": "RUB", "weight_g": 137}
+    result_data = {**legacy.result_data, "time_hours": 3}
+    payload = {"request_data": request_data, "result_data": result_data}
+    automatic = await auth_client.post("/api/v1/calculator/history", json=payload)
+    assert automatic.status_code == 201, automatic.text
+    named = await auth_client.post(
+        "/api/v1/calculator/history", json={**payload, "title": "Calculator estimate"}
+    )
+    assert named.status_code == 201, named.text
+
+    detail = await auth_client.get(f"/api/v1/calculator/history/{automatic.json()['id']}")
+    assert detail.status_code == 200, detail.text
+    assert detail.headers["cache-control"] == "private, no-store"
+    assert detail.json()["request_data"]["currency"] == "RUB"
+
+    feed = await auth_client.get("/api/v1/calculator/history/feed")
+    assert feed.status_code == 200, feed.text
+    items = {item["id"]: item for item in feed.json()["items"]}
+    saved = items[automatic.json()["id"]]
+    assert saved["currency"] == "RUB"
+    assert saved["manual_summary"] == {"weight_g": 137, "time_hours": 3, "is_legacy": False}
+    assert "request_data" not in saved
+    assert items[named.json()["id"]]["manual_summary"] is None
+    assert items[legacy.id]["currency"] is None
+    assert items[legacy.id]["manual_summary"]["is_legacy"] is True
+
+
 async def test_history_cursor_validation_and_legacy_pages(
     auth_client: AsyncClient,
     auth_user: User,

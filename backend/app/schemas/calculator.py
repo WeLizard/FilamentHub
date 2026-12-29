@@ -349,6 +349,7 @@ class CalculatorPreflightResponse(BaseModel):
 class CalculatorEstimateRequest(BaseModel):
     """Schema for calculator estimate request."""
 
+    currency: str | None = Field(None, pattern=r"^[A-Z]{3,4}$")
     pricing_method: PricingMethod = Field(
         default=PricingMethod.COMBINED,
         description="Метод расчета стоимости: by_weight, by_time или combined"
@@ -874,16 +875,26 @@ class CalculatorHistoryFilamentSummary(BaseModel):
     brand_name: str | None = None
 
 
+class CalculatorHistoryManualSummary(BaseModel):
+    """Measurements used for a localized title when no explicit title was supplied."""
+
+    weight_g: float | None = None
+    time_hours: float | None = None
+    is_legacy: bool = False
+
+
 class CalculatorHistoryEntrySummary(BaseModel):
     """Compact card/selector projection for Calculator Pro history."""
 
     id: int
     title: str
     total_cost: float
+    currency: str | None = Field(None, pattern=r"^[A-Z]{3,4}$")
     quantity: int
     source: Literal["manual", "gcode"]
     gcode_file: str | None = None
     filament_snapshot: CalculatorHistoryFilamentSummary | None = None
+    manual_summary: CalculatorHistoryManualSummary | None = None
     created_at: datetime
 
 

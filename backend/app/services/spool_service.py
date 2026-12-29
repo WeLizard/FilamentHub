@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+import math
 from collections.abc import Iterable
 from datetime import datetime, timezone
 
@@ -929,8 +930,18 @@ async def use_spool(
 ) -> SpoolResponse:
     spool = await lock_reachable_spool(db, user, spool_id)
 
+    # A manual write-off must be all or nothing, even when the form was
+    # opened before a different consumer used this spool.
+    remaining = spool.remaining_weight_g
+    empties_spool = math.isclose(delta_weight_g, remaining, rel_tol=0, abs_tol=1e-9)
+    if remaining <= 0 or (delta_weight_g > remaining and not empties_spool):
+        raise_error(409, ERR_SPOOL_WEIGHT_CONFLICT, params={"remaining_weight_g": remaining})
+
     await set_spool_used_weight(
-        db, spool, spool.used_weight_g + delta_weight_g, meta=actor_meta(user, spool) or None
+        db,
+        spool,
+        spool.initial_weight_g if empties_spool else spool.used_weight_g + delta_weight_g,
+        meta=actor_meta(user, spool) or None,
     )
     filament = await _load_filament_info(db, spool.filament_id) if spool.filament_id else None
     await db.commit()

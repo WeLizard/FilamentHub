@@ -20,6 +20,45 @@ function slicedFile(size: number): string {
 
 test.beforeEach(async ({ page }) => inRussian(page));
 
+test('a deleted estimate can be saved again without changing its inputs', async ({ page }) => {
+  await page.goto('/calculator');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await page.getByPlaceholder('531', { exact: true }).fill('213');
+  await page.getByPlaceholder('1200', { exact: true }).fill('1690');
+  await page.getByPlaceholder('0', { exact: true }).first().fill('2');
+  await button('Рассчитать заказ').click();
+
+  const save = async (): Promise<number> => {
+    const saved = page.waitForResponse(response =>
+      response.url().endsWith('/calculator/history') && response.request().method() === 'POST');
+    await button('Сохранить в историю').click();
+    const response = await saved;
+    expect(response.status()).toBe(201);
+    const entry = await response.json();
+    expect(entry.request_data.weight_g).toBe(213);
+    expect(entry.request_data.currency).toMatch(/^[A-Z]{3}$/);
+    expect(Number.isInteger(entry.id)).toBe(true);
+    await expect(page.getByText('Ручной расчёт · 213 г · 2 ч', { exact: true }).first()).toBeVisible();
+    return entry.id;
+  };
+
+  const original = await save();
+  // The account may already contain estimates. Only delete the row this run created.
+  const path = `/calculator/history/${original}`;
+  await page.route('**/calculator/history/*', route =>
+    route.request().method() !== 'DELETE' || route.request().url().endsWith(path)
+      ? route.continue()
+      : route.abort());
+  const removed = page.waitForResponse(response =>
+    response.url().endsWith(path) && response.request().method() === 'DELETE');
+  await button('Удалить').first().click();
+  await page.getByRole('dialog').or(page.getByRole('alertdialog'))
+    .getByRole('button', { name: 'Удалить', exact: true }).click();
+  expect((await removed).ok()).toBe(true);
+  await button('Расчёт').click();
+  expect(await save()).not.toBe(original);
+});
+
 test('sliced files of different sizes send metadata, never their moves', async ({ page }) => {
   test.setTimeout(180_000);
   const sizes = [512 * 1024, MIB, MIB + 1, 3 * MIB, 5 * MIB, 5 * MIB + 1, 12 * MIB, 64 * MIB];

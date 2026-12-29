@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowRight,
   BookOpen,
@@ -47,14 +47,34 @@ import {
 } from '../components/wiki/wikiGuideProgress';
 import type { WikiArticleSummary, WikiLanguage, WikiRevision } from '../types/api';
 
+const SEARCH_PAGE_SIZE = 20;
+
+function WikiSectionLoadError({ onRetry, isFetching }: { onRetry: () => void; isFetching: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <div className="rounded-xl border border-white/10 bg-white/[0.035] p-4">
+      <p role="alert" className="text-sm text-red-300">{t('wikiPage.errorLoadFailed')}</p>
+      <button
+        type="button"
+        onClick={onRetry}
+        disabled={isFetching}
+        className="mt-3 rounded-xl border border-white/15 bg-white/[0.05] px-4 py-2 text-sm text-slate-200 transition hover:bg-white/10 disabled:opacity-50"
+      >
+        {t('wikiPage.retry')}
+      </button>
+    </div>
+  );
+}
+
 export function WikiPage() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<WikiArticleSummary[] | null>(null);
-  const [isSearching, setIsSearching] = useState(false);
+  const [submittedSearch, setSubmittedSearch] = useState('');
+  const [searchSubmission, setSearchSubmission] = useState(0);
+  const [searchTooShort, setSearchTooShort] = useState(false);
   const [authoringRevision, setAuthoringRevision] = useState<WikiRevision | 'new' | null>(null);
   const [reviewRevision, setReviewRevision] = useState<WikiRevision | null>(null);
   const [completedGuideIds, setCompletedGuideIds] = useState(() => getCompletedWikiGuideIds());
@@ -139,29 +159,60 @@ export function WikiPage() {
   const wikiDataQuery = useQuery({
     queryKey: ['wiki-home', currentLanguage],
     queryFn: async () => {
-      const [categoriesData, guidesData, articlesData] = await Promise.all([
+      const [categoriesData, guidesData] = await Promise.all([
         wikiAPI.listCategories({ page: 1, page_size: 50, space: 'knowledge', language: currentLanguage }),
         wikiAPI.listArticles({ page: 1, page_size: 40, published_only: true, space: 'guides', language: currentLanguage }),
-        wikiAPI.listArticles({ page: 1, page_size: 12, published_only: true, space: 'knowledge', language: currentLanguage }),
       ]);
-      const sortedByViews = [...articlesData.items].sort((a, b) => b.views - a.views);
-      const sortedByDate = [...articlesData.items].sort((a, b) => 
-        new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-      );
       return {
         categories: categoriesData.items,
         guideArticles: guidesData.items,
-        popularArticles: sortedByViews.slice(0, 6),
-        recentArticles: sortedByDate.slice(0, 6),
       };
     },
     staleTime: 60_000,
   });
 
+  const popularQuery = useQuery({
+    queryKey: ['wiki-home-popular', currentLanguage],
+    queryFn: () => wikiAPI.listArticles({
+      page: 1, page_size: 4, published_only: true, space: 'knowledge', language: currentLanguage, sort: 'popular',
+    }),
+    staleTime: 60_000,
+  });
+  const recentQuery = useQuery({
+    queryKey: ['wiki-home-recent', currentLanguage],
+    queryFn: () => wikiAPI.listArticles({
+      page: 1, page_size: 5, published_only: true, space: 'knowledge', language: currentLanguage, sort: 'recent',
+    }),
+    staleTime: 60_000,
+  });
+
+  const search = useInfiniteQuery({
+    queryKey: ['wiki-search', currentLanguage, submittedSearch, searchSubmission],
+    queryFn: ({ pageParam, signal }) => wikiAPI.searchArticles(submittedSearch, {
+      page: pageParam,
+      page_size: SEARCH_PAGE_SIZE,
+      language: currentLanguage,
+    }, signal),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage) => lastPage.page < lastPage.total_pages ? lastPage.page + 1 : undefined,
+    enabled: Boolean(submittedSearch),
+    retry: false,
+  });
+  const searchArticlesById = new Map<number, WikiArticleSummary>();
+  for (const page of search.data?.pages ?? []) {
+    for (const article of page.items) {
+      searchArticlesById.set(article.id, article);
+    }
+  }
+  const searchResults = [...searchArticlesById.values()];
+  const searchTotal = search.data?.pages.at(-1)?.total;
+
   const categories = wikiDataQuery.data?.categories ?? [];
   const guideArticles = wikiDataQuery.data?.guideArticles ?? [];
-  const popularArticles = wikiDataQuery.data?.popularArticles ?? [];
-  const recentArticles = wikiDataQuery.data?.recentArticles ?? [];
+  const popularArticles = popularQuery.data?.items ?? [];
+  const recentArticles = recentQuery.data?.items ?? [];
+  const showPopular = popularArticles.length > 0 || popularQuery.isError;
+  const showRecent = recentArticles.length > 0 || recentQuery.isError;
   const mainGuide = guideArticles.find((article) => article.content_key === 'filamenthub-workflow-overview')
     ?? guideArticles.find((article) => article.content_key === 'from-spool-to-print')
     ?? guideArticles[0];
@@ -174,9 +225,6 @@ export function WikiPage() {
       && !manufacturerContentKeys.has(article.content_key)
     ))
     .slice(0, 3);
-  const visiblePopularArticles = popularArticles.slice(0, 4);
-  const visibleRecentArticles = recentArticles.slice(0, 5);
-
   const findJourneyGuide = (contentKey: string) => (
     guideArticles.find((article) => article.content_key === contentKey)
   );
@@ -187,24 +235,27 @@ export function WikiPage() {
     navigate(`/wiki/articles/${guide.slug}?start=1&journey=${encodeURIComponent(progressId)}`);
   };
 
-  const handleSearch = async (e: React.FormEvent) => {
+  const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    if (searchQuery.trim().length < 2) return;
-
-    try {
-      setIsSearching(true);
-      const response = await wikiAPI.searchArticles(searchQuery, { language: currentLanguage });
-      setSearchResults(response.items);
-    } catch (err) {
-      console.error('Search failed:', err);
-    } finally {
-      setIsSearching(false);
+    const query = searchQuery.trim();
+    if (Array.from(query).length < 2) {
+      setSearchTooShort(true);
+      setSubmittedSearch('');
+      return;
     }
+    setSearchTooShort(false);
+    setSubmittedSearch(query);
+    setSearchSubmission((submission) => submission + 1);
+  };
+
+  const updateSearch = (value: string) => {
+    setSearchQuery(value);
+    setSearchTooShort(false);
+    if (value.trim() !== submittedSearch) setSubmittedSearch('');
   };
 
   const clearSearch = () => {
-    setSearchQuery('');
-    setSearchResults(null);
+    updateSearch('');
   };
 
   if (wikiDataQuery.isLoading) {
@@ -258,9 +309,11 @@ export function WikiPage() {
             type="text"
             placeholder={t('wikiPage.searchPlaceholder')}
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => updateSearch(e.target.value)}
             className="w-full rounded-2xl border border-white/15 bg-white/[0.075] py-4 pl-12 pr-12 text-white shadow-lg shadow-purple-950/10 outline-none transition placeholder:text-slate-500 focus:border-blue-400/60 focus:bg-white/[0.1] focus:ring-2 focus:ring-blue-500/20"
             aria-label={t('wikiPage.searchPlaceholder')}
+            aria-invalid={searchTooShort}
+            aria-describedby={searchTooShort ? 'wiki-search-validation' : undefined}
           />
           {searchQuery && (
             <button
@@ -272,25 +325,29 @@ export function WikiPage() {
               <X className="w-5 h-5" />
             </button>
           )}
-        </div>
+          </div>
+          {searchTooShort && (
+            <p id="wiki-search-validation" role="alert" className="mt-2 text-sm text-red-300">
+              {t('wikiPage.searchTooShort')}
+            </p>
+          )}
         </form>
       </header>
 
-      {/* Search Results */}
-      {isSearching && (
-        <div className="flex items-center justify-center py-12">
-          <Loader2 className="w-6 h-6 text-blue-500 animate-spin" />
-        </div>
-      )}
-
-      {searchResults !== null && !isSearching && (
-        <div className="mb-12">
-          <div className="flex items-center justify-between mb-6">
-            <h2 className="text-2xl font-bold text-white flex items-center gap-2">
-              <Search className="w-6 h-6 text-blue-400" />
-              {t('wikiPage.searchResults', { count: searchResults.length })}
-            </h2>
+      {submittedSearch && (
+        <section className="mb-12" aria-label={t('wikiPage.searchPlaceholder')} aria-busy={search.isFetching}>
+          <div className="mb-6 flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0">
+              {searchTotal !== undefined && (
+                <h2 className="flex items-center gap-2 text-2xl font-bold text-white">
+                  <Search className="h-6 w-6 shrink-0 text-blue-400" />
+                  {t('wikiPage.searchResults', { count: searchTotal })}
+                </h2>
+              )}
+              <p dir="auto" className="mt-1 text-sm text-slate-400 [overflow-wrap:anywhere]">{submittedSearch}</p>
+            </div>
             <button
+              type="button"
               onClick={clearSearch}
               className="text-sm text-gray-400 hover:text-white transition-colors"
             >
@@ -298,13 +355,19 @@ export function WikiPage() {
             </button>
           </div>
 
-          {searchResults.length > 0 ? (
+          {search.isLoading && (
+            <div className="flex items-center justify-center py-12">
+              <Loader2 className="w-6 h-6 text-blue-500 animate-spin" />
+            </div>
+          )}
+
+          {searchResults.length > 0 && (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {searchResults.map((article) => (
                 <button
                   key={article.id}
                   onClick={() => navigate(`/wiki/articles/${article.slug}`)}
-                  className="group glass-panel border border-white/20 rounded-xl p-5 hover:bg-white/15 transition-all text-left"
+                  className="group min-w-0 glass-panel border border-white/20 rounded-xl p-5 hover:bg-white/15 transition-all text-left [overflow-wrap:anywhere]"
                 >
                   <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-white/[0.07] px-2.5 py-1 text-[11px] font-medium text-slate-400">
                     {article.space_key === 'guides' ? <Compass className="h-3 w-3 text-cyan-300" /> : <LibraryBig className="h-3 w-3 text-purple-300" />}
@@ -314,13 +377,13 @@ export function WikiPage() {
                     {article.title}
                   </h3>
                   <p className="text-sm text-gray-300 mb-3 line-clamp-2">{plainWikiSummary(article.summary)}</p>
-                  <div className="flex items-center justify-between text-xs text-gray-400">
-                    <div className="flex items-center gap-1">
+                  <div className="flex items-center justify-between gap-2 text-xs text-gray-400">
+                    <div className="flex shrink-0 items-center gap-1">
                       <Eye className="w-3.5 h-3.5" />
                       <span>{article.views}</span>
                     </div>
                     {article.tags && article.tags.length > 0 && (
-                      <div className="flex gap-1">
+                      <div className="flex min-w-0 flex-wrap justify-end gap-1">
                         {article.tags.slice(0, 2).map((tag) => (
                           <span key={tag} className="px-1.5 py-0.5 bg-white/10 rounded text-gray-400">
                             {tag}
@@ -332,17 +395,47 @@ export function WikiPage() {
                 </button>
               ))}
             </div>
-          ) : (
+          )}
+
+          {searchTotal !== undefined && searchResults.length === 0 && (
             <div className="text-center py-8 glass-panel-subtle rounded-xl border border-white/10">
               <Search className="w-10 h-10 text-gray-500 mx-auto mb-3" />
               <p className="text-gray-400">{t('wikiPage.noResults')}</p>
             </div>
           )}
-        </div>
+
+          {search.isError && (
+            <p role="alert" className="mt-4 text-sm text-red-300">{t('wikiPage.searchFailed')}</p>
+          )}
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+            {searchTotal !== undefined && (
+              <p className="text-sm text-slate-400" role="status">
+                {t('wikiPage.searchShown', { shown: searchResults.length, total: searchTotal })}
+              </p>
+            )}
+            {(search.hasNextPage || search.isError) && (
+              <button
+                type="button"
+                disabled={search.isFetching}
+                onClick={() => {
+                  if (search.isError && !search.isFetchNextPageError) {
+                    void search.refetch();
+                  } else {
+                    void search.fetchNextPage({ cancelRefetch: false });
+                  }
+                }}
+                className="rounded-xl border border-white/15 bg-white/[0.05] px-4 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
+              >
+                {search.isError ? t('wikiPage.retry') : t('wikiPage.searchLoadMore')}
+              </button>
+            )}
+          </div>
+        </section>
       )}
 
       {/* Main content (hidden during search) */}
-      {searchResults === null && (<>
+      {!submittedSearch && (<>
       <div className={`mb-12 grid items-stretch gap-5 ${user ? 'lg:grid-cols-[minmax(0,1.8fr)_minmax(310px,0.8fr)]' : ''}`}>
         <section className="relative overflow-hidden rounded-3xl border border-cyan-300/15 bg-gradient-to-br from-blue-500/15 via-cyan-500/[0.08] to-purple-500/10 p-5 shadow-2xl shadow-blue-950/20 md:p-7">
           <span className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-cyan-300/[0.07] blur-3xl" />
@@ -514,22 +607,22 @@ export function WikiPage() {
             <div><div className="text-xs font-semibold uppercase tracking-[0.15em] text-purple-300/75">{t('wikiPage.categories')}</div><h2 className="mt-1 text-2xl font-bold text-white">{t('wikiPage.knowledgeTitle')}</h2><p className="mt-1 max-w-3xl text-sm leading-6 text-slate-400">{t('wikiPage.knowledgeDescription')}</p></div>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,max(10rem,22%)),1fr))] gap-4">
           {categories.map((category) => (
               <button
                 key={category.id}
                 onClick={() => navigate(`/wiki/${category.slug}`)}
-                className="group relative flex aspect-[3/4] min-h-[250px] flex-col overflow-hidden rounded-l-md rounded-r-2xl border border-white/15 bg-gradient-to-br from-white/[0.11] to-white/[0.045] p-5 pl-7 text-left shadow-xl shadow-purple-950/15 transition hover:-translate-y-1 hover:border-cyan-300/30 hover:shadow-2xl hover:shadow-purple-950/30"
+                className="group relative flex min-w-0 flex-col overflow-hidden rounded-l-md rounded-r-2xl border border-white/15 bg-gradient-to-br from-white/[0.11] to-white/[0.045] p-4 pl-6 text-left shadow-xl shadow-purple-950/15 transition hover:-translate-y-1 hover:border-cyan-300/30 hover:shadow-2xl hover:shadow-purple-950/30 [overflow-wrap:anywhere] lg:p-5 lg:pl-7"
               >
                 <span className="absolute inset-y-0 left-0 w-3 border-r border-white/10 bg-black/15 shadow-[3px_0_12px_rgba(0,0,0,0.18)]" />
                 <div className="flex items-start justify-between">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-cyan-500 shadow-lg shadow-blue-950/30">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-cyan-500 shadow-lg shadow-blue-950/30">
                     <WikiCategoryIcon name={category.icon} className="w-6 h-6 text-white" />
                   </div>
-                  <ChevronRight className="h-5 w-5 text-slate-500 transition group-hover:translate-x-0.5 group-hover:text-cyan-200" />
+                  <ChevronRight className="h-5 w-5 shrink-0 text-slate-500 transition group-hover:translate-x-0.5 group-hover:text-cyan-200" />
                 </div>
                 <h3 className="mt-6 text-lg font-semibold leading-tight text-white">{t(`wikiAuthoring.categories.${category.slug}`, { defaultValue: category.name })}</h3>
-                <p className="mt-3 line-clamp-4 text-sm leading-6 text-slate-400">{category.description}</p>
+                <p className="mb-4 mt-3 text-sm leading-6 text-slate-400">{category.description}</p>
                 <div className="mt-auto border-t border-white/10 pt-4 text-xs text-slate-500">
                   {category.articles_count} {t('wikiPage.articles')}
                 </div>
@@ -538,16 +631,17 @@ export function WikiPage() {
         </div>
       </section>
 
-      {(visiblePopularArticles.length > 0 || visibleRecentArticles.length > 0) && (
+      {(showPopular || showRecent) && (
         <section className="mb-12 grid gap-6 lg:grid-cols-[minmax(0,1.45fr)_minmax(290px,0.65fr)]">
-          {visiblePopularArticles.length > 0 && (
-            <div>
+          {showPopular && (
+            <section aria-labelledby="wiki-popular-title">
               <div className="mb-5 flex items-start gap-3">
                 <TrendingUp className="mt-0.5 h-6 w-6 shrink-0 text-yellow-400" />
-                <div><h2 className="text-xl font-bold text-white md:text-2xl">{t('wikiPage.popularArticles')}</h2><p className="mt-1 text-sm text-slate-500">{t('wikiPage.popularDescription')}</p></div>
+                <div><h2 id="wiki-popular-title" className="text-xl font-bold text-white md:text-2xl">{t('wikiPage.popularArticles')}</h2><p className="mt-1 text-sm text-slate-500">{t('wikiPage.popularDescription')}</p></div>
               </div>
+              {popularQuery.isError && <WikiSectionLoadError onRetry={() => void popularQuery.refetch()} isFetching={popularQuery.isFetching} />}
               <div className="grid gap-4 md:grid-cols-2">
-                {visiblePopularArticles.map((article) => (
+                {popularArticles.map((article) => (
                   <button key={article.id} onClick={() => navigate(`/wiki/articles/${article.slug}`)} className="group relative overflow-hidden rounded-2xl border border-white/15 bg-white/[0.075] p-5 pl-7 text-left transition hover:-translate-y-0.5 hover:border-purple-300/25 hover:bg-white/[0.1]">
                     <span className="absolute inset-y-0 left-0 w-2 border-r border-white/10 bg-gradient-to-b from-purple-500/35 to-blue-500/15" />
                     <h3 className="line-clamp-2 text-base font-semibold text-white transition group-hover:text-purple-100">{article.title}</h3>
@@ -556,30 +650,31 @@ export function WikiPage() {
                   </button>
                 ))}
               </div>
-            </div>
+            </section>
           )}
 
-          {visibleRecentArticles.length > 0 && (
-            <div className="rounded-3xl border border-white/10 bg-black/10 p-5">
+          {showRecent && (
+            <section aria-labelledby="wiki-recent-title" className="rounded-3xl border border-white/10 bg-black/10 p-5">
               <div className="mb-4 flex items-start gap-3">
                 <Clock className="mt-0.5 h-5 w-5 shrink-0 text-emerald-300" />
-                <div><h2 className="text-lg font-bold text-white">{t('wikiPage.recentArticles')}</h2><p className="mt-1 text-xs leading-5 text-slate-500">{t('wikiPage.recentDescription')}</p></div>
+                <div><h2 id="wiki-recent-title" className="text-lg font-bold text-white">{t('wikiPage.recentArticles')}</h2><p className="mt-1 text-xs leading-5 text-slate-500">{t('wikiPage.recentDescription')}</p></div>
               </div>
+              {recentQuery.isError && <WikiSectionLoadError onRetry={() => void recentQuery.refetch()} isFetching={recentQuery.isFetching} />}
               <div className="divide-y divide-white/10">
-                {visibleRecentArticles.map((article) => (
+                {recentArticles.map((article) => (
                   <button key={article.id} onClick={() => navigate(`/wiki/articles/${article.slug}`)} className="group flex w-full items-start justify-between gap-3 py-3 text-left first:pt-1 last:pb-1">
                     <span className="min-w-0"><span className="line-clamp-2 text-sm font-medium leading-5 text-slate-300 transition group-hover:text-emerald-100">{article.title}</span><span className="mt-1 block text-xs text-slate-600">{new Date(article.created_at).toLocaleDateString(i18n.resolvedLanguage)}</span></span>
                     <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-slate-600 transition group-hover:translate-x-0.5 group-hover:text-emerald-300" />
                   </button>
                 ))}
               </div>
-            </div>
+            </section>
           )}
         </section>
       )}
 
       {/* Empty State */}
-      {categories.length === 0 && popularArticles.length === 0 && guideArticles.length === 0 && (
+      {categories.length === 0 && guideArticles.length === 0 && !showPopular && !showRecent && !popularQuery.isLoading && !recentQuery.isLoading && (
         <div className="text-center py-12 glass-panel-subtle rounded-2xl border border-white/10">
           <BookOpen className="w-16 h-16 text-gray-400 mx-auto mb-4" />
           <h3 className="text-xl font-semibold text-white mb-2">{t('wikiPage.emptyTitle')}</h3>

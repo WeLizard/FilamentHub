@@ -235,13 +235,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ user, onUserUpdate }) 
     setSyncSettings((prev) => ({ ...prev, [key]: value }));
   };
 
-  const handleSaveSyncSettings = async () => {
-    try {
-      await updateSettingsMutation.mutateAsync(syncSettings);
-    } catch {
-      // Ошибка обрабатывается в onError мутации
-    }
-  };
+  const handleSaveSyncSettings = () => updateSettingsMutation.mutate(syncSettings);
 
   const handleUsernameSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -895,7 +889,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ user, onUserUpdate }) 
                         <input
                           type="checkbox"
                           checked={direction.available && enabled}
-                          disabled={!direction.available}
+                          disabled={!direction.available || updateSettingsMutation.isPending}
                           onChange={(e) => {
                             for (const key of direction.keys) {
                               handleSyncSettingsChange(key, e.target.checked);
@@ -930,6 +924,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ user, onUserUpdate }) 
             <input
               type="checkbox"
               checked={syncSettings.sync_printer_endpoints}
+              disabled={updateSettingsMutation.isPending}
               onChange={(e) => handleSyncSettingsChange('sync_printer_endpoints', e.target.checked)}
               className="sr-only"
             />
@@ -943,7 +938,11 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ user, onUserUpdate }) 
           </div>
         </label>
 
-        {/* Кнопка сохранения */}
+        {updateSettingsMutation.isError && (
+          <p role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-200">
+            {t('settings.syncSaveFailed')}
+          </p>
+        )}
         <div className="flex justify-end mt-4">
           <button
             onClick={handleSaveSyncSettings}

@@ -194,7 +194,7 @@ class SpoolUpdateRequest(BaseModel):
 class SpoolUseRequest(BaseModel):
     """Record filament usage (add to used_weight_g)."""
 
-    delta_weight_g: float = Field(..., gt=0, le=5_000)
+    delta_weight_g: float = Field(..., ge=1e-9, le=5_000)
 
 
 class SpoolUsageEventResponse(BaseModel):

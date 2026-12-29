@@ -107,6 +107,56 @@ describe('Spool shelf grouping and folders', { timeout: 20_000 }, () => {
     await waitFor(() => expect(api.use).toHaveBeenCalledWith(2, 120.5));
   });
 
+  it('lets the user consume the fractional remainder and shows the actual weight', async () => {
+    api.feed.mockResolvedValue(feedPage([
+      { ...spool(1), used_weight_g: 999.5, remaining_weight_g: 0.5 },
+    ]));
+    api.use.mockResolvedValue(undefined);
+    renderTab();
+    fireEvent.click(await screen.findByRole('button', { name: 'profilePage.spoolActions.use' }));
+    const amount = await screen.findByRole('spinbutton');
+    expect(amount).toHaveAttribute('max', '0.5');
+    expect(amount).toHaveValue(0.5);
+    expect(amount).toBeValid();
+    fireEvent.submit(amount.closest('form')!);
+    await waitFor(() => expect(api.use).toHaveBeenCalledWith(1, 0.5));
+  });
+
+  it('keeps the form open after a conflict and accepts a revised amount', async () => {
+    api.use.mockRejectedValueOnce({ response: { status: 409, data: { detail: {
+      code: 'ERR_SPOOL_WEIGHT_CONFLICT', params: { remaining_weight_g: 20 },
+    } } } }).mockResolvedValueOnce(undefined);
+    renderTab();
+    fireEvent.click((await screen.findAllByRole('button', { name: 'profilePage.spoolActions.use' }))[0]);
+    const amount = await screen.findByRole('spinbutton');
+    fireEvent.change(amount, { target: { value: '50' } });
+    fireEvent.submit(amount.closest('form')!);
+    expect(await screen.findByRole('alert')).toHaveTextContent('profilePage.spoolUseModal.remainingChanged');
+    expect(amount).toHaveAttribute('max', '20');
+    expect(amount).toHaveValue(50);
+    fireEvent.change(amount, { target: { value: '20' } });
+    fireEvent.submit(amount.closest('form')!);
+    await waitFor(() => expect(screen.queryByRole('spinbutton')).toBeNull());
+    expect(api.use.mock.calls).toEqual([[1, 50], [1, 20]]);
+  });
+
+  it('shows and enforces the single manual write-off limit on large rolls', async () => {
+    api.feed.mockResolvedValue(feedPage([
+      { ...spool(1), initial_weight_g: 6000, used_weight_g: 0, remaining_weight_g: 6000 },
+    ]));
+    renderTab();
+    fireEvent.click(await screen.findByRole('button', { name: 'profilePage.spoolActions.use' }));
+    const amount = await screen.findByRole('spinbutton');
+    expect(screen.getByText('profilePage.spoolUseModal.singleLimit')).toBeVisible();
+    expect(amount).toHaveAttribute('max', '5000');
+    fireEvent.change(amount, { target: { value: '5500' } });
+    expect(amount).toBeInvalid();
+    fireEvent.submit(amount.closest('form')!);
+    expect(api.use).not.toHaveBeenCalled();
+    fireEvent.change(amount, { target: { value: '5000' } });
+    expect(amount).toBeValid();
+  });
+
   it('deletes the spool only after the question is answered', async () => {
     api.delete.mockResolvedValue(undefined);
     renderTab();

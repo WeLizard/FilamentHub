@@ -2114,6 +2114,7 @@ export interface CalculatorPrinterCompatibility {
 }
 
 export interface CalculatorEstimateRequest {
+  currency?: string | null;
   pricing_method?: PricingMethod;
   
   // Параметры материала
@@ -2434,10 +2435,12 @@ export interface CalculatorHistoryEntrySummary {
   id: number;
   title: string;
   total_cost: number;
+  currency?: string | null;
   quantity: number;
   source: 'manual' | 'gcode';
   gcode_file?: string | null;
   filament_snapshot?: Pick<CalculatorHistoryFilamentSnapshot, 'name' | 'brand_name'> | null;
+  manual_summary?: { weight_g: number | null; time_hours: number | null; is_legacy: boolean } | null;
   created_at: string;
 }
 

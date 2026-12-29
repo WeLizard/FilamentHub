@@ -1001,6 +1001,8 @@ export const CatalogFilamentCard = memo(function CatalogFilamentCard({
     return { label: t('catalogPage.badgeCommunity'), className: 'bg-blue-500/20 text-blue-200 border-blue-500/30' };
   };
 
+  const actionLabel = presetActionLabel(t, { saved: isPresetSaved, busy: isPresetBusy, importedToOrca });
+
   const handleSavePreset = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (currentPreset && onSelect) {
@@ -1306,12 +1308,14 @@ export const CatalogFilamentCard = memo(function CatalogFilamentCard({
               {onSelect && <button
                 type="button"
                 onClick={handleSavePreset}
+                aria-label={`${actionLabel} — ${filament.name}`}
+                title={actionLabel}
                 className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg border border-white/20 text-xs sm:text-sm text-white hover:bg-white/10 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
                 disabled={isPresetSaved || isPresetBusy}
               >
                 {isPresetSaved ? '✓' : isPresetBusy ? '' : '+'}
                 <span className="hidden sm:inline ml-1">
-                  {presetActionLabel(t, { saved: isPresetSaved, busy: isPresetBusy, importedToOrca })}
+                  {actionLabel}
                 </span>
               </button>}
             </div>

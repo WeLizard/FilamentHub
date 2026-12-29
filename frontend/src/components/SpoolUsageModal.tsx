@@ -32,7 +32,7 @@ const ESTIMATE_SOURCE_KEYS: Record<string, string> = {
 
 const formatWeight = (weight: number, locale: string, precise = false) =>
   new Intl.NumberFormat(locale, {
-    maximumFractionDigits: precise ? (Math.abs(weight) < 1 ? 2 : 1) : 0,
+    maximumFractionDigits: precise ? (Math.abs(weight) < 1 ? 2 : 1) : 9,
   }).format(Math.abs(weight));
 
 function warningFor(event: SpoolUsageEvent, t: TFunction, locale: string): string | null {
@@ -119,8 +119,8 @@ export const SpoolUsageModal: React.FC<SpoolUsageModalProps> = ({ spool, isOpen,
             </h3>
             <p className="mt-0.5 text-xs text-gray-400">
               {t('spoolUsage.summary', {
-                used: spool.used_weight_g.toFixed(0),
-                initial: spool.initial_weight_g.toFixed(0),
+                used: formatWeight(spool.used_weight_g, i18n.language),
+                initial: formatWeight(spool.initial_weight_g, i18n.language),
                 count: events.length,
               })}
             </p>
@@ -257,7 +257,7 @@ export const SpoolUsageModal: React.FC<SpoolUsageModalProps> = ({ spool, isOpen,
                       <span className="text-gray-300">
                         {delta === 0
                           ? t('spoolUsage.confirmRevertRecord')
-                          : t('spoolUsage.confirmRevert', { grams: Math.abs(delta).toFixed(0) })}
+                          : t('spoolUsage.confirmRevert', { grams: formatWeight(delta, i18n.language) })}
                       </span>
                       <span className="flex gap-2">
                         <button

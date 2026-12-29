@@ -55,6 +55,7 @@ from app.schemas.calculator import (
     CalculatorHistoryEntryResponse,
     CalculatorHistoryEntrySummary,
     CalculatorHistoryFeedResponse,
+    CalculatorHistoryManualSummary,
     CalculatorHistoryParsedJob,
     CalculatorMaterialLineCost,
     CalculatorMaterialRoleCost,
@@ -115,6 +116,7 @@ HISTORY_SUMMARY_TITLE_BYTES = 384
 HISTORY_SUMMARY_GCODE_FILE_BYTES = 192
 HISTORY_SUMMARY_FILAMENT_NAME_BYTES = 160
 HISTORY_SUMMARY_FILAMENT_BRAND_BYTES = 128
+DEFAULT_HISTORY_TITLE = "Calculator estimate"
 logger = logging.getLogger(__name__)
 
 _pdf_gate = Gate("pdf", settings.PDF_RENDER_CONCURRENCY, settings.PDF_RENDER_WAIT_SECONDS)
@@ -430,7 +432,7 @@ def _build_history_title(data: CalculatorHistoryEntryCreate) -> str:
         if label:
             return label[:255]
 
-    return "Calculator estimate"
+    return DEFAULT_HISTORY_TITLE
 
 
 def _serialize_history_entry(entry: CalculatorHistoryEntry) -> CalculatorHistoryEntryResponse:
@@ -485,14 +487,28 @@ def _history_summary_from_mapping(row) -> CalculatorHistoryEntrySummary:
                 HISTORY_SUMMARY_FILAMENT_BRAND_BYTES,
             ),
         }
+    manual_summary = None
+    if (
+        row.has_explicit_title is not True
+        and row.title == DEFAULT_HISTORY_TITLE
+        and not row.has_gcode
+        and snapshot is None
+    ):
+        manual_summary = CalculatorHistoryManualSummary(
+            weight_g=row.weight_g,
+            time_hours=row.time_hours,
+            is_legacy=row.has_explicit_title is None,
+        )
     return CalculatorHistoryEntrySummary(
         id=row.id,
         title=_truncate_json_string(row.title, HISTORY_SUMMARY_TITLE_BYTES) or "",
         total_cost=float(row.total_cost or 0),
+        currency=row.currency,
         quantity=int(row.quantity or 1),
         source="gcode" if row.has_gcode else "manual",
         gcode_file=_truncate_json_string(row.gcode_file, HISTORY_SUMMARY_GCODE_FILE_BYTES),
         filament_snapshot=snapshot,
+        manual_summary=manual_summary,
         created_at=row.created_at,
     )
 
@@ -544,6 +560,7 @@ def _decode_history_cursor(cursor: str) -> tuple[datetime, int]:
 
 def _compact_history_projection() -> tuple:
     parsed = CalculatorHistoryEntry.parsed_gcode
+    request_data = CalculatorHistoryEntry.request_data
     result = CalculatorHistoryEntry.result_data
     filament = CalculatorHistoryEntry.filament_snapshot
     gcode_file = func.coalesce(
@@ -558,6 +575,10 @@ def _compact_history_projection() -> tuple:
             result["cost_total"].as_float(),
             0.0,
         ).label("total_cost"),
+        request_data["currency"].as_string().label("currency"),
+        request_data["has_explicit_title"].as_boolean().label("has_explicit_title"),
+        request_data["weight_g"].as_float().label("weight_g"),
+        result["time_hours"].as_float().label("time_hours"),
         func.coalesce(result["quantity"].as_integer(), 1).label("quantity"),
         gcode_file.is_not(None).label("has_gcode"),
         func.substr(gcode_file, 1, 255).label("gcode_file"),
@@ -1206,6 +1227,7 @@ async def list_calculator_history_feed(
 @router.get("/history/{entry_id}", response_model=CalculatorHistoryEntryResponse)
 async def get_calculator_history_entry(
     entry_id: int,
+    response: Response,
     current_user: Annotated[User, Depends(get_current_active_user)],
     db: Annotated[AsyncSession, Depends(get_db, scope="function")],
 ) -> CalculatorHistoryEntryResponse:
@@ -1218,6 +1240,7 @@ async def get_calculator_history_entry(
     )
     if entry is None:
         raise_error(status.HTTP_404_NOT_FOUND, ERR_CALCULATOR_HISTORY_NOT_FOUND)
+    response.headers["Cache-Control"] = "private, no-store"
     return _serialize_history_entry(entry)
 
 
@@ -1234,7 +1257,10 @@ async def save_calculator_history(
         user_id=current_user.id,
         title=_build_history_title(data),
         pricing_method=data.request_data.pricing_method.value,
-        request_data=data.request_data.model_dump(mode="json"),
+        request_data={
+            **data.request_data.model_dump(mode="json"),
+            "has_explicit_title": bool(data.title and data.title.strip()),
+        },
         result_data=data.result_data.model_dump(mode="json"),
         parsed_gcode=_encode_history_gcode(data),
         filament_snapshot=data.filament_snapshot.model_dump(mode="json")

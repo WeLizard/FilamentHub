@@ -2,7 +2,7 @@
 
 import hashlib
 import logging
-from typing import Annotated, Optional
+from typing import Annotated, Literal, Optional
 
 from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy import String, cast, func, or_, select, update
@@ -359,6 +359,9 @@ async def list_articles(
     language: str | None = Query(None, pattern="^(ru|en|zh)$"),
     page: int = Query(1, ge=1, description="Page number"),
     page_size: int = Query(20, ge=1, le=100, description="Items per page"),
+    sort: Literal["popular", "recent"] | None = Query(
+        None, description="Sort by views or creation date, respectively"
+    ),
 ) -> WikiArticleListResponse:
     """
     Получить список статей с фильтрацией и поиском.
@@ -411,13 +414,15 @@ async def list_articles(
     count_result = await db.execute(count_query)
     total = count_result.scalar_one()
 
-    # Сортировка и пагинация
-    query = (
-        query
-        .order_by(WikiArticle.order.asc(), WikiArticle.created_at.desc())
-        .offset((page - 1) * page_size)
-        .limit(page_size)
-    )
+    if sort == "popular":
+        order_by = (WikiArticle.views.desc(),)
+    elif sort == "recent":
+        order_by = (WikiArticle.created_at.desc(),)
+    else:
+        order_by = (WikiArticle.order.asc(), WikiArticle.created_at.desc())
+
+    query = query.order_by(*order_by, WikiArticle.id.asc())
+    query = query.offset((page - 1) * page_size).limit(page_size)
 
     result = await db.execute(query)
     articles = result.scalars().all()
@@ -810,7 +815,6 @@ async def search_articles(
     search_pattern = like_pattern(q)
 
     # tags это JSON поле, поэтому используем cast для поиска
-    from sqlalchemy import String, cast
     query = select(WikiArticle).options(selectinload(WikiArticle.space)).where(
         WikiArticle.status == WikiArticleStatus.PUBLISHED,
         or_(
@@ -830,11 +834,9 @@ async def search_articles(
     count_result = await db.execute(count_query)
     total = count_result.scalar_one()
 
-    # Сортировка по relevance (title > summary > content)
-    # Для простоты сортируем по дате, можно добавить полнотекстовый поиск PostgreSQL
     query = (
         query
-        .order_by(WikiArticle.created_at.desc())
+        .order_by(WikiArticle.created_at.desc(), WikiArticle.id.asc())
         .offset((page - 1) * page_size)
         .limit(page_size)
     )

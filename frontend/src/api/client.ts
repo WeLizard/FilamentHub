@@ -3792,6 +3792,7 @@ export const wikiAPI = {
     published_only?: boolean;
     space?: WikiSpaceKey;
     language?: WikiLanguage;
+    sort?: 'popular' | 'recent';
   }): Promise<WikiArticleListResponse> => {
     const response = await api.get('/wiki/articles', { params });
     return response.data;
@@ -3811,8 +3812,12 @@ export const wikiAPI = {
     await api.post(`/wiki/articles/${slug}/view`);
   },
   
-  searchArticles: async (q: string, params?: { page?: number; page_size?: number; space?: WikiSpaceKey; language?: WikiLanguage }): Promise<WikiArticleListResponse> => {
-    const response = await api.get('/wiki/search', { params: { q, ...params } });
+  searchArticles: async (
+    q: string,
+    params?: { page?: number; page_size?: number; space?: WikiSpaceKey; language?: WikiLanguage },
+    signal?: AbortSignal,
+  ): Promise<WikiArticleListResponse> => {
+    const response = await api.get('/wiki/search', { params: { q, ...params }, signal });
     return response.data;
   },
 

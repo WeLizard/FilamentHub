@@ -70,6 +70,7 @@ import {
 } from '../utils/pluginBridge';
 import { deliverQuotePdf } from '../utils/quotePdf';
 import { ConfirmDeleteModal } from '../components/ConfirmDeleteModal';
+import { askConfirmation } from '../components/ConfirmDialogHost';
 import { ModalOverlay } from '../components/ModalOverlay';
 import { QuotePdfPreview } from '../components/QuotePdfPreview';
 import { useAuth } from '../contexts/AuthContext';
@@ -77,6 +78,7 @@ import { useDebounce } from '../hooks/useDebounce';
 import { useHeaderVisible } from '../hooks/useHeaderVisible';
 import { USER_PREFERENCES_QUERY_KEY } from '../hooks/useUserCurrency';
 import { translateApiError } from '../utils/translateApiError';
+import { apiErrorStatus } from '../utils/apiErrorDetail';
 import { createQuoteBreakdownHtml, createQuoteFooterHtml, createQuoteHeaderHtml, escapeHtml, quoteDocumentLayoutCss, quoteDocumentTotalsCss, quoteFooterBaseCss, workBreakdownHtmlEntries } from '../utils/quoteDocumentPresentation';
 import { QuoteDisclosureSettings } from '../components/QuoteDisclosureSettings';
 import { InputWithSuffix, numberInputResetClass } from '../components/InputWithSuffix';
@@ -694,6 +696,7 @@ export const buildEstimateRequest = (
   jobPrinterEconomics: Map<number, PrinterEconomics> = new Map(),
 ): CalculatorEstimateRequest => {
   const requestData: CalculatorEstimateRequest = {
+    currency: calculationCurrency ?? undefined,
     pricing_method: 'combined',
     quantity: form.quantity,
     round_to_nearest: form.roundToNearest || undefined,
@@ -1556,26 +1559,15 @@ const buildHistoryFilamentSnapshot = (
   };
 };
 
-const buildHistoryPayload = (
-  form: CalculatorFormState,
-  result: CalculatorEstimateResponse,
+type CalculatorHistorySnapshot = Omit<CalculatorHistoryEntryCreate, 'result_data' | 'title'>;
+
+const buildHistorySnapshot = (
+  requestData: CalculatorEstimateRequest,
   parsedGcode: CalculatorGcodeParseResponse | null,
   selectedFilament: MaterialSelectionSnapshot | null,
-  materialLines: CalculatorMaterialLineState[] = [],
   parsedJobs: ParsedJobState[] = [],
-  jobConfigs: CalculatorJobConfig[] = [],
-  printerEconomics: PrinterEconomics | null = null,
-  calculationCurrency: string | null = null,
-): CalculatorHistoryEntryCreate => ({
-  request_data: buildEstimateRequest(
-    form,
-    materialLines,
-    parsedJobs,
-    jobConfigs,
-    printerEconomics,
-    calculationCurrency,
-  ),
-  result_data: result,
+): CalculatorHistorySnapshot => ({
+  request_data: requestData,
   parsed_gcode: parsedGcode
     ? {
         ...parsedGcode,
@@ -2245,7 +2237,9 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
   const lastAutoMatchedGcodeKeyRef = useRef<string | null>(null);
   const lastBuiltMaterialJobsKeyRef = useRef<string | null>(null);
   const quoteSequenceRef = useRef(0);
-  const lastSavedHistoryPayloadRef = useRef<string | null>(null);
+  const lastSavedHistoryRef = useRef<{ id: number; userId: number; fingerprint: string } | null>(null);
+  const historySaveInFlightRef = useRef(false);
+  const [historySaving, setHistorySaving] = useState(false);
   const gcodeAbortControllerRef = useRef<AbortController | null>(null);
   const gcodeOperationSequenceRef = useRef(0);
   const lastGcodeFilesRef = useRef<File[]>([]);
@@ -2360,7 +2354,7 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
 
   const calculateMutation = useMutation({
     meta: { failureHandled: true },
-    mutationFn: (data: CalculatorEstimateRequest) => calculatorAPI.estimate(data),
+    mutationFn: (snapshot: CalculatorHistorySnapshot) => calculatorAPI.estimate(snapshot.request_data),
   });
 
   const preflightMutation = useMutation({
@@ -2453,13 +2447,16 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
     },
   });
 
+  const forgetHistoryEntry = (entryId: number) => {
+    if (lastSavedHistoryRef.current?.id === entryId) lastSavedHistoryRef.current = null;
+    queryClient.removeQueries({ queryKey: calculatorHistoryKeys.detail(entryId) });
+    return queryClient.invalidateQueries({ queryKey: calculatorHistoryKeys.all });
+  };
+
   const deleteHistoryMutation = useMutation({
     meta: { failureHandled: true },
     mutationFn: (entryId: number) => calculatorAPI.deleteHistory(entryId),
-    onSuccess: async (_result, entryId) => {
-      queryClient.removeQueries({ queryKey: calculatorHistoryKeys.detail(entryId) });
-      await queryClient.invalidateQueries({ queryKey: ['calculator-pro', 'history'] });
-    },
+    onSuccess: (_result, entryId) => forgetHistoryEntry(entryId),
   });
 
   const saveQuoteToWorkspaceMutation = useMutation({
@@ -2476,7 +2473,9 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
     },
   });
 
-  const result = calculateMutation.data ?? null;
+  const calculatedSnapshot = calculateMutation.variables;
+  const result = calculatedSnapshot?.request_data.currency === quoteProfile.currency ? calculateMutation.data ?? null : null;
+  const calculatedHistoryEntry = result && calculatedSnapshot ? { ...calculatedSnapshot, result_data: result } : null;
   const estimateSource: 'manual' | 'gcode' = parsedGcode ? 'gcode' : 'manual';
   const availableSpools = useMemo(
     () =>
@@ -3025,6 +3024,9 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
   };
 
   const updateQuoteProfileField = <K extends keyof QuoteProfileState>(field: K, value: QuoteProfileState[K]) => {
+    if (field === 'currency' && value !== quoteProfile.currency && result) {
+      setHistoryFeedback({ kind: 'error', message: tc('historyRecalculate') });
+    }
     setQuoteProfile((prev) => {
       const next = { ...prev, [field]: value };
       return next;
@@ -3179,7 +3181,7 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
       quoteProfile.currency,
       jobPrinterEconomics,
     );
-    calculateMutation.mutate(estimateRequest);
+    calculateMutation.mutate(buildHistorySnapshot(estimateRequest, parsedGcode, selectedMaterial, parsedJobs));
     const preflightRequest = buildPreflightRequest(
       estimateRequest,
       materialLines,
@@ -3398,38 +3400,26 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
   };
 
   const saveCurrentResultToHistory = async (): Promise<boolean> => {
-    if (!result) return false;
+    if (!calculatedHistoryEntry || !user || historySaveInFlightRef.current) return false;
 
+    historySaveInFlightRef.current = true;
+    setHistorySaving(true);
     setHistoryFeedback(null);
-    let payload: CalculatorHistoryEntryCreate;
     try {
-      payload = buildHistoryPayload(
-        form,
-        result,
-        parsedGcode,
-        selectedMaterial,
-        materialLines,
-        parsedJobs,
-        jobConfigs,
-        printerEconomics,
-        quoteProfile.currency,
-      );
-    } catch (error) {
-      setHistoryFeedback({
-        kind: 'error',
-        message: error instanceof Error && error.message === 'quoteQuantityPriceUnrepresentable'
-          ? tc('quoteQuantityPriceUnrepresentable')
-          : tc('historySaveError'),
-      });
-      return false;
-    }
+      const fingerprint = JSON.stringify(calculatedHistoryEntry);
+      const lastSaved = lastSavedHistoryRef.current;
+      if (lastSaved?.userId === user.id && lastSaved.fingerprint === fingerprint) {
+        try {
+          await calculatorAPI.getHistory(lastSaved.id);
+          return true;
+        } catch (error) {
+          if (apiErrorStatus(error) !== 404) throw error;
+          await forgetHistoryEntry(lastSaved.id);
+        }
+      }
 
-    const fingerprint = JSON.stringify(payload);
-    if (lastSavedHistoryPayloadRef.current === fingerprint) return true;
-
-    try {
-      await saveHistoryMutation.mutateAsync(payload);
-      lastSavedHistoryPayloadRef.current = fingerprint;
+      const saved = await saveHistoryMutation.mutateAsync(calculatedHistoryEntry);
+      lastSavedHistoryRef.current = { id: saved.id, userId: user.id, fingerprint };
       return true;
     } catch (error) {
       const errorWithResponse = error as {
@@ -3445,6 +3435,9 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
         ),
       });
       return false;
+    } finally {
+      historySaveInFlightRef.current = false;
+      setHistorySaving(false);
     }
   };
 
@@ -3456,7 +3449,14 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
     }
   };
 
-  const applyRestoredHistory = (entry: CalculatorHistoryEntry) => {
+  const applyRestoredHistory = (entry: CalculatorHistoryEntry, currency: string) => {
+    if (currency !== calcCurrencyRef.current) {
+      setHistoryFeedback({
+        kind: 'error',
+        message: t('profilePage.calculator.historyRestoreCurrencyMismatch', { currency }),
+      });
+      return;
+    }
     const restoredJobs: ParsedJobState[] = entry.parsed_jobs?.length
       ? entry.parsed_jobs.map((job) => ({ key: job.job_key, parsed: job.parsed_gcode }))
       : entry.parsed_gcode
@@ -3464,6 +3464,7 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
         : [];
     const restoredJobsByKey = new Map(restoredJobs.map((job) => [job.key, job.parsed]));
     skipNextFilamentDefaultsRef.current = true;
+    calculateMutation.reset();
     preflightMutation.reset();
     setPreflightSpoolIdsByLine({});
     setSelectedSpoolId('');
@@ -3538,7 +3539,17 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
         queryFn: ({ signal }) => calculatorAPI.getHistory(entry.id, signal),
         staleTime: 30_000,
       });
-      if (restoreHistoryAttemptRef.current === entry.id) applyRestoredHistory(fullEntry);
+      if (restoreHistoryAttemptRef.current !== entry.id) return;
+      const savedCurrency = fullEntry.request_data.currency;
+      const currency = savedCurrency ?? calcCurrencyRef.current;
+      if (!savedCurrency) {
+        const confirmed = await askConfirmation({
+          message: t('profilePage.calculator.historyConfirmCurrency', { currency }),
+          confirmText: t('profilePage.calculator.historyUseCurrency', { currency }),
+        });
+        if (!confirmed) return;
+      }
+      if (restoreHistoryAttemptRef.current === entry.id) applyRestoredHistory(fullEntry, currency);
     } catch (error) {
       if (restoreHistoryAttemptRef.current !== entry.id) return;
       const errorWithResponse = error as { response?: { data?: { detail?: unknown } }; message?: string };
@@ -3571,6 +3582,11 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
       await deleteHistoryMutation.mutateAsync(entry.id);
       setHistoryFeedback({ kind: 'success', message: tc('historyDeleted') });
     } catch (error) {
+      if (apiErrorStatus(error) === 404) {
+        await forgetHistoryEntry(entry.id);
+        setHistoryFeedback({ kind: 'success', message: tc('historyDeleted') });
+        return;
+      }
       const errorWithResponse = error as {
         response?: { data?: { detail?: unknown } };
         message?: string;
@@ -3689,7 +3705,8 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
   };
 
   const handleAddToQuote = async () => {
-    if (!result) return;
+    if (!calculatedHistoryEntry || historySaveInFlightRef.current) return;
+    const { result_data: result } = calculatedHistoryEntry;
     let lineItems: QuoteLineItem[];
     try {
       lineItems = buildQuoteLineItems(
@@ -3707,14 +3724,11 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
       return;
     }
     const included = buildQuoteIncludedItems(t, result);
-    const calculationSnapshot = buildHistoryPayload(
-      form, result, parsedGcode, selectedMaterial, materialLines, parsedJobs, jobConfigs, printerEconomics, quoteProfile.currency,
-    );
     const newItems = lineItems.map((lineItem) => ({
       id: crypto.randomUUID(),
       lineItem,
       includedItems: included,
-      calculationSnapshot,
+      calculationSnapshot: calculatedHistoryEntry,
     }));
     setQuoteItems((prev) => [...prev, ...newItems]);
     const historySaved = await saveCurrentResultToHistory();
@@ -3737,12 +3751,9 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
   };
 
   const getQuoteDisclosureContext = () => {
-    const currentSnapshot = result
-      ? buildHistoryPayload(form, result, parsedGcode, selectedMaterial, materialLines, parsedJobs, jobConfigs, printerEconomics, quoteProfile.currency)
-      : null;
     const snapshots = quoteItems.length > 0
       ? quoteItems.map((item) => item.calculationSnapshot)
-      : currentSnapshot ? [currentSnapshot] : [];
+      : calculatedHistoryEntry ? [calculatedHistoryEntry] : [];
     const uniqueSources = [...new Map(snapshots.map((snapshot) => [JSON.stringify(snapshot), snapshot])).values()];
     const snapshot = uniqueSources.length === 1 ? uniqueSources[0] : null;
     const baseTotal = quoteItems.length > 0
@@ -3979,7 +3990,7 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
       ...prev,
       ...quoteProfile,
     }));
-    if (quoteItems.length === 0 && result) {
+    if (quoteItems.length === 0 && result && calculatedHistoryEntry) {
       const included = buildQuoteIncludedItems(t, result);
       setQuoteItems(buildQuoteLineItems(
         t,
@@ -3994,9 +4005,7 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
         id: crypto.randomUUID(),
         lineItem,
         includedItems: included,
-        calculationSnapshot: buildHistoryPayload(
-          form, result, parsedGcode, selectedMaterial, materialLines, parsedJobs, jobConfigs, printerEconomics, quoteProfile.currency,
-        ),
+        calculationSnapshot: calculatedHistoryEntry,
       })));
     }
     setQuoteModalOpen(true);
@@ -4528,7 +4537,7 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
           estimateError={estimateError}
           canSaveHistory={Boolean(result)}
           fileInputRef={fileInputRef}
-          isSavingHistory={saveHistoryMutation.isPending}
+          isSavingHistory={historySaving}
           onCalculate={handleCalculate}
           onChange={updateField}
           onStaticChange={updateStaticField}
@@ -4604,7 +4613,6 @@ export const CalculatorPage: React.FC<CalculatorPageProps> = ({
           onLoadMore={() => void historyQuery.fetchNextPage()}
           onDeleteEntry={handleDeleteHistory}
           onRestoreEntry={handleRestoreHistory}
-          formatCurrency={formatCurrency}
         />
       )}
 
@@ -7714,7 +7722,6 @@ interface HistoryViewProps {
   onLoadMore: () => void;
   onDeleteEntry: (entry: CalculatorHistoryEntrySummary) => void;
   onRestoreEntry: (entry: CalculatorHistoryEntrySummary) => void;
-  formatCurrency: (value: number | null | undefined) => string;
 }
 
 export const HistoryView: React.FC<HistoryViewProps> = ({
@@ -7732,10 +7739,11 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   onLoadMore,
   onDeleteEntry,
   onRestoreEntry,
-  formatCurrency,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const tc = (key: string) => translateCalculator(t, key);
+  const moneyNumber = new Intl.NumberFormat(i18n.language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const weightNumber = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 3 });
 
   return (
     <SurfaceCard className="p-6 md:p-7">
@@ -7782,6 +7790,17 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                 ? [entry.filament_snapshot.brand_name, entry.filament_snapshot.name].filter(Boolean).join(' · ')
                 : null;
             const isRestoring = restoringEntryId === entry.id;
+            const manual = entry.manual_summary;
+            const title = manual ? [
+              tc('historyManualTitle'),
+              manual.weight_g != null
+                ? t('profilePage.calculator.historyManualWeight', { weight: weightNumber.format(manual.weight_g) })
+                : null,
+              manual.time_hours != null && manual.time_hours > 0
+                ? formatHoursShort(manual.time_hours, t('profilePage.calc.h'), t('profilePage.calc.min'))
+                : null,
+            ].filter(Boolean).join(' · ') : entry.title;
+            const currencyLabel = entry.currency ? currencySymbol(entry.currency) : tc('historyCurrencyUnknown');
 
             return (
               <div
@@ -7791,12 +7810,13 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                   <div className="space-y-3">
                     <div>
-                      <p className="text-lg font-semibold text-white">{entry.title}</p>
+                      <p className="text-lg font-semibold text-white">{title}</p>
+                      {manual?.is_legacy && <p className="text-sm text-slate-400">{entry.title}</p>}
                       <p className="mt-1 text-sm text-slate-400">{formatHistoryDate(entry.created_at)}</p>
                     </div>
 
                     <div className="flex flex-wrap gap-2">
-                      <HistoryTag label={tc('totalCost')} value={formatCurrency(entry.total_cost)} />
+                      <HistoryTag label={tc('totalCost')} value={`${moneyNumber.format(entry.total_cost)} ${currencyLabel}`} />
                       <HistoryTag label={t('profilePage.calc.quantity')} value={String(entry.quantity)} />
                       <HistoryTag
                         label={tc('sourceLabel')}

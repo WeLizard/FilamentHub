@@ -1051,8 +1051,9 @@ export const FilamentDetailPage: React.FC = () => {
           {primaryPreset ? (
             !user && !signedOutImport.enabled ? (
               <button
-                disabled
-                className="flex-1 bg-gray-600/50 text-white py-4 px-8 rounded-xl cursor-not-allowed text-lg font-semibold"
+                type="button"
+                onClick={openSignIn}
+                className="flex-1 rounded-xl bg-purple-600 px-8 py-4 text-lg font-semibold text-white transition-colors hover:bg-purple-700"
                 title={t('filamentDetailPage.loginRequired')}
               >
                 {t('filamentDetailPage.loginToAdd')}
@@ -1619,8 +1620,9 @@ export const FilamentDetailPage: React.FC = () => {
                       <div className="pt-3 border-t border-white/10">
                         {!user && !signedOutImport.enabled ? (
                           <button
-                            disabled
-                            className="w-full bg-gray-600/50 text-white py-2 px-4 rounded-lg cursor-not-allowed flex items-center justify-center"
+                            type="button"
+                            onClick={openSignIn}
+                            className="flex w-full items-center justify-center rounded-lg bg-purple-600 px-4 py-2 text-white transition-colors hover:bg-purple-700"
                             title={t('filamentDetailPage.loginRequiredTitle')}
                           >
                             {t('filamentDetailPage.loginToAdd')}

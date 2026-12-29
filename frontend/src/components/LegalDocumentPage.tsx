@@ -105,11 +105,11 @@ export function LegalDocumentPage({
           </Link>
 
           <header className="mb-8">
-            <div className="mb-4 flex items-center gap-4">
+            <div className="mb-4 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-4">
               <div className={`flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-r shadow-lg ${iconClassName}`}>
                 <Icon className="h-6 w-6 text-white" />
               </div>
-              <h1 className="text-3xl font-bold text-white">{title}</h1>
+              <h1 className="min-w-0 max-w-full text-2xl font-bold text-white [overflow-wrap:anywhere] sm:text-3xl">{title}</h1>
             </div>
             {documentQuery.data?.revision_label && (
               <p className="text-sm text-gray-400">{documentQuery.data.revision_label}</p>
@@ -141,7 +141,7 @@ export function LegalDocumentPage({
             )}
 
             {documentQuery.data && (
-              <article className="max-w-none text-[15px] leading-7 text-gray-300 sm:text-base">
+              <article className="max-w-none text-[15px] leading-7 text-gray-300 [overflow-wrap:anywhere] sm:text-base">
                 <ReactMarkdown
                   remarkPlugins={[remarkGfm]}
                   components={{

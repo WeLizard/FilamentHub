@@ -114,6 +114,22 @@ describe('SettingsTab printer sync settings', () => {
     });
   });
 
+  it('keeps unsaved sync settings visible and clears the error only after retry', async () => {
+    mocks.updateSettings.mockRejectedValueOnce(new Error('offline'));
+    renderSettings();
+    const option = screen.getByRole('checkbox', { name: /settings\.syncPrinterToHubNote/ });
+    const save = screen.getByRole('button', { name: 'settings.save' });
+    fireEvent.click(option);
+    fireEvent.click(save);
+    expect(await screen.findByRole('alert')).toHaveTextContent('settings.syncSaveFailed');
+    expect(option).not.toBeChecked();
+    expect(mocks.refreshUser).not.toHaveBeenCalled();
+    fireEvent.click(save);
+    await waitFor(() => expect(mocks.refreshUser).toHaveBeenCalledOnce());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(mocks.updateSettings.mock.calls[1][0]).toEqual(mocks.updateSettings.mock.calls[0][0]);
+  });
+
   it('turns both printer profile permissions off in each direction and saves false values', async () => {
     renderSettings();
 
