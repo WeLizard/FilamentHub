@@ -696,7 +696,7 @@ describe('PresetSlotsPanel', () => {
     expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(12);
   });
 
-  it('uses the shared slot count and keeps wrapped header actions aligned right', async () => {
+  it('uses the shared slot count and moves header actions below the status on narrow cards', async () => {
     const slots = Array.from({ length: 4 }, (_, providerIndex) => ({
       ...physicalPrinter.material_systems[0].slots[0],
       id: 100 + providerIndex,
@@ -723,8 +723,10 @@ describe('PresetSlotsPanel', () => {
     expect(screen.queryByText('presetSlots.bambu.slots')).not.toBeInTheDocument();
     expect(screen.getByTitle('presetSlots.collapseSystem').parentElement).toHaveClass(
       'flex-wrap',
-      'justify-end',
-      'justify-self-end',
+      'row-start-3',
+      '@min-[38rem]:row-start-1',
+      '@min-[38rem]:justify-end',
+      '@min-[38rem]:justify-self-end',
     );
   });
 

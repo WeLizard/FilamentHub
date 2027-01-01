@@ -565,13 +565,13 @@ function MaterialSystemSection({ view, spoolDisplay, open, onOpenChange, printer
     <div className={isRow
       ? 'min-w-0 px-4 py-2.5 @container'
       : `@container min-w-0 rounded-2xl border border-white/10 bg-white/3 px-5 pt-5 ${collapsed ? 'pb-5' : 'pb-3'}`}>
-      {isRow ? rowHeader : <div className={`${collapsed ? '' : 'mb-2'} grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 @min-[38rem]:grid-cols-[minmax(12rem,1fr)_minmax(0,auto)_minmax(max-content,1fr)]`}>
+      {isRow ? rowHeader : <div className={`${collapsed ? '' : 'mb-2'} grid min-w-0 grid-cols-1 items-start gap-x-3 gap-y-2 @min-[38rem]:grid-cols-[minmax(12rem,1fr)_minmax(0,auto)_minmax(max-content,1fr)]`}>
         <div className="min-w-0 flex items-center gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-purple-500/20">
             <Cpu className="h-5 w-5 text-purple-300" />
           </div>
           <div className="min-w-0">
-            <h2 className="truncate text-sm font-semibold text-white" title={printer.name}>
+            <h2 className="break-words text-sm font-semibold text-white @min-[38rem]:truncate" title={printer.name}>
               {printer.name}
             </h2>
             <p className="mt-0.5 text-[11px] text-purple-100/80">{systemLabel}</p>
@@ -579,7 +579,7 @@ function MaterialSystemSection({ view, spoolDisplay, open, onOpenChange, printer
           </div>
         </div>
 
-        <div className="col-span-2 row-start-2 flex min-w-0 flex-col items-start gap-1.5 @min-[38rem]:col-span-1 @min-[38rem]:col-start-2 @min-[38rem]:row-start-1 @min-[38rem]:items-center @min-[38rem]:justify-self-center">
+        <div className="row-start-2 flex min-w-0 flex-col items-start gap-1.5 @min-[38rem]:col-start-2 @min-[38rem]:row-start-1 @min-[38rem]:items-center @min-[38rem]:justify-self-center">
           <div className="flex flex-wrap items-center gap-1.5 @min-[38rem]:justify-center">
             {stateBadge}
             {detailPills}
@@ -588,7 +588,7 @@ function MaterialSystemSection({ view, spoolDisplay, open, onOpenChange, printer
           {linkControls}
         </div>
 
-        <div className="col-start-2 row-start-1 flex flex-wrap items-center justify-end gap-2 justify-self-end @min-[38rem]:col-start-3">
+        <div className="row-start-3 flex flex-wrap items-center gap-2 @min-[38rem]:col-start-3 @min-[38rem]:row-start-1 @min-[38rem]:justify-end @min-[38rem]:justify-self-end">
           {actions}
         </div>
       </div>}
