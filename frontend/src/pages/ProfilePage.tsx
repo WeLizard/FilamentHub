@@ -2385,7 +2385,12 @@ export const SpoolCard: React.FC<SpoolCardProps> = ({
           ) : (
             <>
               <div className="flex items-baseline gap-1 text-xs">
-                <span className={`font-semibold ${pctToneClass}`}>{formatSpoolGrams(spool.remaining_weight_g)} {t('common.unitGram')}</span>
+                <span className={`font-semibold ${pctToneClass}`}>
+                  {spool.remaining_weight_g.toLocaleString(i18n?.language, {
+                    maximumFractionDigits: 1,
+                    useGrouping: false,
+                  })} {t('common.unitGram')}
+                </span>
                 <span className="text-purple-100/75">({pct.toFixed(0)}%)</span>
               </div>
               <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-white/15">
@@ -5008,7 +5013,7 @@ export const SpoolsTab: React.FC<SpoolsTabProps> = ({
                     <Suspense fallback={<ProfilePanelLoading />}>
                       <PresetSlotsPanel
                         compact
-                        view={spoolsViewMode}
+                        cardLayout="flow"
                         spools={spools}
                         printerProfiles={printerProfiles}
                         onCreateSpoolForSlot={(request) => {

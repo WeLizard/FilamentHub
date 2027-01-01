@@ -56,6 +56,7 @@ import { apiErrorDetail, apiErrorStatus } from '../../utils/apiErrorDetail';
 interface MaterialSystemSectionProps {
   /** A card of its own, or one row of the list; both open to the same content. */
   view: ViewMode;
+  spoolDisplay: 'ring' | '3d';
   open: boolean;
   onOpenChange: (open: boolean) => void;
   printer: PhysicalPrinter;
@@ -116,7 +117,7 @@ function materialSlotGateState(slot: MaterialSlot): GateState | null {
 
 
 
-function MaterialSystemSection({ view, open, onOpenChange, printer, system, presetsSeedMap, spools, spoolCompatBaseUrl, printerProfileName = null, nozzleHrc = null, onGateClick, onLinkSpool }: MaterialSystemSectionProps) {
+function MaterialSystemSection({ view, spoolDisplay, open, onOpenChange, printer, system, presetsSeedMap, spools, spoolCompatBaseUrl, printerProfileName = null, nozzleHrc = null, onGateClick, onLinkSpool }: MaterialSystemSectionProps) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const adapter = feedAdapterFor(system.provider);
@@ -498,6 +499,7 @@ function MaterialSystemSection({ view, open, onOpenChange, printer, system, pres
   const slotMap = (layout: 'grid' | 'strip') => (
     <GateMapGrid
       layout={layout}
+      spoolDisplay={spoolDisplay}
       provider={system.provider}
       slots={visibleSlots}
       gates={gates}
@@ -697,8 +699,8 @@ const ROWS_AT_ONCE = 8;
 
 interface PresetSlotsPanelProps {
   compact?: boolean;
-  /** Cards or rows, as chosen for the whole page. */
   view?: ViewMode;
+  cardLayout?: 'packed' | 'flow';
   spools?: UserSpool[];
   printerProfiles?: Array<{ id: number; name: string }>;
   onCreateSpoolForSlot?: (request: SlotSpoolRequest) => void;
@@ -707,6 +709,7 @@ interface PresetSlotsPanelProps {
 export function PresetSlotsPanel({
   compact = false,
   view = 'grid',
+  cardLayout = 'packed',
   spools: externalSpools,
   printerProfiles,
   onCreateSpoolForSlot,
@@ -876,6 +879,7 @@ export function PresetSlotsPanel({
     <MaterialSystemSection
       key={system.id}
       view={view}
+      spoolDisplay={cardLayout === 'flow' ? 'ring' : '3d'}
       open={open}
       onOpenChange={onOpenChange}
       printer={printer}
@@ -896,6 +900,24 @@ export function PresetSlotsPanel({
       })}
     />
   );
+
+  const cards = view === 'grid' ? found.map((section) => {
+    const { system } = section;
+    const slotCount = system.slots.filter((slot) => slot.active && slot.displayed !== false).length;
+    const slotColumns = Math.min(Math.max(slotCount, 1), 9);
+    const folded = isFolded(system.id);
+    return {
+      id: system.id,
+      // Every slot keeps the width at which its texts are shown.
+      minWidthRem: Math.max(20, slotColumns * 6 + (slotColumns - 1) * 0.375 + 2.625),
+      folded,
+      slotColumns,
+      content: renderSystem(section, !folded, (open) => {
+        safeStorage.set(foldedStorageKey(system.id), open ? '0' : '1');
+        setFoldedCards((current) => ({ ...current, [system.id]: !open }));
+      }),
+    };
+  }) : [];
 
   return (
     <>
@@ -946,26 +968,20 @@ export function PresetSlotsPanel({
               </button>
             )}
           </div>
+        ) : cardLayout === 'flow' ? (
+          <div className="flex flex-wrap items-start justify-center gap-4">
+            {cards.map(({ id, content, minWidthRem, slotColumns }) => (
+              <div
+                key={id}
+                className="min-w-[min(100%,20rem)]"
+                style={{ flexBasis: `${minWidthRem}rem`, flexGrow: Math.max(slotColumns, 2) }}
+              >
+                {content}
+              </div>
+            ))}
+          </div>
         ) : (
-          <PackedCards
-            loading={loadingCards}
-            cards={found.map((section) => {
-              const { system } = section;
-              const slotCount = system.slots.filter((slot) => slot.active && slot.displayed !== false).length;
-              const slotColumns = Math.min(Math.max(slotCount, 1), 9);
-              const folded = isFolded(system.id);
-              return {
-                id: system.id,
-                // Every slot keeps the width at which its texts are shown.
-                minWidthRem: Math.max(20, slotColumns * 6 + (slotColumns - 1) * 0.375 + 2.625),
-                folded,
-                content: renderSystem(section, !folded, (open) => {
-                  safeStorage.set(foldedStorageKey(system.id), open ? '0' : '1');
-                  setFoldedCards((current) => ({ ...current, [system.id]: !open }));
-                }),
-              };
-            })}
-          />
+          <PackedCards loading={loadingCards} cards={cards} />
         )}
       </div>
 

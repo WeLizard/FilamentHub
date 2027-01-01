@@ -19,6 +19,7 @@ import { filamentMulticolor, observedMulticolor } from '../../utils/spoolColors'
 interface GateMapGridProps {
   /** "strip" is one line of small slots for a row of a list; "grid" says everything about each slot. */
   layout?: 'grid' | 'strip';
+  spoolDisplay?: 'ring' | '3d';
   provider?: string;
   slots: MaterialSlot[];
   gates: GateState[];
@@ -37,6 +38,78 @@ function EmptySlotOutline({ size = 52 }: { size?: number }) {
       <circle cx={center} cy={center} r={size / 2 - 2} fill="none" stroke="rgba(255,255,255,0.07)" strokeWidth="1" strokeDasharray="3 3" />
       <circle cx={center} cy={center} r={size * 0.36} fill="none" stroke="rgba(255,255,255,0.04)" strokeWidth="7" strokeDasharray="3 3" />
       <circle cx={center} cy={center} r={size / 7} fill="rgba(255,255,255,0.02)" stroke="rgba(255,255,255,0.07)" strokeWidth="0.75" />
+    </svg>
+  );
+}
+
+function SpoolIcon({
+  color,
+  remainingPct,
+  isEmpty,
+  isUnknown,
+  size = 56,
+}: {
+  color?: string | null;
+  remainingPct?: number | null;
+  isEmpty?: boolean;
+  isUnknown?: boolean;
+  size?: number;
+}) {
+  const center = size / 2;
+  const outerR = size / 2 - 2;
+  const filamentR = size * 0.36;
+  const innerR = size / 7;
+  const circumference = 2 * Math.PI * filamentR;
+  const pct = remainingPct != null ? Math.max(0, Math.min(100, remainingPct)) : 100;
+  const dashOffset = circumference * (1 - pct / 100);
+  const fillColor = color || 'rgba(168, 85, 247, 0.5)';
+
+  if (isEmpty) {
+    return (
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="h-auto max-w-full">
+        <circle cx={center} cy={center} r={outerR} fill="none" stroke="rgba(255,255,255,0.07)" strokeWidth="1" strokeDasharray="3 3" />
+        <circle cx={center} cy={center} r={filamentR} fill="none" stroke="rgba(255,255,255,0.04)" strokeWidth="7" strokeDasharray="3 3" />
+        <circle cx={center} cy={center} r={innerR} fill="rgba(255,255,255,0.02)" stroke="rgba(255,255,255,0.07)" strokeWidth="0.75" />
+      </svg>
+    );
+  }
+
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="h-auto max-w-full drop-shadow">
+      {/* Outer flange */}
+      <circle cx={center} cy={center} r={outerR} fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="1.5" />
+      {/* Filament track background */}
+      <circle cx={center} cy={center} r={filamentR} fill="none" stroke="rgba(255,255,255,0.05)" strokeWidth="8" />
+      {/* Filament remaining (colored arc) */}
+      <circle
+        cx={center} cy={center} r={filamentR}
+        fill="none"
+        stroke={fillColor}
+        strokeWidth="8"
+        strokeDasharray={circumference}
+        strokeDashoffset={dashOffset}
+        strokeLinecap="round"
+        transform={`rotate(-90 ${center} ${center})`}
+        opacity={0.9}
+      />
+      {/* Inner hub */}
+      <circle cx={center} cy={center} r={innerR} fill="rgba(0,0,0,0.35)" stroke="rgba(255,255,255,0.1)" strokeWidth="0.75" />
+      {/* Hub cross marks */}
+      <line x1={center - innerR + 2} y1={center} x2={center + innerR - 2} y2={center} stroke="rgba(255,255,255,0.08)" strokeWidth="0.5" />
+      <line x1={center} y1={center - innerR + 2} x2={center} y2={center + innerR - 2} stroke="rgba(255,255,255,0.08)" strokeWidth="0.5" />
+      {isUnknown && (
+        <text
+          x={center}
+          y={center + 1}
+          dominantBaseline="middle"
+          textAnchor="middle"
+          fill="rgb(253 230 138)"
+          fontSize={size * 0.32}
+          fontWeight="700"
+        >
+          ?
+        </text>
+      )}
     </svg>
   );
 }
@@ -109,6 +182,7 @@ function observationTooltip(
 
 export function GateMapGrid({
   layout = 'grid',
+  spoolDisplay = '3d',
   provider,
   slots,
   gates,
@@ -133,13 +207,20 @@ export function GateMapGrid({
     ? Math.floor((columnCount - lastRowCount) / 2) + 1
     : 1;
 
+  const gapWidthRem = (columnCount - 1) * 0.375;
+  const gridStyle = spoolDisplay === 'ring' ? {
+    // At narrow widths, wrap the cards before their labels and rings disappear.
+    maxWidth: `${columnCount * 7 + gapWidthRem}rem`,
+    gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, max(5.25rem, calc((100% - ${gapWidthRem}rem) / ${columnCount}))), 1fr))`,
+  } : {
+    gridTemplateColumns: `repeat(${columnCount}, minmax(0, 7rem))`,
+  };
+
   return (
     <div className={layout === 'strip' ? 'min-w-0' : 'min-w-0 pb-1'}>
       <div
-        className={layout === 'strip' ? 'flex min-w-0 flex-wrap gap-1.5' : 'grid min-w-0 justify-center gap-1.5'}
-        style={layout === 'strip' ? undefined : {
-          gridTemplateColumns: `repeat(${columnCount}, minmax(0, 7rem))`,
-        }}
+        className={layout === 'strip' ? 'flex min-w-0 flex-wrap gap-1.5' : 'mx-auto grid min-w-0 justify-center gap-1.5'}
+        style={layout === 'strip' ? undefined : gridStyle}
       >
         {sortedSlots.map((slot, index) => {
         const slotLabel = materialSlotLabel(slot, provider, t);
@@ -364,13 +445,20 @@ export function GateMapGrid({
               ) : <span aria-hidden="true" className="h-3 @max-[5rem]:hidden" />}
             </div>
 
-            <div className="flex max-w-full justify-center overflow-hidden py-0.5">
-              {isEmpty ? (
-                <EmptySlotOutline size={SLOT_SPOOL_SIZE} />
-              ) : (
-                spoolVisual(SLOT_SPOOL_SIZE)
-              )}
-            </div>
+            {spoolDisplay === 'ring' ? (
+              <div className="w-14 max-w-full py-0.5">
+                <SpoolIcon
+                  color={displayColor}
+                  remainingPct={spool?.remaining_pct ?? slot.observation?.remaining_percent}
+                  isEmpty={isEmpty}
+                  isUnknown={isUnidentified}
+                />
+              </div>
+            ) : (
+              <div className="flex max-w-full justify-center overflow-hidden py-0.5">
+                {isEmpty ? <EmptySlotOutline size={SLOT_SPOOL_SIZE} /> : spoolVisual(SLOT_SPOOL_SIZE)}
+              </div>
+            )}
 
             {spool != null && spool.remaining_weight_g <= 0 && (
               <span

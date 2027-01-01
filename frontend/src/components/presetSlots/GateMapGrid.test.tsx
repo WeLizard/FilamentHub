@@ -112,6 +112,29 @@ function observedSlot(
 }
 
 describe('GateMapGrid material slots', () => {
+  it('draws the remaining portion as a ring while keeping the slot clickable', () => {
+    const onGateClick = vi.fn();
+    const slot = observedSlot(null, 1, null, null);
+    const { container } = render(
+      <GateMapGrid
+        spoolDisplay="ring"
+        slots={[slot]}
+        gates={[gate]}
+        presets={{}}
+        spools={[{ ...assignedSpool, remaining_weight_g: 418, remaining_pct: 42 }]}
+        onGateClick={onGateClick}
+      />,
+    );
+
+    const arc = container.querySelector('circle[stroke-dashoffset]');
+    expect(arc).not.toBeNull();
+    expect(Number(arc?.getAttribute('stroke-dashoffset')) / Number(arc?.getAttribute('stroke-dasharray')))
+      .toBeCloseTo(0.58);
+    expect(screen.getByText('418g · 42%')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button'));
+    expect(onGateClick).toHaveBeenCalledWith(gate, slot);
+  });
+
   it('lets eight gates and bypass share a centered wide row without changing their order', () => {
     const slots = Array.from({ length: 8 }, (_, provider_index): MaterialSlot => ({
       id: provider_index + 1,
