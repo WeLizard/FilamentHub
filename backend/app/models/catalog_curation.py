@@ -21,6 +21,10 @@ class CatalogCurationProposal(Base):
     evidence: Mapped[list] = mapped_column(JSON, nullable=False)
     unmapped_facts: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     source_facts: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    rework: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    returned_to_service_account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("catalog_curation_service_accounts.id", ondelete="SET NULL"), nullable=True
+    )
     coverage_note: Mapped[str] = mapped_column(Text, nullable=False)
     created_by_user_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True

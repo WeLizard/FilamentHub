@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { X } from 'lucide-react';
+import { Pipette, X } from 'lucide-react';
 
 import type { CatalogImportSheet } from '../../../types/api';
 import { FILAMENT_COLOR_GROUPS, FILAMENT_COLOR_GROUP_PALETTE } from '../../../utils/filamentColorGroups';
@@ -15,23 +15,34 @@ export const inputClass = 'h-9 w-full rounded-lg border border-white/15 bg-slate
 const HEX = /^#(?:[\da-f]{3}|[\da-f]{6})$/i;
 const MAX_COLORS = 5;
 
+export function ColorSample({ value, size = 'size-3.5' }: { value: string; size?: string }) {
+  const valid = HEX.test(value);
+  return <span aria-hidden className={`grid ${size} shrink-0 place-items-center rounded-full border border-white/30 bg-white/5`}
+    style={{ backgroundColor: valid ? value : undefined }}>
+    {!valid && <span className="h-px w-full -rotate-45 bg-white/60" />}
+  </span>;
+}
+
 interface ColorSwatchProps {
+  showIcon?: boolean;
   value: string;
   disabled: boolean;
   label: string;
   onChange: (hex: string) => void;
 }
 
-function ColorSwatch({ value, disabled, label, onChange }: ColorSwatchProps) {
+export function ColorSwatch({ value, disabled, label, onChange, showIcon }: ColorSwatchProps) {
   const [open, setOpen] = useState(false);
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const valid = HEX.test(value);
   return (
     <span className="relative inline-flex shrink-0">
-      <button ref={setAnchor} type="button" disabled={disabled} aria-label={label}
+      <button ref={setAnchor} type="button" disabled={disabled} aria-label={label} aria-expanded={open}
         onClick={(event) => { event.stopPropagation(); setOpen((current) => !current); }}
         className="h-9 w-9 rounded-lg border border-white/30 transition hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-60"
-        style={{ backgroundColor: valid ? value : 'transparent' }} />
+        style={{ backgroundColor: valid ? value : 'transparent' }}>
+        {showIcon && <Pipette className="mx-auto size-4 text-white drop-shadow-[0_1px_2px_black]" />}
+      </button>
       <FloatingHSLColorPicker anchorElement={anchor} color={valid ? value : '#FF0000'} isOpen={open}
         onChange={onChange} onToggle={setOpen} />
     </span>

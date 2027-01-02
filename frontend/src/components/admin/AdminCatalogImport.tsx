@@ -58,6 +58,9 @@ import { MARKET_DEFAULT_FIELDS, fieldSpec, type BulkFieldDef } from './catalogPr
 import { Dropdown } from '../Dropdown';
 import { BulkEditBar, MarketDefaultsPanel } from './catalogProposal/ProposalBulkTools';
 import { ProposalRecordList } from './catalogProposal/ProposalRecordList';
+import { ProposalReworkEditor } from './catalogProposal/ProposalReworkEditor';
+import { ProposalApplicationResults } from './catalogProposal/ProposalApplicationResults';
+import { applicationStatusKey, applicationTotals } from './catalogProposal/proposalRework';
 import type { EvidenceApi, FactsApi } from './catalogProposal/VariantEditor';
 import { VariantEditor } from './catalogProposal/VariantEditor';
 
@@ -113,6 +116,9 @@ export function AdminCatalogImport({ onOpenAgentKeys }: AdminCatalogImportProps 
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [proposal, setProposal] = useState<CatalogCurationProposal | null>(null);
+  const [showAppliedDraft, setShowAppliedDraft] = useState(false);
+  const [reworkKey, setReworkKey] = useState<string | null>(null);
+  const [brandResults, setBrandResults] = useState<CatalogCurationProposal[] | null>(null);
   const [title, setTitle] = useState('');
   const [coverageNote, setCoverageNote] = useState('');
   const [evidence, setEvidence] = useState<CatalogCurationEvidence[]>([]);
@@ -156,6 +162,9 @@ export function AdminCatalogImport({ onOpenAgentKeys }: AdminCatalogImportProps 
 
   const loadProposal = (value: CatalogCurationProposal, preserveNavigation = false) => {
     setProposal(value);
+    setReworkKey(null);
+    setBrandResults(null);
+    setShowAppliedDraft(false);
     setTitle(value.title);
     setCoverageNote(value.coverage_note);
     setEvidence(value.evidence);
@@ -166,13 +175,27 @@ export function AdminCatalogImport({ onOpenAgentKeys }: AdminCatalogImportProps 
     setDirty(false);
     setError(null);
     if (!preserveNavigation) {
-      resetNavigation(PROPOSAL_TABS.find((id) => value.draft[id].length > 0) ?? 'brands');
+      resetNavigation(value.rework && value.status === 'draft' ? 'filaments'
+        : PROPOSAL_TABS.find((id) => value.draft[id].length > 0) ?? 'brands');
     }
   };
 
   const openMutation = useMutation({
     mutationFn: adminCatalogCurationAPI.get,
     onSuccess: (value) => loadProposal(value),
+    onError: requestError,
+  });
+
+  const openBrand = useMutation({
+    mutationFn: async (ids: number[]) => {
+      const results = await Promise.all(ids.map((id) => adminCatalogCurationAPI.get(id)));
+      if (results.some((item) => !item.application || item.status !== 'applied')) throw new Error();
+      return results;
+    },
+    onSuccess: (results) => {
+      loadProposal(results[0]);
+      setBrandResults(results);
+    },
     onError: requestError,
   });
 
@@ -295,7 +318,8 @@ export function AdminCatalogImport({ onOpenAgentKeys }: AdminCatalogImportProps 
       proposal ? adminCatalogCurationAPI.apply(proposal.id, proposal.revision, token)
         : adminCatalogImportAPI.apply(value, token),
     onSuccess: (result) => {
-      toast.success(t('adminCatalogImport.applied', { id: result.batch_id }));
+      const appliedProposalId = proposal?.id;
+      toast.success(t(appliedProposalId == null ? 'adminCatalogImport.applied' : 'adminCatalogImport.curation.application.saved', { id: result.batch_id }));
       setPreview(null);
       setDraft(null);
       setDirty(false);
@@ -308,6 +332,7 @@ export function AdminCatalogImport({ onOpenAgentKeys }: AdminCatalogImportProps 
       queryClient.invalidateQueries({ queryKey: ['admin-brands'] });
       queryClient.invalidateQueries({ queryKey: ['admin-filaments'] });
       queryClient.invalidateQueries({ queryKey: ['admin-presets'] });
+      if (appliedProposalId != null) openMutation.mutate(appliedProposalId);
     },
     onError: (requestError: AxiosError<{ detail: unknown }>) => {
       setError(
@@ -320,7 +345,7 @@ export function AdminCatalogImport({ onOpenAgentKeys }: AdminCatalogImportProps 
     },
   });
 
-  const busy = openMutation.isPending || saveMutation.isPending || proposalPreviewMutation.isPending
+  const busy = openMutation.isPending || openBrand.isPending || saveMutation.isPending || proposalPreviewMutation.isPending
     || uploadMutation.isPending || revalidateMutation.isPending || applyMutation.isPending || jsonLoading;
 
   const importJson = async (file: File) => {
@@ -667,6 +692,7 @@ export function AdminCatalogImport({ onOpenAgentKeys }: AdminCatalogImportProps 
     setOpenIndex(null);
     setSelected(new Set());
     setProposal(null);
+    setBrandResults(null);
     setEvidence([]);
     setUnmappedFacts([]);
     setSourceFacts([]);
@@ -720,6 +746,21 @@ export function AdminCatalogImport({ onOpenAgentKeys }: AdminCatalogImportProps 
     </p>;
   })();
 
+  if (reworkKey && proposal && readonly) {
+    return <>
+      {error && <p role="alert" className="text-sm text-red-200">{error}</p>}
+      <ProposalReworkEditor source={proposal} initialKey={reworkKey}
+        onBack={() => { setError(null); setReworkKey(null); }}
+        onOpen={(id) => openMutation.mutate(id)}
+        onSaved={({ id, revision, status, rework }) => {
+          if (rework) setProposal({ ...proposal, reworks: [
+            ...(proposal.reworks ?? []).filter((link) => link.id !== id), { id, revision, status, rework },
+          ] });
+          void queryClient.invalidateQueries({ queryKey: ['admin-catalog-curation'] });
+        }} />
+    </>;
+  }
+
   return (
     <div className={proposal ? 'space-y-3' : 'space-y-6'}>
       {!proposal && <header>
@@ -763,19 +804,26 @@ export function AdminCatalogImport({ onOpenAgentKeys }: AdminCatalogImportProps 
           {(proposalsQuery.data?.items.length ?? 0) > 0 && <div className="divide-y divide-white/5 overflow-hidden rounded-xl border border-white/10">
             {proposalsQuery.data?.items.map((item) => (
               <button key={item.id} type="button" disabled={busy} onClick={() => openMutation.mutate(item.id)}
-                className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 px-3 py-2 text-left transition hover:bg-white/5 disabled:opacity-40 sm:grid-cols-[minmax(0,1fr)_8rem_9rem_8rem]">
+                className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 px-3 py-2 text-left transition hover:bg-white/5 disabled:opacity-40 md:grid-cols-[minmax(0,1fr)_11rem_minmax(4rem,9rem)_11rem] lg:grid-cols-[minmax(0,1fr)_11rem_9rem_15rem]">
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-medium text-white">{item.brand_name || item.title}</span>
                   <span className="block truncate text-xs text-gray-500">#{item.id} · {item.title}</span>
                 </span>
                 <span className="text-xs text-gray-300 sm:text-sm">
-                  {t('adminCatalogImport.curation.filamentsCount', { count: item.filament_count ?? 0 })}
+                  {item.application_summary
+                    ? t('adminCatalogImport.curation.application.count', applicationTotals(item.application_summary))
+                    : t('adminCatalogImport.curation.filamentsCount', { count: item.filament_count ?? 0 })}
                 </span>
-                <span className="hidden truncate text-xs text-gray-400 sm:block">
+                <span className="hidden truncate text-xs text-gray-400 md:block">
                   {item.author_name ?? t('adminCatalogImport.curation.authorAdmin')}
                 </span>
-                <span className="hidden text-right text-xs text-gray-500 sm:block">
-                  {t(`adminCatalogImport.curation.status.${item.status}`)} · {t('adminCatalogImport.curation.revision', { revision: item.revision })}
+                <span className="col-span-2 text-xs text-gray-300 md:col-span-1 md:text-right">
+                  {t(item.status === 'applied'
+                    ? applicationStatusKey(item.application_summary)
+                    : item.rework ? `adminCatalogImport.curation.rework.${item.rework.state}` : 'adminCatalogImport.curation.status.draft')}
+                  {' · '}{t('adminCatalogImport.curation.revision', { revision: item.revision })}
+                  {item.application_summary && applicationTotals(item.application_summary).notApplied > 0 &&
+                    <span className="block text-amber-200">{t('adminCatalogImport.curation.rework.skipped')} {applicationTotals(item.application_summary).notApplied}</span>}
                 </span>
               </button>
             ))}
@@ -829,17 +877,19 @@ export function AdminCatalogImport({ onOpenAgentKeys }: AdminCatalogImportProps 
         </section>
       )}
 
-      {draft && proposal && (
+      {draft && proposal && (!readonly || showAppliedDraft) && (
         <div className="sticky top-2 z-30 flex min-h-14 flex-wrap items-center gap-x-2 gap-y-1.5 rounded-xl border border-white/15 bg-white/10 px-2.5 py-1.5 shadow-lg shadow-black/20 backdrop-blur-md sm:gap-3 sm:px-3">
           <div className="min-w-0 flex-1 basis-60">
             <h2 className="line-clamp-2 break-words text-sm font-bold text-white sm:text-base" title={title}>{title}</h2>
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
               <p className="hidden whitespace-nowrap text-xs text-indigo-200 sm:block">
-                #{proposal.id} · {t(`adminCatalogImport.curation.status.${proposal.status}`)} · {t('adminCatalogImport.curation.revision', { revision: proposal.revision })}
+                #{proposal.id} · {t(readonly
+                  ? applicationStatusKey(proposal.application?.summary)
+                  : 'adminCatalogImport.curation.status.draft')} · {t('adminCatalogImport.curation.revision', { revision: proposal.revision })}
               </p>
-              <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${!dirty && errorRows.length > 0 ? '' : 'hidden sm:inline'} ${dirty ? 'bg-amber-500/15 text-amber-200' : errorRows.length > 0 ? 'bg-red-500/15 text-red-200' : preview?.confirmation_token ? 'bg-emerald-500/15 text-emerald-200' : 'bg-white/10 text-gray-300'}`}>
+              {!readonly && <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${!dirty && errorRows.length > 0 ? '' : 'hidden sm:inline'} ${dirty ? 'bg-amber-500/15 text-amber-200' : errorRows.length > 0 ? 'bg-red-500/15 text-red-200' : preview?.confirmation_token ? 'bg-emerald-500/15 text-emerald-200' : 'bg-white/10 text-gray-300'}`}>
                 {dirty ? t('adminCatalogImport.curation.unsaved') : errorRows.length > 0 ? t('adminCatalogImport.curation.errorsCount', { count: errorRows.length }) : preview?.confirmation_token ? t('adminCatalogImport.curation.readyToApply') : t('adminCatalogImport.curation.previewNeeded')}
-              </span>
+              </span>}
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
@@ -847,7 +897,8 @@ export function AdminCatalogImport({ onOpenAgentKeys }: AdminCatalogImportProps 
               className={`${barButton} border border-white/15 text-gray-300 hover:bg-white/10`}>
               <X className="h-4 w-4" />
             </button>
-            <button type="button" disabled={busy || readonly || !title.trim() || !coverageNote.trim() || !dirty}
+            {!readonly && <>
+            <button type="button" disabled={busy || !title.trim() || !coverageNote.trim() || !dirty}
               onClick={() => saveMutation.mutate()} aria-label={t('adminCatalogImport.curation.saveShort')} title={t('adminCatalogImport.curation.saveShort')}
               className={`${barButton} border border-indigo-400/40 text-indigo-200 hover:bg-indigo-500/10`}>
               {saveMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
@@ -877,6 +928,7 @@ export function AdminCatalogImport({ onOpenAgentKeys }: AdminCatalogImportProps 
               <span className="hidden max-w-[20rem] truncate xl:inline">{applyLabel}</span>
               <span className="hidden sm:inline xl:hidden">{t('adminCatalogImport.apply')}</span>
             </button>
+            </>}
           </div>
         </div>
       )}
@@ -888,7 +940,38 @@ export function AdminCatalogImport({ onOpenAgentKeys }: AdminCatalogImportProps 
         </div>
       )}
 
-      {draft && (
+      {proposal?.rework && <div className="space-y-1 break-words rounded-xl border border-violet-300/20 bg-violet-400/10 px-4 py-3 text-sm text-gray-100">
+        <p className="font-semibold">{t('adminCatalogImport.curation.rework.proposal', { id: proposal.rework.source_id })}
+          {' · '}{t(`adminCatalogImport.curation.rework.${readonly ? 'finished' : proposal.rework.state}`)}</p>
+        <p className="text-amber-200">{proposal.rework.fields.map((id) => t(`adminCatalogImport.curation.rework.${id}`)).join(' · ')}</p>
+        {proposal.rework.comment && <p className="whitespace-pre-wrap">{proposal.rework.comment}</p>}
+      </div>}
+      {readonly && proposal && draft && (
+        <ProposalApplicationResults
+          key={brandResults ? 'brand-' + proposal.id : proposal.id}
+          proposal={proposal}
+          brandResults={brandResults}
+          busy={busy}
+          onClose={showAppliedDraft ? undefined : requestClose}
+          onBrand={(ids) => openBrand.mutate(ids)}
+          items={proposalsQuery.data?.items ?? []}
+          total={proposalsQuery.data?.total ?? 0}
+          onSelect={(id) => openMutation.mutate(id)}
+          onEdit={(source, key) => {
+            const link = source.reworks?.find((item) => item.rework.keys.includes(key));
+            if (link && (link.status === 'applied' || link.rework.state !== 'draft' || link.rework.keys.length !== 1)) {
+              openMutation.mutate(link.id);
+              return;
+            }
+            loadProposal(source);
+            setReworkKey(key);
+          }}
+          showDraft={showAppliedDraft}
+          onToggleDraft={() => setShowAppliedDraft((shown) => !shown)}
+        />
+      )}
+
+      {draft && (!readonly || showAppliedDraft) && (
         <>
           {proposal && errorRows.length > 0 && <details className="rounded-xl border border-red-400/20 bg-red-500/[0.07] px-3 py-2">
             <summary className="cursor-pointer text-sm font-semibold text-red-200">

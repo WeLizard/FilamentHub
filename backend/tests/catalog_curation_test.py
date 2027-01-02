@@ -134,6 +134,21 @@ async def test_admin_review_partial_apply_preserves_audit_and_freezes_proposal(
     assert batch.plan_snapshot["curation"]["proposal_id"] == saved["id"]
     assert batch.plan_snapshot["curation"]["evidence"] == saved["evidence"]
     assert batch.plan_snapshot["curation"]["coverage_note"] == payload["coverage_note"]
+    detail = (await client.get(path, headers=headers(admin_user))).json()
+    assert detail["application"]["summary"] == {
+        "create": 1,
+        "update": 0,
+        "noop": 0,
+        "skipped": 1,
+        "error": 0,
+        "applied": 1,
+        "total": 2,
+    }
+    skipped = next(row for row in detail["application"]["rows"] if row["status"] == "skipped")
+    assert skipped["key"] == "maker:unknown"
+    assert skipped["message"] == "Disabled by administrator"
+    listed = (await client.get(BASE, headers=headers(admin_user))).json()["items"][0]
+    assert listed["application_summary"] == detail["application"]["summary"]
     targets = {
         (row["sheet"], row["key"]): row["target_id"]
         for row in batch.plan_snapshot["rows"]
@@ -163,6 +178,91 @@ async def test_admin_review_partial_apply_preserves_audit_and_freezes_proposal(
         )
     ).status_code == 409
     assert await db_session.scalar(select(func.count()).select_from(CatalogImportBatch)) == 1
+
+
+async def test_application_reports_saved_noop_and_legacy_missing_snapshot(
+    client: AsyncClient, db_session: AsyncSession, admin_user
+):
+    admin = headers(admin_user)
+    rows = [
+        {"sheet": "Brands", "row": 2, "key": "maker", "status": "create"},
+        {"sheet": "Filaments", "row": 2, "key": "maker:pla:created", "status": "create"},
+        {
+            "sheet": "Filaments",
+            "row": 3,
+            "key": "maker:pla:existing",
+            "status": "noop",
+            "message": None,
+        },
+        {
+            "sheet": "Filaments",
+            "row": 4,
+            "key": "maker:pla:disabled",
+            "status": "skipped",
+            "message": "Disabled by administrator",
+        },
+    ]
+    batch = CatalogImportBatch(
+        filename="curation-result.json",
+        source_sha256="1" * 64,
+        applied_by_user_id=admin_user.id,
+        summary={"create": 2, "noop": 1, "skipped": 1, "update": 0, "error": 0},
+        plan_snapshot={"rows": rows, "curation": {"evidence": ["large private review data"]}},
+    )
+    db_session.add(batch)
+    await db_session.flush()
+    applied_payload = proposal()
+    applied_proposal = CatalogCurationProposal(
+        **applied_payload,
+        status="applied",
+        applied_batch_id=batch.id,
+        created_by_user_id=admin_user.id,
+        updated_by_user_id=admin_user.id,
+    )
+    missing_batch = CatalogImportBatch(
+        filename="historical-result.json",
+        source_sha256="2" * 64,
+        applied_by_user_id=admin_user.id,
+        summary={},
+        plan_snapshot={},
+    )
+    db_session.add(missing_batch)
+    await db_session.flush()
+    historical_proposal = CatalogCurationProposal(
+        **{**applied_payload, "title": "Historical proposal"},
+        status="applied",
+        applied_batch_id=missing_batch.id,
+        created_by_user_id=admin_user.id,
+        updated_by_user_id=admin_user.id,
+    )
+    db_session.add_all([applied_proposal, historical_proposal])
+    await db_session.commit()
+
+    detail = (await client.get(f"{BASE}/{applied_proposal.id}", headers=admin)).json()
+    assert detail["application"]["summary"] == {
+        "create": 1,
+        "update": 0,
+        "noop": 1,
+        "skipped": 1,
+        "error": 0,
+        "applied": 1,
+        "total": 3,
+    }
+    assert [row["status"] for row in detail["application"]["rows"]] == [
+        "create",
+        "noop",
+        "skipped",
+    ]
+    assert detail["application"]["rows"][1]["message"] is None
+    listed = (await client.get(BASE, params={"size": 20}, headers=admin)).json()["items"]
+    listed_application = next(item for item in listed if item["id"] == applied_proposal.id)
+    assert listed_application["application_summary"] == detail["application"]["summary"]
+
+    historical_detail = (await client.get(f"{BASE}/{historical_proposal.id}", headers=admin)).json()
+    assert historical_detail["application"] is None
+    historical_list = (await client.get(BASE, params={"size": 20}, headers=admin)).json()["items"]
+    legacy_item = next(item for item in historical_list if item["id"] == historical_proposal.id)
+    assert legacy_item["application_summary"] is None
 
 
 async def test_edit_invalidates_preview_and_confirmation_is_bound_to_proposal(
@@ -1316,3 +1416,270 @@ async def test_malformed_list_items_are_a_row_error_not_a_server_error(
     )
     assert preview.status_code == 200, preview.text
     assert preview.json()["summary"]["error"] == 1
+
+
+async def test_rework_returns_only_selected_failed_row_and_preserves_parent(
+    client: AsyncClient, db_session: AsyncSession, admin_user
+):
+    admin = headers(admin_user)
+    admin_id = admin_user.id
+    account_response = await client.post(
+        "/api/v1/admin/agent/service-accounts",
+        headers=admin,
+        json={"name": "rework-author"},
+    )
+    assert account_response.status_code == 201, account_response.text
+    service_key = account_response.json()["token"]
+    service_headers = {"Authorization": f"Bearer {service_key}"}
+
+    payload = proposal()
+    payload["draft"]["filaments"][1] = {
+        "filament_key": "maker:pla:unknown",
+        "brand_key": "maker",
+        "mode": "create",
+        "enabled": False,
+        "name": "PLA Unknown",
+        "material_type": "PLA",
+        "color_name": "Unknown",
+        "diameter": 1.75,
+    }
+    for color in ("Violet", "Silver"):
+        payload["draft"]["filaments"].append(
+            {
+                **payload["draft"]["filaments"][1],
+                "filament_key": f"maker:pla:{color.lower()}",
+                "color_name": color,
+                "name": f"PLA {color}",
+            }
+        )
+    source_response = await client.post(
+        "/api/v1/service/catalog/curation/proposals", headers=service_headers, json=payload
+    )
+    assert source_response.status_code == 201, source_response.text
+    source = source_response.json()
+    source_path = f"{BASE}/{source['id']}"
+    preview = await client.post(source_path + "/preview", headers=admin, json={"revision": 1})
+    assert preview.status_code == 200, preview.text
+    applied = await client.post(
+        source_path + "/apply",
+        headers=admin,
+        json={"revision": 1, "confirmation_token": preview.json()["confirmation_token"]},
+    )
+    assert applied.status_code == 200, applied.text
+    source_before = await db_session.get(CatalogCurationProposal, source["id"])
+    original_draft = deepcopy(source_before.draft)
+    brand_id = await db_session.scalar(select(Brand.id))
+
+    saved = await client.post(
+        source_path + "/rework",
+        headers=admin,
+        json={
+            "revision": 1,
+            "action": "save",
+            "keys": ["maker:pla:unknown"],
+            "fields": ["color"],
+            "changes": {"color_name": "Unknown corrected"},
+        },
+    )
+    assert saved.status_code == 201, saved.text
+    saved_body = saved.json()
+    rework_path = f"{BASE}/{source['id']}/rework"
+    author_path = f"/api/v1/service/catalog/curation/proposals/{saved_body['id']}"
+    assert (await client.get(author_path, headers=service_headers)).status_code == 404
+    bulk = {
+        "revision": 1,
+        "action": "return",
+        "keys": ["maker:pla:violet", "maker:pla:silver"],
+        "fields": ["bed", "source"],
+        "comment": "Verify temperatures.",
+    }
+    rejected = await client.post(
+        rework_path,
+        headers=admin,
+        json={**bulk, "changes": {"color_name": "Same for both"}},
+    )
+    assert rejected.status_code == 422
+    invalid = await client.post(
+        rework_path,
+        headers=admin,
+        json={**bulk, "keys": [original_draft["filaments"][0]["filament_key"]]},
+    )
+    assert invalid.status_code == 422
+    duplicate = await client.post(
+        rework_path,
+        headers=admin,
+        json={
+            "revision": 1,
+            "action": "save",
+            "keys": ["maker:pla:unknown"],
+            "changes": {"color_name": "Another"},
+        },
+    )
+    assert duplicate.status_code == 409, duplicate.text
+    returned = await client.post(
+        rework_path,
+        headers=admin,
+        json={
+            "revision": 1,
+            "action": "return",
+            "keys": ["maker:pla:unknown"],
+            "fields": ["source"],
+            "comment": "Please confirm the source for this color.",
+            "draft_id": saved_body["id"],
+            "draft_revision": saved_body["revision"],
+        },
+    )
+    assert returned.status_code == 201, returned.text
+    returned_body = returned.json()
+    assert returned_body["rework"] == {
+        "source_id": source["id"],
+        "keys": ["maker:pla:unknown"],
+        "state": "returned",
+        "fields": ["color", "source"],
+        "comment": "Please confirm the source for this color.",
+        "version": 2,
+    }
+    assert returned_body["created_by_service_account_id"] is None
+    assert returned_body["created_by_user_id"] == admin_id
+    returned_record = await db_session.get(CatalogCurationProposal, returned_body["id"])
+    assert returned_record.returned_to_service_account_id == source["created_by_service_account_id"]
+    assert returned_body["draft"]["brands"][0]["existing_brand"] == str(brand_id)
+    assert returned_body["draft"]["brands"][0]["mode"] == "update"
+    assert returned_body["draft"]["filaments"][0]["enabled"] is False
+    assert returned_body["draft"]["filaments"][0]["color_name"] == "Unknown corrected"
+    rework_preview = await client.post(
+        f"{BASE}/{returned_body['id']}/preview",
+        headers=admin,
+        json={"revision": returned_body["revision"]},
+    )
+    assert rework_preview.status_code == 200, rework_preview.text
+    assert rework_preview.json()["summary"]["error"] == 0
+    assert rework_preview.json()["rows"][0]["status"] == "noop"
+    assert rework_preview.json()["rows"][1]["status"] == "skipped"
+
+    listed = await client.get("/api/v1/service/catalog/curation/proposals", headers=service_headers)
+    assert listed.status_code == 200, listed.text
+    assert listed.json()["items"][0]["rework"]["state"] == "returned"
+    service_detail = await client.get(
+        f"/api/v1/service/catalog/curation/proposals/{returned_body['id']}",
+        headers=service_headers,
+    )
+    assert service_detail.status_code == 200, service_detail.text
+    assert service_detail.json()["rework"]["fields"] == ["color", "source"]
+
+    unrelated = await client.post(
+        "/api/v1/admin/agent/service-accounts",
+        headers=admin,
+        json={"name": "another-author"},
+    )
+    other = {"Authorization": f"Bearer {unrelated.json()['token']}"}
+    assert (await client.get(author_path, headers=other)).status_code == 404
+    patch = {"revision": returned_body["revision"], "coverage_note": "Author reviewed."}
+    assert (await client.patch(author_path, headers=other, json=patch)).status_code == 404
+    changed_brand = deepcopy(returned_body["draft"])
+    changed_brand["brands"][0]["name"] = "Unrelated brand"
+    extra_material = deepcopy(returned_body["draft"])
+    extra_material["filaments"].append(original_draft["filaments"][2])
+    for replacement in [changed_brand, extra_material]:
+        outside = await client.patch(
+            author_path, headers=service_headers, json={**patch, "draft": replacement}
+        )
+        assert outside.status_code == 422, outside.text
+    unchanged = await client.patch(
+        author_path,
+        headers=service_headers,
+        json={**patch, "coverage_note": returned_body["coverage_note"]},
+    )
+    assert unchanged.json()["rework"]["state"] == "returned"
+
+    revised = await client.patch(
+        f"/api/v1/service/catalog/curation/proposals/{returned_body['id']}",
+        headers=service_headers,
+        json={"revision": returned_body["revision"], "coverage_note": "Author reviewed."},
+    )
+    assert revised.status_code == 200, revised.text
+    assert revised.json()["rework"]["state"] == "ready"
+    assert revised.json()["rework"]["version"] == 3
+
+    source_after = await db_session.get(CatalogCurationProposal, source["id"])
+    assert source_after.draft == original_draft
+    assert source_after.status == "applied"
+    admin_detail = (await client.get(source_path, headers=admin)).json()
+    assert [item["id"] for item in admin_detail["reworks"]] == [returned_body["id"]]
+    grouped = await client.post(rework_path, headers=admin, json=bulk)
+    assert grouped.status_code == 201, grouped.text
+    group = grouped.json()
+    assert group["rework"]["fields"] == bulk["fields"]
+    assert group["rework"]["comment"] == bulk["comment"]
+    assert group["draft"]["filaments"] == original_draft["filaments"][2:]
+    overlapping = await client.post(
+        rework_path, headers=admin, json={**bulk, "keys": bulk["keys"][:1]}
+    )
+    assert overlapping.status_code == 409
+    assert await db_session.scalar(select(func.count()).select_from(Brand)) == 1
+
+
+async def test_inline_correction_preserves_unedited_evidence(client: AsyncClient, admin_user):
+    admin = headers(admin_user)
+    payload = proposal()
+    row = payload["draft"]["filaments"][0]
+    row["enabled"] = False
+    source = await client.post(BASE, headers=admin, json=payload)
+    path = f"{BASE}/{source.json()['id']}"
+    preview = await client.post(path + "/preview", headers=admin, json={"revision": 1})
+    applied = await client.post(
+        path + "/apply",
+        headers=admin,
+        json={"revision": 1, "confirmation_token": preview.json()["confirmation_token"]},
+    )
+    assert applied.status_code == 200, applied.text
+    correction = {
+        "revision": 1,
+        "action": "save",
+        "keys": [row["filament_key"]],
+        "changes": {"color_name": "Midnight", "color_hex": "#121212"},
+        "source_url": "https://maker.example/pla/midnight",
+        "quote": "Midnight #121212",
+    }
+    saved = await client.post(path + "/rework", headers=admin, json=correction)
+    assert saved.status_code == 201, saved.text
+    draft = saved.json()
+    proof = {item["field"]: item for item in draft["evidence"] if item["sheet"] == "Filaments"}
+    for field in ("color_name", "color_hex"):
+        assert proof[field]["quote"] == correction["quote"]
+        assert proof[field]["source_urls"] == [correction["source_url"]]
+    assert proof["diameter"]["source_urls"] == ["https://maker.example/products/pla"]
+    facts = {item["property_name"]: item for item in draft["source_facts"]}
+    assert facts["color_name"]["disposition"] == "unresolved"
+    assert facts["diameter"]["disposition"] == "mapped"
+    stale = await client.post(
+        path + "/rework",
+        headers=admin,
+        json={**correction, "draft_id": draft["id"], "draft_revision": draft["revision"] + 1},
+    )
+    assert stale.status_code == 409
+
+
+async def test_admin_cannot_return_rework_without_service_author(client: AsyncClient, admin_user):
+    source = await client.post(BASE, headers=headers(admin_user), json=proposal())
+    path = f"{BASE}/{source.json()['id']}"
+    preview = await client.post(
+        path + "/preview", headers=headers(admin_user), json={"revision": 1}
+    )
+    applied = await client.post(
+        path + "/apply",
+        headers=headers(admin_user),
+        json={"revision": 1, "confirmation_token": preview.json()["confirmation_token"]},
+    )
+    assert applied.status_code == 200, applied.text
+    result = await client.post(
+        path + "/rework",
+        headers=headers(admin_user),
+        json={
+            "revision": 1,
+            "action": "return",
+            "keys": ["maker:unknown"],
+            "fields": ["source"],
+        },
+    )
+    assert result.status_code == 422, result.text

@@ -89,6 +89,37 @@ async function openProposal() {
   fireEvent.click(await screen.findByRole('button', { name: /Reviewed catalog/ }));
   await screen.findByRole('button', { name: 'adminCatalogImport.curation.previewAction' });
 }
+it('displays stored material results separately and shows the reason for a skipped row', async () => {
+  const summary = { create: 1, update: 0, noop: 1, skipped: 1, error: 0 };
+  const applied: CatalogCurationProposal = {
+    ...proposal, status: 'applied', applied_batch_id: 12,
+    application: {
+      summary,
+      rows: [
+        { row: 2, key: 'a', status: 'create', message: null },
+        { row: 3, key: 'b', status: 'skipped', message: 'Disabled by administrator' },
+        { row: 4, key: 'c', status: 'noop', message: null },
+      ],
+    },
+  };
+  mocks.list.mockResolvedValueOnce({ items: [{ ...applied, filament_count: 3, application_summary: summary }], total: 1 });
+  mocks.get.mockResolvedValueOnce(applied);
+  mocks.quoteChecks.mockResolvedValueOnce(emptyReport);
+  mount();
+
+  const item = await screen.findByRole('button', { name: /Reviewed catalog/ });
+  expect(within(item).getByText(/application.partial/)).toBeInTheDocument();
+  fireEvent.click(item);
+  const results = await screen.findByRole('region', { name: 'adminCatalogImport.curation.application.title' });
+  expect(within(results).getByText('adminCatalogImport.curation.application.partial')).toBeInTheDocument();
+  expect(within(results).getByText(/results.noReason/)).toBeInTheDocument();
+  fireEvent.click(within(results).getByRole('button', { name: /results.editRow/ }));
+  expect(screen.getByRole('heading', { name: 'B' })).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'A' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'C' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'adminCatalogImport.curation.previewAction' })).not.toBeInTheDocument();
+});
+
 const openFilaments = async () => {
   await openProposal();
   fireEvent.click(screen.getByRole('button', { name: 'adminCatalogImport.sheets.filaments · 3' }));
@@ -265,10 +296,13 @@ describe('catalog proposal review', { timeout: 15_000 }, () => {
 
   it('opens applied proposals read-only', async () => {
     mocks.get.mockResolvedValue({ ...proposal, status: 'applied', applied_batch_id: 12 });
-    await openFilaments();
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: /Reviewed catalog/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'adminCatalogImport.curation.application.showOriginal' }));
+    fireEvent.click(screen.getByRole('button', { name: 'adminCatalogImport.sheets.filaments · 3' }));
     openRecord('A');
     expect(screen.getByRole('checkbox', { name: /includeRecord/ })).toBeDisabled();
-    expect(applyButton()).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'adminCatalogImport.apply' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'adminCatalogImport.curation.close' })).toBeEnabled();
   });
 

@@ -227,7 +227,111 @@ class CatalogCurationSummary(BaseModel):
     applied_batch_id: int | None
 
 
+class CatalogCurationApplicationSummary(BaseModel):
+    create: int = Field(default=0, ge=0)
+    update: int = Field(default=0, ge=0)
+    noop: int = Field(default=0, ge=0)
+    skipped: int = Field(default=0, ge=0)
+    error: int = Field(default=0, ge=0)
+    applied: int = Field(default=0, ge=0)
+    total: int = Field(default=0, ge=0)
+
+
+class CatalogCurationApplicationRow(BaseModel):
+    row: int = Field(ge=2)
+    key: str | None = None
+    status: Literal["create", "update", "noop", "skipped", "error"]
+    message: str | None = None
+
+
+class CatalogCurationApplication(BaseModel):
+    summary: CatalogCurationApplicationSummary
+    rows: list[CatalogCurationApplicationRow]
+
+
+class CatalogCurationRework(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source_id: int = Field(ge=1)
+    keys: list[str] = Field(min_length=1, max_length=1000)
+    state: Literal["draft", "returned", "ready"]
+    fields: list[Literal["color", "hex", "diameter", "nozzle", "bed", "source"]] = Field(
+        default_factory=list, max_length=6
+    )
+    comment: str = Field(default="", max_length=2000)
+    version: int = Field(default=1, ge=1)
+
+
+class CatalogCurationReworkLink(BaseModel):
+    id: int
+    revision: int
+    status: Literal["draft", "applied"]
+    rework: CatalogCurationRework
+
+
+class CatalogCurationReworkChanges(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    color_name: str | None = Field(default=None, max_length=100)
+    color_hex: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
+    diameter: float | None = Field(default=None, ge=1.0, le=3.5)
+    recommended_nozzle_temp_min: int | None = Field(default=None, ge=0, le=600)
+    recommended_nozzle_temp_max: int | None = Field(default=None, ge=0, le=600)
+    recommended_bed_temp_min: int | None = Field(default=None, ge=0, le=300)
+    recommended_bed_temp_max: int | None = Field(default=None, ge=0, le=300)
+
+
+class CatalogCurationReworkRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    revision: int = Field(ge=1)
+    action: Literal["save", "return"]
+    keys: list[str] = Field(min_length=1, max_length=1000)
+    changes: CatalogCurationReworkChanges | None = None
+    fields: list[Literal["color", "hex", "diameter", "nozzle", "bed", "source"]] = Field(
+        default_factory=list, max_length=6
+    )
+    comment: str = Field(default="", max_length=2000)
+    source_url: AnyHttpUrl | None = None
+    quote: str | None = Field(default=None, max_length=500)
+    draft_id: int | None = Field(default=None, ge=1)
+    draft_revision: int | None = Field(default=None, ge=1)
+
+    @model_validator(mode="after")
+    def validate_request(self) -> "CatalogCurationReworkRequest":
+        if not self.keys or any(not key.strip() for key in self.keys):
+            raise ValueError("Rework keys must not be blank")
+        if len(set(self.keys)) != len(self.keys):
+            raise ValueError("Rework keys must be unique")
+        if len(set(self.fields)) != len(self.fields):
+            raise ValueError("Rework fields must be unique")
+        if (self.draft_id is None) != (self.draft_revision is None):
+            raise ValueError("Draft ID and revision must be provided together")
+        if (self.source_url is None) != (self.quote is None):
+            raise ValueError("Source URL and quote must be provided together")
+        if self.quote is not None and not self.quote.strip():
+            raise ValueError("Quote must not be blank")
+        if self.comment and not self.comment.strip():
+            raise ValueError("Comment must not be blank")
+        if self.comment:
+            self.comment = self.comment.strip()
+        has_changes = self.changes is not None and bool(self.changes.model_fields_set)
+        if self.action == "save" and not has_changes:
+            raise ValueError("Saving a rework requires a material correction")
+        if self.action == "return" and not (self.fields or self.comment):
+            raise ValueError("Returning a rework requires fields or a comment")
+        return self
+
+    @field_validator("source_url")
+    @classmethod
+    def reject_source_credentials(cls, value: AnyHttpUrl | None) -> AnyHttpUrl | None:
+        return validate_public_http_url(value) if value is not None else None
+
+
 class CatalogCurationDetail(CatalogCurationSummary):
+    application: CatalogCurationApplication | None = None
+    rework: CatalogCurationRework | None = None
+    reworks: list[CatalogCurationReworkLink] = Field(default_factory=list)
     draft: CatalogImportDraft
     evidence: list[CatalogFieldEvidence]
     unmapped_facts: list[CatalogUnmappedFact]
@@ -239,8 +343,11 @@ class CatalogCurationListItem(CatalogCurationSummary):
     """A proposal row with what a reviewer needs to tell proposals apart."""
 
     brand_name: str | None = None
+    brand_count: int = 0
     filament_count: int = 0
     author_name: str | None = None
+    application_summary: CatalogCurationApplicationSummary | None = None
+    rework: CatalogCurationRework | None = None
 
 
 class CatalogCurationList(BaseModel):

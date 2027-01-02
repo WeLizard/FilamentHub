@@ -1470,6 +1470,51 @@ export interface CatalogCurationInput {
   coverage_note: string;
 }
 
+export type CatalogCurationApplicationSummary = Record<CatalogImportPlanRow['status'], number>;
+
+export interface CatalogCurationApplication {
+  summary: CatalogCurationApplicationSummary;
+  rows: Pick<CatalogImportPlanRow, 'row' | 'key' | 'status' | 'message'>[];
+}
+
+export type CatalogReworkField = 'color' | 'hex' | 'diameter' | 'nozzle' | 'bed' | 'source';
+
+export interface CatalogRework {
+  source_id: number;
+  keys: string[];
+  state: 'draft' | 'returned' | 'ready';
+  fields: CatalogReworkField[];
+  comment: string;
+}
+
+export interface CatalogReworkLink {
+  id: number;
+  revision: number;
+  status: 'draft' | 'applied';
+  rework: CatalogRework;
+}
+
+export interface CatalogReworkRequest {
+  revision: number;
+  action: 'save' | 'return';
+  keys: string[];
+  changes?: {
+    color_name?: string | null;
+    color_hex?: string | null;
+    diameter?: number | null;
+    recommended_nozzle_temp_min?: number | null;
+    recommended_nozzle_temp_max?: number | null;
+    recommended_bed_temp_min?: number | null;
+    recommended_bed_temp_max?: number | null;
+  };
+  fields?: CatalogReworkField[];
+  comment?: string;
+  source_url?: string;
+  quote?: string;
+  draft_id?: number;
+  draft_revision?: number;
+}
+
 export interface CatalogCurationProposal extends CatalogCurationInput {
   id: number;
   status: 'draft' | 'applied';
@@ -1479,6 +1524,9 @@ export interface CatalogCurationProposal extends CatalogCurationInput {
   created_at: string;
   updated_at: string;
   applied_batch_id: number | null;
+  application?: CatalogCurationApplication | null;
+  rework?: CatalogRework | null;
+  reworks?: CatalogReworkLink[];
 }
 
 export interface AgentServiceAccount {
@@ -1629,11 +1677,13 @@ export interface AgentProposalList {
   size: number;
 }
 
-export type CatalogCurationSummary = Omit<CatalogCurationProposal, 'draft' | 'evidence' | 'unmapped_facts' | 'source_facts' | 'coverage_note'>;
+export type CatalogCurationSummary = Omit<CatalogCurationProposal, 'draft' | 'evidence' | 'unmapped_facts' | 'source_facts' | 'coverage_note' | 'application' | 'reworks'>;
 
 export interface CatalogCurationListItem extends CatalogCurationSummary {
   brand_name?: string | null;
+  brand_count?: number;
   filament_count?: number;
+  application_summary?: CatalogCurationApplicationSummary | null;
   author_name?: string | null;
 }
 
