@@ -12,12 +12,22 @@ import { PageBackground } from '../components/PageBackground';
 
 export function BrandInvitePage() {
   const { token = '' } = useParams();
+  return <BrandInviteFlow key={token} token={token} />;
+}
+
+function BrandInviteFlow({ token }: { token: string }) {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const { user, refreshUser } = useAuth();
 
-  const [invite, setInvite] = useState<BrandInvitePublic | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [lookup, setLookup] = useState<{
+    userId: number | undefined;
+    invite: BrandInvitePublic | null;
+  } | null>(null);
+  const userId = user?.id;
+  const loading = !lookup || lookup.userId !== userId;
+  const invite = lookup?.invite;
+  const [attempt, setAttempt] = useState(0);
   const [accepting, setAccepting] = useState(false);
   const [error, setError] = useState('');
   const [authOpen, setAuthOpen] = useState(false);
@@ -28,24 +38,14 @@ export function BrandInvitePage() {
       .getByToken(token)
       .then((data) => {
         if (!active) return;
-        setInvite(data);
+        setLookup({ userId, invite: typeof data?.valid === 'boolean' ? data : null });
       })
-      .catch(() => active && setInvite({
-        valid: false,
-        brand_name: null,
-        email: null,
-        target_type: null,
-        brand_id: null,
-        purpose: null,
-        country: null,
-        member_role: null,
-        reason: null,
-      }))
-      .finally(() => active && setLoading(false));
+      // Registration validates the token again, even if this public preview was interrupted.
+      .catch(() => { if (active) setLookup({ userId, invite: null }); });
     return () => {
       active = false;
     };
-  }, [token]);
+  }, [token, userId, attempt]);
 
   const handleAccept = async () => {
     setError('');
@@ -63,6 +63,19 @@ export function BrandInvitePage() {
   };
 
   const isPlatformOnboarding = invite?.purpose === 'platform' || invite?.purpose === 'representative';
+  const registrationButton = (
+    <div className="text-center">
+      <p className="text-gray-300 mb-4">{t(invite?.can_verify_registration
+        ? 'brandInvite.registrationVerified' : 'brandInvite.loginPrompt')}</p>
+      <button
+        type="button"
+        onClick={() => setAuthOpen(true)}
+        className="inline-block px-6 py-3 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white rounded-xl transition-all"
+      >
+        {t('brandInvite.loginCta')}
+      </button>
+    </div>
+  );
   const perks = invite?.purpose === 'team' || isPlatformOnboarding ? [] : [
     { icon: Layers, text: t('brandInvite.perkCatalog') },
     { icon: Upload, text: t('brandInvite.perkImport') },
@@ -81,11 +94,21 @@ export function BrandInvitePage() {
             <Loader className="w-10 h-10 text-purple-400 animate-spin mx-auto mb-4" />
             <p className="text-gray-300">{t('brandInvite.loading')}</p>
           </div>
-        ) : !invite?.valid ? (
+        ) : !invite ? (
+          <div className="text-center">
+            <h2 className="text-2xl font-bold text-white mb-2">{t('brandInvite.title')}</h2>
+            {user ? (
+              <button type="button" onClick={() => { setLookup(null); setAttempt((n) => n + 1); }}
+                className="rounded-xl bg-purple-600 px-6 py-3 text-white hover:bg-purple-700">
+                {t('brandInvite.continueApplication')}
+              </button>
+            ) : registrationButton}
+          </div>
+        ) : !invite.valid ? (
           <div className="text-center">
             <XCircle className="w-14 h-14 text-red-400 mx-auto mb-4" />
             <h2 className="text-2xl font-bold text-white mb-2">{t('brandInvite.invalidTitle')}</h2>
-            <p className="text-gray-300 mb-6">{t('brandInvite.invalidMessage')}</p>
+            <p className="text-gray-300 mb-6">{translateApiError(t, invite.reason, t('brandInvite.invalidMessage'))}</p>
             <Link
               to="/"
               className="inline-block px-6 py-3 bg-white/10 hover:bg-white/20 text-white rounded-xl transition-all"
@@ -162,22 +185,12 @@ export function BrandInvitePage() {
                   {t(isPlatformOnboarding ? 'brandInvite.continueApplication' : 'brandInvite.accept')}
                 </button>
               </>
-            ) : (
-              <div className="text-center">
-                <p className="text-gray-300 mb-4">{t('brandInvite.loginPrompt')}</p>
-                <button
-                  type="button"
-                  onClick={() => setAuthOpen(true)}
-                  className="inline-block px-6 py-3 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white rounded-xl transition-all"
-                >
-                  {t('brandInvite.loginCta')}
-                </button>
-              </div>
-            )}
+            ) : registrationButton}
           </div>
         )}
       </div>
-      <AuthModal isOpen={authOpen} onClose={() => setAuthOpen(false)} initialMode="register" />
+      <AuthModal isOpen={authOpen} onClose={() => setAuthOpen(false)} initialMode="register"
+        brandInviteToken={invite?.valid === false ? undefined : token} />
     </PageBackground>
   );
 }

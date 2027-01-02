@@ -22,9 +22,10 @@ interface AuthModalProps {
   onClose: () => void;
   onAuthenticated?: () => void;
   initialMode?: 'login' | 'register';
+  brandInviteToken?: string;
 }
 
-export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthenticated, initialMode = 'login' }) => {
+export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthenticated, initialMode = 'login', brandInviteToken }) => {
   const { t, i18n } = useTranslation();
   const [authMode, setAuthMode] = useState<'login' | 'register'>(initialMode);
   const [oauthLoading, setOauthLoading] = useState<'google' | 'yandex' | null>(null);
@@ -191,6 +192,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthent
 
         // Все проверки пройдены - регистрируем со свежим reCAPTCHA токеном
         await register({
+          ...(brandInviteToken && { brand_invite_token: brandInviteToken }),
           email,
           username,
           password,
@@ -390,7 +392,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthent
               {authMode === 'register' && (
                 <p className="mt-1 text-xs text-gray-400 flex items-start">
                   <AlertCircle className="w-3.5 h-3.5 text-yellow-400 mr-1.5 flex-shrink-0 mt-0.5" />
-                  <span>{t('authModal.corporate_email_tip')}</span>
+                  <span>{t(brandInviteToken ? 'brandInvite.registrationEmail' : 'authModal.corporate_email_tip')}</span>
                 </p>
               )}
             </div>

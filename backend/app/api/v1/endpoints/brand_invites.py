@@ -57,6 +57,7 @@ from app.schemas.brand_invite import (
     BrandInviteCreate,
     BrandInvitePublicResponse,
 )
+from app.services.brand_invite_registration import can_verify_registration, is_active_invite
 from app.services.brand_slug_service import suggest_brand_slug
 from app.services.email_service import send_brand_invite_email, send_brand_team_invite_email
 from app.services.email_validator import is_personal_email, validate_email_domain
@@ -92,12 +93,7 @@ def _now() -> datetime:
 
 
 def _is_active(invite: BrandInvite) -> bool:
-    if invite.accepted_at is not None or invite.revoked_at is not None:
-        return False
-    expires = invite.expires_at
-    if expires.tzinfo is not None:
-        expires = expires.replace(tzinfo=None)
-    return expires > _now()
+    return is_active_invite(invite)
 
 
 def _mask_email(email: str) -> str:
@@ -442,6 +438,7 @@ async def get_brand_invite(
         )
     return BrandInvitePublicResponse(
         valid=True,
+        can_verify_registration=can_verify_registration(invite),
         brand_name=invite.brand_name,
         email=_mask_email(invite.email),
         target_type=invite.target_type,

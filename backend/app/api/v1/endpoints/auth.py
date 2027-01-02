@@ -139,6 +139,7 @@ from app.services.admin_confirmation_service import (
     invalidate_admin_confirmations,
 )
 from app.services.audit_service import record_audit_event
+from app.services.brand_invite_registration import claim_registration_email
 from app.services.calculator_defaults_service import (
     calculator_profile_default_values,
     starting_defaults_for_user,
@@ -550,6 +551,13 @@ async def register(
         logger.error(f"Error hashing password: {str(e)}", exc_info=True)
         raise_error(status.HTTP_500_INTERNAL_SERVER_ERROR, ERR_PASSWORD_HASH_ERROR)
 
+    # Confirm the mailbox only. Membership still requires accepting the invitation.
+    invited_email_verified = False
+    if data.brand_invite_token is not None:
+        invited_email_verified = await claim_registration_email(
+            db, data.brand_invite_token.get_secret_value(), normalized_email
+        )
+
     # Создание пользователя
     user = User(
         email=data.email,
@@ -559,7 +567,7 @@ async def register(
         brand_id=None,  # Привязка к бренду происходит только после верификации email
         full_name=data.full_name if data.full_name else None,
         active=True,
-        email_verified=False,
+        email_verified=invited_email_verified,
         # A starting point for prices and local catalogue data, not a claim about
         # where the person is: it is shown in settings and theirs to correct.
         country=resolve_request_country_code(request),
@@ -590,13 +598,14 @@ async def register(
         # Trial is opt-in: the user starts it explicitly via POST /calculator/start-trial,
         # so it never counts down silently before they know it exists.
         logger.info("User registered successfully: user_id=%d", user.id)
-        background_tasks.add_task(
-            _send_verification_letter,
-            user_id=user.id,
-            email=user.email,
-            language=data.legal_language,
-            accepted_language=user.legal_acceptance_language,
-        )
+        if not user.email_verified:
+            background_tasks.add_task(
+                _send_verification_letter,
+                user_id=user.id,
+                email=user.email,
+                language=data.legal_language,
+                accepted_language=user.legal_acceptance_language,
+            )
     except Exception as e:
         await db.rollback()
         logger.error(f"Error creating user: {str(e)}", exc_info=True)

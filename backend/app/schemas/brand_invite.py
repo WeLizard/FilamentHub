@@ -162,6 +162,7 @@ class BrandInvitePublicResponse(BaseModel):
     """What the public accept page sees for a given token."""
 
     valid: bool
+    can_verify_registration: bool = False
     brand_name: str | None = None
     email: str | None = None
     target_type: str | None = None

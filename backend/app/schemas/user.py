@@ -9,6 +9,7 @@ from pydantic import (
     ConfigDict,
     EmailStr,
     Field,
+    SecretStr,
     field_validator,
 )
 
@@ -290,6 +291,7 @@ class LoginRequest(BaseModel):
 class RegisterRequest(UserCreate):
     """Schema for register request."""
 
+    brand_invite_token: SecretStr | None = Field(default=None, min_length=1, max_length=64)
     recaptcha_token: str | None = Field(None, description="reCAPTCHA v3 token")
     terms_accepted: Literal[True]
     personal_data_consent: Literal[True]

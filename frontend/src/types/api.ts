@@ -313,6 +313,7 @@ export interface FilamentPalettePayload {
 
 export interface BrandInvitePublic {
   valid: boolean;
+  can_verify_registration?: boolean;
   brand_name: string | null;
   email: string | null;
   target_type: 'new' | 'existing' | null;
@@ -1107,6 +1108,7 @@ export interface LegalDocument {
 }
 
 export interface RegistrationPayload extends LegalDocumentVersionsPayload {
+  brand_invite_token?: string;
   email: string;
   username: string;
   password: string;
